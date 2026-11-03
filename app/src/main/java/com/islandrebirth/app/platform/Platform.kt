@@ -84,6 +84,50 @@ class UsageAccess(private val context: Context) {
         }
     }
 
+    /** Human-readable dump of what the OS reported for a window, for debugging on real devices. */
+    fun diagnose(packages: Set<String>, startMs: Long, endMs: Long): List<String> {
+        val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+        val out = mutableListOf<String>()
+        out += "使用情況存取：" + if (hasAccess()) "已授權" else "未授權"
+        out += "查詢時間：${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}"
+        if (!hasAccess()) return out
+        try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val events = usm.queryEvents(startMs, endMs)
+            if (events == null) {
+                out += "系統回傳 null"
+                return out
+            }
+            val e = UsageEvents.Event()
+            var total = 0
+            val fg = HashMap<String, Int>()
+            val bg = HashMap<String, Int>()
+            val firstSeen = LinkedHashMap<String, Long>()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                when (e.eventType) {
+                    EVENT_RESUMED -> {
+                        total++
+                        fg[e.packageName] = (fg[e.packageName] ?: 0) + 1
+                        firstSeen.putIfAbsent(e.packageName, e.timeStamp)
+                    }
+                    EVENT_PAUSED -> {
+                        total++
+                        bg[e.packageName] = (bg[e.packageName] ?: 0) + 1
+                    }
+                }
+            }
+            out += "系統回報前景／背景事件共 $total 筆"
+            if (packages.isEmpty()) out += "黑名單是空的"
+            packages.forEach { p -> out += "封印 $p：前景 ${fg[p] ?: 0} 次、背景 ${bg[p] ?: 0} 次" }
+            out += "這段時間到過前景的 App："
+            firstSeen.entries.take(12).forEach { (p, t) -> out += "  ${fmt.format(java.util.Date(t))}  $p" }
+        } catch (ex: SecurityException) {
+            out += "查詢被拒絕：${ex.message}"
+        }
+        return out
+    }
+
     private companion object {
         // ACTIVITY_RESUMED / ACTIVITY_PAUSED (same values as the older MOVE_TO_* constants).
         const val EVENT_RESUMED = 1

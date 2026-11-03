@@ -49,6 +49,7 @@ fun SettingsScreen(vm: GameViewModel) {
         ) {
             SectionCard("權限") {
                 PermissionRow("使用情況存取", vm.hasUsageAccess) { context.startActivity(vm.usageSettingsIntent()) }
+                PermissionRow("封鎖模式（無障礙）", vm.blockerEnabled) { context.startActivity(vm.blockerSettingsIntent()) }
                 PermissionRow("完成提醒通知", vm.canNotify) {
                     context.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -56,7 +57,7 @@ fun SettingsScreen(vm: GameViewModel) {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 }
-                Text("兩者都可以隨時在系統設定中撤銷；撤銷後 App 仍可正常計時。", color = IslandColors.TextDim, fontSize = 12.sp)
+                Text("都可以隨時在系統設定中關閉；關閉後 App 仍可正常計時。", color = IslandColors.TextDim, fontSize = 12.sp)
             }
 
             SectionCard("封印的 App（${blocked.size}）") {
@@ -91,7 +92,7 @@ fun SettingsScreen(vm: GameViewModel) {
                 listOf(
                     "這個 App 沒有網路權限，資料不會離開你的手機。",
                     "只會讀取「黑名單 App 何時在前景」的時間，不讀內容、訊息、密碼或畫面。",
-                    "無法也不會封鎖其他 App；它只是記錄並把專注轉成島嶼的成長。",
+                    "封鎖模式只知道「哪個 App 跑到前景」，只在專注進行中擋下你選的 App。",
                     "解除安裝或按下方按鈕即可刪除全部資料。",
                 ).forEach { Text("• $it", fontSize = 13.sp, color = IslandColors.TextDim) }
             }

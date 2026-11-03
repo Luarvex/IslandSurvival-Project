@@ -85,6 +85,7 @@ fun SetupScreen(vm: GameViewModel) {
     val context = LocalContext.current
     val blocked by vm.blockedApps.collectAsState()
     var minutes by rememberSaveable { mutableIntStateOf(25) }
+    var showBlockerInfo by remember { mutableStateOf(false) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.refreshPermissions()
     }
@@ -123,6 +124,21 @@ fun SetupScreen(vm: GameViewModel) {
                     Text(blocked.joinToString("、") { it.label }, fontSize = 14.sp)
                 }
                 OutlinedButton(onClick = { vm.screen = Screen.AppPicker }) { Text("選擇要封印的 App") }
+            }
+
+            SectionCard("封鎖模式") {
+                if (vm.blockerEnabled) {
+                    Text("✅ 已開啟：專注中打開封印的 App 會立刻被擋下", color = IslandColors.HpOk)
+                    Text("暫停時不封鎖；需要用 App 請先按暫停。", color = IslandColors.TextDim, fontSize = 12.sp)
+                } else {
+                    Text("⚠ 未開啟：封印的 App 還是打得開，只會在結束時檢查", color = IslandColors.Warn)
+                    Button(onClick = { showBlockerInfo = true }) { Text("開啟封鎖模式") }
+                    Text(
+                        "如果系統說「受限制的設定」或開關按不下去：到 App 資訊 → 右上角 ⋮ → 「允許受限制的設定」，再回來開啟。",
+                        color = IslandColors.TextDim, fontSize = 12.sp,
+                    )
+                    TextButton(onClick = { context.startActivity(vm.appInfoIntent()) }) { Text("打開孤島重生的 App 資訊") }
+                }
             }
 
             SectionCard("監測狀態") {
@@ -165,6 +181,29 @@ fun SetupScreen(vm: GameViewModel) {
                 RuleLine("🏳 放棄：HP ${EconomyRules.HP_ABANDON}，已專注時間給一半 XP")
                 RuleLine("🚨 緊急退出：不扣 HP、不給獎勵，每天 ${EconomyRules.EMERGENCY_PER_DAY} 次")
             }
+        }
+        if (showBlockerInfo) {
+            AlertDialog(
+                onDismissRequest = { showBlockerInfo = false },
+                title = { Text("開啟封鎖模式") },
+                text = {
+                    Text(
+                        "孤島重生會使用 Android 的「無障礙」權限來封鎖 App：\n\n" +
+                            "• 只會知道「現在是哪個 App 跑到前景」\n" +
+                            "• 不會讀取螢幕內容、文字、訊息或密碼\n" +
+                            "• 只在專注進行中封鎖你選的 App，平常不做任何事\n" +
+                            "• App 沒有網路權限，資料不會離開手機\n\n" +
+                            "下一步會打開系統的無障礙設定，請找到「孤島重生：專注封鎖」並開啟。可以隨時關閉。",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showBlockerInfo = false
+                        context.startActivity(vm.blockerSettingsIntent())
+                    }) { Text("前往設定") }
+                },
+                dismissButton = { TextButton(onClick = { showBlockerInfo = false }) { Text("先不要") } },
+            )
         }
         Button(
             onClick = { vm.startFocus(minutes) },
@@ -298,8 +337,13 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         }
         Text(statusText, color = IslandColors.TextDim, textAlign = TextAlign.Center)
         Text(
-            if (vm.hasUsageAccess && blocked.isNotEmpty()) "📵 已封印 ${blocked.size} 個 App，結束時會檢查"
-            else "未監測黑名單 App（只計時，不會扣 HP）",
+            when {
+                blocked.isEmpty() -> "沒有封印 App（只計時，不會扣 HP）"
+                vm.blockerEnabled && !paused -> "🔒 已封鎖 ${blocked.size} 個 App，打開會被擋下"
+                vm.blockerEnabled && paused -> "暫停中：封印的 App 暫時可以使用"
+                vm.hasUsageAccess -> "📵 已封印 ${blocked.size} 個 App，結束時會檢查（未開封鎖模式）"
+                else -> "未監測黑名單 App（只計時，不會扣 HP）"
+            },
             color = IslandColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
         if (session.crossedReboot) {
@@ -421,6 +465,16 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                 }
             }
 
+            val attempts = events.filter { it.type == "BLOCKED" }
+            if (attempts.isNotEmpty()) {
+                SectionCard("🛡 封鎖紀錄") {
+                    Text("幫你擋下了 ${attempts.size} 次，不扣 HP。", color = IslandColors.HpOk)
+                    attempts.groupBy { it.packageName }.forEach { (p, list) ->
+                        Text("${vm.labelFor(p)}：${list.size} 次", fontSize = 13.sp, color = IslandColors.TextDim)
+                    }
+                }
+            }
+
             val violations = events.filter { it.type == "VIOLATION" }
             SectionCard("黑名單 App 紀錄") {
                 when {
@@ -444,6 +498,16 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             if (notes.isNotEmpty()) {
                 SectionCard("說明") {
                     notes.forEach { Text("• $it", fontSize = 13.sp, color = IslandColors.TextDim) }
+                }
+            }
+            if (vm.shortSessions) {
+                var diag by remember(sessionId) { mutableStateOf<List<String>?>(null) }
+                LaunchedEffect(sessionId) { diag = vm.diagnose(sessionId) }
+                SectionCard("偵測診斷（測試工具）") {
+                    Text("如果偵測結果不對，請截圖這一塊。", color = IslandColors.TextDim, fontSize = 12.sp)
+                    (diag ?: listOf("查詢中…")).forEach {
+                        Text(it, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = IslandColors.TextDim)
+                    }
                 }
             }
             if (s.emergencyReason != null) {

@@ -10,6 +10,7 @@ import com.islandrebirth.app.data.BlockedAppEntity
 import com.islandrebirth.app.data.FocusSessionEntity
 import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.data.GameRepository
+import com.islandrebirth.app.domain.BlockState
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusSession
@@ -23,6 +24,8 @@ import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.domain.Violation
 import com.islandrebirth.app.domain.ViolationJudge
 import com.islandrebirth.app.platform.AndroidTimeSource
+import com.islandrebirth.app.platform.BlockStateStore
+import com.islandrebirth.app.platform.BlockerStatus
 import com.islandrebirth.app.platform.DevPrefs
 import com.islandrebirth.app.platform.FocusNotifications
 import com.islandrebirth.app.platform.InstalledApp
@@ -30,6 +33,7 @@ import com.islandrebirth.app.platform.InstalledApps
 import com.islandrebirth.app.platform.UsageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -60,6 +64,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val usage = UsageAccess(app)
     private val dev = DevPrefs(app)
     private val sessionLock = Mutex()
+    private val blockStore = BlockStateStore(app)
 
     val player: StateFlow<PlayerState?> = repo.player.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val buildings: StateFlow<List<PlacedBuilding>> = repo.buildings.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -72,6 +77,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var active by mutableStateOf<FocusSession?>(null); private set
     var hasUsageAccess by mutableStateOf(false); private set
     var canNotify by mutableStateOf(false); private set
+    var blockerEnabled by mutableStateOf(false); private set
     var shortSessions by mutableStateOf(dev.shortSessions); private set
     var installedApps by mutableStateOf<List<InstalledApp>?>(null); private set
     var message by mutableStateOf<String?>(null)
@@ -85,6 +91,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var canUndo by mutableStateOf(false); private set
 
     init {
+        // Keep the blocker's snapshot in sync when the blacklist changes mid-session.
+        viewModelScope.launch { repo.blockedApps.collect { syncBlocker() } }
         viewModelScope.launch {
             repo.ensureInitialized(System.currentTimeMillis())
             ready = true
@@ -103,6 +111,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshPermissions() {
         hasUsageAccess = usage.hasAccess()
         canNotify = FocusNotifications.canNotify(getApplication())
+        blockerEnabled = BlockerStatus.isEnabled(getApplication())
     }
 
     fun updateShortSessions(v: Boolean) {
@@ -122,12 +131,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             for (s in repo.unsettledSessions()) settleLocked(s, showResult = true)
             val stored = repo.activeSession()
             if (stored == null) {
-                active = null
+                publish(null)
                 return@withLock
             }
             val n = FocusEngine.normalize(stored, time.now())
             if (n != stored) repo.saveSession(n)
-            if (n.status.isTerminal) settleLocked(n, showResult = true) else active = n
+            if (n.status.isTerminal) settleLocked(n, showResult = true) else publish(n)
         }
     }
 
@@ -139,7 +148,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 sessionLock.withLock {
                     repo.saveSession(n)
-                    if (n.status.isTerminal) settleLocked(n, showResult = true) else active = n
+                    if (n.status.isTerminal) settleLocked(n, showResult = true) else publish(n)
                 }
             }
         }
@@ -151,7 +160,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val now = time.now()
             val s = FocusEngine.start(minutes, now)
             val id = repo.insertSession(s)
-            active = s.copy(id = id)
+            publish(s.copy(id = id))
             buildMode = false
             FocusNotifications.scheduleCompletion(getApplication(), now.wallMs + s.targetMs)
             screen = Screen.Home
@@ -181,7 +190,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val s = active ?: return@withLock
             val n = op(s, time.now())
             repo.saveSession(n)
-            if (n.status.isTerminal) settleLocked(n, showResult = true) else active = n
+            if (n.status.isTerminal) settleLocked(n, showResult = true) else publish(n)
         }
     }
 
@@ -203,12 +212,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
         FocusNotifications.cancelCompletion(getApplication())
-        active = null
+        publish(null)
         if (showResult) screen = Screen.Result(s.id)
     }
 
     fun observeSession(id: Long) = repo.observeSession(id)
     fun observeEvents(id: Long) = repo.observeEvents(id)
+
+    /** Sets the running session and tells the blocker what to block until when. */
+    private suspend fun publish(s: FocusSession?) {
+        active = s
+        syncBlocker()
+    }
+
+    private suspend fun syncBlocker() {
+        blockStore.write(BlockState.from(active, repo.blockedPackages(), time.now()))
+    }
+
+    fun blockerSettingsIntent() = BlockerStatus.settingsIntent()
+    fun appInfoIntent() = BlockerStatus.appInfoIntent(getApplication())
+
+    /** Raw UsageStats view of a session window, to debug detection on a real device. */
+    suspend fun diagnose(sessionId: Long): List<String> {
+        val s = repo.observeSession(sessionId).first() ?: return listOf("找不到這場紀錄")
+        val end = (s.endWallMs ?: System.currentTimeMillis()) + 5 * 60_000L
+        val blocked = repo.blockedPackages()
+        return withContext(Dispatchers.IO) { usage.diagnose(blocked, s.wallStartMs, end) }
+    }
 
     // ---- Blocked apps ------------------------------------------------------------------
 
@@ -326,7 +356,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { repo.clearAll(System.currentTimeMillis()) }
             dev.clear()
             shortSessions = false
-            active = null
+            publish(null)
             exitBuildMode()
             screen = Screen.Home
             message = "所有資料已清除"

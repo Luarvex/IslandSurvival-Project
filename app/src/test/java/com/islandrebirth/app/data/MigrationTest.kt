@@ -39,4 +39,29 @@ class MigrationTest {
         db.query("SELECT COUNT(*) FROM building").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
         db.query("SELECT COUNT(*) FROM inventory").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
+
+    @Test
+    fun `v2 to v3 keeps existing tiles owned and gives three flags`() {
+        helper.createDatabase("mig3.db", 2).apply {
+            execSQL(
+                "INSERT INTO player (id, xp, hp, coins, createdAtMs, lastDailyBonusDate, focusCoinsDate, focusCoinsToday, " +
+                    "emergencyDate, emergencyCountToday, lastDisasterAtMs) VALUES (1, 0, 100, 50, 0, NULL, NULL, 0, NULL, 0, NULL)",
+            )
+            execSQL("INSERT INTO tile (x, y, terrain, damaged) VALUES (2, 3, 'GRASS', 0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig3.db", 3, true, GameDatabase.MIGRATION_2_3)
+        db.query("SELECT owned FROM tile WHERE x = 2 AND y = 3").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT expansionFlags, coins FROM player").use { c ->
+            c.moveToFirst()
+            assertEquals(3, c.getInt(0))
+            assertEquals(50, c.getInt(1))
+        }
+    }
+
+    @Test
+    fun `v1 upgrades straight to v3`() {
+        helper.createDatabase("mig13.db", 1).close()
+        helper.runMigrationsAndValidate("mig13.db", 3, true, GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3).close()
+    }
 }

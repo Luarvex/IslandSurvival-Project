@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -54,13 +56,17 @@ import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.StreakRules
+import com.islandrebirth.app.domain.Territory
 
 @Composable
 fun HomeScreen(vm: GameViewModel) {
     val player by vm.player.collectAsState()
     val buildings by vm.buildings.collectAsState()
     val damaged by vm.damaged.collectAsState()
+    val world by vm.world.collectAsState()
     val p = player ?: return
+    val owned = remember(world) { world.filter { it.owned }.map { it.tile }.toSet() }
+    val frontier = remember(owned) { Territory.frontier(owned) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -69,15 +75,40 @@ fun HomeScreen(vm: GameViewModel) {
         Text("孤島重生", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = IslandColors.Sand)
         StatsBar(p)
 
-        IslandCanvas(
-            buildings = buildings,
-            damaged = damaged,
-            hp = p.hp,
-            modifier = Modifier.fillMaxWidth(),
-            showGrid = vm.buildMode,
-            highlightId = vm.movingId,
-            onTileTap = if (vm.buildMode) vm::onTileTap else null,
-        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.92f)
+                .clip(RoundedCornerShape(16.dp)),
+        ) {
+            IsoIslandView(
+                world = world,
+                buildings = buildings,
+                hp = p.hp,
+                mode = when {
+                    vm.expandMode -> IsoMode.EXPAND
+                    vm.buildMode -> IsoMode.BUILD
+                    else -> IsoMode.VIEW
+                },
+                frontier = frontier,
+                highlightId = vm.movingId,
+                onTileTap = if (vm.buildMode || vm.expandMode) vm::onTileTap else null,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Row(
+                Modifier.align(Alignment.TopStart).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MapChip("🏝 ${owned.size} 格")
+                MapChip("🚩 ${p.flags}")
+            }
+            Text(
+                "雙指縮放・拖曳移動・點兩下回到中心",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+            )
+        }
 
         when {
             damaged.isNotEmpty() -> Hint("🔥 有 ${damaged.size} 塊焦黑土地。完成一次專注可修復 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復。")
@@ -85,7 +116,9 @@ fun HomeScreen(vm: GameViewModel) {
             p.hp < EconomyRules.HP_SMOKE_BELOW -> Hint("💨 小屋冒煙了，完成一次專注讓島嶼恢復元氣吧。")
         }
 
-        if (vm.buildMode) {
+        if (vm.expandMode) {
+            ExpandPanel(vm, p.flags, frontier.size)
+        } else if (vm.buildMode) {
             BuildPanel(vm, p.coins, Progression.levelFor(p.xp))
         } else {
             Button(
@@ -94,9 +127,10 @@ fun HomeScreen(vm: GameViewModel) {
                 shape = RoundedCornerShape(12.dp),
             ) { Text("開始專注", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             vm.daily?.let { TodayCard(vm, it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = vm::enterBuildMode, modifier = Modifier.weight(1f)) { Text("🔨 建造") }
-                OutlinedButton(onClick = { vm.screen = Screen.Settings }, modifier = Modifier.weight(1f)) { Text("⚙ 設定與紀錄") }
+                OutlinedButton(onClick = vm::enterExpandMode, modifier = Modifier.weight(1f)) { Text("🚩 開拓") }
+                OutlinedButton(onClick = { vm.screen = Screen.Settings }, modifier = Modifier.weight(1f)) { Text("⚙ 設定") }
             }
         }
     }
@@ -125,6 +159,30 @@ fun HomeScreen(vm: GameViewModel) {
             },
             confirmButton = { TextButton(onClick = { vm.chestReward = null }) { Text("收下") } },
         )
+    }
+}
+
+@Composable
+private fun MapChip(text: String) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(Color(0xAA071B2D)).padding(horizontal = 10.dp, vertical = 4.dp),
+    ) { Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun ExpandPanel(vm: GameViewModel, flags: Int, frontier: Int) {
+    SectionCard("開拓領土") {
+        Text(
+            if (flags > 0) "點地圖上閃爍的土地開拓，每塊用 1 面旗（剩 $flags 面）"
+            else "開拓旗用完了。完成每日任務可以獲得：每個任務 ${Territory.FLAGS_PER_QUEST} 面，全清再 ${Territory.FLAGS_ALL_QUESTS} 面。",
+            color = if (flags > 0) Color.White else IslandColors.Warn,
+            fontSize = 14.sp,
+        )
+        Text(
+            "只能開拓和領土相鄰的土地；開拓後就能在上面建造。可開拓的邊界：$frontier 格",
+            color = IslandColors.TextDim, fontSize = 12.sp,
+        )
+        Button(onClick = vm::exitExpandMode, modifier = Modifier.fillMaxWidth()) { Text("完成") }
     }
 }
 
@@ -188,7 +246,7 @@ private fun TodayCard(vm: GameViewModel, d: DailyUi) {
                         color = if (q.claimed) IslandColors.TextDim else Color.White,
                     )
                     Text(
-                        "${q.progress.shown} / ${q.progress.type.target}  ·  💰${q.progress.type.reward}",
+                        "${q.progress.shown} / ${q.progress.type.target}  ·  💰${q.progress.type.reward}  🚩${Territory.FLAGS_PER_QUEST}",
                         fontSize = 12.sp, color = IslandColors.TextDim,
                     )
                 }
@@ -208,7 +266,7 @@ private fun TodayCard(vm: GameViewModel, d: DailyUi) {
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = IslandColors.Leaf),
-            ) { Text("全部完成！領取 +${DailyQuests.ALL_DONE_BONUS} 金幣", fontWeight = FontWeight.Bold) }
+            ) { Text("全部完成！領取 +${DailyQuests.ALL_DONE_BONUS} 金幣、🚩${Territory.FLAGS_ALL_QUESTS}", fontWeight = FontWeight.Bold) }
         } else if (d.bonusClaimed) {
             Text("✓ 今日任務全清", color = IslandColors.HpOk, fontSize = 13.sp)
         }

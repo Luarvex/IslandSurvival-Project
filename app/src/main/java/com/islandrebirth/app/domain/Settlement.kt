@@ -40,6 +40,8 @@ data class PlayerState(
     /** Completed focus minutes on [focusCoinsDate]. */
     val focusMinutesToday: Int = 0,
     val streak: Streak = Streak(),
+    /** Spent to claim land next to the territory; earned from daily quests. */
+    val flags: Int = Territory.START_FLAGS,
 ) {
     fun emergencyLeft(today: LocalDate): Int =
         EconomyRules.EMERGENCY_PER_DAY - if (emergencyDate == today) emergencyCountToday else 0

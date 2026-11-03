@@ -127,4 +127,7 @@ interface GameDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertInventory(e: InventoryEntity)
+
+    @Query("UPDATE tile SET owned = 1 WHERE x = :x AND y = :y")
+    suspend fun setTileOwned(x: Int, y: Int)
 }

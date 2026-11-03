@@ -7,6 +7,8 @@ import com.islandrebirth.app.domain.Confidence
 import com.islandrebirth.app.domain.DailyQuests
 import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.QuestType
+import com.islandrebirth.app.domain.ClaimCheck
+import com.islandrebirth.app.domain.Territory
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusStatus
@@ -152,6 +154,42 @@ class GameRepositoryTest {
         done.forEach { assertFalse(repo.claimQuest(it, today, morning)) }
         assertEquals(before + done.sumOf { it.reward }, repo.player.first().coins)
         assertFalse(repo.claimQuest(QuestType.entries.first { it !in quests }, today, morning)) // not today's quest
+    }
+
+    @Test
+    fun `the world surrounds the island and grows one flag at a time`() = runBlocking {
+        val world = repo.world.first()
+        assertEquals(256, world.size)
+        assertEquals(64, world.count { it.owned })
+        assertEquals(Territory.START_FLAGS, repo.player.first().flags)
+
+        assertEquals(ClaimCheck.NOT_ADJACENT, repo.claimTile(-2, 0, t0.wallMs).check)
+        val r = repo.claimTile(-1, 0, t0.wallMs)
+        assertEquals(ClaimCheck.OK, r.check)
+        assertEquals(ClaimCheck.ALREADY_OWNED, repo.claimTile(-1, 0, t0.wallMs).check)
+        assertEquals(Territory.START_FLAGS - 1, repo.player.first().flags)
+        assertTrue(repo.world.first().single { it.x == -1 && it.y == 0 }.owned)
+
+        // New land can be built on; the land beyond it still can't.
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, -1, 0, t0.wallMs).check)
+        assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.PALM, -2, 0, t0.wallMs).check)
+
+        repo.claimTile(-2, 0, t0.wallMs)
+        repo.claimTile(-3, 0, t0.wallMs)
+        assertEquals(ClaimCheck.NO_FLAGS, repo.claimTile(-4, 0, t0.wallMs).check)
+    }
+
+    @Test
+    fun `daily quests pay expansion flags`() = runBlocking {
+        val morning = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        completeSession(45, morning)
+        completeSession(25, morning + 60 * 60_000L)
+        repo.place(BuildingType.PALM, 0, 0, morning + 2 * 60 * 60_000L)
+        val digest = repo.dayDigest(today)
+        val done = DailyQuests.forDate(today).filter { DailyQuests.progress(it, digest).done }
+        val flags = repo.player.first().flags
+        done.forEach { repo.claimQuest(it, today, morning) }
+        assertEquals(flags + done.size * Territory.FLAGS_PER_QUEST, repo.player.first().flags)
     }
 
     @Test

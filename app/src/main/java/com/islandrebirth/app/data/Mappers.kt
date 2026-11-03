@@ -8,6 +8,8 @@ import com.islandrebirth.app.domain.PauseInterval
 import com.islandrebirth.app.domain.PlacedBuilding
 import com.islandrebirth.app.domain.PlayerState
 import com.islandrebirth.app.domain.Streak
+import com.islandrebirth.app.domain.Terrain
+import com.islandrebirth.app.domain.WorldTile
 import com.islandrebirth.app.domain.Violation
 import java.time.LocalDate
 
@@ -27,6 +29,7 @@ fun PlayerEntity.toDomain() = PlayerState(
     dailyGoalMinutes = dailyGoalMinutes,
     focusMinutesToday = focusMinutesToday,
     streak = Streak(count = streakCount, best = bestStreak, restTickets = restTickets, lastDate = streakDate.toDate()),
+    flags = expansionFlags,
 )
 
 fun PlayerState.toEntity() = PlayerEntity(
@@ -46,6 +49,7 @@ fun PlayerState.toEntity() = PlayerEntity(
     bestStreak = streak.best,
     restTickets = streak.restTickets,
     streakDate = streak.lastDate?.toString(),
+    expansionFlags = flags,
 )
 
 private fun encodePauses(p: List<PauseInterval>) = p.joinToString(";") { "${it.startWallMs}-${it.endWallMs}" }
@@ -108,3 +112,11 @@ fun BuildingEntity.toDomain(): PlacedBuilding? =
     runCatching { BuildingType.valueOf(type) }.getOrNull()?.let { PlacedBuilding(id, it, x, y) }
 
 fun FocusEventEntity.toViolation() = Violation(packageName, startMs, endMs, Confidence.valueOf(confidence))
+
+fun TileEntity.toWorldTile() = WorldTile(
+    x = x,
+    y = y,
+    terrain = runCatching { Terrain.valueOf(terrain) }.getOrDefault(Terrain.GRASS),
+    owned = owned,
+    damaged = damaged,
+)

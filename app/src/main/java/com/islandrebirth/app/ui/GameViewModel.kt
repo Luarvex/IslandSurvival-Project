@@ -11,6 +11,8 @@ import com.islandrebirth.app.data.FocusSessionEntity
 import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.data.GameRepository
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.ClaimCheck
+import com.islandrebirth.app.domain.WorldTile
 import com.islandrebirth.app.domain.DailyQuests
 import com.islandrebirth.app.domain.QuestProgress
 import com.islandrebirth.app.domain.QuestType
@@ -90,6 +92,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val buildings: StateFlow<List<PlacedBuilding>> = repo.buildings.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val damaged: StateFlow<Set<Tile>> = repo.damagedTiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val blockedApps: StateFlow<List<BlockedAppEntity>> = repo.blockedApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val world: StateFlow<List<WorldTile>> = repo.world.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<Map<BuildingType, Int>> = repo.inventory.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -110,6 +113,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var movingId by mutableStateOf<Long?>(null); private set
     private val undoStack = ArrayDeque<UndoAction>()
     var canUndo by mutableStateOf(false); private set
+
+    // Territory
+    var expandMode by mutableStateOf(false); private set
 
     // Daily
     var daily by mutableStateOf<DailyUi?>(null); private set
@@ -184,6 +190,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val id = repo.insertSession(s)
             publish(s.copy(id = id))
             buildMode = false
+            expandMode = false
             screen = Screen.Home
         }
     }
@@ -273,7 +280,22 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Build mode --------------------------------------------------------------------
 
+    fun enterExpandMode() {
+        exitBuildMode()
+        expandMode = true
+    }
+
+    fun exitExpandMode() {
+        expandMode = false
+    }
+
+    private fun claim(x: Int, y: Int) = viewModelScope.launch {
+        val r = repo.claimTile(x, y, System.currentTimeMillis())
+        message = if (r.check == ClaimCheck.OK) "開拓了一塊${r.terrain?.label ?: "土地"}！" else r.check.message
+    }
+
     fun enterBuildMode() {
+        expandMode = false
         buildMode = true
         buildTool = BuildTool.PLACE
         movingId = null
@@ -302,6 +324,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onTileTap(x: Int, y: Int) {
+        if (expandMode) {
+            claim(x, y)
+            return
+        }
         if (!buildMode) return
         val at = buildings.value.firstOrNull { it.x == x && it.y == y }
         val nowMs = System.currentTimeMillis()

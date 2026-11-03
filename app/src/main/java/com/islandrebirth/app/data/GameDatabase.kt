@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LedgerEntity::class,
         InventoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -26,6 +26,14 @@ abstract class GameDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: GameDatabase? = null
+
+        /** v2 → v3: territory. Existing tiles stay owned; existing players get 3 flags. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tile` ADD COLUMN `owned` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `expansionFlags` INTEGER NOT NULL DEFAULT 3")
+            }
+        }
 
         /** v1 → v2: daily goal + streak columns, inventory table. Keeps every island. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -45,7 +53,7 @@ abstract class GameDatabase : RoomDatabase() {
 
         fun get(context: Context): GameDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GameDatabase::class.java, "island.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }

@@ -46,7 +46,7 @@ data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val 
 
 enum class PlaceCheck(val message: String) {
     OK("OK"),
-    OUT_OF_BOUNDS("超出島嶼範圍"),
+    OUT_OF_BOUNDS("這裡還不是你的領土"),
     OCCUPIED("這格已經有建築"),
     DAMAGED_TILE("這塊地焦黑了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
@@ -64,6 +64,9 @@ object IslandRules {
 
     fun inBounds(x: Int, y: Int): Boolean = x in 0 until SIZE && y in 0 until SIZE
 
+    /** On the player's land: the owned tiles when known, otherwise the starting 8×8. */
+    fun onLand(x: Int, y: Int, land: Set<Tile>?): Boolean = land?.contains(Tile(x, y)) ?: inBounds(x, y)
+
     private fun occupied(x: Int, y: Int, buildings: List<PlacedBuilding>, ignoreId: Long?): Boolean =
         buildings.any { it.id != ignoreId && it.x == x && it.y == y }
 
@@ -75,10 +78,11 @@ object IslandRules {
         damaged: Set<Tile>,
         coins: Int,
         level: Int = Int.MAX_VALUE,
+        land: Set<Tile>? = null,
     ): PlaceCheck = when {
         !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
         level < type.unlockLevel -> PlaceCheck.LOCKED
-        !inBounds(x, y) -> PlaceCheck.OUT_OF_BOUNDS
+        !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
         Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         coins < type.cost -> PlaceCheck.NOT_ENOUGH_COINS
@@ -93,10 +97,11 @@ object IslandRules {
         buildings: List<PlacedBuilding>,
         damaged: Set<Tile>,
         owned: Int,
+        land: Set<Tile>? = null,
     ): PlaceCheck = when {
         !type.collectible -> PlaceCheck.NOT_PURCHASABLE
         owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
-        !inBounds(x, y) -> PlaceCheck.OUT_OF_BOUNDS
+        !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
         Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         else -> PlaceCheck.OK
@@ -109,8 +114,9 @@ object IslandRules {
         y: Int,
         buildings: List<PlacedBuilding>,
         damaged: Set<Tile>,
+        land: Set<Tile>? = null,
     ): PlaceCheck = when {
-        !inBounds(x, y) -> PlaceCheck.OUT_OF_BOUNDS
+        !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, building.id) -> PlaceCheck.OCCUPIED
         Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         else -> PlaceCheck.OK

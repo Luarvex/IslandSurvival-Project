@@ -2,6 +2,11 @@ package com.islandrebirth.app.data
 
 import androidx.room.withTransaction
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.ClaimCheck
+import com.islandrebirth.app.domain.Terrain
+import com.islandrebirth.app.domain.Territory
+import com.islandrebirth.app.domain.World
+import com.islandrebirth.app.domain.WorldTile
 import com.islandrebirth.app.domain.DailyQuests
 import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.DayDigest
@@ -32,7 +37,8 @@ class GameRepository(private val db: GameDatabase) {
 
     val player: Flow<PlayerState> = dao.observePlayer().filterNotNull().map { it.toDomain() }
     val buildings: Flow<List<PlacedBuilding>> = dao.observeBuildings().map { list -> list.mapNotNull { it.toDomain() } }
-    val damagedTiles: Flow<Set<Tile>> = dao.observeTiles().map { t -> t.filter { it.damaged }.map { Tile(it.x, it.y) }.toSet() }
+    val damagedTiles: Flow<Set<Tile>> = dao.observeTiles().map { t -> t.filter { it.damaged && it.owned }.map { Tile(it.x, it.y) }.toSet() }
+    val world: Flow<List<WorldTile>> = dao.observeTiles().map { list -> list.map { it.toWorldTile() } }
     val blockedApps: Flow<List<BlockedAppEntity>> = dao.observeBlockedApps()
     val inventory: Flow<Map<BuildingType, Int>> = dao.observeInventory().map { list ->
         list.mapNotNull { e -> runCatching { BuildingType.valueOf(e.type) }.getOrNull()?.let { it to e.count } }.toMap()
@@ -50,6 +56,12 @@ class GameRepository(private val db: GameDatabase) {
             dao.insertBuilding(BuildingEntity(type = BuildingType.PALM.name, x = 1, y = 2, createdAtMs = nowMs))
             dao.insertBuilding(BuildingEntity(type = BuildingType.FLOWERS.name, x = 5, y = 4, createdAtMs = nowMs))
         }
+        // The unexplored world around the island (idempotent; also fills in upgraded saves).
+        dao.insertTiles(
+            World.allTiles().filter { !World.isStart(it.x, it.y) }.map {
+                TileEntity(it.x, it.y, terrain = World.terrainAt(it.x, it.y).name, damaged = false, owned = false)
+            },
+        )
     }
 
     suspend fun currentPlayer(): PlayerState? = dao.player()?.toDomain()
@@ -107,8 +119,8 @@ class GameRepository(private val db: GameDatabase) {
             player = player,
             today = today,
             nowMs = nowMs,
-            damagedTiles = tiles.filter { it.damaged }.map { Tile(it.x, it.y) },
-            intactTiles = tiles.filter { !it.damaged }.map { Tile(it.x, it.y) },
+            damagedTiles = tiles.filter { it.damaged && it.owned }.map { Tile(it.x, it.y) },
+            intactTiles = tiles.filter { !it.damaged && it.owned }.map { Tile(it.x, it.y) },
             random = Random(sessionId * 31 + session.wallStartMs),
         )
 
@@ -154,6 +166,8 @@ class GameRepository(private val db: GameDatabase) {
         return Triple(p, b, d)
     }
 
+    private suspend fun ownedLand(): Set<Tile> = dao.tiles().filter { it.owned }.map { Tile(it.x, it.y) }.toSet()
+
     private suspend fun spend(p: PlayerState, amount: Int, reason: String, nowMs: Long) {
         if (amount == 0) return
         dao.insertLedger(
@@ -167,7 +181,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun place(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = db.withTransaction {
         val (p, b, d) = islandState()
-        val check = IslandRules.checkPlace(type, x, y, b, d, p.coins, Progression.levelFor(p.xp))
+        val check = IslandRules.checkPlace(type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand())
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
         spend(p, type.cost, "BUY_${type.name}", nowMs)
         val id = dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs))
@@ -177,7 +191,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun move(id: Long, x: Int, y: Int): PlaceCheck = db.withTransaction {
         val (_, b, d) = islandState()
         val building = b.firstOrNull { it.id == id } ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
-        val check = IslandRules.checkMove(building, x, y, b, d)
+        val check = IslandRules.checkMove(building, x, y, b, d, ownedLand())
         if (check == PlaceCheck.OK) {
             val e = dao.buildings().first { it.id == id }
             dao.updateBuilding(e.copy(x = x, y = y))
@@ -205,6 +219,7 @@ class GameRepository(private val db: GameDatabase) {
         val (p, b, d) = islandState()
         val owned = dao.inventory(type.name)?.count ?: 0
         val check = when {
+            Tile(x, y) !in ownedLand() -> PlaceCheck.OUT_OF_BOUNDS
             b.any { it.x == x && it.y == y } -> PlaceCheck.OCCUPIED
             Tile(x, y) in d -> PlaceCheck.DAMAGED_TILE
             type.collectible && owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
@@ -230,7 +245,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun placeCollected(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = db.withTransaction {
         val (_, b, d) = islandState()
         val owned = dao.inventory(type.name)?.count ?: 0
-        val check = IslandRules.checkPlaceCollected(type, x, y, b, d, owned)
+        val check = IslandRules.checkPlaceCollected(type, x, y, b, d, owned, ownedLand())
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
         addInventory(type, -1, countAsObtained = false)
         dao.insertLedger(
@@ -311,13 +326,43 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimQuest(type: QuestType, today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         if (type !in DailyQuests.forDate(today)) return@withTransaction false
         if (!DailyQuests.progress(type, dayDigest(today)).done) return@withTransaction false
-        addCoins(type.reward, "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
+        val ok = addCoins(type.reward, "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
+        if (ok) addFlags(Territory.FLAGS_PER_QUEST, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
+        ok
     }
 
     suspend fun claimQuestBonus(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         val all = DailyQuests.forDate(today).all { dao.ledgerKeyCount("quest:$today:${it.name}") > 0 }
         if (!all) return@withTransaction false
-        addCoins(DailyQuests.ALL_DONE_BONUS, "QUEST_BONUS", "quest:$today:all", nowMs)
+        val ok = addCoins(DailyQuests.ALL_DONE_BONUS, "QUEST_BONUS", "quest:$today:all", nowMs)
+        if (ok) addFlags(Territory.FLAGS_ALL_QUESTS, "QUEST_BONUS", "quest-flag:$today:all", nowMs)
+        ok
+    }
+
+    private suspend fun addFlags(amount: Int, reason: String, key: String, nowMs: Long): Boolean {
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "FLAG", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
+        )
+        if (id == -1L) return false
+        val p = dao.player()!!.toDomain()
+        dao.updatePlayer(p.copy(flags = p.flags + amount).toEntity())
+        return true
+    }
+
+    data class ClaimResult(val check: ClaimCheck, val terrain: Terrain? = null)
+
+    /** Claims one unowned tile next to the territory for one flag. */
+    suspend fun claimTile(x: Int, y: Int, nowMs: Long): ClaimResult = db.withTransaction {
+        val p = dao.player()!!.toDomain()
+        val check = Territory.checkClaim(Tile(x, y), ownedLand(), p.flags)
+        if (check != ClaimCheck.OK) return@withTransaction ClaimResult(check)
+        dao.insertLedger(
+            LedgerEntity(currency = "FLAG", delta = -1, reason = "CLAIM_${x}_$y", sessionId = null,
+                idempotencyKey = "claim:$x:$y", createdAtMs = nowMs),
+        )
+        dao.setTileOwned(x, y)
+        dao.updatePlayer(p.copy(flags = p.flags - 1).toEntity())
+        ClaimResult(ClaimCheck.OK, World.terrainAt(x, y))
     }
 
     /** Opens today's chest once the daily goal is reached. Returns the item found, or null. */

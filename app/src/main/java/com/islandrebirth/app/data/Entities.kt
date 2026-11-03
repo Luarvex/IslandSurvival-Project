@@ -25,6 +25,8 @@ data class PlayerEntity(
     @ColumnInfo(defaultValue = "0") val bestStreak: Int = 0,
     @ColumnInfo(defaultValue = "1") val restTickets: Int = 1,
     val streakDate: String? = null,
+    // v3: territory
+    @ColumnInfo(defaultValue = "3") val expansionFlags: Int = 3,
 )
 
 @Entity(tableName = "focus_session", indices = [Index("status")])
@@ -97,6 +99,8 @@ data class TileEntity(
     val y: Int,
     val terrain: String = "GRASS",
     val damaged: Boolean = false,
+    // v3: tiles outside the territory exist too, unowned
+    @ColumnInfo(defaultValue = "1") val owned: Boolean = true,
 )
 
 /** Append-only ledger. The unique idempotency key prevents double rewards. */

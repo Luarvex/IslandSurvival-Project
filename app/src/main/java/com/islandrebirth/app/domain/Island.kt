@@ -58,13 +58,16 @@ enum class PlaceCheck(val message: String) {
 }
 
 object IslandRules {
-    const val SIZE = 8
+    /** Side of the starting island. It sits in the middle of the world, at [START_MIN]..[START_MAX]. */
+    const val SIZE = 3
+    const val START_MIN = 3
+    const val START_MAX = START_MIN + SIZE - 1
     const val REPAIR_COST = 50
-    val HUT_START = Tile(3, 3)
+    val HUT_START = Tile(4, 4)
 
-    fun inBounds(x: Int, y: Int): Boolean = x in 0 until SIZE && y in 0 until SIZE
+    fun inBounds(x: Int, y: Int): Boolean = x in START_MIN..START_MAX && y in START_MIN..START_MAX
 
-    /** On the player's land: the owned tiles when known, otherwise the starting 8×8. */
+    /** On the player's land: the owned tiles when known, otherwise the starting 3×3. */
     fun onLand(x: Int, y: Int, land: Set<Tile>?): Boolean = land?.contains(Tile(x, y)) ?: inBounds(x, y)
 
     private fun occupied(x: Int, y: Int, buildings: List<PlacedBuilding>, ignoreId: Long?): Boolean =
@@ -134,7 +137,7 @@ object IslandRules {
         else -> PlaceCheck.OK
     }
 
-    fun allTiles(): List<Tile> = (0 until SIZE).flatMap { y -> (0 until SIZE).map { x -> Tile(x, y) } }
+    fun allTiles(): List<Tile> = (START_MIN..START_MAX).flatMap { y -> (START_MIN..START_MAX).map { x -> Tile(x, y) } }
 }
 
 object Progression {

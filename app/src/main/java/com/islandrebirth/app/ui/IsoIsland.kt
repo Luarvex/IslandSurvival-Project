@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.EconomyRules
+import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.PlacedBuilding
 import com.islandrebirth.app.domain.Terrain
 import com.islandrebirth.app.domain.Tile
@@ -52,7 +53,8 @@ class IsoCameraState {
         if (viewport.width == 0) return
         val w = viewport.width / World.SIZE.toFloat()
         scale = DEFAULT_SCALE
-        val focus = Offset(0f, 7 * w / 4f - w * 0.22f) // centre of the starting island
+        val c = IslandRules.START_MIN + IslandRules.START_MAX // x + y of the starting island's centre
+        val focus = Offset(0f, c * w / 4f - w * 0.22f)
         pan = Offset(viewport.width / 2f, viewport.height / 2f) - focus * scale
     }
 

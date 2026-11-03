@@ -20,8 +20,8 @@ data class WorldTile(
 }
 
 /**
- * A 16×16 world. The starting 8×8 island sits at 0..7 so existing saves keep their
- * coordinates; the unexplored land around it spans −4..11.
+ * A 16×16 world spanning −4..11. New players start on a 3×3 island in the middle (3..5).
+ * Older saves started on an 8×8 island at 0..7; those tiles stay owned.
  */
 object World {
     const val MIN = -4
@@ -30,7 +30,7 @@ object World {
 
     fun inWorld(x: Int, y: Int): Boolean = x in MIN..MAX && y in MIN..MAX
 
-    fun isStart(x: Int, y: Int): Boolean = x in 0 until IslandRules.SIZE && y in 0 until IslandRules.SIZE
+    fun isStart(x: Int, y: Int): Boolean = IslandRules.inBounds(x, y)
 
     fun allTiles(): List<Tile> = (MIN..MAX).flatMap { y -> (MIN..MAX).map { x -> Tile(x, y) } }
 

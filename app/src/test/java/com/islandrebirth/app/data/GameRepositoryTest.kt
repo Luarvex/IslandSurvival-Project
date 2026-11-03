@@ -87,15 +87,15 @@ class GameRepositoryTest {
     @Test
     fun `building purchases are atomic and validated`() = runBlocking {
         val start = repo.player.first().coins
-        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 0, 0, t0.wallMs).check)
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 3, 3, t0.wallMs).check)
         assertEquals(start - BuildingType.PALM.cost, repo.player.first().coins)
-        assertEquals(PlaceCheck.OCCUPIED, repo.place(BuildingType.ROCK, 0, 0, t0.wallMs).check)
-        assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.ROCK, 8, 8, t0.wallMs).check)
-        assertEquals(PlaceCheck.LOCKED, repo.place(BuildingType.WELL, 7, 7, t0.wallMs).check) // Lv5 item at Lv1
+        assertEquals(PlaceCheck.OCCUPIED, repo.place(BuildingType.ROCK, 3, 3, t0.wallMs).check)
+        assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.ROCK, 0, 0, t0.wallMs).check)
+        assertEquals(PlaceCheck.LOCKED, repo.place(BuildingType.WELL, 5, 5, t0.wallMs).check) // Lv5 item at Lv1
         assertEquals(start - BuildingType.PALM.cost, repo.player.first().coins)
 
-        val palm = repo.buildings.first().first { it.x == 0 && it.y == 0 }
-        assertEquals(PlaceCheck.OK, repo.move(palm.id, 7, 7))
+        val palm = repo.buildings.first().first { it.x == 3 && it.y == 3 }
+        assertEquals(PlaceCheck.OK, repo.move(palm.id, 5, 5))
         assertEquals(start - BuildingType.PALM.cost, repo.player.first().coins) // moving is free
         assertEquals(PlaceCheck.OK, repo.remove(palm.id, t0.wallMs))
         assertEquals(start - BuildingType.PALM.cost + BuildingType.PALM.cost / 2, repo.player.first().coins)
@@ -145,7 +145,7 @@ class GameRepositoryTest {
         val morning = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         completeSession(45, morning)
         completeSession(25, morning + 60 * 60_000L)
-        repo.place(BuildingType.PALM, 0, 0, morning + 2 * 60 * 60_000L)
+        repo.place(BuildingType.PALM, 3, 3, morning + 2 * 60 * 60_000L)
         val digest = repo.dayDigest(today)
         val done = quests.filter { DailyQuests.progress(it, digest).done }
         assertTrue(done.isNotEmpty())
@@ -160,23 +160,23 @@ class GameRepositoryTest {
     fun `the world surrounds the island and grows one flag at a time`() = runBlocking {
         val world = repo.world.first()
         assertEquals(256, world.size)
-        assertEquals(64, world.count { it.owned })
+        assertEquals(9, world.count { it.owned })
         assertEquals(Territory.START_FLAGS, repo.player.first().flags)
 
-        assertEquals(ClaimCheck.NOT_ADJACENT, repo.claimTile(-2, 0, t0.wallMs).check)
-        val r = repo.claimTile(-1, 0, t0.wallMs)
+        assertEquals(ClaimCheck.NOT_ADJACENT, repo.claimTile(1, 4, t0.wallMs).check)
+        val r = repo.claimTile(2, 4, t0.wallMs)
         assertEquals(ClaimCheck.OK, r.check)
-        assertEquals(ClaimCheck.ALREADY_OWNED, repo.claimTile(-1, 0, t0.wallMs).check)
+        assertEquals(ClaimCheck.ALREADY_OWNED, repo.claimTile(2, 4, t0.wallMs).check)
         assertEquals(Territory.START_FLAGS - 1, repo.player.first().flags)
-        assertTrue(repo.world.first().single { it.x == -1 && it.y == 0 }.owned)
+        assertTrue(repo.world.first().single { it.x == 2 && it.y == 4 }.owned)
 
         // New land can be built on; the land beyond it still can't.
-        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, -1, 0, t0.wallMs).check)
-        assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.PALM, -2, 0, t0.wallMs).check)
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 2, 4, t0.wallMs).check)
+        assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.PALM, 1, 4, t0.wallMs).check)
 
-        repo.claimTile(-2, 0, t0.wallMs)
-        repo.claimTile(-3, 0, t0.wallMs)
-        assertEquals(ClaimCheck.NO_FLAGS, repo.claimTile(-4, 0, t0.wallMs).check)
+        repo.claimTile(1, 4, t0.wallMs)
+        repo.claimTile(0, 4, t0.wallMs)
+        assertEquals(ClaimCheck.NO_FLAGS, repo.claimTile(-1, 4, t0.wallMs).check)
     }
 
     @Test
@@ -184,7 +184,7 @@ class GameRepositoryTest {
         val morning = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         completeSession(45, morning)
         completeSession(25, morning + 60 * 60_000L)
-        repo.place(BuildingType.PALM, 0, 0, morning + 2 * 60 * 60_000L)
+        repo.place(BuildingType.PALM, 3, 3, morning + 2 * 60 * 60_000L)
         val digest = repo.dayDigest(today)
         val done = DailyQuests.forDate(today).filter { DailyQuests.progress(it, digest).done }
         val flags = repo.player.first().flags
@@ -194,9 +194,9 @@ class GameRepositoryTest {
 
     @Test
     fun `clear all resets to a fresh island`() = runBlocking {
-        repo.place(BuildingType.PALM, 0, 0, t0.wallMs)
+        repo.place(BuildingType.PALM, 3, 3, t0.wallMs)
         repo.clearAll(t0.wallMs)
         assertEquals(EconomyRules.START_COINS, repo.player.first().coins)
-        assertTrue(repo.buildings.first().none { it.x == 0 && it.y == 0 })
+        assertTrue(repo.buildings.first().none { it.x == 3 && it.y == 3 })
     }
 }

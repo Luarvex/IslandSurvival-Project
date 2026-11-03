@@ -114,11 +114,11 @@ class DailyTest {
 
     @Test
     fun `level gates the shop and collected items are placed from the collection`() {
-        assertEquals(PlaceCheck.LOCKED, IslandRules.checkPlace(BuildingType.WELL, 1, 1, emptyList(), emptySet(), 999, level = 4))
-        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.WELL, 1, 1, emptyList(), emptySet(), 999, level = 5))
-        assertEquals(PlaceCheck.NOT_IN_COLLECTION, IslandRules.checkPlaceCollected(BuildingType.SHELL, 1, 1, emptyList(), emptySet(), 0))
-        assertEquals(PlaceCheck.OK, IslandRules.checkPlaceCollected(BuildingType.SHELL, 1, 1, emptyList(), emptySet(), 1))
-        assertEquals(PlaceCheck.NOT_PURCHASABLE, IslandRules.checkPlaceCollected(BuildingType.PALM, 1, 1, emptyList(), emptySet(), 1))
+        assertEquals(PlaceCheck.LOCKED, IslandRules.checkPlace(BuildingType.WELL, 4, 4, emptyList(), emptySet(), 999, level = 4))
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.WELL, 4, 4, emptyList(), emptySet(), 999, level = 5))
+        assertEquals(PlaceCheck.NOT_IN_COLLECTION, IslandRules.checkPlaceCollected(BuildingType.SHELL, 4, 4, emptyList(), emptySet(), 0))
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlaceCollected(BuildingType.SHELL, 4, 4, emptyList(), emptySet(), 1))
+        assertEquals(PlaceCheck.NOT_PURCHASABLE, IslandRules.checkPlaceCollected(BuildingType.PALM, 4, 4, emptyList(), emptySet(), 1))
         assertEquals(0, IslandRules.removeRefund(BuildingType.SHELL))
     }
 }

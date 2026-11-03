@@ -53,8 +53,8 @@ class GameRepository(private val db: GameDatabase) {
             dao.insertTiles(IslandRules.allTiles().map { TileEntity(it.x, it.y) })
             val hut = IslandRules.HUT_START
             dao.insertBuilding(BuildingEntity(type = BuildingType.HUT.name, x = hut.x, y = hut.y, createdAtMs = nowMs))
-            dao.insertBuilding(BuildingEntity(type = BuildingType.PALM.name, x = 1, y = 2, createdAtMs = nowMs))
-            dao.insertBuilding(BuildingEntity(type = BuildingType.FLOWERS.name, x = 5, y = 4, createdAtMs = nowMs))
+            dao.insertBuilding(BuildingEntity(type = BuildingType.PALM.name, x = 3, y = 5, createdAtMs = nowMs))
+            dao.insertBuilding(BuildingEntity(type = BuildingType.FLOWERS.name, x = 5, y = 3, createdAtMs = nowMs))
         }
         // The unexplored world around the island (idempotent; also fills in upgraded saves).
         dao.insertTiles(

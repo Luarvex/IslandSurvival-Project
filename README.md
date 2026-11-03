@@ -5,6 +5,49 @@
 - 計畫書：[`docs/PLAN.md`](docs/PLAN.md)（v3.2 完整版）
 - 版本：`0.6.0`（MVP + 封鎖模式 + 每日潮汐 + 3D 領土擴張 + 新介面，可試玩）
 - 設計系統：[`docs/DESIGN.md`](docs/DESIGN.md)
+- 下載：[Releases](https://github.com/fyi100630/game/releases)（測試版 APK）
+
+## 截圖
+
+底部 5 個分頁：島嶼、今日、專注、收藏、設定。
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/island.png" width="180" alt="島嶼分頁：3D 等角島嶼地圖"><br>島嶼</td>
+    <td align="center"><img src="docs/screenshots/today.png" width="180" alt="今日分頁：今日目標、連續天數、今日任務"><br>今日</td>
+    <td align="center"><img src="docs/screenshots/focus.png" width="180" alt="專注分頁：選擇時長與封印 App"><br>專注</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/collection.png" width="180" alt="收藏分頁：領土與建築圖鑑"><br>收藏</td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="180" alt="設定分頁：每日目標、封鎖與權限"><br>設定</td>
+    <td align="center"><img src="docs/screenshots/shield.png" width="180" alt="封印畫面：蓋在被封印的 App 上"><br>封印畫面</td>
+  </tr>
+</table>
+
+專注流程與島嶼操作：
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/running.png" width="180" alt="專注中：倒數圈與暫停按鈕"><br>專注中</td>
+    <td align="center"><img src="docs/screenshots/result.png" width="180" alt="結算：經驗、金幣、HP 與今日進度"><br>結算</td>
+    <td align="center"><img src="docs/screenshots/expand.png" width="180" alt="開拓模式：相鄰土地插旗閃爍"><br>開拓領土</td>
+    <td align="center"><img src="docs/screenshots/build.png" width="180" alt="建造模式：商店與收藏面板"><br>建造</td>
+  </tr>
+</table>
+
+深色主題（跟隨手機設定）：
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/dark-island.png" width="150" alt="深色主題：島嶼"><br>島嶼</td>
+    <td align="center"><img src="docs/screenshots/dark-today.png" width="150" alt="深色主題：今日"><br>今日</td>
+    <td align="center"><img src="docs/screenshots/dark-focus.png" width="150" alt="深色主題：專注"><br>專注</td>
+    <td align="center"><img src="docs/screenshots/dark-collection.png" width="150" alt="深色主題：收藏"><br>收藏</td>
+    <td align="center"><img src="docs/screenshots/dark-settings.png" width="150" alt="深色主題：設定"><br>設定</td>
+  </tr>
+</table>
+
+截圖由自動化 UI 測試（Robolectric）產生；測試環境沒有安裝 Instagram，所以封印畫面中間顯示的是替代字母，實機上會是 App 的圖示。
 
 ## 玩法
 
@@ -39,9 +82,10 @@ app/src/main/java/com/islandrebirth/app/
   domain/    純 Kotlin 規則：計時狀態機、違規判定、結算、島嶼規則（可單元測試）
   data/      Room 實體、DAO、Repository（冪等結算、交易）
   platform/  UsageStats、App 清單、完成鬧鐘與通知
-  ui/        Compose 畫面與像素島嶼渲染
+  ui/        Compose 畫面（5 個分頁）、3D 等角地圖、封印畫面、設計系統
 app/src/test/  domain 測試、Room 測試、Robolectric UI 流程測試
 app/schemas/   Room schema 匯出（供日後 migration）
+docs/          計畫書、設計系統、截圖
 ```
 
 ## 權限

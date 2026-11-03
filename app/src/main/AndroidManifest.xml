@@ -37,14 +37,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ui.BlockActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:screenOrientation="portrait"
-            android:taskAffinity="com.islandrebirth.app.block" />
-
         <receiver
             android:name=".platform.FocusAlarmReceiver"
             android:exported="false" />

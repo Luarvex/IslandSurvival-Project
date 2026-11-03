@@ -10,7 +10,6 @@ import com.islandrebirth.app.data.BlockedAppEntity
 import com.islandrebirth.app.data.FocusSessionEntity
 import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.data.GameRepository
-import com.islandrebirth.app.domain.BlockState
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusSession
@@ -24,7 +23,7 @@ import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.domain.Violation
 import com.islandrebirth.app.domain.ViolationJudge
 import com.islandrebirth.app.platform.AndroidTimeSource
-import com.islandrebirth.app.platform.BlockStateStore
+import com.islandrebirth.app.platform.FocusSync
 import com.islandrebirth.app.platform.BlockerStatus
 import com.islandrebirth.app.platform.DevPrefs
 import com.islandrebirth.app.platform.FocusNotifications
@@ -64,7 +63,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val usage = UsageAccess(app)
     private val dev = DevPrefs(app)
     private val sessionLock = Mutex()
-    private val blockStore = BlockStateStore(app)
 
     val player: StateFlow<PlayerState?> = repo.player.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val buildings: StateFlow<List<PlacedBuilding>> = repo.buildings.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -144,14 +142,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun tick() {
         val s = active ?: return
         val n = FocusEngine.normalize(s, time.now())
-        if (n != s) {
-            viewModelScope.launch {
-                sessionLock.withLock {
-                    repo.saveSession(n)
-                    if (n.status.isTerminal) settleLocked(n, showResult = true) else publish(n)
-                }
-            }
-        }
+        if (n != s) refresh()
     }
 
     fun startFocus(minutes: Int) = viewModelScope.launch {
@@ -162,24 +153,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val id = repo.insertSession(s)
             publish(s.copy(id = id))
             buildMode = false
-            FocusNotifications.scheduleCompletion(getApplication(), now.wallMs + s.targetMs)
             screen = Screen.Home
         }
     }
 
-    fun pause() = mutate { s, now ->
-        FocusEngine.pause(s, now).also {
-            if (it.status == FocusStatus.PAUSED) FocusNotifications.cancelCompletion(getApplication())
-        }
-    }
+    fun pause() = mutate { s, now -> FocusEngine.pause(s, now) }
 
-    fun resume() = mutate { s, now ->
-        FocusEngine.resume(s, now).also {
-            if (it.status.isActive) {
-                FocusNotifications.scheduleCompletion(getApplication(), now.wallMs + FocusEngine.remainingMs(it, now))
-            }
-        }
-    }
+    fun resume() = mutate { s, now -> FocusEngine.resume(s, now) }
 
     fun abandon() = mutate { s, now -> FocusEngine.abandon(s, now) }
 
@@ -187,8 +167,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun mutate(op: (FocusSession, TimeReading) -> FocusSession) = viewModelScope.launch {
         sessionLock.withLock {
-            val s = active ?: return@withLock
-            val n = op(s, time.now())
+            // Re-read: the shield may have paused the session while we were in the background.
+            val s = repo.activeSession() ?: active ?: return@withLock
+            val n = op(FocusEngine.normalize(s, time.now()), time.now())
             repo.saveSession(n)
             if (n.status.isTerminal) settleLocked(n, showResult = true) else publish(n)
         }
@@ -226,7 +207,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun syncBlocker() {
-        blockStore.write(BlockState.from(active, repo.blockedPackages(), time.now()))
+        FocusSync.apply(getApplication(), active, repo.blockedPackages(), time.now())
     }
 
     fun blockerSettingsIntent() = BlockerStatus.settingsIntent()

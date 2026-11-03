@@ -114,6 +114,14 @@ object FocusEngine {
     fun remainingMs(s: FocusSession, now: TimeReading): Long =
         (s.targetMs - activeMs(s, now)).coerceAtLeast(0)
 
+    /** How much longer the current pause can last before it auto-resumes (0 when running). */
+    fun pauseLeftNowMs(s: FocusSession, now: TimeReading): Long =
+        if (s.status == FocusStatus.PAUSED) (pauseBudgetLeftMs(s) - openPauseMs(s, now)).coerceAtLeast(0) else 0
+
+    /** Time until the session would complete if left alone (a running pause included). */
+    fun projectedEndInMs(s: FocusSession, now: TimeReading): Long =
+        if (s.status.isActive) pauseLeftNowMs(s, now) + remainingMs(s, now) else 0
+
     /**
      * Brings a stored session up to date: detects reboot / clock changes, auto-resumes a pause
      * whose budget ran out, and completes the session when the target is reached.

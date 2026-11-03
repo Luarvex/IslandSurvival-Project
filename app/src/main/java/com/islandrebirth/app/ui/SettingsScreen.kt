@@ -92,7 +92,7 @@ fun SettingsScreen(vm: GameViewModel) {
                 listOf(
                     "這個 App 沒有網路權限，資料不會離開你的手機。",
                     "只會讀取「黑名單 App 何時在前景」的時間，不讀內容、訊息、密碼或畫面。",
-                    "封鎖模式只知道「哪個 App 跑到前景」，只在專注進行中擋下你選的 App。",
+                    "封鎖模式只知道「哪個 App 跑到前景」，只在專注進行中，在你選的 App 上蓋一層封印畫面。",
                     "解除安裝或按下方按鈕即可刪除全部資料。",
                 ).forEach { Text("• $it", fontSize = 13.sp, color = IslandColors.TextDim) }
             }

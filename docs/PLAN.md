@@ -1,7 +1,7 @@
 # 孤島重生計畫｜Agent 開發計畫書 v1.1
 
 > Android 專注 × 生存建造 RPG。v1.1 由 v1.0 修訂，修正規則漏洞並改採「結算時回頭查」的違規偵測。
-> 文件日期：2026-11-03｜狀態：P0 完成、P1 MVP 可試玩（`0.2.0`：加入封鎖模式）
+> 文件日期：2026-11-03｜狀態：P0 完成、P1 MVP 可試玩（`0.3.0`：封鎖改為封印畫面）
 
 ---
 
@@ -76,14 +76,18 @@
 4. 只讀套件名稱與時間戳，不讀內容。沒有授權、未設黑名單、查詢失敗 → 標示「未監測」，不扣 HP。
 5. 偵測是**備援**：沒開封鎖模式、或封鎖漏網時才用得到。
 
-## 4b. 封鎖模式（v0.2 新增）
+## 4b. 封鎖模式（v0.3 改版）
 
 - 選用的 AccessibilityService，只訂閱 `TYPE_WINDOW_STATE_CHANGED`，`canRetrieveWindowContent=false`：只知道哪個 App 到前景，不讀畫面內容。
-- 只在 `RUNNING` 時封鎖；`PAUSED` 是允許的休息，不封鎖。
-- 被擋下時：回到桌面 → 顯示攔截畫面（剩餘時間、「回到專注」、「回主畫面」），記一筆 `BLOCKED` 事件，**不扣 HP**（擋下來就是成功）。
-- 服務不查資料庫做判斷：ViewModel 在狀態變化時寫入 `BlockState`（sessionId、封印清單、單調／牆鐘截止時間、bootCount）到 SharedPreferences；判斷邏輯 `BlockPolicy` 為純函式並有單元測試。
+- **不自動關閉 App**：封印的 App 到前景時，以 `TYPE_ACCESSIBILITY_OVERLAY` 全螢幕「封印畫面」蓋在上面（不需要「顯示在其他 App 上層」權限）。由使用者選擇：
+  - 「關閉 {App}」：回到桌面（返回鍵同效果）。
+  - 「暫停專注來使用」：直接在封印畫面暫停（沿用每場 2 次、合計 5 分鐘的規則）；暫停額度用完會自動恢復封印，不需要孤島重生在前景。
+  - 「回到孤島重生」。
+- 封印畫面會在以下情況消失：切到其他非封印 App／桌面、打開孤島重生、專注結束。通知欄、鍵盤、App 的 Toast 不會讓它消失。
+- 每次出現記一筆 `BLOCKED` 事件，**不扣 HP**，結算頁顯示「幫你擋下了 N 次」。
+- 服務不查資料庫做判斷：ViewModel／封印畫面在狀態變化時寫入 `BlockState`（sessionId、封印清單、截止時間、暫停截止時間、bootCount）到 SharedPreferences；`BlockPolicy` 為純函式並有單元測試。
 - 開啟前顯示用途說明（prominent disclosure）。Android 13+ 側載 App 需先在「App 資訊 → ⋮ → 允許受限制的設定」才能開啟。
-- 上架風險：Google Play 對非輔助用途的無障礙服務要求聲明與審核，可能被拒；屆時需評估改用 UsageStats 輪詢 + 前景服務 + 覆蓋畫面的替代方案。
+- 上架風險：Google Play 對非輔助用途的無障礙服務要求聲明與審核，可能被拒；屆時需評估改用 UsageStats 輪詢 + 前景服務 + `SYSTEM_ALERT_WINDOW` 覆蓋畫面的替代方案。
 
 ## 5. 經濟與 HP（試算初值）
 

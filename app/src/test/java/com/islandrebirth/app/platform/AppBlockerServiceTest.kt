@@ -1,19 +1,24 @@
 package com.islandrebirth.app.platform
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
-import androidx.test.core.app.ActivityScenario
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.domain.BlockState
 import com.islandrebirth.app.domain.FocusEngine
-import com.islandrebirth.app.ui.BlockActivity
+import com.islandrebirth.app.ui.IslandTheme
+import com.islandrebirth.app.ui.ShieldScreen
+import com.islandrebirth.app.ui.ShieldUiState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -28,10 +33,14 @@ class AppBlockerServiceTest {
     private val ig = "com.instagram.android"
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
     @Before
     fun setUp() {
         GameDatabase.resetForTests()
         ctx.deleteDatabase("island.db")
+        BlockStateStore(ctx).write(null)
     }
 
     private fun event(pkg: String, cls: String = "$pkg.MainActivity") =
@@ -47,52 +56,93 @@ class AppBlockerServiceTest {
         return s.id
     }
 
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private val services = mutableListOf<AppBlockerService>()
+    private fun newService() = Robolectric.setupService(AppBlockerService::class.java).also { services += it }
+
+    /** Remove shields so their animations don't keep later Compose tests busy. */
+    @org.junit.After
+    fun tearDown() {
+        services.forEach { it.overlay.hide(); it.onDestroy() }
+        idle()
+    }
+
     @Test
-    fun `opening a sealed app during focus shows the block screen and logs it once`() {
+    fun `sealed app gets a shield on top instead of being closed`() {
         val sessionId = startSession()
-        val service = Robolectric.setupService(AppBlockerService::class.java)
+        val service = newService()
 
         service.onAccessibilityEvent(event(ig))
-        service.onAccessibilityEvent(event(ig)) // same app, burst of window events
+        service.onAccessibilityEvent(event(ig)) // bursts of window events for one app
+        idle()
+        assertTrue(service.overlay.isShowing)
+        assertEquals(ig, service.overlay.shownFor)
+        // The app is not sent home and no activity is launched over it.
+        assertEquals(null, shadowOf(service).nextStartedActivity)
 
-        val started = shadowOf(service).nextStartedActivity
-        assertEquals(BlockActivity::class.java.name, started.component?.className)
-        assertEquals(ig, started.getStringExtra(BlockActivity.EXTRA_PACKAGE))
-
-        Thread.sleep(500) // the event is written on an IO coroutine
+        Thread.sleep(300)
+        idle()
         val events = runBlocking { GameDatabase.get(ctx).dao().events(sessionId) }
         assertEquals(1, events.count { it.type == "BLOCKED" && it.packageName == ig })
     }
 
     @Test
-    fun `other apps and idle state are never blocked`() {
-        val service = Robolectric.setupService(AppBlockerService::class.java)
-        service.onAccessibilityEvent(event(ig)) // no session
-        assertNull(shadowOf(service).nextStartedActivity)
-
+    fun `shield stays for system windows and leaves when another app comes up`() {
         startSession()
-        service.onAccessibilityEvent(event("com.android.chrome"))
-        assertNull(shadowOf(service).nextStartedActivity)
-
-        BlockStateStore(ctx).write(null) // paused or finished
+        val service = newService()
         service.onAccessibilityEvent(event(ig))
-        assertNull(shadowOf(service).nextStartedActivity)
+        idle()
+
+        service.onAccessibilityEvent(event("com.android.systemui", "android.widget.FrameLayout"))
+        assertTrue(service.overlay.isShowing)
+        service.onAccessibilityEvent(event(ig, "android.widget.Toast\$TN"))
+        assertTrue(service.overlay.isShowing)
+
+        service.onAccessibilityEvent(event("com.google.android.apps.nexuslauncher", "com.android.launcher3.Launcher"))
+        assertFalse(service.overlay.isShowing)
     }
 
     @Test
-    fun `block screen renders`() {
+    fun `opening our own app removes the shield`() {
         startSession()
-        val intent = Intent(ctx, BlockActivity::class.java).putExtra(BlockActivity.EXTRA_PACKAGE, ig)
-        ActivityScenario.launch<BlockActivity>(intent).use { sc ->
-            sc.onActivity { a ->
-                val dir = System.getenv("SCREENSHOT_DIR") ?: return@onActivity
-                shadowOf(android.os.Looper.getMainLooper()).idle()
-                val v = a.window.decorView
-                val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-                v.draw(android.graphics.Canvas(bmp))
-                File(dir).mkdirs()
-                File(dir, "7_blocked.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val service = newService()
+        service.onAccessibilityEvent(event(ig))
+        idle()
+        service.onAccessibilityEvent(event(ctx.packageName, "android.widget.FrameLayout")) // shield's own view
+        assertTrue(service.overlay.isShowing)
+        service.onAccessibilityEvent(event(ctx.packageName, "${ctx.packageName}.MainActivity"))
+        assertFalse(service.overlay.isShowing)
+    }
+
+    @Test
+    fun `nothing is shielded without a running session`() {
+        val service = newService()
+        service.onAccessibilityEvent(event(ig))
+        assertFalse(service.overlay.isShowing)
+    }
+
+    @Test
+    fun `shield screen renders`() {
+        compose.setContent {
+            IslandTheme {
+                ShieldScreen(
+                    state = ShieldUiState(
+                        appLabel = "Instagram", appIcon = null,
+                        focusRemainingMs = 18 * 60_000L + 42_000, targetMs = 25 * 60_000L,
+                        pausesLeft = 2, pauseBudgetLeftMs = 5 * 60_000L,
+                    ),
+                    onClose = {}, onPause = {}, onOpenIsland = {},
+                )
             }
         }
+        val dir = System.getenv("SCREENSHOT_DIR") ?: return
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        val v = compose.activity.window.decorView
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { v.draw(android.graphics.Canvas(bmp)) }
+        File(dir).mkdirs()
+        File(dir, "7_shield.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

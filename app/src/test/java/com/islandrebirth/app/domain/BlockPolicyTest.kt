@@ -50,11 +50,22 @@ class BlockPolicyTest {
     }
 
     @Test
-    fun `no block state while paused, finished or without a blacklist`() {
-        assertNull(BlockState.from(FocusEngine.pause(running, at(1 * min)), setOf(ig), at(2 * min)))
+    fun `no block state when finished, idle or without a blacklist`() {
         assertNull(BlockState.from(FocusEngine.abandon(running, at(1 * min)), setOf(ig), at(2 * min)))
         assertNull(BlockState.from(running, emptySet(), at(1 * min)))
         assertNull(BlockState.from(null, setOf(ig), at(1 * min)))
+    }
+
+    @Test
+    fun `a pause lifts the block until the pause budget runs out`() {
+        val paused = FocusEngine.pause(running, at(5 * min))
+        val st = BlockState.from(paused, setOf(ig), at(5 * min))!!
+        // 5 min pause budget: free until 10 min, then blocked again; session ends at 30 min.
+        assertFalse(BlockPolicy.shouldBlock(st, ig, null, own, at(9 * min)))
+        assertTrue(BlockPolicy.shouldBlock(st, ig, null, own, at(10 * min)))
+        assertTrue(BlockPolicy.isActive(st, at(29 * min)))
+        assertFalse(BlockPolicy.isActive(st, at(30 * min)))
+        assertEquals(20 * min, BlockPolicy.focusRemainingMs(st, at(6 * min)))
     }
 
     @Test

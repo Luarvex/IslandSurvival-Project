@@ -128,8 +128,8 @@ fun SetupScreen(vm: GameViewModel) {
 
             SectionCard("封鎖模式") {
                 if (vm.blockerEnabled) {
-                    Text("✅ 已開啟：專注中打開封印的 App 會立刻被擋下", color = IslandColors.HpOk)
-                    Text("暫停時不封鎖；需要用 App 請先按暫停。", color = IslandColors.TextDim, fontSize = 12.sp)
+                    Text("✅ 已開啟：專注中打開封印的 App 會被封印畫面蓋住", color = IslandColors.HpOk)
+                    Text("真的需要用時，可以直接在封印畫面上暫停專注（每場 2 次）。", color = IslandColors.TextDim, fontSize = 12.sp)
                 } else {
                     Text("⚠ 未開啟：封印的 App 還是打得開，只會在結束時檢查", color = IslandColors.Warn)
                     Button(onClick = { showBlockerInfo = true }) { Text("開啟封鎖模式") }
@@ -191,7 +191,7 @@ fun SetupScreen(vm: GameViewModel) {
                         "孤島重生會使用 Android 的「無障礙」權限來封鎖 App：\n\n" +
                             "• 只會知道「現在是哪個 App 跑到前景」\n" +
                             "• 不會讀取螢幕內容、文字、訊息或密碼\n" +
-                            "• 只在專注進行中封鎖你選的 App，平常不做任何事\n" +
+                            "• 只在專注進行中，在你選的 App 上蓋一層封印畫面；平常不做任何事\n" +
                             "• App 沒有網路權限，資料不會離開手機\n\n" +
                             "下一步會打開系統的無障礙設定，請找到「孤島重生：專注封鎖」並開啟。可以隨時關閉。",
                     )
@@ -339,7 +339,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         Text(
             when {
                 blocked.isEmpty() -> "沒有封印 App（只計時，不會扣 HP）"
-                vm.blockerEnabled && !paused -> "🔒 已封鎖 ${blocked.size} 個 App，打開會被擋下"
+                vm.blockerEnabled && !paused -> "🔒 已封印 ${blocked.size} 個 App，打開會看到封印畫面"
                 vm.blockerEnabled && paused -> "暫停中：封印的 App 暫時可以使用"
                 vm.hasUsageAccess -> "📵 已封印 ${blocked.size} 個 App，結束時會檢查（未開封鎖模式）"
                 else -> "未監測黑名單 App（只計時，不會扣 HP）"

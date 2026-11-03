@@ -7,6 +7,7 @@ import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.PauseInterval
 import com.islandrebirth.app.domain.PlacedBuilding
 import com.islandrebirth.app.domain.PlayerState
+import com.islandrebirth.app.domain.Streak
 import com.islandrebirth.app.domain.Violation
 import java.time.LocalDate
 
@@ -23,6 +24,9 @@ fun PlayerEntity.toDomain() = PlayerState(
     emergencyDate = emergencyDate.toDate(),
     emergencyCountToday = emergencyCountToday,
     lastDisasterAtMs = lastDisasterAtMs,
+    dailyGoalMinutes = dailyGoalMinutes,
+    focusMinutesToday = focusMinutesToday,
+    streak = Streak(count = streakCount, best = bestStreak, restTickets = restTickets, lastDate = streakDate.toDate()),
 )
 
 fun PlayerState.toEntity() = PlayerEntity(
@@ -36,6 +40,12 @@ fun PlayerState.toEntity() = PlayerEntity(
     emergencyDate = emergencyDate?.toString(),
     emergencyCountToday = emergencyCountToday,
     lastDisasterAtMs = lastDisasterAtMs,
+    dailyGoalMinutes = dailyGoalMinutes,
+    focusMinutesToday = focusMinutesToday,
+    streakCount = streak.count,
+    bestStreak = streak.best,
+    restTickets = streak.restTickets,
+    streakDate = streak.lastDate?.toString(),
 )
 
 private fun encodePauses(p: List<PauseInterval>) = p.joinToString(";") { "${it.startWallMs}-${it.endWallMs}" }

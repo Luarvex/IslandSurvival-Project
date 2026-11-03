@@ -1,5 +1,6 @@
 package com.islandrebirth.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -17,6 +18,13 @@ data class PlayerEntity(
     val emergencyDate: String?,
     val emergencyCountToday: Int,
     val lastDisasterAtMs: Long?,
+    // v2: daily goal and streak
+    @ColumnInfo(defaultValue = "60") val dailyGoalMinutes: Int = 60,
+    @ColumnInfo(defaultValue = "0") val focusMinutesToday: Int = 0,
+    @ColumnInfo(defaultValue = "0") val streakCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val bestStreak: Int = 0,
+    @ColumnInfo(defaultValue = "1") val restTickets: Int = 1,
+    val streakDate: String? = null,
 )
 
 @Entity(tableName = "focus_session", indices = [Index("status")])
@@ -101,4 +109,12 @@ data class LedgerEntity(
     val sessionId: Long?,
     val idempotencyKey: String,
     val createdAtMs: Long,
+)
+
+/** v2: decorations owned but not placed (daily chest, streak milestones). */
+@Entity(tableName = "inventory")
+data class InventoryEntity(
+    @PrimaryKey val type: String,
+    val count: Int,
+    val obtainedTotal: Int,
 )

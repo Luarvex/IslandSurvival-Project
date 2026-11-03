@@ -11,6 +11,11 @@ import com.islandrebirth.app.data.FocusSessionEntity
 import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.data.GameRepository
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.DailyQuests
+import com.islandrebirth.app.domain.QuestProgress
+import com.islandrebirth.app.domain.QuestType
+import com.islandrebirth.app.domain.Streak
+import com.islandrebirth.app.domain.StreakRules
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
@@ -51,6 +56,23 @@ sealed interface Screen {
 
 enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOVE("移除"), REPAIR("修復") }
 
+/** Everything the "today" card shows. */
+data class QuestUi(val progress: QuestProgress, val claimed: Boolean)
+
+data class DailyUi(
+    val today: LocalDate,
+    val goal: Int,
+    val minutes: Int,
+    val streak: Streak,
+    val chestOpened: Boolean,
+    val quests: List<QuestUi>,
+    val bonusClaimed: Boolean,
+) {
+    val goalReached: Boolean get() = minutes >= goal
+    val allQuestsClaimed: Boolean get() = quests.all { it.claimed }
+    val reachedToday: Boolean get() = StreakRules.reachedToday(streak, today)
+}
+
 private sealed interface UndoAction {
     data class Placed(val id: Long, val cost: Int) : UndoAction
     data class Moved(val id: Long, val fromX: Int, val fromY: Int) : UndoAction
@@ -68,6 +90,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val buildings: StateFlow<List<PlacedBuilding>> = repo.buildings.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val damaged: StateFlow<Set<Tile>> = repo.damagedTiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val blockedApps: StateFlow<List<BlockedAppEntity>> = repo.blockedApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val inventory: StateFlow<Map<BuildingType, Int>> = repo.inventory.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     var ready by mutableStateOf(false); private set
@@ -88,6 +111,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val undoStack = ArrayDeque<UndoAction>()
     var canUndo by mutableStateOf(false); private set
 
+    // Daily
+    var daily by mutableStateOf<DailyUi?>(null); private set
+    var chestReward by mutableStateOf<BuildingType?>(null)
+
     init {
         // Keep the blocker's snapshot in sync when the blacklist changes mid-session.
         viewModelScope.launch { repo.blockedApps.collect { syncBlocker() } }
@@ -95,6 +122,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             repo.ensureInitialized(System.currentTimeMillis())
             ready = true
             refresh()
+            refreshDaily()
         }
     }
 
@@ -103,7 +131,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         refreshPermissions()
-        if (ready) refresh()
+        if (ready) {
+            refresh()
+            refreshDaily()
+        }
     }
 
     fun refreshPermissions() {
@@ -194,6 +225,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
         FocusNotifications.cancelCompletion(getApplication())
         publish(null)
+        loadDaily() // before showing the result, so "today's progress" is already up to date
         if (showResult) screen = Screen.Result(s.id)
     }
 
@@ -276,9 +308,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             when (buildTool) {
                 BuildTool.PLACE -> {
-                    val r = repo.place(selectedType, x, y, nowMs)
-                    if (r.check == PlaceCheck.OK && r.buildingId != null) push(UndoAction.Placed(r.buildingId, selectedType.cost))
+                    val type = selectedType
+                    val r = if (type.collectible) repo.placeCollected(type, x, y, nowMs) else repo.place(type, x, y, nowMs)
+                    if (r.check == PlaceCheck.OK && r.buildingId != null) push(UndoAction.Placed(r.buildingId, type.cost))
                     report(r.check)
+                    if (r.check == PlaceCheck.OK) refreshDaily()
                 }
                 BuildTool.MOVE -> {
                     val moving = movingId
@@ -329,6 +363,59 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Daily -------------------------------------------------------------------------
+
+    /** Rolls the day over (resets today, settles the streak) and rebuilds the "today" card. */
+    fun refreshDaily() = viewModelScope.launch { loadDaily() }
+
+    private suspend fun loadDaily() {
+        val today = LocalDate.now()
+        val before = repo.currentPlayer() ?: return
+        val roll = StreakRules.rollover(before.streak, today)
+        val p = repo.rolloverDaily(today)
+        if (roll.broken) {
+            message = "連續天數中斷了（最佳紀錄 ${p.streak.best} 天），今天重新開始！"
+        } else if (roll.ticketsUsed > 0) {
+            message = "沒達成目標的 ${roll.ticketsUsed} 天用掉了休息券，連續天數保住了"
+        }
+        val digest = repo.dayDigest(today)
+        val claimed = repo.claimedToday(today)
+        daily = DailyUi(
+            today = today,
+            goal = p.dailyGoalMinutes,
+            minutes = p.focusMinutesToday,
+            streak = p.streak,
+            chestOpened = "chest:$today" in claimed,
+            quests = DailyQuests.forDate(today).map {
+                QuestUi(DailyQuests.progress(it, digest), "quest:$today:${it.name}" in claimed)
+            },
+            bonusClaimed = "quest:$today:all" in claimed,
+        )
+    }
+
+    fun claimQuest(type: QuestType) = viewModelScope.launch {
+        val d = daily ?: return@launch
+        if (repo.claimQuest(type, d.today, System.currentTimeMillis())) message = "任務完成！+${type.reward} 金幣"
+        refreshDaily()
+    }
+
+    fun claimQuestBonus() = viewModelScope.launch {
+        val d = daily ?: return@launch
+        if (repo.claimQuestBonus(d.today, System.currentTimeMillis())) message = "今日任務全清！+${DailyQuests.ALL_DONE_BONUS} 金幣"
+        refreshDaily()
+    }
+
+    fun openChest() = viewModelScope.launch {
+        val d = daily ?: return@launch
+        chestReward = repo.openChest(d.today, System.currentTimeMillis())
+        refreshDaily()
+    }
+
+    fun setDailyGoal(minutes: Int) = viewModelScope.launch {
+        repo.setDailyGoal(minutes, LocalDate.now())
+        refreshDaily()
+    }
+
     // ---- Settings ----------------------------------------------------------------------
 
     fun clearAllData() = viewModelScope.launch {
@@ -342,5 +429,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             screen = Screen.Home
             message = "所有資料已清除"
         }
+        refreshDaily()
     }
 }

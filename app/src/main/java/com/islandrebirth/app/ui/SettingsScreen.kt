@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islandrebirth.app.BuildConfigInfo
+import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.FocusStatus
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,6 +49,20 @@ fun SettingsScreen(vm: GameViewModel) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SectionCard("每日目標") {
+                val goal = vm.daily?.goal ?: DailyRules.DEFAULT_GOAL
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DailyRules.GOAL_OPTIONS.forEach { m ->
+                        FilterChip(selected = goal == m, onClick = { vm.setDailyGoal(m) }, label = { Text("$m") })
+                    }
+                }
+                Text(
+                    "每天專注達到目標，就能開寶箱、累積連續天數。目標內每分鐘 ${DailyRules.COINS_IN_GOAL} 金幣，" +
+                        "超過目標 ${DailyRules.COINS_OVER_GOAL} 金幣，超過兩倍不再給金幣：分散到每天比一次刷很久划算。",
+                    color = IslandColors.TextDim, fontSize = 12.sp,
+                )
+            }
+
             SectionCard("權限") {
                 PermissionRow("使用情況存取", vm.hasUsageAccess) { context.startActivity(vm.usageSettingsIntent()) }
                 PermissionRow("封鎖模式（無障礙）", vm.blockerEnabled) { context.startActivity(vm.blockerSettingsIntent()) }

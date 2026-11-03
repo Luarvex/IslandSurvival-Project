@@ -1,0 +1,177 @@
+package com.islandrebirth.app.domain
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.random.Random
+
+/**
+ * Daily pacing: a daily focus goal, diminishing returns past it, a forgiving streak,
+ * a daily chest and three daily quests. Goal: a reason to come back every day,
+ * without making one long binge day worth more than several normal days.
+ */
+object DailyRules {
+    val GOAL_OPTIONS = listOf(30, 45, 60, 90, 120)
+    const val DEFAULT_GOAL = 60
+
+    // Per focused minute, by how far into today's focus it falls.
+    const val COINS_IN_GOAL = 3 // [0, goal)
+    const val COINS_OVER_GOAL = 1 // [goal, 2 × goal)
+    const val COINS_FAR_OVER = 0 // ≥ 2 × goal
+    const val XP_PER_MIN = 2
+    const val XP_FAR_OVER = 1 // ≥ 2 × goal
+
+    const val CHEST_COINS = 40
+
+    data class FocusReward(val xp: Int, val coins: Int, val overGoal: Boolean, val farOver: Boolean)
+
+    /** Reward for [minutes] focused when [before] minutes were already focused today. */
+    fun focusReward(before: Int, minutes: Int, goal: Int): FocusReward {
+        if (minutes <= 0) return FocusReward(0, 0, false, false)
+        val end = before + minutes
+        fun overlap(lo: Int, hi: Int) = (minOf(end, hi) - maxOf(before, lo)).coerceAtLeast(0)
+        val inGoal = overlap(0, goal)
+        val over = overlap(goal, goal * 2)
+        val far = overlap(goal * 2, Int.MAX_VALUE)
+        return FocusReward(
+            xp = (inGoal + over) * XP_PER_MIN + far * XP_FAR_OVER,
+            coins = inGoal * COINS_IN_GOAL + over * COINS_OVER_GOAL + far * COINS_FAR_OVER,
+            overGoal = over > 0,
+            farOver = far > 0,
+        )
+    }
+}
+
+/** Streak of days on which the daily goal was reached. Rest tickets cover missed days. */
+data class Streak(
+    val count: Int = 0,
+    val best: Int = 0,
+    val restTickets: Int = StreakRules.START_TICKETS,
+    /** Last day counted: goal reached, or covered by a rest ticket. */
+    val lastDate: LocalDate? = null,
+)
+
+object StreakRules {
+    const val START_TICKETS = 1
+    const val MAX_TICKETS = 2
+    const val TICKET_EVERY = 7
+
+    /** Special buildings that can only be earned through streaks (each once). */
+    val MILESTONES: Map<Int, BuildingType> = linkedMapOf(
+        3 to BuildingType.CAMPFIRE,
+        7 to BuildingType.LIGHTHOUSE,
+        14 to BuildingType.WINDMILL,
+    )
+
+    data class Rollover(val streak: Streak, val ticketsUsed: Int, val broken: Boolean)
+
+    /**
+     * Settles the days between the last counted day and [today] (today itself is still open).
+     * Each missed day costs a rest ticket; not enough tickets → the streak restarts.
+     * Idempotent: running it twice on the same day changes nothing.
+     */
+    fun rollover(s: Streak, today: LocalDate): Rollover {
+        val last = s.lastDate ?: return Rollover(s, 0, false)
+        val missed = ChronoUnit.DAYS.between(last, today) - 1
+        if (missed <= 0) return Rollover(s, 0, false)
+        if (missed <= s.restTickets) {
+            return Rollover(s.copy(restTickets = s.restTickets - missed.toInt(), lastDate = today.minusDays(1)), missed.toInt(), false)
+        }
+        return Rollover(s.copy(count = 0, lastDate = null), 0, s.count > 0)
+    }
+
+    /** The daily goal was reached today. */
+    fun onGoalReached(s: Streak, today: LocalDate): Streak {
+        if (s.lastDate == today) return s
+        val count = s.count + 1
+        val tickets = if (count % TICKET_EVERY == 0) minOf(MAX_TICKETS, s.restTickets + 1) else s.restTickets
+        return s.copy(count = count, best = maxOf(s.best, count), restTickets = tickets, lastDate = today)
+    }
+
+    fun reachedToday(s: Streak, today: LocalDate) = s.lastDate == today
+
+    fun nextMilestone(count: Int): Pair<Int, BuildingType>? = MILESTONES.entries.firstOrNull { it.key > count }?.toPair()
+}
+
+/** Decorations from the daily chest. Probabilities are shown to the player. */
+object DriftLoot {
+    val TABLE: List<Pair<BuildingType, Int>> = listOf(
+        BuildingType.SHELL to 25,
+        BuildingType.STARFISH to 25,
+        BuildingType.CRAB to 20,
+        BuildingType.BOTTLE to 15,
+        BuildingType.FLAG to 10,
+        BuildingType.SANDCASTLE to 5,
+    )
+    private val total = TABLE.sumOf { it.second }
+
+    fun percent(type: BuildingType): Int = (TABLE.firstOrNull { it.first == type }?.second ?: 0) * 100 / total
+
+    fun roll(random: Random): BuildingType {
+        var r = random.nextInt(total)
+        for ((type, w) in TABLE) {
+            if (r < w) return type
+            r -= w
+        }
+        return TABLE.first().first
+    }
+}
+
+enum class QuestType(val title: String, val target: Int, val reward: Int) {
+    SESSION_25("完成一場 25 分鐘以上的專注", 1, 20),
+    SESSION_45("完成一場 45 分鐘以上的專注", 1, 30),
+    TWO_SESSIONS("完成 2 場專注", 2, 20),
+    TOTAL_45("今天累積專注 45 分鐘", 45, 20),
+    NO_PAUSE("完成一場不暫停、15 分鐘以上的專注", 1, 20),
+    MORNING("中午 12 點前完成一場專注", 1, 20),
+    NOT_BLOCKED("完成一場沒被封印畫面擋下的專注", 1, 20),
+    BUILD("在島上放一個新東西", 1, 15),
+}
+
+/** What happened today, enough to evaluate quests. */
+data class SessionDigest(
+    val completed: Boolean,
+    val targetMinutes: Int,
+    val pauseCount: Int,
+    val startHour: Int,
+    val blockedCount: Int,
+)
+
+data class DayDigest(val sessions: List<SessionDigest>, val focusMinutes: Int, val placed: Int)
+
+data class QuestProgress(val type: QuestType, val current: Int) {
+    val done: Boolean get() = current >= type.target
+    val shown: Int get() = minOf(current, type.target)
+}
+
+object DailyQuests {
+    const val PER_DAY = 3
+    const val ALL_DONE_BONUS = 40
+
+    /** Same three quests for everyone on a given date; never two of the same flavour. */
+    fun forDate(date: LocalDate): List<QuestType> {
+        val pool = QuestType.entries.shuffled(Random(date.toEpochDay() * 7919 + 17))
+        val picked = mutableListOf<QuestType>()
+        for (q in pool) {
+            if (picked.size == PER_DAY) break
+            val clash = (q == QuestType.SESSION_45 && QuestType.SESSION_25 in picked) ||
+                (q == QuestType.SESSION_25 && QuestType.SESSION_45 in picked)
+            if (!clash) picked += q
+        }
+        return picked
+    }
+
+    fun progress(type: QuestType, day: DayDigest): QuestProgress {
+        val done = day.sessions.filter { it.completed }
+        val value = when (type) {
+            QuestType.SESSION_25 -> done.count { it.targetMinutes >= 25 }
+            QuestType.SESSION_45 -> done.count { it.targetMinutes >= 45 }
+            QuestType.TWO_SESSIONS -> done.size
+            QuestType.TOTAL_45 -> day.focusMinutes
+            QuestType.NO_PAUSE -> done.count { it.pauseCount == 0 && it.targetMinutes >= 15 }
+            QuestType.MORNING -> done.count { it.startHour < 12 }
+            QuestType.NOT_BLOCKED -> done.count { it.blockedCount == 0 }
+            QuestType.BUILD -> day.placed
+        }
+        return QuestProgress(type, value)
+    }
+}

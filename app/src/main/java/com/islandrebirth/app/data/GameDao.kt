@@ -102,4 +102,29 @@ interface GameDao {
     /** Returns -1 when the idempotency key already exists. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLedger(l: LedgerEntity): Long
+
+    @Query("SELECT COUNT(*) FROM ledger WHERE idempotencyKey = :key")
+    suspend fun ledgerKeyCount(key: String): Int
+
+    @Query("SELECT idempotencyKey FROM ledger WHERE idempotencyKey LIKE :prefix || '%'")
+    suspend fun ledgerKeysWithPrefix(prefix: String): List<String>
+
+    @Query("SELECT COUNT(*) FROM ledger WHERE (reason LIKE 'BUY_%' OR reason LIKE 'PLACE_%') AND createdAtMs >= :fromMs AND createdAtMs < :toMs")
+    suspend fun placedBetween(fromMs: Long, toMs: Long): Int
+
+    @Query("SELECT * FROM focus_session WHERE settled = 1 AND wallStartMs >= :fromMs AND wallStartMs < :toMs ORDER BY wallStartMs")
+    suspend fun settledSessionsBetween(fromMs: Long, toMs: Long): List<FocusSessionEntity>
+
+    @Query("SELECT COUNT(*) FROM focus_event WHERE sessionId = :sessionId AND type = :type")
+    suspend fun eventCount(sessionId: Long, type: String): Int
+
+    // Inventory
+    @Query("SELECT * FROM inventory ORDER BY type")
+    fun observeInventory(): Flow<List<InventoryEntity>>
+
+    @Query("SELECT * FROM inventory WHERE type = :type")
+    suspend fun inventory(type: String): InventoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertInventory(e: InventoryEntity)
 }

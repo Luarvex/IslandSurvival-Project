@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islandrebirth.app.domain.Confidence
+import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusRules
@@ -174,8 +175,8 @@ fun SetupScreen(vm: GameViewModel) {
             }
 
             SectionCard("規則") {
-                RuleLine("✅ 完成：每分鐘 +${EconomyRules.XP_PER_MIN} XP、+${EconomyRules.COINS_PER_MIN} 金幣；15 分以上 HP +${EconomyRules.HP_COMPLETE_SHORT}，45 分以上 HP +${EconomyRules.HP_COMPLETE_LONG}")
-                RuleLine("🌅 每天第一次完成：+${EconomyRules.DAILY_FIRST_COMPLETION_COINS} 金幣、HP +${EconomyRules.HP_DAILY_FIRST_COMPLETION}")
+                RuleLine("✅ 完成：今日目標內每分鐘 +${DailyRules.COINS_IN_GOAL} 金幣、超過目標 +${DailyRules.COINS_OVER_GOAL}、超過兩倍不再給金幣；15 分以上 HP +${EconomyRules.HP_COMPLETE_SHORT}，45 分以上 HP +${EconomyRules.HP_COMPLETE_LONG}")
+                RuleLine("🌅 每天第一次完成：HP +${EconomyRules.HP_DAILY_FIRST_COMPLETION}；達成今日目標可開寶箱、延續連續天數")
                 RuleLine("⏸ 暫停：每場最多 ${FocusRules.MAX_PAUSES} 次、合計 ${FocusRules.PAUSE_BUDGET_MS / 60_000} 分鐘，超過自動繼續")
                 RuleLine("📵 黑名單 App 連續使用超過 ${ViolationJudge.GRACE_MS / 1000} 秒算違規：HP ${EconomyRules.HP_VIOLATION}（每場最多計 ${EconomyRules.MAX_PENALIZED_VIOLATIONS} 次）")
                 RuleLine("🏳 放棄：HP ${EconomyRules.HP_ABANDON}，已專注時間給一半 XP")
@@ -457,6 +458,20 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                 ResultRow("金幣", "${signed(s.coinsGained ?: 0)} 💰", IslandColors.Coin)
                 val hp = s.hpDelta ?: 0
                 ResultRow("HP", signed(hp), if (hp < 0) IslandColors.Hp else IslandColors.HpOk)
+            }
+
+            vm.daily?.let { d ->
+                SectionCard("今日進度") {
+                    Text(
+                        "${d.minutes} / ${d.goal} 分鐘" + if (d.goalReached) "  ✓ 已達成" else "（還差 ${d.goal - d.minutes} 分）",
+                        fontWeight = FontWeight.Bold,
+                        color = if (d.goalReached) IslandColors.HpOk else Color.White,
+                    )
+                    Text("🔥 連續 ${d.streak.count} 天", color = IslandColors.Warn, fontSize = 13.sp)
+                    if (d.goalReached && !d.chestOpened) {
+                        Text("回到島上打開今日寶箱吧！", color = IslandColors.Coin, fontSize = 13.sp)
+                    }
+                }
             }
 
             if (s.disaster) {

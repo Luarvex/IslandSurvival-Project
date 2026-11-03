@@ -7,18 +7,39 @@ enum class BuildingType(
     val cost: Int,
     val removable: Boolean = true,
     val purchasable: Boolean = true,
+    /** Level needed to buy it (shop items only). */
+    val unlockLevel: Int = 1,
 ) {
     HUT("島主小屋", 0, removable = false, purchasable = false),
+
+    // Shop
     PATH("石板路", 5),
     FENCE("木柵欄", 8),
     ROCK("岩石", 10),
     FLOWERS("花圃", 15),
     PALM("椰子樹", 20),
-    PINE("松樹", 25),
-    BENCH("長椅", 30),
-    LAMP("路燈", 40),
-    TENT("帳篷", 80),
-    WELL("水井", 120),
+    PINE("松樹", 25, unlockLevel = 2),
+    BENCH("長椅", 30, unlockLevel = 2),
+    LAMP("路燈", 40, unlockLevel = 3),
+    TENT("帳篷", 80, unlockLevel = 4),
+    WELL("水井", 120, unlockLevel = 5),
+
+    // Daily chest (drift items)
+    SHELL("貝殼", 0, purchasable = false),
+    STARFISH("海星", 0, purchasable = false),
+    CRAB("螃蟹", 0, purchasable = false),
+    BOTTLE("漂流瓶", 0, purchasable = false),
+    FLAG("小旗子", 0, purchasable = false),
+    SANDCASTLE("沙堡", 0, purchasable = false),
+
+    // Streak milestones
+    CAMPFIRE("營火", 0, purchasable = false),
+    LIGHTHOUSE("燈塔", 0, purchasable = false),
+    WINDMILL("風車", 0, purchasable = false),
+    ;
+
+    /** Owned in the collection and placed from it instead of being bought. */
+    val collectible: Boolean get() = !purchasable && removable
 }
 
 data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int)
@@ -32,6 +53,8 @@ enum class PlaceCheck(val message: String) {
     NOT_PURCHASABLE("這個建築不能購買"),
     NOT_REMOVABLE("島主小屋不能移除"),
     NOT_DAMAGED("這塊地沒有受損"),
+    LOCKED("等級不夠，還沒解鎖"),
+    NOT_IN_COLLECTION("收藏裡沒有這個了"),
 }
 
 object IslandRules {
@@ -51,12 +74,31 @@ object IslandRules {
         buildings: List<PlacedBuilding>,
         damaged: Set<Tile>,
         coins: Int,
+        level: Int = Int.MAX_VALUE,
     ): PlaceCheck = when {
         !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
+        level < type.unlockLevel -> PlaceCheck.LOCKED
         !inBounds(x, y) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
         Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         coins < type.cost -> PlaceCheck.NOT_ENOUGH_COINS
+        else -> PlaceCheck.OK
+    }
+
+    /** Placing a collected item costs nothing but one copy from the collection. */
+    fun checkPlaceCollected(
+        type: BuildingType,
+        x: Int,
+        y: Int,
+        buildings: List<PlacedBuilding>,
+        damaged: Set<Tile>,
+        owned: Int,
+    ): PlaceCheck = when {
+        !type.collectible -> PlaceCheck.NOT_PURCHASABLE
+        owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
+        !inBounds(x, y) -> PlaceCheck.OUT_OF_BOUNDS
+        occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
+        Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         else -> PlaceCheck.OK
     }
 
@@ -77,7 +119,8 @@ object IslandRules {
     fun checkRemove(building: PlacedBuilding): PlaceCheck =
         if (building.type.removable) PlaceCheck.OK else PlaceCheck.NOT_REMOVABLE
 
-    fun removeRefund(type: BuildingType): Int = type.cost / 2
+    /** Shop items refund half; collected items go back to the collection instead. */
+    fun removeRefund(type: BuildingType): Int = if (type.collectible) 0 else type.cost / 2
 
     fun checkRepair(tile: Tile, damaged: Set<Tile>, coins: Int): PlaceCheck = when {
         tile !in damaged -> PlaceCheck.NOT_DAMAGED

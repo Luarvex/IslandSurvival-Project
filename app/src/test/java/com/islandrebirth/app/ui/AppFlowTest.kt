@@ -82,13 +82,16 @@ class AppFlowTest {
         shot("4_result")
 
         rule.onNodeWithText("回到島嶼").performClick()
+        waitText("今日目標")
+        rule.onNodeWithText("今日任務").performScrollTo()
+        shot("4b_today")
         waitText("建造")
-        rule.onNodeWithText("🔨 建造").performClick()
+        rule.onNodeWithText("🔨 建造").performScrollTo().performClick()
         waitText("選一個建築")
         shot("5_build")
 
         rule.onNodeWithText("完成").performScrollTo().performClick()
-        rule.onNodeWithText("⚙ 設定與紀錄").performClick()
+        rule.onNodeWithText("⚙ 設定與紀錄").performScrollTo().performClick()
         waitText("最近紀錄")
         shot("6_settings")
     }

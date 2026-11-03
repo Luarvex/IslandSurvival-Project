@@ -1,0 +1,42 @@
+package com.islandrebirth.app.data
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class MigrationTest {
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), GameDatabase::class.java)
+
+    @Test
+    fun `v1 to v2 keeps the island and adds daily defaults`() {
+        helper.createDatabase("mig.db", 1).apply {
+            execSQL(
+                "INSERT INTO player (id, xp, hp, coins, createdAtMs, lastDailyBonusDate, focusCoinsDate, focusCoinsToday, " +
+                    "emergencyDate, emergencyCountToday, lastDisasterAtMs) VALUES (1, 250, 80, 345, 0, NULL, NULL, 0, NULL, 0, NULL)",
+            )
+            execSQL("INSERT INTO building (type, x, y, createdAtMs) VALUES ('PALM', 2, 2, 0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig.db", 2, true, GameDatabase.MIGRATION_1_2)
+
+        db.query("SELECT coins, xp, dailyGoalMinutes, focusMinutesToday, streakCount, restTickets, streakDate FROM player").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(345, c.getInt(0))
+            assertEquals(250, c.getInt(1))
+            assertEquals(60, c.getInt(2))
+            assertEquals(0, c.getInt(3))
+            assertEquals(0, c.getInt(4))
+            assertEquals(1, c.getInt(5))
+            assertTrue(c.isNull(6))
+        }
+        db.query("SELECT COUNT(*) FROM building").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM inventory").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+}

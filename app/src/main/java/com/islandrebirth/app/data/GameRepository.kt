@@ -2,6 +2,14 @@ package com.islandrebirth.app.data
 
 import androidx.room.withTransaction
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.DailyQuests
+import com.islandrebirth.app.domain.DailyRules
+import com.islandrebirth.app.domain.DayDigest
+import com.islandrebirth.app.domain.DriftLoot
+import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.Progression
+import com.islandrebirth.app.domain.QuestType
+import com.islandrebirth.app.domain.SessionDigest
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.PlaceCheck
@@ -13,7 +21,9 @@ import com.islandrebirth.app.domain.Violation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import kotlin.random.Random
 
@@ -24,6 +34,9 @@ class GameRepository(private val db: GameDatabase) {
     val buildings: Flow<List<PlacedBuilding>> = dao.observeBuildings().map { list -> list.mapNotNull { it.toDomain() } }
     val damagedTiles: Flow<Set<Tile>> = dao.observeTiles().map { t -> t.filter { it.damaged }.map { Tile(it.x, it.y) }.toSet() }
     val blockedApps: Flow<List<BlockedAppEntity>> = dao.observeBlockedApps()
+    val inventory: Flow<Map<BuildingType, Int>> = dao.observeInventory().map { list ->
+        list.mapNotNull { e -> runCatching { BuildingType.valueOf(e.type) }.getOrNull()?.let { it to e.count } }.toMap()
+    }
     fun recentSessions(limit: Int = 20) = dao.observeRecentSessions(limit)
     fun observeSession(id: Long) = dao.observeSession(id)
     fun observeEvents(sessionId: Long) = dao.observeEvents(sessionId)
@@ -112,6 +125,7 @@ class GameRepository(private val db: GameDatabase) {
             )
         }
         dao.updatePlayer(result.newPlayer.toEntity())
+        result.milestone?.let { (days, type) -> grantItem(type, "MILESTONE_$days", "milestone:$days", nowMs) }
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
         val penalizedKeys = result.penalized.map { it.packageName to it.startMs }.toSet()
@@ -153,7 +167,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun place(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = db.withTransaction {
         val (p, b, d) = islandState()
-        val check = IslandRules.checkPlace(type, x, y, b, d, p.coins)
+        val check = IslandRules.checkPlace(type, x, y, b, d, p.coins, Progression.levelFor(p.xp))
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
         spend(p, type.cost, "BUY_${type.name}", nowMs)
         val id = dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs))
@@ -178,21 +192,27 @@ class GameRepository(private val db: GameDatabase) {
         val check = IslandRules.checkRemove(building)
         if (check != PlaceCheck.OK) return@withTransaction check
         dao.deleteBuilding(id)
-        spend(p, -(refund ?: IslandRules.removeRefund(building.type)), "REMOVE_${building.type.name}", nowMs)
+        if (building.type.collectible) {
+            addInventory(building.type, +1, countAsObtained = false)
+        } else {
+            spend(p, -(refund ?: IslandRules.removeRefund(building.type)), "REMOVE_${building.type.name}", nowMs)
+        }
         PlaceCheck.OK
     }
 
     /** Puts a removed building back (undo of remove), charging back the refund it gave. */
     suspend fun restore(type: BuildingType, x: Int, y: Int, chargeBack: Int, nowMs: Long): BuildResult = db.withTransaction {
         val (p, b, d) = islandState()
+        val owned = dao.inventory(type.name)?.count ?: 0
         val check = when {
             b.any { it.x == x && it.y == y } -> PlaceCheck.OCCUPIED
             Tile(x, y) in d -> PlaceCheck.DAMAGED_TILE
-            p.coins < chargeBack -> PlaceCheck.NOT_ENOUGH_COINS
+            type.collectible && owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
+            !type.collectible && p.coins < chargeBack -> PlaceCheck.NOT_ENOUGH_COINS
             else -> PlaceCheck.OK
         }
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
-        spend(p, chargeBack, "UNDO_REMOVE_${type.name}", nowMs)
+        if (type.collectible) addInventory(type, -1, countAsObtained = false) else spend(p, chargeBack, "UNDO_REMOVE_${type.name}", nowMs)
         BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs)))
     }
 
@@ -204,6 +224,110 @@ class GameRepository(private val db: GameDatabase) {
             dao.setTileDamaged(x, y, false)
         }
         check
+    }
+
+    /** Places one collected item (no coins). */
+    suspend fun placeCollected(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = db.withTransaction {
+        val (_, b, d) = islandState()
+        val owned = dao.inventory(type.name)?.count ?: 0
+        val check = IslandRules.checkPlaceCollected(type, x, y, b, d, owned)
+        if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
+        addInventory(type, -1, countAsObtained = false)
+        dao.insertLedger(
+            LedgerEntity(currency = "ITEM", delta = -1, reason = "PLACE_${type.name}", sessionId = null,
+                idempotencyKey = "place:${UUID.randomUUID()}", createdAtMs = nowMs),
+        )
+        BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs)))
+    }
+
+    private suspend fun addInventory(type: BuildingType, delta: Int, countAsObtained: Boolean) {
+        val cur = dao.inventory(type.name) ?: InventoryEntity(type.name, 0, 0)
+        dao.upsertInventory(
+            cur.copy(
+                count = (cur.count + delta).coerceAtLeast(0),
+                obtainedTotal = cur.obtainedTotal + if (countAsObtained && delta > 0) delta else 0,
+            ),
+        )
+    }
+
+    /** Grants an item once per [key]. Returns false when it was already granted. */
+    private suspend fun grantItem(type: BuildingType, reason: String, key: String, nowMs: Long): Boolean {
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "ITEM", delta = 1, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
+        )
+        if (id == -1L) return false
+        addInventory(type, +1, countAsObtained = true)
+        return true
+    }
+
+    // ---- Daily: goal, streak, quests, chest ------------------------------------------------
+
+    /** Resets today's counters and settles the streak for missed days. Idempotent. */
+    suspend fun rolloverDaily(today: LocalDate): PlayerState = db.withTransaction {
+        val p = dao.player()!!.toDomain()
+        val r = p.rolledTo(today)
+        if (r != p) dao.updatePlayer(r.toEntity())
+        r
+    }
+
+    suspend fun setDailyGoal(minutes: Int, today: LocalDate) = db.withTransaction {
+        require(minutes in DailyRules.GOAL_OPTIONS)
+        val p = dao.player()!!.toDomain().rolledTo(today)
+        dao.updatePlayer(p.copy(dailyGoalMinutes = minutes).toEntity())
+    }
+
+    private fun dayBounds(day: LocalDate, zone: ZoneId): Pair<Long, Long> =
+        day.atStartOfDay(zone).toInstant().toEpochMilli() to day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    suspend fun dayDigest(today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): DayDigest {
+        val (from, to) = dayBounds(today, zone)
+        val sessions = dao.settledSessionsBetween(from, to).map { s ->
+            SessionDigest(
+                completed = s.status == FocusStatus.COMPLETED.name || s.status == FocusStatus.UNVERIFIED.name,
+                targetMinutes = s.targetMinutes,
+                pauseCount = s.pauseCount,
+                startHour = Instant.ofEpochMilli(s.wallStartMs).atZone(zone).hour,
+                blockedCount = dao.eventCount(s.id, "BLOCKED"),
+            )
+        }
+        val p = dao.player()!!.toDomain().rolledTo(today)
+        return DayDigest(sessions, p.focusMinutesToday, dao.placedBetween(from, to))
+    }
+
+    /** Ledger keys already used today: quests, the all-quests bonus and the chest. */
+    suspend fun claimedToday(today: LocalDate): Set<String> =
+        (dao.ledgerKeysWithPrefix("quest:$today:") + dao.ledgerKeysWithPrefix("chest:$today")).toSet()
+
+    private suspend fun addCoins(amount: Int, reason: String, key: String, nowMs: Long): Boolean {
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "COINS", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
+        )
+        if (id == -1L) return false
+        val p = dao.player()!!.toDomain()
+        dao.updatePlayer(p.copy(coins = p.coins + amount).toEntity())
+        return true
+    }
+
+    suspend fun claimQuest(type: QuestType, today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
+        if (type !in DailyQuests.forDate(today)) return@withTransaction false
+        if (!DailyQuests.progress(type, dayDigest(today)).done) return@withTransaction false
+        addCoins(type.reward, "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
+    }
+
+    suspend fun claimQuestBonus(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
+        val all = DailyQuests.forDate(today).all { dao.ledgerKeyCount("quest:$today:${it.name}") > 0 }
+        if (!all) return@withTransaction false
+        addCoins(DailyQuests.ALL_DONE_BONUS, "QUEST_BONUS", "quest:$today:all", nowMs)
+    }
+
+    /** Opens today's chest once the daily goal is reached. Returns the item found, or null. */
+    suspend fun openChest(today: LocalDate, nowMs: Long, random: Random = Random(nowMs)): BuildingType? = db.withTransaction {
+        val p = dao.player()!!.toDomain().rolledTo(today)
+        if (!p.goalReached()) return@withTransaction null
+        if (!addCoins(DailyRules.CHEST_COINS, "CHEST", "chest:$today", nowMs)) return@withTransaction null
+        val item = DriftLoot.roll(random)
+        grantItem(item, "CHEST_ITEM", "chest-item:$today", nowMs)
+        item
     }
 
     suspend fun clearAll(nowMs: Long) {

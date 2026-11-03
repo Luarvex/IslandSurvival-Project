@@ -48,7 +48,7 @@ class SettlementTest {
     fun `first completion of the day gives bonus`() {
         val p = oldPlayer.copy(lastDailyBonusDate = today.minusDays(1), hp = 50)
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
-        assertEquals(75 + 30, r.coins)
+        assertEquals(75, r.coins) // the daily coin bonus moved to the daily chest
         assertEquals(20 + 5, r.hpDelta)
         assertEquals(today, r.newPlayer.lastDailyBonusDate)
     }
@@ -124,11 +124,48 @@ class SettlementTest {
     }
 
     @Test
-    fun `daily coin cap is enforced`() {
-        val p = oldPlayer.copy(focusCoinsDate = today, focusCoinsToday = 590)
+    fun `minutes past the daily goal earn less`() {
+        val p = oldPlayer.copy(focusCoinsDate = today, focusMinutesToday = 50) // goal 60
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
-        assertEquals(10, r.coins)
+        assertEquals(10 * 3 + 15 * 1, r.coins)
         assertEquals(50, r.xp)
+        assertEquals(75, r.newPlayer.focusMinutesToday)
+    }
+
+    @Test
+    fun `past twice the goal there are no coins and half xp`() {
+        val p = oldPlayer.copy(focusCoinsDate = today, focusMinutesToday = 120)
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
+        assertEquals(0, r.coins)
+        assertEquals(25, r.xp)
+    }
+
+    @Test
+    fun `reaching the goal extends the streak once`() {
+        val p = oldPlayer.copy(focusCoinsDate = today, focusMinutesToday = 50,
+            streak = Streak(count = 4, best = 4, lastDate = today.minusDays(1)))
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
+        assertTrue(r.goalReachedNow)
+        assertEquals(5, r.newPlayer.streak.count)
+        assertEquals(today, r.newPlayer.streak.lastDate)
+        // A second session the same day doesn't count again.
+        val r2 = settle(session(FocusStatus.COMPLETED, 25), player = r.newPlayer)
+        assertFalse(r2.goalReachedNow)
+        assertEquals(5, r2.newPlayer.streak.count)
+    }
+
+    @Test
+    fun `third day in a row earns the campfire`() {
+        val p = oldPlayer.copy(streak = Streak(count = 2, best = 2, lastDate = today.minusDays(1)))
+        val r = settle(session(FocusStatus.COMPLETED, 60), player = p)
+        assertEquals(3 to BuildingType.CAMPFIRE, r.milestone)
+    }
+
+    @Test
+    fun `abandoned minutes do not count toward the goal`() {
+        val r = settle(session(FocusStatus.ABANDONED, 60, activeMin = 59))
+        assertEquals(0, r.newPlayer.focusMinutesToday)
+        assertFalse(r.goalReachedNow)
     }
 
     @Test

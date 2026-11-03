@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -14,8 +16,9 @@ import androidx.room.RoomDatabase
         BuildingEntity::class,
         TileEntity::class,
         LedgerEntity::class,
+        InventoryEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -24,8 +27,25 @@ abstract class GameDatabase : RoomDatabase() {
     companion object {
         @Volatile private var instance: GameDatabase? = null
 
+        /** v1 → v2: daily goal + streak columns, inventory table. Keeps every island. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `dailyGoalMinutes` INTEGER NOT NULL DEFAULT 60")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `focusMinutesToday` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `streakCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `bestStreak` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `restTickets` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `streakDate` TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `inventory` (`type` TEXT NOT NULL, `count` INTEGER NOT NULL, " +
+                        "`obtainedTotal` INTEGER NOT NULL, PRIMARY KEY(`type`))",
+                )
+            }
+        }
+
         fun get(context: Context): GameDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GameDatabase::class.java, "island.db")
+                .addMigrations(MIGRATION_1_2)
                 .build()
                 .also { instance = it }
         }

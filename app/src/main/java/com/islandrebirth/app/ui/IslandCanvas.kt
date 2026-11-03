@@ -36,6 +36,11 @@ object Sprites {
         'S' to Color(0xFF9E9E9E), 's' to Color(0xFF757575), 'l' to Color(0xFFCFD8DC),
         'W' to Color(0xFFA1887F), 'w' to Color(0xFF6D4C41), 'K' to Color(0xFF37474F),
         'B' to Color(0xFF1E88E5), 'b' to Color(0xFF90CAF9),
+        'h' to Color(0xFFF48FB1), 'V' to Color(0xFFFAFAFA),
+        'O' to Color(0xFFFF8A65), 'o' to Color(0xFFFFCCBC),
+        'Q' to Color(0xFF80CBC4), 'q' to Color(0xFFB2DFDB),
+        'E' to Color(0xFFE9C46A), 'e' to Color(0xFFC9963A),
+        'F' to Color(0xFFFF7043), 'f' to Color(0xFFFFCA28),
     )
 
     val sprites: Map<BuildingType, List<String>> = mapOf(
@@ -88,6 +93,51 @@ object Sprites {
             "............", ".....RR.....", "....RrrR....", "...RrrrrR...",
             "...RrrrrR...", "..RrrKKrrR..", "..RrKKKKrR..", ".RrrKKKKrrR.",
             ".RrrKKKKrrR.", "RrrrKKKKrrrR", "RRRRRRRRRRRR", "............",
+        ),
+        BuildingType.SHELL to listOf(
+            "............", "............", "............", ".....hh.....",
+            "...hVhVhh...", "..hVhVhVhh..", "..hVhVhVhh..", "..hhVhVhhh..",
+            "...hhhhhh...", "....hhhh....", ".....hh.....", "............",
+        ),
+        BuildingType.STARFISH to listOf(
+            "............", ".....OO.....", ".....OO.....", "....OOOO....",
+            "OOOOOooOOOOO", ".OOOooooOOO.", "..OOOooOOO..", "...OOOOOO...",
+            "..OOO..OOO..", "..OO....OO..", ".OO......OO.", "............",
+        ),
+        BuildingType.CRAB to listOf(
+            "............", "............", ".RR......RR.", "R.R......R.R",
+            ".R..V..V..R.", "..RRKRRKRR..", ".RRRRRRRRRR.", "..RrRRRRrR..",
+            ".R.R....R.R.", "R..R....R..R", "............", "............",
+        ),
+        BuildingType.BOTTLE to listOf(
+            "............", ".....TT.....", ".....QQ.....", ".....QQ.....",
+            "....QqqQ....", "...QqVVqQ...", "...QqVVqQ...", "...QqVVqQ...",
+            "...QqqqqQ...", "...QQQQQQ...", "....eeee....", "............",
+        ),
+        BuildingType.FLAG to listOf(
+            "...KRRRRR...", "...KRRrRR...", "...KRRRRR...", "...KRRR.....",
+            "...K........", "...K........", "...K........", "...K........",
+            "...K........", "..eKe.......", ".eeeee......", "............",
+        ),
+        BuildingType.SANDCASTLE to listOf(
+            "..E.E..E.E..", "..EEE..EEE..", "..EEE..EEE..", "..EEEEEEEE..",
+            "..EEeEEeEE..", "..EEEEEEEE..", ".EEEEEEEEEE.", ".EEEEwwEEEE.",
+            ".EEEEwwEEEE.", "eeeeeeeeeeee", "............", "............",
+        ),
+        BuildingType.CAMPFIRE to listOf(
+            "............", "......f.....", ".....fF.....", ".....FFf....",
+            "....fFFFf...", "....FFfFF...", "...fFFffFF..", "....FFFFF...",
+            "...TtTTtTT..", "..TTtTTTtTT.", "...SS...SS..", "............",
+        ),
+        BuildingType.LIGHTHOUSE to listOf(
+            ".....ff.....", "....KffK....", "....KKKK....", "....RRRR....",
+            "....VVVV....", "...RRRRRR...", "...VVVVVV...", "...RRRRRR...",
+            "..VVVVVVVV..", "..RRRwwRRR..", ".SSSSSSSSSS.", "ssssssssssss",
+        ),
+        BuildingType.WINDMILL to listOf(
+            "W.........W.", ".W.......W..", "..W.....W...", "...W.R.W....",
+            "....RRR.....", "...W.R.W....", "..W.VVV.W...", ".W..VVV..W..",
+            "W...VwV...W.", "....VwV.....", "...VVVVV....", "..ssssssss..",
         ),
         BuildingType.WELL to listOf(
             ".WWWWWWWWWW.", ".W........W.", ".W...KK...W.", ".W...KK...W.",

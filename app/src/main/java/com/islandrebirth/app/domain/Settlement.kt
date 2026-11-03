@@ -6,10 +6,7 @@ import kotlin.random.Random
 /** Tunable starting values. All of them are guesses to be adjusted through playtesting. */
 object EconomyRules {
     const val START_COINS = 100
-    const val XP_PER_MIN = 2
-    const val COINS_PER_MIN = 3
-    const val DAILY_FIRST_COMPLETION_COINS = 30
-    const val DAILY_FOCUS_COIN_CAP = 600
+    // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).
 
     const val HP_MAX = 100
     const val HP_DAILY_FIRST_COMPLETION = 20
@@ -39,16 +36,24 @@ data class PlayerState(
     val emergencyDate: LocalDate? = null,
     val emergencyCountToday: Int = 0,
     val lastDisasterAtMs: Long? = null,
+    val dailyGoalMinutes: Int = DailyRules.DEFAULT_GOAL,
+    /** Completed focus minutes on [focusCoinsDate]. */
+    val focusMinutesToday: Int = 0,
+    val streak: Streak = Streak(),
 ) {
     fun emergencyLeft(today: LocalDate): Int =
         EconomyRules.EMERGENCY_PER_DAY - if (emergencyDate == today) emergencyCountToday else 0
 
-    /** Resets per-day counters when the local date changed. */
+    fun goalReached(): Boolean = focusMinutesToday >= dailyGoalMinutes
+
+    /** Resets per-day counters and settles the streak when the local date changed. Idempotent. */
     fun rolledTo(today: LocalDate): PlayerState = copy(
         focusCoinsDate = today,
         focusCoinsToday = if (focusCoinsDate == today) focusCoinsToday else 0,
+        focusMinutesToday = if (focusCoinsDate == today) focusMinutesToday else 0,
         emergencyDate = today,
         emergencyCountToday = if (emergencyDate == today) emergencyCountToday else 0,
+        streak = StreakRules.rollover(streak, today).streak,
     )
 
     companion object {
@@ -76,6 +81,11 @@ data class SettlementResult(
     val notes: List<String>,
     val newPlayer: PlayerState,
     val ledger: List<LedgerDelta>,
+    /** Minutes this session added to today's goal. */
+    val goalMinutesAdded: Int = 0,
+    val goalReachedNow: Boolean = false,
+    /** Streak milestone building earned by this session, if any. */
+    val milestone: Pair<Int, BuildingType>? = null,
 )
 
 object Settlement {
@@ -114,24 +124,40 @@ object Settlement {
         var penalized = emptyList<Violation>()
         val repaired = mutableListOf<Tile>()
 
-        fun focusCoins(minutes: Int) {
-            val raw = minutes * R.COINS_PER_MIN
-            val left = (R.DAILY_FOCUS_COIN_CAP - p.focusCoinsToday).coerceAtLeast(0)
-            val granted = minOf(raw, left)
-            if (granted < raw) notes += "已達每日專注金幣上限（${R.DAILY_FOCUS_COIN_CAP}），XP 仍照常計算"
-            coins += granted
-            p = p.copy(focusCoinsToday = p.focusCoinsToday + granted)
+        var goalAdded = 0
+        var goalReachedNow = false
+        var milestone: Pair<Int, BuildingType>? = null
+
+        /** Focus rewards with diminishing returns, and progress toward today's goal. */
+        fun focusTime(minutes: Int) {
+            val before = p.focusMinutesToday
+            val goal = p.dailyGoalMinutes
+            val r = DailyRules.focusReward(before, minutes, goal)
+            xp += r.xp
+            coins += r.coins
+            if (r.farOver) {
+                notes += "今天已專注超過目標兩倍：不再給金幣、XP 減半。好好休息，明天再來收成！"
+            } else if (r.overGoal) {
+                notes += "超過今日目標的時間，金幣改為每分鐘 ${DailyRules.COINS_OVER_GOAL}"
+            }
+            goalAdded = minutes
+            p = p.copy(focusMinutesToday = before + minutes)
+            if (before + minutes >= goal && !StreakRules.reachedToday(p.streak, today)) {
+                goalReachedNow = true
+                val streak = StreakRules.onGoalReached(p.streak, today)
+                p = p.copy(streak = streak)
+                notes += "達成今日目標 $goal 分鐘！連續 ${streak.count} 天。回島上打開今日寶箱"
+                StreakRules.MILESTONES[streak.count]?.let { milestone = streak.count to it }
+            }
         }
 
         when (session.status) {
             FocusStatus.COMPLETED -> {
-                xp = effectiveMinutes * R.XP_PER_MIN
-                focusCoins(effectiveMinutes)
+                focusTime(effectiveMinutes)
                 if (p.lastDailyBonusDate != today) {
-                    coins += R.DAILY_FIRST_COMPLETION_COINS
                     hp += R.HP_DAILY_FIRST_COMPLETION
                     p = p.copy(lastDailyBonusDate = today)
-                    notes += "今日首次完成：+${R.DAILY_FIRST_COMPLETION_COINS} 金幣、HP +${R.HP_DAILY_FIRST_COMPLETION}（HP 上限 ${R.HP_MAX}）"
+                    notes += "今日首次完成：HP +${R.HP_DAILY_FIRST_COMPLETION}（HP 上限 ${R.HP_MAX}）"
                 }
                 hp += when {
                     session.targetMinutes >= 45 -> R.HP_COMPLETE_LONG
@@ -150,8 +176,7 @@ object Settlement {
             }
 
             FocusStatus.UNVERIFIED -> {
-                xp = effectiveMinutes * R.XP_PER_MIN
-                focusCoins(effectiveMinutes)
+                focusTime(effectiveMinutes)
                 notes += "專注期間裝置重開機，時間無法完整驗證：只發基本獎勵，不影響 HP"
             }
 
@@ -227,6 +252,9 @@ object Settlement {
             notes = notes,
             newPlayer = p,
             ledger = ledger,
+            goalMinutesAdded = goalAdded,
+            goalReachedNow = goalReachedNow,
+            milestone = milestone,
         )
     }
 }

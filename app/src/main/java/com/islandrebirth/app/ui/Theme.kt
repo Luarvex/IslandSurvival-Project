@@ -1,38 +1,167 @@
 package com.islandrebirth.app.ui
 
+import android.provider.Settings
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 
+/**
+ * Design system (generated with the ui-ux-pro-max skill: "Habit Tracker" product profile →
+ * vibrant block-based style, streak amber + progress green; pixel-art game layer).
+ *
+ * Rules: UI reads colours from [MaterialTheme.colorScheme] and [LocalGameTokens] only;
+ * text never relies on accent colours for contrast (≥ 4.5:1 in both themes).
+ */
+
+/** Fixed game-world colours (the map and the shield are always "night ocean"). */
 object IslandColors {
     val Ocean = Color(0xFF0E3A5B)
     val OceanDeep = Color(0xFF092A43)
-    val Card = Color(0xFF14496F)
     val Sand = Color(0xFFE9C46A)
     val Leaf = Color(0xFF7CB342)
-    val Coin = Color(0xFFFFD54F)
+    val Coin = Color(0xFFFFC83D)
     val Hp = Color(0xFFEF5350)
     val HpOk = Color(0xFF66BB6A)
     val Warn = Color(0xFFFFA726)
     val TextDim = Color(0xFFB0C4D4)
 }
 
-private val scheme = darkColorScheme(
-    primary = IslandColors.Sand,
-    onPrimary = Color(0xFF3E2723),
-    secondary = IslandColors.Leaf,
-    onSecondary = Color(0xFF1B300B),
-    background = IslandColors.Ocean,
-    onBackground = Color.White,
-    surface = IslandColors.Card,
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C5A85),
-    onSurfaceVariant = IslandColors.TextDim,
-    error = IslandColors.Hp,
+/** Semantic game colours for icons, meters and accents (never for body text). */
+@Immutable
+data class GameTokens(
+    val coin: Color,
+    val flame: Color,
+    val hpGood: Color,
+    val hpWarn: Color,
+    val hpBad: Color,
+    val success: Color,
+    val xp: Color,
+    val mapScrim: Color,
+)
+
+private val LightGame = GameTokens(
+    coin = Color(0xFFD97706), flame = Color(0xFFEA580C), hpGood = Color(0xFF16A34A),
+    hpWarn = Color(0xFFD97706), hpBad = Color(0xFFDC2626), success = Color(0xFF047857),
+    xp = Color(0xFFB45309), mapScrim = Color(0xCC0B2438),
+)
+private val DarkGame = GameTokens(
+    coin = Color(0xFFFBBF24), flame = Color(0xFFFB923C), hpGood = Color(0xFF4ADE80),
+    hpWarn = Color(0xFFFBBF24), hpBad = Color(0xFFF87171), success = Color(0xFF34D399),
+    xp = Color(0xFFFBBF24), mapScrim = Color(0xCC061827),
+)
+
+val LocalGameTokens = staticCompositionLocalOf { DarkGame }
+
+/** True when the system "remove animations" setting is on. */
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
+object Spacing {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 24.dp
+    val xxl = 32.dp
+}
+
+object IconSize {
+    val sm = 16.dp
+    val md = 20.dp
+    val lg = 24.dp
+    val xl = 32.dp
+}
+
+/** Minimum touch target (Android: 48dp). */
+val TouchTarget = 48.dp
+
+private val LightScheme: ColorScheme = lightColorScheme(
+    primary = Color(0xFFB45309), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFDE7C2), onPrimaryContainer = Color(0xFF451A03),
+    secondary = Color(0xFF047857), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD1FAE5), onSecondaryContainer = Color(0xFF022C22),
+    tertiary = Color(0xFF0369A1), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE0F2FE), onTertiaryContainer = Color(0xFF082F49),
+    error = Color(0xFFB91C1C), onError = Color.White,
+    errorContainer = Color(0xFFFEE2E2), onErrorContainer = Color(0xFF450A0A),
+    background = Color(0xFFFFF8EC), onBackground = Color(0xFF1C1917),
+    surface = Color(0xFFFFF8EC), onSurface = Color(0xFF1C1917),
+    surfaceVariant = Color(0xFFFBEFD9), onSurfaceVariant = Color(0xFF57534E),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFCF5),
+    surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFFDF3E1),
+    surfaceContainerHighest = Color(0xFFF8EAD0),
+    outline = Color(0xFFB8A27C), outlineVariant = Color(0xFFEADFC8),
+    inverseSurface = Color(0xFF1C1917), inverseOnSurface = Color(0xFFFFF8EC),
+)
+
+private val DarkScheme: ColorScheme = darkColorScheme(
+    primary = Color(0xFFFBBF24), onPrimary = Color(0xFF1C1917),
+    primaryContainer = Color(0xFF5C3A0A), onPrimaryContainer = Color(0xFFFDE7C2),
+    secondary = Color(0xFF34D399), onSecondary = Color(0xFF052E2B),
+    secondaryContainer = Color(0xFF064E3B), onSecondaryContainer = Color(0xFFD1FAE5),
+    tertiary = Color(0xFF7DD3FC), onTertiary = Color(0xFF082F49),
+    tertiaryContainer = Color(0xFF0C4A6E), onTertiaryContainer = Color(0xFFE0F2FE),
+    error = Color(0xFFFCA5A5), onError = Color(0xFF450A0A),
+    errorContainer = Color(0xFF7F1D1D), onErrorContainer = Color(0xFFFEE2E2),
+    background = Color(0xFF071C2E), onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF071C2E), onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF163A5A), onSurfaceVariant = Color(0xFFB8C7D6),
+    surfaceContainerLowest = Color(0xFF061827), surfaceContainerLow = Color(0xFF0B2438),
+    surfaceContainer = Color(0xFF0F2C46), surfaceContainerHigh = Color(0xFF143654),
+    surfaceContainerHighest = Color(0xFF1A4062),
+    outline = Color(0xFF5B83A6), outlineVariant = Color(0xFF24496B),
+    inverseSurface = Color(0xFFF1F5F9), inverseOnSurface = Color(0xFF071C2E),
+)
+
+private val AppTypography = Typography().let { t ->
+    t.copy(
+        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.Bold),
+        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.Bold),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold),
+        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
-fun IslandTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, content = content)
+fun IslandTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val reducedMotion = remember {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+    MaterialTheme(
+        colorScheme = if (dark) DarkScheme else LightScheme,
+        typography = AppTypography,
+        shapes = AppShapes,
+    ) {
+        CompositionLocalProvider(
+            LocalGameTokens provides if (dark) DarkGame else LightGame,
+            LocalReducedMotion provides reducedMotion,
+            content = content,
+        )
+    }
 }

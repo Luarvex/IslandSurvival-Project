@@ -6,37 +6,54 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.islandrebirth.app.platform.FocusNotifications
 import com.islandrebirth.app.ui.AppPickerScreen
+import com.islandrebirth.app.ui.CollectionTab
+import com.islandrebirth.app.ui.FocusTab
 import com.islandrebirth.app.ui.GameViewModel
-import com.islandrebirth.app.ui.HomeScreen
-import com.islandrebirth.app.ui.IslandColors
+import com.islandrebirth.app.ui.GlyphIcon
+import com.islandrebirth.app.ui.IconSize
+import com.islandrebirth.app.ui.IslandTab
 import com.islandrebirth.app.ui.IslandTheme
+import com.islandrebirth.app.ui.LocalReducedMotion
 import com.islandrebirth.app.ui.ResultScreen
+import com.islandrebirth.app.ui.Route
 import com.islandrebirth.app.ui.RunningScreen
-import com.islandrebirth.app.ui.Screen
-import com.islandrebirth.app.ui.SettingsScreen
-import com.islandrebirth.app.ui.SetupScreen
+import com.islandrebirth.app.ui.SettingsTab
+import com.islandrebirth.app.ui.Spacing
+import com.islandrebirth.app.ui.Tab
+import com.islandrebirth.app.ui.TodayTab
 import kotlinx.coroutines.delay
 
 class IslandApp : Application() {
@@ -55,13 +72,12 @@ class MainActivity : ComponentActivity() {
     private val vm: GameViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             IslandTheme {
-                Surface(color = IslandColors.Ocean, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        AppRoot(vm)
-                    }
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    AppRoot(vm)
                 }
             }
         }
@@ -78,38 +94,78 @@ private fun AppRoot(vm: GameViewModel) {
     }
 
     val active = vm.active
-    val screen = vm.screen
-    BackHandler(enabled = active == null && screen != Screen.Home) {
-        vm.screen = if (screen == Screen.AppPicker) Screen.Setup else Screen.Home
-    }
-    BackHandler(enabled = active == null && screen == Screen.Home && vm.buildMode) { vm.exitBuildMode() }
+    // Predictable back: page → tab, mode → map, tab → island, island → leave.
+    BackHandler(enabled = active == null && vm.canHandleBack()) { vm.back() }
 
     Box(Modifier.fillMaxSize()) {
+        val route = vm.route
         when {
-            active != null -> RunningScreen(vm, active)
-            screen is Screen.Result -> ResultScreen(vm, screen.sessionId)
-            screen == Screen.Setup -> SetupScreen(vm)
-            screen == Screen.AppPicker -> AppPickerScreen(vm)
-            screen == Screen.Settings -> SettingsScreen(vm)
-            else -> HomeScreen(vm)
+            // Focus and its result are immersive: no tab bar.
+            active != null -> Box(Modifier.safeDrawingPadding()) { RunningScreen(vm, active) }
+            route is Route.Result -> Box(Modifier.safeDrawingPadding()) { ResultScreen(vm, route.sessionId) }
+            route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { AppPickerScreen(vm) }
+            else -> TabsScaffold(vm)
         }
+        Toast(vm)
+    }
+}
 
-        val msg = vm.message
-        LaunchedEffect(msg) {
-            if (msg != null) {
-                delay(2500)
-                vm.message = null
+@Composable
+private fun TabsScaffold(vm: GameViewModel) {
+    val reduced = LocalReducedMotion.current
+    Scaffold(
+        bottomBar = {
+            NavigationBar(modifier = Modifier.testTag("tab-bar")) {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = vm.tab == t,
+                        onClick = { vm.selectTab(t) },
+                        icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                        label = { Text(t.label) },
+                        modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
+                    )
+                }
             }
-        }
-        AnimatedVisibility(
-            visible = msg != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
-        ) {
-            Surface(color = IslandColors.OceanDeep, shape = RoundedCornerShape(10.dp)) {
-                Text(msg ?: "", modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        },
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { padding ->
+        Crossfade(
+            targetState = vm.tab,
+            animationSpec = tween(if (reduced) 0 else 180),
+            label = "tab",
+            modifier = Modifier.padding(padding),
+        ) { tab ->
+            when (tab) {
+                Tab.ISLAND -> IslandTab(vm)
+                Tab.TODAY -> TodayTab(vm)
+                Tab.FOCUS -> FocusTab(vm)
+                Tab.COLLECTION -> CollectionTab(vm)
+                Tab.SETTINGS -> SettingsTab(vm)
             }
         }
     }
 }
+
+@Composable
+private fun Toast(vm: GameViewModel) {
+    val msg = vm.message
+    LaunchedEffect(msg) {
+        if (msg != null) {
+            delay(2800)
+            vm.message = null
+        }
+    }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(visible = msg != null, enter = fadeIn(), exit = fadeOut()) {
+            Surface(
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Text(msg ?: "", modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+

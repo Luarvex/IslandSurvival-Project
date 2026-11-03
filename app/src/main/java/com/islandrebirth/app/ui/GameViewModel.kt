@@ -48,12 +48,20 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-sealed interface Screen {
-    data object Home : Screen
-    data object Setup : Screen
-    data object AppPicker : Screen
-    data object Settings : Screen
-    data class Result(val sessionId: Long) : Screen
+/** Bottom navigation tabs (≤ 5, per the ui-ux-pro-max navigation rules). */
+enum class Tab(val label: String, val glyph: Glyph) {
+    ISLAND("島嶼", Glyph.ISLAND),
+    TODAY("今日", Glyph.CALENDAR),
+    FOCUS("專注", Glyph.HOURGLASS),
+    COLLECTION("收藏", Glyph.CHEST),
+    SETTINGS("設定", Glyph.GEAR),
+}
+
+/** Full-screen pages shown above the tabs (no tab bar). */
+sealed interface Route {
+    data object Tabs : Route
+    data class AppPicker(val from: Tab) : Route
+    data class Result(val sessionId: Long) : Route
 }
 
 enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOVE("移除"), REPAIR("修復") }
@@ -97,7 +105,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     var ready by mutableStateOf(false); private set
-    var screen by mutableStateOf<Screen>(Screen.Home)
+    var tab by mutableStateOf(Tab.ISLAND)
+    var route by mutableStateOf<Route>(Route.Tabs)
+
+    fun selectTab(t: Tab) {
+        if (t != Tab.ISLAND) {
+            buildMode = false
+            expandMode = false
+            movingId = null
+        }
+        tab = t
+    }
+
+    fun canHandleBack(): Boolean = route != Route.Tabs || buildMode || expandMode || tab != Tab.ISLAND
+
+    /** System back: full-screen page → its tab; any tab → the island; island → leave the app. */
+    fun back(): Boolean = when {
+        route is Route.AppPicker -> { route = Route.Tabs; true }
+        route is Route.Result -> { route = Route.Tabs; true }
+        buildMode -> { exitBuildMode(); true }
+        expandMode -> { exitExpandMode(); true }
+        tab != Tab.ISLAND -> { tab = Tab.ISLAND; true }
+        else -> false
+    }
     var active by mutableStateOf<FocusSession?>(null); private set
     var hasUsageAccess by mutableStateOf(false); private set
     var canNotify by mutableStateOf(false); private set
@@ -191,7 +221,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             publish(s.copy(id = id))
             buildMode = false
             expandMode = false
-            screen = Screen.Home
+            route = Route.Tabs
         }
     }
 
@@ -233,7 +263,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         FocusNotifications.cancelCompletion(getApplication())
         publish(null)
         loadDaily() // before showing the result, so "today's progress" is already up to date
-        if (showResult) screen = Screen.Result(s.id)
+        if (showResult) route = Route.Result(s.id)
     }
 
     fun observeSession(id: Long) = repo.observeSession(id)
@@ -452,7 +482,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             shortSessions = false
             publish(null)
             exitBuildMode()
-            screen = Screen.Home
+            route = Route.Tabs
+            tab = Tab.ISLAND
             message = "所有資料已清除"
         }
         refreshDaily()

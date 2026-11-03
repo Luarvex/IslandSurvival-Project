@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,41 @@ import com.islandrebirth.app.domain.WorldTile
 import kotlin.math.floor
 
 enum class IsoMode { VIEW, BUILD, EXPAND }
+
+/** Camera (zoom + pan) hoisted so on-screen buttons can drive it too, not only gestures. */
+@Stable
+class IsoCameraState {
+    var scale by mutableFloatStateOf(0f) // 0 = not laid out yet
+    var pan by mutableStateOf(Offset.Zero)
+    var viewport by mutableStateOf(IntSize.Zero)
+
+    fun reset() {
+        if (viewport.width == 0) return
+        val w = viewport.width / World.SIZE.toFloat()
+        scale = DEFAULT_SCALE
+        val focus = Offset(0f, 7 * w / 4f - w * 0.22f) // centre of the starting island
+        pan = Offset(viewport.width / 2f, viewport.height / 2f) - focus * scale
+    }
+
+    fun zoomBy(factor: Float, centroid: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
+        if (scale == 0f) return
+        val ns = (scale * factor).coerceIn(MIN_SCALE, MAX_SCALE)
+        pan = (pan - centroid) * (ns / scale) + centroid
+        scale = ns
+    }
+
+    val canZoomIn get() = scale < MAX_SCALE
+    val canZoomOut get() = scale > MIN_SCALE
+
+    companion object {
+        const val MIN_SCALE = 0.8f
+        const val MAX_SCALE = 4.5f
+        const val DEFAULT_SCALE = 1.9f
+    }
+}
+
+@Composable
+fun rememberIsoCamera(): IsoCameraState = remember { IsoCameraState() }
 
 /**
  * Isometric (2.5D) projection of the world. Tile (x, y) has its top centre at
@@ -86,10 +122,10 @@ fun IsoIslandView(
     modifier: Modifier = Modifier,
     highlightId: Long? = null,
     onTileTap: ((Int, Int) -> Unit)? = null,
+    animate: Boolean = true,
+    camera: IsoCameraState = rememberIsoCamera(),
 ) {
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    var scale by remember { mutableFloatStateOf(0f) } // 0 = not initialised yet
-    var pan by remember { mutableStateOf(Offset.Zero) }
+    val size = camera.viewport
     val tapHandler by rememberUpdatedState(onTileTap)
     val currentMode by rememberUpdatedState(mode)
     val currentFrontier by rememberUpdatedState(frontier)
@@ -98,18 +134,14 @@ fun IsoIslandView(
 
     val geo = remember(size) { IsoGeometry(if (size.width == 0) 1f else size.width / World.SIZE.toFloat()) }
 
-    fun resetCamera() {
-        if (size.width == 0) return
-        scale = 1.9f
-        // Centre on the starting island.
-        val focus = Offset(0f, 7 * geo.w / 4f - geo.ownedElev)
-        pan = Offset(size.width / 2f, size.height / 2f) - focus * scale
-    }
-    if (scale == 0f && size.width > 0) resetCamera()
+    if (camera.scale == 0f && size.width > 0) camera.reset()
+    val scale = camera.scale
+    val pan = camera.pan
 
-    val t by rememberInfiniteTransition(label = "iso").animateFloat(
+    val tLive by rememberInfiniteTransition(label = "iso").animateFloat(
         0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "t",
     )
+    val t = if (animate) tLive else 0.25f // reduced motion: a still frame
 
     val sorted = remember(world) { world.sortedWith(compareBy({ it.x + it.y }, { it.x })) }
     val byTile = remember(buildings) { buildings.associateBy { Tile(it.x, it.y) } }
@@ -117,20 +149,19 @@ fun IsoIslandView(
     Canvas(
         modifier
             .clipToBounds()
-            .onSizeChanged { size = it }
+            .onSizeChanged { camera.viewport = it }
             .pointerInput(Unit) {
                 detectTransformGestures { centroid, panChange, zoom, _ ->
-                    val ns = (scale * zoom).coerceIn(0.8f, 4.5f)
-                    pan = (pan - centroid) * (ns / scale) + centroid + panChange
-                    scale = ns
+                    camera.zoomBy(zoom, centroid)
+                    camera.pan += panChange
                 }
             }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onDoubleTap = { resetCamera() },
+                    onDoubleTap = { camera.reset() },
                     onTap = { p ->
                         val handler = tapHandler ?: return@detectTapGestures
-                        val wp = (p - pan) / scale
+                        val wp = (p - camera.pan) / camera.scale
                         val raised = geo.tileAt(wp, geo.ownedElev)
                         val flat = geo.tileAt(wp, 0f)
                         val hit = when (currentMode) {

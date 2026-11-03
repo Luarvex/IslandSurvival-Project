@@ -1,0 +1,188 @@
+package com.islandrebirth.app.ui
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.islandrebirth.app.BuildConfigInfo
+import com.islandrebirth.app.domain.DailyRules
+
+/** Settings tab: daily goal, block mode, permissions, privacy, data. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val blocked by vm.blockedApps.collectAsStateWithLifecycle()
+    var confirmClear by remember { mutableStateOf(false) }
+    val success = LocalGameTokens.current.success
+    val error = MaterialTheme.colorScheme.error
+
+    LazyColumn(
+        modifier.fillMaxSize().testTag("settings-list"),
+        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        item { ScreenHeader("設定") }
+
+        item(key = "goal") {
+            AppCard {
+                SectionTitle("每日目標")
+                val goal = vm.daily?.goal ?: DailyRules.DEFAULT_GOAL
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    DailyRules.GOAL_OPTIONS.forEach { m ->
+                        FilterChip(
+                            selected = goal == m,
+                            onClick = { vm.setDailyGoal(m) },
+                            label = { Text("$m 分") },
+                            modifier = Modifier.heightIn(min = TouchTarget),
+                        )
+                    }
+                }
+                HelpText("目標內每分鐘 ${DailyRules.COINS_IN_GOAL} 金幣，超過 ${DailyRules.COINS_OVER_GOAL} 金幣，超過兩倍不再給：分散到每天比一次刷很久划算。")
+            }
+        }
+
+        item(key = "blocking") {
+            AppCard {
+                SectionTitle("封鎖與監測")
+                ListRow(
+                    title = "封鎖模式（無障礙）",
+                    supporting = if (vm.blockerEnabled) "已開啟" else "未開啟：封印的 App 仍打得開",
+                    glyph = Glyph.SHIELD,
+                    glyphTint = if (vm.blockerEnabled) success else error,
+                    trailing = {
+                        TextButton(onClick = { context.startActivity(vm.blockerSettingsIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
+                            Text(if (vm.blockerEnabled) "管理" else "開啟")
+                        }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
+                    title = "使用情況存取",
+                    supporting = if (vm.hasUsageAccess) "已授權：沒開封鎖時用來檢查違規" else "未授權：不偵測、不扣 HP",
+                    glyph = Glyph.EYE,
+                    glyphTint = if (vm.hasUsageAccess) success else MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailing = {
+                        TextButton(onClick = { context.startActivity(vm.usageSettingsIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
+                            Text(if (vm.hasUsageAccess) "管理" else "開啟")
+                        }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
+                    title = "完成提醒通知",
+                    supporting = if (vm.canNotify) "已開啟" else "未開啟",
+                    glyph = Glyph.BELL,
+                    glyphTint = if (vm.canNotify) success else MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailing = {
+                        TextButton(onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("管理") }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
+                    title = "封印的 App",
+                    supporting = if (blocked.isEmpty()) "尚未選擇" else "${blocked.size} 個：" + blocked.joinToString("、") { it.label },
+                    glyph = Glyph.LOCK,
+                    trailing = {
+                        TextButton(onClick = { vm.route = Route.AppPicker(Tab.SETTINGS) }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("選擇") }
+                    },
+                )
+                HelpText("Android 13 以上若開關按不下去，到 App 資訊 → 右上角選單 → 允許受限制的設定。")
+                TextButton(onClick = { context.startActivity(vm.appInfoIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
+                    Text("打開孤島重生的 App 資訊")
+                }
+            }
+        }
+
+        item(key = "privacy") {
+            AppCard {
+                SectionTitle("隱私")
+                HelpText("這個 App 沒有網路權限，所有資料只存在你的手機。")
+                HelpText("封鎖模式與使用情況存取只知道「哪個 App 在前景」與時間，不讀取內容、訊息、密碼或畫面。")
+                HelpText("解除安裝，或使用下方的「清除所有資料」即可刪除全部資料。")
+            }
+        }
+
+        item(key = "dev") {
+            AppCard {
+                SectionTitle("測試工具")
+                ListRow(
+                    title = "允許 1 分鐘專注",
+                    supporting = "方便試玩完整流程；結算頁也會顯示偵測診斷",
+                    modifier = Modifier.toggleable(
+                        value = vm.shortSessions,
+                        onValueChange = vm::updateShortSessions,
+                        role = Role.Switch,
+                    ),
+                    trailing = { Switch(checked = vm.shortSessions, onCheckedChange = null) },
+                )
+            }
+        }
+
+        item(key = "data") {
+            AppCard {
+                SectionTitle("資料")
+                OutlinedButton(
+                    onClick = { confirmClear = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
+                ) {
+                    GlyphIcon(Glyph.TRASH, contentDescription = null, size = IconSize.md, tint = error)
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("清除所有資料", color = error)
+                }
+                HelpText("版本 ${BuildConfigInfo.versionName(context)}")
+            }
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清除所有資料？") },
+            text = { Text("島嶼、領土、等級、金幣、收藏、紀錄與封印清單都會被刪除，無法復原。") },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; vm.clearAllData() }, modifier = Modifier.heightIn(min = TouchTarget)) {
+                    Text("清除", color = error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+            },
+        )
+    }
+}

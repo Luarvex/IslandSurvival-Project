@@ -1,0 +1,353 @@
+package com.islandrebirth.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.EconomyRules
+import com.islandrebirth.app.domain.IslandRules
+import com.islandrebirth.app.domain.Progression
+import com.islandrebirth.app.domain.Territory
+
+/** Island tab: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
+@Composable
+fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
+    val player by vm.player.collectAsStateWithLifecycle()
+    val buildings by vm.buildings.collectAsStateWithLifecycle()
+    val world by vm.world.collectAsStateWithLifecycle()
+    val damaged by vm.damaged.collectAsStateWithLifecycle()
+    val p = player ?: return
+    val owned = remember(world) { world.filter { it.owned }.map { it.tile }.toSet() }
+    val frontier = remember(owned) { Territory.frontier(owned) }
+    val game = LocalGameTokens.current
+    val level = Progression.levelFor(p.xp)
+    val camera = rememberIsoCamera()
+    val reduced = LocalReducedMotion.current
+    val sheetIn = if (reduced) EnterTransition.None else slideInVertically { it } + fadeIn()
+    val sheetOut = if (reduced) ExitTransition.None else slideOutVertically { it } + fadeOut()
+
+    Box(modifier.fillMaxSize().background(IslandColors.OceanDeep)) {
+        IsoIslandView(
+            world = world,
+            buildings = buildings,
+            hp = p.hp,
+            mode = when {
+                vm.expandMode -> IsoMode.EXPAND
+                vm.buildMode -> IsoMode.BUILD
+                else -> IsoMode.VIEW
+            },
+            frontier = frontier,
+            highlightId = vm.movingId,
+            onTileTap = if (vm.buildMode || vm.expandMode) vm::onTileTap else null,
+            animate = !reduced,
+            camera = camera,
+            modifier = Modifier.fillMaxSize().testTag("island-map"),
+        )
+
+        // Button alternatives to pinch / drag / double-tap
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(top = 152.dp, end = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            MapButton(Glyph.PLUS, "放大地圖", enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
+            MapButton(Glyph.MINUS, "縮小地圖", enabled = camera.canZoomOut) { camera.zoomBy(1 / 1.4f) }
+            MapButton(Glyph.TARGET, "回到島中央") { camera.reset() }
+        }
+
+        // HUD: level + XP, HP, coins, flags (on a scrim so it reads over the map)
+        Column(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            Surface(color = game.mapScrim, shape = MaterialTheme.shapes.medium) {
+                Row(
+                    Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm).semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BadgeIcon(Badge.STAR, contentDescription = null, size = IconSize.sm)
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("Lv $level", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        }
+                        LinearMeter(Progression.progress(p.xp), IslandColors.Sand, height = 6.dp)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BadgeIcon(Badge.HEART, contentDescription = null, size = IconSize.sm)
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("HP ${p.hp}", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        }
+                        LinearMeter(
+                            p.hp / EconomyRules.HP_MAX.toFloat(),
+                            when {
+                                p.hp < EconomyRules.HP_FIRE_BELOW -> IslandColors.Hp
+                                p.hp < EconomyRules.HP_SMOKE_BELOW -> IslandColors.Warn
+                                else -> IslandColors.HpOk
+                            },
+                            height = 6.dp,
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                StatPill(Badge.COIN, "${p.coins}", "金幣", container = game.mapScrim, content = Color.White)
+                StatPill(Badge.FLAG, "${p.flags}", "開拓旗", container = game.mapScrim, content = Color.White)
+                StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0} 天", "連續天數", container = game.mapScrim, content = Color.White)
+            }
+            when {
+                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊焦黑土地：完成一次專注修 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
+                p.hp < EconomyRules.HP_FIRE_BELOW -> MapNotice("島上起火了！HP 歸零會發生災害，完成專注可以回復 HP")
+                p.hp < EconomyRules.HP_SMOKE_BELOW -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
+            }
+        }
+
+        // Bottom: mode buttons, or the build / expand panel
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            AnimatedVisibility(
+                visible = !vm.buildMode && !vm.expandMode,
+                enter = if (reduced) EnterTransition.None else fadeIn(),
+                exit = if (reduced) ExitTransition.None else fadeOut(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "雙指縮放・拖曳移動・點兩下回到中心",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(bottom = Spacing.sm),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        ExtendedFloatingActionButton(
+                            onClick = vm::enterBuildMode,
+                            icon = { GlyphIcon(Glyph.HAMMER, contentDescription = null) },
+                            text = { Text("建造") },
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.testTag("btn-build"),
+                        )
+                        ExtendedFloatingActionButton(
+                            onClick = vm::enterExpandMode,
+                            icon = { GlyphIcon(Glyph.FLAG, contentDescription = null) },
+                            text = { Text("開拓（${p.flags}）") },
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.testTag("btn-expand"),
+                        )
+                    }
+                }
+            }
+            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) { BuildSheet(vm, p.coins, level) }
+            AnimatedVisibility(visible = vm.expandMode, enter = sheetIn, exit = sheetOut) { ExpandSheet(vm, p.flags, frontier.size) }
+        }
+    }
+}
+
+@Composable
+private fun MapButton(glyph: Glyph, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    FilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = LocalGameTokens.current.mapScrim,
+            contentColor = Color.White,
+            disabledContainerColor = LocalGameTokens.current.mapScrim.copy(alpha = 0.4f),
+            disabledContentColor = Color.White.copy(alpha = 0.4f),
+        ),
+        modifier = Modifier.size(TouchTarget),
+    ) { GlyphIcon(glyph, contentDescription = label, size = IconSize.md) }
+}
+
+@Composable
+private fun MapNotice(text: String) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        )
+    }
+}
+
+@Composable
+private fun BottomSheetCard(content: @Composable () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.outlineVariant),
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int) {
+    BottomSheetCard {
+        SectionTitle("開拓領土") {
+            StatPill(Badge.FLAG, "$flags", "開拓旗")
+        }
+        HelpText(
+            if (flags > 0) "點地圖上插旗閃爍的土地開拓，每塊用 1 面旗。只能開拓和領土相鄰的地（目前 $frontier 格可開拓）。"
+            else "開拓旗用完了。每領一個每日任務得 ${Territory.FLAGS_PER_QUEST} 面，3 個全清再得 ${Territory.FLAGS_ALL_QUESTS} 面。",
+            color = if (flags > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+        )
+        Button(
+            onClick = vm::exitExpandMode,
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("expand-done"),
+        ) { Text("完成") }
+    }
+}
+
+@Composable
+private fun BuildSheet(vm: GameViewModel, coins: Int, level: Int) {
+    val inventory by vm.inventory.collectAsStateWithLifecycle()
+    BottomSheetCard {
+        SectionTitle("建造") { StatPill(Badge.COIN, "$coins", "金幣") }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            BuildTool.entries.forEach { tool ->
+                FilterChip(
+                    selected = vm.buildTool == tool,
+                    onClick = { vm.selectTool(tool) },
+                    label = { Text(tool.label) },
+                    modifier = Modifier.heightIn(min = TouchTarget),
+                )
+            }
+        }
+        HelpText(
+            when (vm.buildTool) {
+                BuildTool.PLACE -> "選一個建築，再點地圖上的空地"
+                BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
+                BuildTool.REMOVE -> "點建築移除：商店建築退回一半金幣，收藏品放回收藏"
+                BuildTool.REPAIR -> "點焦黑土地修復（${IslandRules.REPAIR_COST} 金幣）"
+            },
+        )
+        if (vm.buildTool == BuildTool.PLACE) {
+            val collected = BuildingType.entries.filter { it.collectible && (inventory[it] ?: 0) > 0 }
+            val shop = BuildingType.entries.filter { it.purchasable }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                items(collected, key = { "c-${it.name}" }) { type ->
+                    PaletteTile(type, vm.selectedType == type, false, "收藏 ×${inventory[type] ?: 0}") { vm.selectedType = type }
+                }
+                items(shop, key = { "s-${it.name}" }) { type ->
+                    val locked = level < type.unlockLevel
+                    PaletteTile(
+                        type, vm.selectedType == type, locked,
+                        when {
+                            locked -> "Lv${type.unlockLevel} 解鎖"
+                            else -> "${type.cost} 金幣"
+                        },
+                        warn = !locked && coins < type.cost,
+                    ) { vm.selectedType = type }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            OutlinedButton(
+                onClick = vm::undo,
+                enabled = vm.canUndo,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget),
+            ) {
+                GlyphIcon(Glyph.UNDO, contentDescription = null, size = IconSize.md)
+                Spacer(Modifier.width(Spacing.sm))
+                Text("復原")
+            }
+            Button(
+                onClick = vm::exitBuildMode,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-done"),
+            ) { Text("完成") }
+        }
+    }
+}
+
+@Composable
+private fun PaletteTile(
+    type: BuildingType,
+    selected: Boolean,
+    locked: Boolean,
+    caption: String,
+    warn: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+        border = if (selected) BorderStroke(2.dp, colors.primary) else null,
+        modifier = Modifier
+            .width(84.dp)
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                role = Role.RadioButton
+                this.selected = selected
+                contentDescription = "${type.label}，$caption"
+            },
+    ) {
+        Column(Modifier.padding(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(48.dp).alpha(if (locked) 0.35f else 1f), contentAlignment = Alignment.Center) {
+                SpriteIcon(type, Modifier.size(44.dp))
+                if (locked) GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = colors.onSurface)
+            }
+            Text(type.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
+            Text(
+                caption,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (warn) colors.error else colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}

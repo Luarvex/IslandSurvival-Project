@@ -83,16 +83,17 @@ fun ShieldScreen(
     onPause: () -> Unit,
     onOpenIsland: () -> Unit,
 ) {
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+    val reduced = LocalReducedMotion.current
+    val enter = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!reduced) enter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(NightTop, NightMid, Color(0xFF0F3D60)))),
     ) {
-        NightSky(Modifier.fillMaxSize())
-        SeaBand(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp))
+        NightSky(Modifier.fillMaxSize(), animate = !reduced)
+        SeaBand(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp), animate = !reduced)
 
         Column(
             Modifier
@@ -214,11 +215,12 @@ fun ShieldScreen(
 @Composable
 private fun AppBadge(state: ShieldUiState, modifier: Modifier = Modifier) {
     val glow = rememberInfiniteTransition(label = "glow")
-    val pulse by glow.animateFloat(
+    val pulseLive by glow.animateFloat(
         0.35f, 0.7f,
         infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "pulse",
     )
+    val pulse = if (LocalReducedMotion.current) 0.5f else pulseLive
     Box(modifier.size(176.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 9.dp.toPx()
@@ -279,10 +281,11 @@ private fun DrawScope.drawPadlock(color: Color) {
 
 /** Stars and a moon, kept to the upper sky so they never sit behind text. */
 @Composable
-private fun NightSky(modifier: Modifier) {
-    val t by rememberInfiniteTransition(label = "sky").animateFloat(
+private fun NightSky(modifier: Modifier, animate: Boolean) {
+    val tLive by rememberInfiniteTransition(label = "sky").animateFloat(
         0f, 1f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "t",
     )
+    val t = if (animate) tLive else 0.25f
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -302,10 +305,11 @@ private fun NightSky(modifier: Modifier) {
 
 /** Horizon band: a small pixel island with a lit window, moonlight and rolling waves. */
 @Composable
-private fun SeaBand(modifier: Modifier) {
-    val t by rememberInfiniteTransition(label = "sea").animateFloat(
+private fun SeaBand(modifier: Modifier, animate: Boolean) {
+    val tLive by rememberInfiniteTransition(label = "sea").animateFloat(
         0f, 1f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "t",
     )
+    val t = if (animate) tLive else 0.25f
     Canvas(modifier) {
         val w = size.width
         val h = size.height

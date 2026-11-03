@@ -1,1 +1,1 @@
-b68b2b90df8a84603242efb7acba8501fda24c0ead1d80b151c82829b8db17fe  v0.6.0/island-rebirth-0.6.0-debug.apk
+b68b2b90df8a84603242efb7acba8501fda24c0ead1d80b151c82829b8db17fe  island-rebirth-0.6.0-debug.apk

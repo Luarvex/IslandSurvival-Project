@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- sand -->
+    <path android:fillColor="#E9C46A" android:pathData="M30,64h48v6h-48zM36,58h36v6h-36z" />
+    <path android:fillColor="#D4A84B" android:pathData="M30,70h48v4h-48z" />
+    <!-- grass -->
+    <path android:fillColor="#4CAF50" android:pathData="M40,54h28v4h-28z" />
+    <!-- trunk -->
+    <path android:fillColor="#8D5A2B" android:pathData="M52,34h4v20h-4z" />
+    <!-- leaves -->
+    <path android:fillColor="#2E7D32" android:pathData="M40,30h28v4h-28zM44,26h20v4h-20zM36,34h8v4h-8zM64,34h8v4h-8z" />
+    <path android:fillColor="#66BB6A" android:pathData="M48,22h12v4h-12z" />
+    <!-- sun -->
+    <path android:fillColor="#FFD166" android:pathData="M72,24h8v8h-8z" />
+</vector>

@@ -1,0 +1,108 @@
+package com.islandrebirth.app.domain
+
+data class Tile(val x: Int, val y: Int)
+
+enum class BuildingType(
+    val label: String,
+    val cost: Int,
+    val removable: Boolean = true,
+    val purchasable: Boolean = true,
+) {
+    HUT("島主小屋", 0, removable = false, purchasable = false),
+    PATH("石板路", 5),
+    FENCE("木柵欄", 8),
+    ROCK("岩石", 10),
+    FLOWERS("花圃", 15),
+    PALM("椰子樹", 20),
+    PINE("松樹", 25),
+    BENCH("長椅", 30),
+    LAMP("路燈", 40),
+    TENT("帳篷", 80),
+    WELL("水井", 120),
+}
+
+data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int)
+
+enum class PlaceCheck(val message: String) {
+    OK("OK"),
+    OUT_OF_BOUNDS("超出島嶼範圍"),
+    OCCUPIED("這格已經有建築"),
+    DAMAGED_TILE("這塊地焦黑了，先修復才能建造"),
+    NOT_ENOUGH_COINS("金幣不足"),
+    NOT_PURCHASABLE("這個建築不能購買"),
+    NOT_REMOVABLE("島主小屋不能移除"),
+    NOT_DAMAGED("這塊地沒有受損"),
+}
+
+object IslandRules {
+    const val SIZE = 8
+    const val REPAIR_COST = 50
+    val HUT_START = Tile(3, 3)
+
+    fun inBounds(x: Int, y: Int): Boolean = x in 0 until SIZE && y in 0 until SIZE
+
+    private fun occupied(x: Int, y: Int, buildings: List<PlacedBuilding>, ignoreId: Long?): Boolean =
+        buildings.any { it.id != ignoreId && it.x == x && it.y == y }
+
+    fun checkPlace(
+        type: BuildingType,
+        x: Int,
+        y: Int,
+        buildings: List<PlacedBuilding>,
+        damaged: Set<Tile>,
+        coins: Int,
+    ): PlaceCheck = when {
+        !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
+        !inBounds(x, y) -> PlaceCheck.OUT_OF_BOUNDS
+        occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
+        Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
+        coins < type.cost -> PlaceCheck.NOT_ENOUGH_COINS
+        else -> PlaceCheck.OK
+    }
+
+    /** Moving an owned building is always free. */
+    fun checkMove(
+        building: PlacedBuilding,
+        x: Int,
+        y: Int,
+        buildings: List<PlacedBuilding>,
+        damaged: Set<Tile>,
+    ): PlaceCheck = when {
+        !inBounds(x, y) -> PlaceCheck.OUT_OF_BOUNDS
+        occupied(x, y, buildings, building.id) -> PlaceCheck.OCCUPIED
+        Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
+        else -> PlaceCheck.OK
+    }
+
+    fun checkRemove(building: PlacedBuilding): PlaceCheck =
+        if (building.type.removable) PlaceCheck.OK else PlaceCheck.NOT_REMOVABLE
+
+    fun removeRefund(type: BuildingType): Int = type.cost / 2
+
+    fun checkRepair(tile: Tile, damaged: Set<Tile>, coins: Int): PlaceCheck = when {
+        tile !in damaged -> PlaceCheck.NOT_DAMAGED
+        coins < REPAIR_COST -> PlaceCheck.NOT_ENOUGH_COINS
+        else -> PlaceCheck.OK
+    }
+
+    fun allTiles(): List<Tile> = (0 until SIZE).flatMap { y -> (0 until SIZE).map { x -> Tile(x, y) } }
+}
+
+object Progression {
+    /** Total XP needed to reach [level]: L1=0, L2=100, L3=300, L4=600, L5=1000 ... */
+    fun xpForLevel(level: Int): Int = 50 * (level - 1) * level
+
+    fun levelFor(xp: Int): Int {
+        var level = 1
+        while (xpForLevel(level + 1) <= xp) level++
+        return level
+    }
+
+    /** Progress inside the current level in [0, 1). */
+    fun progress(xp: Int): Float {
+        val level = levelFor(xp)
+        val base = xpForLevel(level)
+        val next = xpForLevel(level + 1)
+        return (xp - base).toFloat() / (next - base)
+    }
+}

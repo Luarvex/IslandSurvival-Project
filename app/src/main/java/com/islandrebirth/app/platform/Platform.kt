@@ -1,0 +1,210 @@
+package com.islandrebirth.app.platform
+
+import android.app.AlarmManager
+import android.app.AppOpsManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
+import com.islandrebirth.app.MainActivity
+import com.islandrebirth.app.R
+import com.islandrebirth.app.domain.TimeReading
+import com.islandrebirth.app.domain.TimeSource
+import com.islandrebirth.app.domain.UsageEventType
+import com.islandrebirth.app.domain.UsageSample
+
+class AndroidTimeSource(private val context: Context) : TimeSource {
+    override fun now(): TimeReading = TimeReading(
+        wallMs = System.currentTimeMillis(),
+        elapsedMs = SystemClock.elapsedRealtime(),
+        bootCount = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        }.getOrDefault(-1),
+    )
+}
+
+/** Wraps UsageStatsManager. Every call degrades gracefully when access is missing. */
+class UsageAccess(private val context: Context) {
+
+    fun hasAccess(): Boolean {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        }
+        return if (mode == AppOpsManager.MODE_DEFAULT) {
+            context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            mode == AppOpsManager.MODE_ALLOWED
+        }
+    }
+
+    fun settingsIntent(): Intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /**
+     * Foreground/background events for [packages] in [startMs, endMs]. Returns null when access
+     * is unavailable. Only package names and timestamps are read — never content.
+     */
+    fun query(packages: Set<String>, startMs: Long, endMs: Long): List<UsageSample>? {
+        if (!hasAccess()) return null
+        return try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val events = usm.queryEvents(startMs, endMs) ?: return null
+            val out = mutableListOf<UsageSample>()
+            val e = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                if (e.packageName !in packages) continue
+                when (e.eventType) {
+                    EVENT_RESUMED -> out += UsageSample(e.packageName, UsageEventType.FOREGROUND, e.timeStamp)
+                    EVENT_PAUSED -> out += UsageSample(e.packageName, UsageEventType.BACKGROUND, e.timeStamp)
+                }
+            }
+            out
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private companion object {
+        // ACTIVITY_RESUMED / ACTIVITY_PAUSED (same values as the older MOVE_TO_* constants).
+        const val EVENT_RESUMED = 1
+        const val EVENT_PAUSED = 2
+    }
+}
+
+data class InstalledApp(val packageName: String, val label: String, val icon: Bitmap?, val suggested: Boolean)
+
+object InstalledApps {
+    /** Commonly distracting apps, shown first as suggestions. */
+    val SUGGESTED = setOf(
+        "com.instagram.android",
+        "com.instagram.barcelona", // Threads
+        "com.facebook.katana",
+        "com.zhiliaoapp.musically", // TikTok
+        "com.ss.android.ugc.trill",
+        "com.google.android.youtube",
+        "com.twitter.android",
+        "com.reddit.frontpage",
+        "com.netflix.mediaclient",
+        "tv.twitch.android.app",
+        "com.dcard.freedom",
+        "com.snapchat.android",
+        "com.pinterest",
+    )
+
+    fun load(context: Context): List<InstalledApp> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val sizePx = (40 * context.resources.displayMetrics.density).toInt()
+        return pm.queryIntentActivities(intent, 0)
+            .asSequence()
+            .map { it.activityInfo }
+            .filter { it.packageName != context.packageName }
+            .distinctBy { it.packageName }
+            .map { info ->
+                InstalledApp(
+                    packageName = info.packageName,
+                    label = info.loadLabel(pm).toString(),
+                    icon = runCatching { info.loadIcon(pm).toBitmap(sizePx, sizePx) }.getOrNull(),
+                    suggested = info.packageName in SUGGESTED,
+                )
+            }
+            .sortedWith(compareBy({ !it.suggested }, { it.label.lowercase() }))
+            .toList()
+    }
+}
+
+object FocusNotifications {
+    const val CHANNEL_ID = "focus"
+    private const val NOTIFICATION_ID = 1001
+    private const val REQUEST_CODE = 2001
+
+    fun createChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "專注完成提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "專注時間結束時提醒你回島上結算（只有這一種通知）"
+            },
+        )
+    }
+
+    fun canNotify(context: Context): Boolean =
+        NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED)
+
+    private fun alarmIntent(context: Context) = PendingIntent.getBroadcast(
+        context, REQUEST_CODE, Intent(context, FocusAlarmReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /**
+     * Inexact-while-idle alarm: needs no exact-alarm permission, may be delayed a few minutes
+     * by Doze. The timer itself never depends on it.
+     */
+    fun scheduleCompletion(context: Context, atWallMs: Long) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atWallMs, alarmIntent(context))
+    }
+
+    fun cancelCompletion(context: Context) {
+        context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context))
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    fun showCompleted(context: Context) {
+        if (!canNotify(context)) return
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("專注完成！")
+            .setContentText("回到島上領取這次的獎勵吧")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, n)
+        } catch (_: SecurityException) {
+            // Permission revoked between the check and the call — ignore.
+        }
+    }
+}
+
+class FocusAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        FocusNotifications.showCompleted(context)
+    }
+}
+
+class DevPrefs(context: Context) {
+    private val prefs = context.getSharedPreferences("dev", Context.MODE_PRIVATE)
+    var shortSessions: Boolean
+        get() = prefs.getBoolean("short_sessions", false)
+        set(v) = prefs.edit().putBoolean("short_sessions", v).apply()
+
+    fun clear() = prefs.edit().clear().apply()
+}

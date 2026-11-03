@@ -1,0 +1,177 @@
+package com.islandrebirth.app.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import kotlin.random.Random
+
+class SettlementTest {
+    private val min = 60_000L
+    private val today = LocalDate.of(2026, 11, 3)
+    private val now = 1_800_000_000_000L
+    private val oldPlayer = PlayerState.new(now - 30L * 24 * 3_600_000).copy(lastDailyBonusDate = today)
+
+    private fun session(status: FocusStatus, target: Int = 25, activeMin: Int = target, clockChanged: Boolean = false, reboot: Boolean = false) =
+        FocusSession(
+            id = 42, targetMinutes = target, status = status, wallStartMs = now - target * min,
+            elapsedStartMs = 0, bootCount = 1, activeMsAtEnd = activeMin * min,
+            crossedReboot = reboot, clockChanged = clockChanged,
+        )
+
+    private fun violation(seconds: Long, c: Confidence = Confidence.HIGH, at: Long = 0) =
+        Violation("com.instagram.android", now - 20 * min + at, now - 20 * min + at + seconds * 1000, c)
+
+    private fun settle(
+        s: FocusSession,
+        v: List<Violation> = emptyList(),
+        player: PlayerState = oldPlayer,
+        monitoring: Boolean = true,
+        damaged: List<Tile> = emptyList(),
+    ) = Settlement.compute(
+        s, v, monitoring, player, today, now, damaged,
+        IslandRules.allTiles().filter { it !in damaged }, Random(1),
+    )
+
+    @Test
+    fun `completion pays xp coins and hp`() {
+        val r = settle(session(FocusStatus.COMPLETED, 25))
+        assertEquals(25, r.effectiveMinutes)
+        assertEquals(50, r.xp)
+        assertEquals(75, r.coins)
+        assertEquals(0, r.hpDelta) // already at 100
+        assertEquals(oldPlayer.coins + 75, r.newPlayer.coins)
+    }
+
+    @Test
+    fun `first completion of the day gives bonus`() {
+        val p = oldPlayer.copy(lastDailyBonusDate = today.minusDays(1), hp = 50)
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
+        assertEquals(75 + 30, r.coins)
+        assertEquals(20 + 5, r.hpDelta)
+        assertEquals(today, r.newPlayer.lastDailyBonusDate)
+    }
+
+    @Test
+    fun `long sessions heal more`() {
+        val r = settle(session(FocusStatus.COMPLETED, 45), player = oldPlayer.copy(hp = 50))
+        assertEquals(10, r.hpDelta)
+    }
+
+    @Test
+    fun `violations cost hp and effective minutes`() {
+        val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120)), player = oldPlayer.copy(hp = 80))
+        assertEquals(23, r.effectiveMinutes)
+        assertEquals(5 - 15, r.hpDelta)
+        assertEquals(1, r.penalized.size)
+    }
+
+    @Test
+    fun `at most two violations are penalised per session`() {
+        val v = (0 until 4).map { violation(30, at = it * 60_000L) }
+        val r = settle(session(FocusStatus.COMPLETED, 25), v, player = oldPlayer.copy(hp = 80))
+        assertEquals(2, r.penalized.size)
+        assertEquals(5 - 30, r.hpDelta)
+    }
+
+    @Test
+    fun `low confidence violations never cost hp`() {
+        val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120, Confidence.LOW)), player = oldPlayer.copy(hp = 80))
+        assertEquals(5, r.hpDelta)
+        assertEquals(25, r.effectiveMinutes)
+    }
+
+    @Test
+    fun `no monitoring means no penalty`() {
+        val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120)), player = oldPlayer.copy(hp = 80), monitoring = false)
+        assertEquals(5, r.hpDelta)
+        assertTrue(r.penalized.isEmpty())
+    }
+
+    @Test
+    fun `clock change disables penalties but keeps rewards`() {
+        val r = settle(session(FocusStatus.COMPLETED, 25, clockChanged = true), listOf(violation(120)), player = oldPlayer.copy(hp = 80))
+        assertEquals(5, r.hpDelta)
+        assertEquals(50, r.xp)
+    }
+
+    @Test
+    fun `abandon costs hp and gives half xp, no coins`() {
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 10))
+        assertEquals(-10, r.hpDelta)
+        assertEquals(10, r.xp)
+        assertEquals(0, r.coins)
+    }
+
+    @Test
+    fun `emergency exit is neutral and counts toward the daily limit`() {
+        val r = settle(session(FocusStatus.EMERGENCY, 25, activeMin = 10), listOf(violation(120)))
+        assertEquals(0, r.hpDelta)
+        assertEquals(0, r.xp)
+        assertEquals(0, r.coins)
+        assertEquals(1, r.newPlayer.emergencyCountToday)
+        assertEquals(1, r.newPlayer.emergencyLeft(today))
+    }
+
+    @Test
+    fun `unverified session pays base rewards without hp or bonus`() {
+        val p = oldPlayer.copy(lastDailyBonusDate = null, hp = 50)
+        val r = settle(session(FocusStatus.UNVERIFIED, 25, reboot = true), listOf(violation(120)), player = p)
+        assertEquals(0, r.hpDelta)
+        assertEquals(23 * 3, r.coins) // violation time still subtracted
+        assertEquals(null, r.newPlayer.lastDailyBonusDate)
+    }
+
+    @Test
+    fun `daily coin cap is enforced`() {
+        val p = oldPlayer.copy(focusCoinsDate = today, focusCoinsToday = 590)
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
+        assertEquals(10, r.coins)
+        assertEquals(50, r.xp)
+    }
+
+    @Test
+    fun `daily counters reset on a new day`() {
+        val p = oldPlayer.copy(focusCoinsDate = today.minusDays(1), focusCoinsToday = 600, emergencyDate = today.minusDays(1), emergencyCountToday = 2)
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
+        assertEquals(75, r.coins)
+        assertEquals(2, r.newPlayer.emergencyLeft(today))
+    }
+
+    @Test
+    fun `hp reaching zero triggers a disaster that scorches 1 to 3 tiles`() {
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 5))
+        assertTrue(r.disaster)
+        assertTrue(r.scorched.size in 1..3)
+        assertEquals(EconomyRules.HP_AFTER_DISASTER, r.newPlayer.hp)
+        assertEquals(now, r.newPlayer.lastDisasterAtMs)
+    }
+
+    @Test
+    fun `newbie protection prevents disasters`() {
+        val p = PlayerState.new(now - 3_600_000).copy(hp = 5)
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)
+        assertFalse(r.disaster)
+        assertEquals(1, r.newPlayer.hp)
+    }
+
+    @Test
+    fun `disaster cooldown prevents back to back disasters`() {
+        val p = oldPlayer.copy(hp = 5, lastDisasterAtMs = now - 3_600_000)
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)
+        assertFalse(r.disaster)
+        assertEquals(1, r.newPlayer.hp)
+    }
+
+    @Test
+    fun `completion repairs one damaged tile`() {
+        val r = settle(session(FocusStatus.COMPLETED, 25), damaged = listOf(Tile(1, 1), Tile(2, 2)))
+        assertEquals(listOf(Tile(1, 1)), r.repaired)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `running session cannot be settled`() {
+        settle(session(FocusStatus.RUNNING))
+    }
+}

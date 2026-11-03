@@ -1,0 +1,104 @@
+package com.islandrebirth.app.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "player")
+data class PlayerEntity(
+    @PrimaryKey val id: Int = 1,
+    val xp: Int,
+    val hp: Int,
+    val coins: Int,
+    val createdAtMs: Long,
+    val lastDailyBonusDate: String?,
+    val focusCoinsDate: String?,
+    val focusCoinsToday: Int,
+    val emergencyDate: String?,
+    val emergencyCountToday: Int,
+    val lastDisasterAtMs: Long?,
+)
+
+@Entity(tableName = "focus_session", indices = [Index("status")])
+data class FocusSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val targetMinutes: Int,
+    val status: String,
+    val wallStartMs: Long,
+    val elapsedStartMs: Long,
+    val bootCount: Int,
+    val pausedTotalMs: Long,
+    val pauseCount: Int,
+    val pauseStartElapsedMs: Long?,
+    val pauseStartWallMs: Long?,
+    /** "start-end;start-end" in wall ms. */
+    val pausesWall: String,
+    val endWallMs: Long?,
+    val activeMsAtEnd: Long?,
+    val crossedReboot: Boolean,
+    val clockChanged: Boolean,
+    val emergencyReason: String?,
+    // Settlement outcome (filled once, idempotently).
+    val settled: Boolean = false,
+    val monitoringAvailable: Boolean? = null,
+    val effectiveMinutes: Int? = null,
+    val xpGained: Int? = null,
+    val coinsGained: Int? = null,
+    val hpDelta: Int? = null,
+    val disaster: Boolean = false,
+    /** Newline separated user-facing notes. */
+    val notes: String? = null,
+)
+
+@Entity(tableName = "blocked_app")
+data class BlockedAppEntity(
+    @PrimaryKey val packageName: String,
+    val label: String,
+    val enabled: Boolean = true,
+)
+
+@Entity(
+    tableName = "focus_event",
+    indices = [Index(value = ["sessionId", "type", "packageName", "startMs"], unique = true)],
+)
+data class FocusEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    /** VIOLATION for now; room for PERMISSION_REVOKED etc. */
+    val type: String,
+    val packageName: String,
+    val startMs: Long,
+    val endMs: Long,
+    val confidence: String,
+    val penalized: Boolean = false,
+    val details: String? = null,
+)
+
+@Entity(tableName = "building")
+data class BuildingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String,
+    val x: Int,
+    val y: Int,
+    val createdAtMs: Long,
+)
+
+@Entity(tableName = "tile", primaryKeys = ["x", "y"])
+data class TileEntity(
+    val x: Int,
+    val y: Int,
+    val terrain: String = "GRASS",
+    val damaged: Boolean = false,
+)
+
+/** Append-only ledger. The unique idempotency key prevents double rewards. */
+@Entity(tableName = "ledger", indices = [Index(value = ["idempotencyKey"], unique = true)])
+data class LedgerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val currency: String,
+    val delta: Int,
+    val reason: String,
+    val sessionId: Long?,
+    val idempotencyKey: String,
+    val createdAtMs: Long,
+)

@@ -3,7 +3,7 @@
 把「少滑手機、多專注」變成一座像素小島的建造遊戲。Android 版，完全離線，沒有網路權限。
 
 - 計畫書：[`docs/PLAN.md`](docs/PLAN.md)（v3.2 完整版）
-- 版本：`0.6.0`（MVP + 封鎖模式 + 每日潮汐 + 3D 領土擴張 + 新介面，可試玩）
+- 版本：`0.6.1`（MVP + 封鎖模式 + 每日潮汐 + 3D 領土擴張 + 新介面，起始島 3×3，可試玩）
 - 設計系統：[`docs/DESIGN.md`](docs/DESIGN.md)
 - 下載：[Releases](https://github.com/fyi100630/game/releases)（測試版 APK）
 

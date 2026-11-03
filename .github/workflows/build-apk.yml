@@ -1,14 +1,21 @@
-# Builds a debug APK and runs the unit tests. Runs on pushes to claude/** branches and on demand.
+# Test builds: a release APK signed with the shared test key (app/signing), unit tests, and an
+# emulator smoke test. Pushing a tag like v0.6.1 also publishes a GitHub pre-release with the APK.
 name: Build APK
 
 on:
   push:
-    branches: ["claude/**"]
+    branches: ["main", "claude/**"]
+    tags: ["v*"]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -19,21 +26,91 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Read version
+        id: version
+        run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/island-rebirth-${{ steps.version.outputs.version }}.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: island-rebirth-debug-${{ github.sha }}
-          path: app/build/outputs/apk/debug/*.apk
+          name: island-rebirth-apk
+          path: dist/
 
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
       - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: app/build/reports/tests/
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: island-rebirth-apk
+          path: dist
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test on emulator (Android 14)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: .github/scripts/smoke-test.sh dist/island-rebirth-${{ needs.build.outputs.version }}.apk
+
+      - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-report-${{ github.sha }}
-          path: app/build/reports/tests/
+          name: smoke-screenshots
+          path: smoke/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: island-rebirth-apk
+          path: dist
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          notes="docs/releases/${VERSION}.md"
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --prerelease \
+            --title "孤島重生 ${VERSION}（測試版）" \
+            --notes-file "$notes" \
+            dist/*.apk dist/SHA256SUMS.txt

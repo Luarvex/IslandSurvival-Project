@@ -13,13 +13,28 @@ android {
         applicationId = "com.islandrebirth.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.6.1"
+    }
+
+    // Test builds (debug and release) share one key committed to the repo, so every new test
+    // APK installs over the previous one and keeps the player's island. NOT for Play Store use.
+    signingConfigs {
+        create("test") {
+            storeFile = file("signing/test.keystore")
+            storePassword = "islandrebirth-test"
+            keyAlias = "islandrebirth-test"
+            keyPassword = "islandrebirth-test"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("test")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("test")
         }
     }
     compileOptions {

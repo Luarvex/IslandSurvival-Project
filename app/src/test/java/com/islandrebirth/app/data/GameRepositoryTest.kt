@@ -127,10 +127,10 @@ class GameRepositoryTest {
         assertEquals(1, repo.inventory.first()[item])
 
         // Place it for free, take it back into the collection.
-        val placed = repo.placeCollected(item, 0, 0, t0.wallMs)
+        val placed = repo.placeCollected(item, 3, 3, t0.wallMs)
         assertEquals(PlaceCheck.OK, placed.check)
         assertEquals(0, repo.inventory.first()[item])
-        assertEquals(PlaceCheck.NOT_IN_COLLECTION, repo.placeCollected(item, 0, 1, t0.wallMs).check)
+        assertEquals(PlaceCheck.NOT_IN_COLLECTION, repo.placeCollected(item, 3, 4, t0.wallMs).check)
         repo.remove(placed.buildingId!!, t0.wallMs)
         assertEquals(1, repo.inventory.first()[item])
         assertEquals(coins + DailyRules.CHEST_COINS, repo.player.first().coins)

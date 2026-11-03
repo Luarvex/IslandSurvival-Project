@@ -1,0 +1,48 @@
+# Creates a DRAFT GitHub release from prebuilt artifacts on the `release-artifacts` branch.
+# The APK is attached as-is (not rebuilt) so its signature matches earlier test builds and
+# installs over them without losing data. Publishing the draft is done by hand on GitHub.
+name: Draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本號（例如 0.6.0）"
+        required: true
+      target:
+        description: "release 標記的 commit SHA 或分支"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release artifacts
+        uses: actions/checkout@v4
+        with:
+          ref: release-artifacts
+
+      - name: Verify artifact checksums
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd "v${VERSION}"
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          gh release create "v${VERSION}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft \
+            --target "${TARGET}" \
+            --title "孤島重生 ${VERSION}（測試版）" \
+            --notes-file "v${VERSION}/NOTES.md" \
+            "v${VERSION}/island-rebirth-${VERSION}-debug.apk" \
+            "v${VERSION}/SHA256SUMS.txt"

@@ -44,6 +44,7 @@ import com.islandrebirth.app.domain.Terrain
 import com.islandrebirth.app.domain.Tile
 import com.islandrebirth.app.domain.World
 import com.islandrebirth.app.domain.WorldTile
+import com.islandrebirth.app.domain.canTurn
 import com.islandrebirth.app.domain.isFloor
 import kotlin.math.floor
 
@@ -257,7 +258,9 @@ fun IsoIslandView(
                         val c = geo.center(tile.x, tile.y, geo.ownedElev)
                         if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / scale)
                         val s = geo.w * 0.95f
-                        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s, flipped = b.flipped, iso = true) }
+                        // Houses face the viewer; everything else stands along a tile edge.
+                        val turns = b.type.canTurn
+                        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s, flipped = b.flipped && turns, iso = turns) }
                     }
                     if (local != null) drawWildfire(geo, tile, local, t)
                 } else {

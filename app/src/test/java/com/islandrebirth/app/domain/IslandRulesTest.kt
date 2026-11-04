@@ -127,6 +127,16 @@ class IslandRulesTest {
     }
 
     @Test
+    fun `houses face the viewer, everything else can turn`() {
+        assertFalse(BuildingType.HUT.canTurn)
+        assertFalse(BuildingType.WINTER_IGLOO.canTurn)
+        assertTrue(BuildingType.PALM.canTurn)
+        assertTrue(BuildingType.BENCH.canTurn)
+        assertTrue(BuildingType.WOOD_FLOOR.canTurn)
+        assertTrue(BuildingType.entries.count { !it.canTurn } == BuildingType.entries.count { BuildingCategory.of(it) == BuildingCategory.HOUSE })
+    }
+
+    @Test
     fun `a tile holds one floor plus one building on top`() {
         val floor = PlacedBuilding(1, BuildingType.WOOD_FLOOR, 3, 3)
         val land = IslandRules.allTiles().toSet()

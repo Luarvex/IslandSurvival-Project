@@ -505,3 +505,9 @@ enum class BuildingCategory(val label: String) {
  * one thing standing on it.
  */
 val BuildingType.isFloor: Boolean get() = BuildingCategory.of(this) == BuildingCategory.FLOOR
+
+/**
+ * Houses (the 房屋 category, the island hut included) always face the viewer and can't be
+ * turned; everything else can stand along either edge of its tile (0.21.2).
+ */
+val BuildingType.canTurn: Boolean get() = BuildingCategory.of(this) != BuildingCategory.HOUSE

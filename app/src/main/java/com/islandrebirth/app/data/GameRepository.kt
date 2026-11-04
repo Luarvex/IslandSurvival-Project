@@ -22,6 +22,7 @@ import com.islandrebirth.app.domain.BuffType
 import com.islandrebirth.app.domain.Buffs
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.StreakRules
+import com.islandrebirth.app.domain.canTurn
 import com.islandrebirth.app.domain.Subscription
 import com.islandrebirth.app.domain.AdReward
 import com.islandrebirth.app.domain.NewbieRewards
@@ -309,6 +310,8 @@ class GameRepository(private val db: GameDatabase) {
     /** Turns a building to face the other way (left ↔ right). Free, and keeps everything else. */
     suspend fun flip(id: Long): PlaceCheck = db.withTransaction {
         val e = dao.buildings().firstOrNull { it.id == id } ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
+        val type = e.toDomain()?.type ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
+        if (!type.canTurn) return@withTransaction PlaceCheck.CANNOT_TURN
         dao.updateBuilding(e.copy(flipped = !e.flipped))
         PlaceCheck.OK
     }
@@ -379,7 +382,7 @@ class GameRepository(private val db: GameDatabase) {
             LedgerEntity(currency = "ITEM", delta = -1, reason = "PLACE_${type.name}", sessionId = null,
                 idempotencyKey = "place:${UUID.randomUUID()}", createdAtMs = nowMs),
         )
-        BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs, flipped = flipped)))
+        BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs, flipped = flipped && type.canTurn)))
     }
 
     private suspend fun addInventory(type: BuildingType, delta: Int, countAsObtained: Boolean) {

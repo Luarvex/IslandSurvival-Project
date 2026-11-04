@@ -527,6 +527,7 @@ enum class PlaceCheck(val message: String) {
     OUT_OF_BOUNDS("這裡還不是你的領土"),
     OCCUPIED("這格已經有建築"),
     OUT_OF_SEASON("季節限定建築，現在不是販售季節"),
+    CANNOT_TURN("房屋不用轉向"),
     DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
     NOT_ENOUGH_DIAMONDS("鑽石不足"),

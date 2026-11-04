@@ -257,7 +257,7 @@ fun IsoIslandView(
                         val c = geo.center(tile.x, tile.y, geo.ownedElev)
                         if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / scale)
                         val s = geo.w * 0.95f
-                        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s, flipped = b.flipped) }
+                        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s, flipped = b.flipped, iso = true) }
                     }
                     if (local != null) drawWildfire(geo, tile, local, t)
                 } else {

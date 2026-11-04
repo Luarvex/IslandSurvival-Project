@@ -122,8 +122,9 @@ object FloorTextures {
         rows.forEachIndexed { v, row ->
             row.forEachIndexed { u, ch ->
                 val color = Sprites.palette[ch] ?: return@forEachIndexed
-                // Mirrored left-right on screen = the two tile edges swap (u ↔ v).
-                val (a, b) = if (flipped) v to u else u to v
+                // Turned 90°: the pattern rotates a quarter turn on the tile, so stripes along one
+                // edge now run along the other.
+                val (a, b) = if (flipped) (SIZE - 1 - v) to u else u to v
                 val o = Offset(top.x + du.x * a + dv.x * b, top.y + du.y * a + dv.y * b)
                 drawPath(Path().apply {
                     moveTo(o.x, o.y)

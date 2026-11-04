@@ -966,7 +966,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         val check = repo.flip(at.id)
                         if (check == PlaceCheck.OK) push(BuildStep.Flipped(at.id))
-                        report(check, "${at.type.label}轉向了")
+                        report(check, "${at.type.label}轉了 90 度")
                     }
                 }
                 BuildTool.REMOVE -> {

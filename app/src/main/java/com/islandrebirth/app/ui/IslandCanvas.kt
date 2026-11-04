@@ -359,8 +359,20 @@ object Sprites {
         ),
     ) + ExtraSprites.sprites
 
-    /** [flipped] mirrors the sprite left-right (buildings can face either way). */
-    fun DrawScope.drawSprite(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f, flipped: Boolean = false) {
+    /**
+     * [iso]: drawn standing along one edge of its tile, the way the island shows it: each pixel
+     * column shifts down by half its distance to the right (the isometric slope), so the base runs
+     * along the tile edge while upright lines stay upright. [flipped] = turned 90°: it stands along
+     * the other edge (the whole drawing mirrored, ╲ ↔ ╱). Shop icons draw it straight on.
+     */
+    fun DrawScope.drawSprite(
+        type: BuildingType,
+        topLeft: Offset,
+        size: Float,
+        alpha: Float = 1f,
+        flipped: Boolean = false,
+        iso: Boolean = false,
+    ) {
         if (FloorTextures.has(type)) {
             with(FloorTextures) { drawFloorIcon(type, topLeft, size, alpha, flipped) }
             return
@@ -371,9 +383,11 @@ object Sprites {
             row.forEachIndexed { x, c ->
                 val color = palette[c] ?: return@forEachIndexed
                 val col = if (flipped) row.length - 1 - x else x
+                val slope = if (!iso) 0f else if (flipped) -ISO_SLOPE else ISO_SLOPE
+                val dy = (col + 0.5f - row.length / 2f) * px * slope
                 drawRect(
                     color = color,
-                    topLeft = Offset(topLeft.x + col * px, topLeft.y + y * px),
+                    topLeft = Offset(topLeft.x + col * px, topLeft.y + y * px + dy),
                     size = Size(px + 0.6f, px + 0.6f),
                     alpha = alpha,
                 )
@@ -384,8 +398,13 @@ object Sprites {
 
 /** Single sprite preview for the build palette. */
 @Composable
-fun SpriteIcon(type: BuildingType, modifier: Modifier = Modifier, flipped: Boolean = false) {
+fun SpriteIcon(type: BuildingType, modifier: Modifier = Modifier, flipped: Boolean = false, iso: Boolean = false) {
     Canvas(modifier.aspectRatio(1f)) {
-        with(Sprites) { drawSprite(type, Offset.Zero, size.width, flipped = flipped) }
+        // Room for the slanted base when drawn the island way.
+        val s = if (iso) size.width * 0.8f else size.width
+        with(Sprites) { drawSprite(type, Offset((size.width - s) / 2f, (size.width - s) / 2f), s, flipped = flipped, iso = iso) }
     }
 }
+
+/** Isometric slope: one pixel down for every two to the right along a tile edge. */
+private const val ISO_SLOPE = 0.5f

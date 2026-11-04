@@ -393,7 +393,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
             when (vm.buildTool) {
                 BuildTool.PLACE -> "從背包選一個建築，選好後選單會收起來，直接點地圖上的空地放置。地板可以鋪在建築底下"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
-                BuildTool.FLIP -> "點一個建築讓它左右轉向，再點一次轉回來（免費）"
+                BuildTool.FLIP -> "點一個建築讓它轉 90 度，改沿地格的另一條邊站（| ↔ —）；再點一次轉回來（免費）"
                 BuildTool.REMOVE -> "點建築收回背包，之後隨時可以再放回島上"
                 BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格，再按確認修復。上面的建築越高級、島主等級越高，修復越貴，貴重建築還要鑽石"
             },
@@ -492,7 +492,7 @@ private fun CollapsedPlaceBar(vm: GameViewModel, left: Int) {
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SpriteIcon(type, Modifier.size(44.dp), flipped = vm.placeFlipped)
+            SpriteIcon(type, Modifier.size(44.dp), flipped = vm.placeFlipped, iso = true)
             Column(Modifier.weight(1f)) {
                 Text(type.label, style = MaterialTheme.typography.titleSmall)
                 HelpText("背包 ×$left・點地圖上的空地放置")

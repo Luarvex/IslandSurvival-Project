@@ -40,6 +40,12 @@ class BuildUndoRedoTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
+        // The map can update before the ViewModel's coroutine finishes the step (undo history,
+        // menu state, the daily refresh): let that settle too before the next action.
+        repeat(10) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
     }
 
     private val dao get() = GameDatabase.get(app).dao()
@@ -77,7 +83,8 @@ class BuildUndoRedoTest {
         val coins = coins()
         vm.selectBuilding(BuildingType.PALM)
         vm.onTileTap(x, y)
-        until { at(x, y) != null }
+        // The map can show the palm before the ViewModel has finished the step; wait for both.
+        until { at(x, y) != null && vm.canUndo && !vm.paletteCollapsed }
         assertEquals(coins, coins()) // placing from the bag costs nothing
         assertFalse(vm.paletteCollapsed) // that was the last one: the menu opens again
         assertTrue(vm.canUndo)

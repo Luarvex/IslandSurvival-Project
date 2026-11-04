@@ -42,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.islandrebirth.app.platform.FocusNotifications
 import com.islandrebirth.app.platform.Sounds
+import com.islandrebirth.app.ui.BagTab
 import com.islandrebirth.app.ui.AppPickerScreen
 import com.islandrebirth.app.ui.CheckoutScreen
 import com.islandrebirth.app.ui.ShopTab

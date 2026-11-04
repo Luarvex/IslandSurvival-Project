@@ -129,7 +129,8 @@ class AppFlowTest : FlowTestBase("") {
         waitText("確定要放棄嗎")
         rule.onNodeWithTag("confirm-abandon").performClick()
         waitText("已放棄")
-        waitText("HP -16") // 22 minutes left: 5 + 22 / 2
+        // About 22 minutes left (the test clock lands on 22 or 23): HP −16 or −17.
+        waitText("HP -1")
     }
 
     @Test

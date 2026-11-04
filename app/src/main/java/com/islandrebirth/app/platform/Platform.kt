@@ -295,6 +295,11 @@ class UiPrefs(context: Context) {
     var dynamicColor: Boolean
         get() = prefs.getBoolean("dynamic_color", true)
         set(v) = prefs.edit().putBoolean("dynamic_color", v).apply()
+    /** [com.islandrebirth.app.ui.ThemePalette] name used when dynamic colour is off. */
+    var palette: String
+        get() = prefs.getString("palette", "AMBER") ?: "AMBER"
+        set(v) = prefs.edit().putString("palette", v).apply()
+
     var sound: Boolean
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()

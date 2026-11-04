@@ -1,5 +1,19 @@
 package com.islandrebirth.app.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +91,15 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         trailing = { Switch(checked = vm.dynamicColor, onCheckedChange = null) },
                     )
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("主題配色", style = MaterialTheme.typography.bodyLarge)
+                HelpText(
+                    if (vm.dynamicColor && dynamicColorAvailable) "選一個配色就會關掉動態配色" else "目前：${vm.palette.label}",
+                )
+                PalettePicker(
+                    selected = vm.palette.takeUnless { vm.dynamicColor && dynamicColorAvailable },
+                    onSelect = vm::selectPalette,
+                )
             }
         }
 
@@ -259,5 +282,64 @@ private fun SleepTimeRow(label: String, minutes: Int, onMinus: () -> Unit, onPlu
             modifier = Modifier.padding(horizontal = Spacing.md),
         )
         androidx.compose.material3.FilledTonalIconButton(onClick = onPlus) { GlyphIcon(Glyph.PLUS, contentDescription = "延後 30 分鐘") }
+    }
+}
+
+/** Colour theme swatches: each shows the theme's primary, secondary and tertiary colours. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PalettePicker(selected: ThemePalette?, onSelect: (ThemePalette) -> Unit) {
+    val dark = isSystemInDarkTheme()
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+    ) {
+        ThemePalette.entries.forEach { p ->
+            val scheme = p.scheme(dark)
+            val isSelected = p == selected
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(64.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .selectable(selected = isSelected, onClick = { onSelect(p) }, role = Role.RadioButton)
+                    .padding(vertical = Spacing.xs)
+                    .testTag("palette-${p.name}"),
+            ) {
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .clip(if (isSelected) MaterialTheme.shapes.large else CircleShape)
+                        .background(scheme.primaryContainer)
+                        .border(
+                            width = if (isSelected) 3.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = if (isSelected) MaterialTheme.shapes.large else CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(Modifier.size(30.dp).clip(CircleShape)) {
+                        Box(Modifier.fillMaxWidth().weight(1f).background(scheme.primary))
+                        Row(Modifier.fillMaxWidth().weight(1f)) {
+                            Box(Modifier.fillMaxSize().weight(1f).background(scheme.secondary))
+                            Box(Modifier.fillMaxSize().weight(1f).background(scheme.tertiary))
+                        }
+                    }
+                    if (isSelected) {
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) { GlyphIcon(Glyph.CHECK, contentDescription = null, size = 14.dp, tint = MaterialTheme.colorScheme.onPrimary) }
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    p.label,
+                    style = if (isSelected) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }

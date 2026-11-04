@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            IslandTheme(dynamicColor = vm.dynamicColor) {
+            IslandTheme(dynamicColor = vm.dynamicColor, palette = vm.palette) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     AppRoot(vm)
                 }

@@ -9,6 +9,7 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.14.0 | 9 種主題配色（琥珀為原版，其餘依 M3 色調規則產生，對比 ≥ 4.5:1）；6 種組合禮包（可限購）；Buff 等 16 個道具改用各自的像素圖示；金幣儲值價格調高 |
 | App 0.13.0 | 介面改用 Material 3 Expressive（`material3` 1.5.0-alpha18、Compose 1.11 beta）：MaterialExpressiveTheme 與 expressive 動態、波浪進度、浮動工具列、Toggle Button、變形按鈕、Loading Indicator、Short Navigation Bar |
 | App 0.12.0 | 自行合成的音效（`tools/generate_sfx.py`，可在設定關閉）；第一次打開先引導設定通知、使用情況存取、封鎖模式三個權限（皆可略過）；模擬付款頁重新設計（商品卡、測試卡、付款步驟、收據） |
 | App 0.11.0 | 介面改用 Material Design 3：Material You 動態配色（Android 12+，可在設定關閉，改回琥珀色系）、Material 圖示、Elevated Card、List Item、Top App Bar、Material 進度指示器、Snackbar、M3 預設字級與圓角；遊戲數值與地圖維持像素風 |

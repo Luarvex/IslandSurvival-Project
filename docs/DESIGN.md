@@ -13,7 +13,7 @@
 
 ## 色票（兩套主題，跟隨系統）
 
-Android 12 以上預設用 Material You 動態配色（`dynamicLightColorScheme`／`dynamicDarkColorScheme`），顏色取自桌布；在「設定 → 外觀」關閉動態配色，或 Android 11 以下，才使用下表的品牌色系。
+Android 12 以上預設用 Material You 動態配色（`dynamicLightColorScheme`／`dynamicDarkColorScheme`），顏色取自桌布。關閉動態配色（或 Android 11 以下）時，使用玩家在「設定 → 外觀與音效」選的主題配色（`ThemePalette`，9 種）：預設「琥珀」就是下表的原版品牌色系；其餘 8 種（櫻花、珊瑚、抹茶、森林、薄荷、海洋、薰衣草、石墨）由種子色相與彩度依 M3 色調規則產生（`Palettes.kt`：CIELAB 明度當色調，各角色固定色調），`PalettesTest` 檢查每種配色淺色／深色的文字對比都 ≥ 4.5:1。
 
 | 角色 | 淺色 | 深色 |
 | --- | --- | --- |

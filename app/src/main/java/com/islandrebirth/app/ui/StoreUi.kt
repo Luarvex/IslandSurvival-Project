@@ -58,7 +58,28 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-fun itemBadge(item: ShopItem): Badge = when (item.kind) {
+/** Each item's own pixel icon; items without one fall back to their kind's icon. */
+fun itemBadge(item: ShopItem): Badge = when (item) {
+    ShopItem.FOCUS_TEA -> Badge.TEA
+    ShopItem.COIN_MAGNET -> Badge.MAGNET
+    ShopItem.XP_BOOK -> Badge.BOOK
+    ShopItem.GUARD_SHIELD -> Badge.SHIELD
+    ShopItem.LUCKY_CLOVER -> Badge.CLOVER
+    ShopItem.VITALITY_DEW -> Badge.DROP
+    ShopItem.MINER_LAMP -> Badge.LAMP
+    ShopItem.GRIT_BADGE -> Badge.MEDAL
+    ShopItem.FLAG_COUPON -> Badge.COUPON
+    ShopItem.FULLNESS_PILL -> Badge.PILL
+    ShopItem.ELIXIR -> Badge.ELIXIR
+    ShopItem.COIN_BOOST -> Badge.COINS
+    ShopItem.RICEBALL -> Badge.ONIGIRI
+    ShopItem.BENTO -> Badge.BENTO
+    ShopItem.CAKE -> Badge.CAKE
+    ShopItem.FLAG_BOX -> Badge.GIFT
+    else -> kindBadge(item)
+}
+
+private fun kindBadge(item: ShopItem): Badge = when (item.kind) {
     ItemKind.FLAG -> Badge.FLAG
     ItemKind.REST -> Badge.TICKET
     ItemKind.HEAL -> Badge.POTION
@@ -145,7 +166,17 @@ fun BagSheetContent(vm: GameViewModel) {
                 Text("生效中的 Buff", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 active.forEach { (type, st) ->
                     val left = if (st.charges > 0) "剩 ${st.charges} 次" else "到 ${formatTime(st.untilMs)}"
-                    Text("${type.label}：${type.description}（$left）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ShopItem.entries.firstOrNull { it.buff == type }?.let {
+                            BadgeIcon(itemBadge(it), contentDescription = null, size = IconSize.md)
+                            Spacer(Modifier.width(Spacing.sm))
+                        }
+                        Text(
+                            "${type.label}：${type.description}（$left）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
                 }
             }
         }

@@ -121,6 +121,13 @@ fun CheckoutScreen(vm: GameViewModel) {
             Badge.COIN,
             "金幣方案",
         )
+        is Purchase.Bundled -> Product(
+            purchase.bundle.name,
+            purchase.bundle.contents.let { all -> if (all.size > 2) all.take(2) + "等 ${all.size} 項" else all },
+            purchase.bundle.priceTwd,
+            Badge.GIFT,
+            "組合禮包",
+        )
         Purchase.Membership -> Product(
             "島主月卡",
             listOf("30 天", "${Subscription.PERKS.size} 項會員福利", "開通禮"),
@@ -388,8 +395,9 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
     val orderId = remember { "IR" + SimpleDateFormat("yyMMddHHmmss", Locale.US).format(paidAt) }
     val time = remember { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.TAIWAN).format(paidAt) }
 
+    Column(Modifier.fillMaxSize()) {
     LazyColumn(
-        Modifier.fillMaxSize().testTag("checkout-success"),
+        Modifier.weight(1f).testTag("checkout-success"),
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
@@ -436,11 +444,15 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
                 HelpText("模擬付款，實際沒有扣款。")
             }
         }
-        item(key = "done") {
-            Button(onClick = onDone, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("checkout-done")) {
-                Text("回到商店", style = MaterialTheme.typography.titleMedium)
-            }
-        }
+    }
+    // Always reachable, however long the receipt is.
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 8.dp) {
+        Button(
+            onClick = onDone,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 56.dp).testTag("checkout-done"),
+        ) { Text("回到商店", style = MaterialTheme.typography.titleMedium) }
+    }
     }
 }
 

@@ -90,7 +90,8 @@ object IconSize {
 /** Minimum touch target (Android: 48dp). */
 val TouchTarget = 48.dp
 
-private val LightScheme: ColorScheme = lightColorScheme(
+/** The original amber scheme ([ThemePalette.AMBER]). */
+internal val AmberLight: ColorScheme = lightColorScheme(
     primary = Color(0xFFB45309), onPrimary = Color.White,
     primaryContainer = Color(0xFFFDE7C2), onPrimaryContainer = Color(0xFF451A03),
     secondary = Color(0xFF047857), onSecondary = Color.White,
@@ -109,7 +110,7 @@ private val LightScheme: ColorScheme = lightColorScheme(
     inverseSurface = Color(0xFF1C1917), inverseOnSurface = Color(0xFFFFF8EC),
 )
 
-private val DarkScheme: ColorScheme = darkColorScheme(
+internal val AmberDark: ColorScheme = darkColorScheme(
     primary = Color(0xFFFBBF24), onPrimary = Color(0xFF1C1917),
     primaryContainer = Color(0xFF5C3A0A), onPrimaryContainer = Color(0xFFFDE7C2),
     secondary = Color(0xFF34D399), onSecondary = Color(0xFF052E2B),
@@ -133,20 +134,21 @@ val dynamicColorAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSIO
 
 /**
  * Material 3 Expressive theme. With [dynamicColor] on Android 12+ the colour scheme comes from the wallpaper
- * (Material You); otherwise the brand scheme (amber, green, sea blue). Type scale and shapes are
+ * (Material You); otherwise the chosen [palette] ([ThemePalette.AMBER], the original amber
+ * scheme, unless the player picked another one in Settings). Type scale and shapes are
  * the Material 3 defaults.
  */
 @Composable
 fun IslandTheme(
     dark: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = rememberDynamicColorPref(),
+    palette: ThemePalette = rememberPalettePref(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val scheme = when {
         dynamicColor && dynamicColorAvailable -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> DarkScheme
-        else -> LightScheme
+        else -> palette.scheme(dark)
     }
     val reducedMotion = remember {
         runCatching {
@@ -166,4 +168,10 @@ fun IslandTheme(
 private fun rememberDynamicColorPref(): Boolean {
     val context = LocalContext.current
     return remember { UiPrefs(context).dynamicColor }
+}
+
+@Composable
+private fun rememberPalettePref(): ThemePalette {
+    val context = LocalContext.current
+    return remember { ThemePalette.from(UiPrefs(context).palette) }
 }

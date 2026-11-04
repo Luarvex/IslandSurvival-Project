@@ -2,6 +2,8 @@ package com.islandrebirth.app.data
 
 import androidx.room.withTransaction
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.Bundle
+import com.islandrebirth.app.domain.BundleShop
 import com.islandrebirth.app.domain.ClaimCheck
 import com.islandrebirth.app.domain.Terrain
 import com.islandrebirth.app.domain.Territory
@@ -225,6 +227,39 @@ class GameRepository(private val db: GameDatabase) {
         if (id == -1L) return@withTransaction false
         val p = dao.player()!!.toDomain()
         dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
+        true
+    }
+
+    /** How many times this island has bought [bundle]. */
+    suspend fun bundlesBought(bundle: Bundle): Int = dao.countLedgerReason(bundle.ledgerReason)
+
+    /**
+     * Grants everything in [bundle] once per purchase token, and only while under its limit.
+     * Returns false (and grants nothing) for a repeated token or a sold-out bundle.
+     */
+    suspend fun grantBundle(bundle: Bundle, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
+        if (!BundleShop.canBuy(bundle, dao.countLedgerReason(bundle.ledgerReason))) return@withTransaction false
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "BUNDLE", delta = 1, reason = bundle.ledgerReason, sessionId = null,
+                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
+        )
+        if (id == -1L) return@withTransaction false
+        if (bundle.coins > 0) addCoins(bundle.coins, "PURCHASE", "purchase:$purchaseToken:coins", nowMs)
+        if (bundle.diamonds > 0) {
+            dao.insertLedger(
+                LedgerEntity(currency = "DIAMONDS", delta = bundle.diamonds, reason = "PURCHASE", sessionId = null,
+                    idempotencyKey = "purchase:$purchaseToken:diamonds", createdAtMs = nowMs),
+            )
+        }
+        val p = dao.player()!!.toDomain()
+        dao.updatePlayer(
+            p.copy(
+                diamonds = p.diamonds + bundle.diamonds,
+                flags = p.flags + bundle.flags,
+                streak = StreakRules.addTickets(p.streak, bundle.restTickets),
+            ).toEntity(),
+        )
+        bundle.items.forEach { (item, n) -> giveItem(item, n) }
         true
     }
 

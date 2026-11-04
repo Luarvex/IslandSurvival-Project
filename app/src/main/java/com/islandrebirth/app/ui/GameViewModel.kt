@@ -12,6 +12,8 @@ import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.data.GameRepository
 import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.Bundle
+import com.islandrebirth.app.domain.BundleShop
 import com.islandrebirth.app.domain.ClaimCheck
 import com.islandrebirth.app.domain.WorldTile
 import com.islandrebirth.app.domain.DailyQuests
@@ -115,6 +117,7 @@ sealed interface BuildingFilter {
 sealed interface Purchase {
     data class Pack(val pack: DiamondPack) : Purchase
     data class Coins(val pack: CoinPack) : Purchase
+    data class Bundled(val bundle: Bundle) : Purchase
     data object Membership : Purchase
 }
 
@@ -197,6 +200,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var shortSessions by mutableStateOf(dev.shortSessions); private set
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var soundOn by mutableStateOf(uiPrefs.sound); private set
+    var palette by mutableStateOf(ThemePalette.from(uiPrefs.palette)); private set
+    /** Bundle id → times bought (for "限購" bundles). */
+    var bundlesBought by mutableStateOf<Map<String, Int>>(emptyMap()); private set
     var onboarded by mutableStateOf(uiPrefs.onboarded); private set
     var installedApps by mutableStateOf<List<InstalledApp>?>(null); private set
     var message by mutableStateOf<String?>(null)
@@ -406,6 +412,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val (id, price) = when (p) {
             is Purchase.Pack -> p.pack.id to p.pack.priceTwd
             is Purchase.Coins -> p.pack.id to p.pack.priceTwd
+            is Purchase.Bundled -> p.bundle.id to p.bundle.priceTwd
             Purchase.Membership -> "membership_monthly" to Subscription.PRICE_TWD
         }
         when (val r = billing.purchase(id, price)) {
@@ -420,6 +427,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     is Purchase.Coins -> {
                         repo.grantCoins(p.pack.total, r.token, now)
                         listOf("金幣 ×${"%,d".format(p.pack.total)}")
+                    }
+                    is Purchase.Bundled -> {
+                        if (repo.grantBundle(p.bundle, r.token, now)) p.bundle.contents else listOf("這個禮包已經買過了")
                     }
                     Purchase.Membership -> {
                         repo.subscribe(r.token, now)
@@ -502,6 +512,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         uiPrefs.onboarded = true
         onboarded = true
         refreshPermissions()
+    }
+
+    /** Picking a colour theme turns dynamic colour off, so the choice shows right away. */
+    fun selectPalette(p: ThemePalette) {
+        uiPrefs.palette = p.name
+        palette = p
+        updateDynamicColor(false)
     }
 
     fun updateDynamicColor(v: Boolean) {
@@ -827,6 +844,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshDaily() = viewModelScope.launch { loadDaily() }
 
     private suspend fun loadDaily() {
+        bundlesBought = BundleShop.BUNDLES.associate { it.id to repo.bundlesBought(it) }
         val today = LocalDate.now()
         val before = repo.currentPlayer() ?: return
         val roll = StreakRules.rollover(before.streak, today)

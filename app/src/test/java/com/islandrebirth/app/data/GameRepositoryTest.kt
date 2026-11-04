@@ -319,6 +319,30 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a bundle grants everything once per token and respects its purchase limit`() = runBlocking {
+        val starter = com.islandrebirth.app.domain.BundleShop.byId("bundle_starter")!!
+        val before = repo.player.first()
+        assertTrue(repo.grantBundle(starter, "b-1", t0.wallMs))
+        assertFalse(repo.grantBundle(starter, "b-1", t0.wallMs)) // same purchase only once
+        val after = repo.player.first()
+        assertEquals(before.coins + starter.coins, after.coins)
+        assertEquals(before.diamonds + starter.diamonds, after.diamonds)
+        assertEquals(before.flags + starter.flags, after.flags)
+        assertEquals(2, repo.items.first()[ShopItem.POTION_SMALL])
+        assertEquals(3, repo.items.first()[ShopItem.RICEBALL])
+        assertEquals(1, repo.bundlesBought(starter))
+        // The starter pack is limited to one: a second purchase grants nothing.
+        assertFalse(repo.grantBundle(starter, "b-2", t0.wallMs))
+        assertEquals(after.coins, repo.player.first().coins)
+
+        // Unlimited bundles can be bought again.
+        val focus = com.islandrebirth.app.domain.BundleShop.byId("bundle_focus")!!
+        assertTrue(repo.grantBundle(focus, "b-3", t0.wallMs))
+        assertTrue(repo.grantBundle(focus, "b-4", t0.wallMs))
+        assertEquals(4, repo.items.first()[ShopItem.FOCUS_TEA])
+    }
+
+    @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
         // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.

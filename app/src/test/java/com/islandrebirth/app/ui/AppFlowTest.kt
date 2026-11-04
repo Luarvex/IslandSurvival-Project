@@ -125,6 +125,19 @@ class AppFlowTest : FlowTestBase("") {
         tab("settings")
         waitText("外觀與音效")
         shot("9_settings")
+
+        // Picking a colour theme switches dynamic colour off and is remembered.
+        rule.onNodeWithTag("palette-OCEAN").performClick()
+        val ui = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
+        rule.waitUntil(5_000) { ui.getString("palette", null) == "OCEAN" }
+        org.junit.Assert.assertFalse(ui.getBoolean("dynamic_color", true))
+        shot("9b_settings_ocean")
+        rule.onNodeWithTag("palette-AMBER").performClick()
+        rule.waitUntil(5_000) { ui.getString("palette", null) == "AMBER" }
+        tab("island")
+        tab("today")
+        waitText("今日目標")
+        shot("9c_today_amber") // the original amber look
     }
 
     @Test
@@ -149,7 +162,9 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("pill-diamonds")
         rule.onNodeWithTag("pill-diamonds").performClick()
         waitTag("shop-diamonds")
+        waitTag("bundle-bundle_starter")
         shot("10_shop_diamonds")
+        rule.onNodeWithTag("shop-diamonds").performScrollToNode(hasTestTag("buy-diamonds_60"))
         rule.onNodeWithTag("buy-diamonds_60").performClick()
         waitTag("checkout")
         shot("11_checkout")
@@ -181,6 +196,19 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("buy-POTION_SMALL")
         rule.onNodeWithTag("buy-POTION_SMALL").performSemanticsAction(SemanticsActions.OnClick)
         waitText("買了小傷藥")
+
+        // Bundles: the starter pack grants its contents and then shows as bought.
+        rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("buy-bundle_starter")
+        rule.onNodeWithTag("buy-bundle_starter").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("confirm-purchase")
+        shot("12_checkout_bundle")
+        rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("checkout-success")
+        waitText("開拓旗 ×3")
+        rule.onNodeWithTag("checkout-done").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("buy-bundle_starter")
+        waitText("已購買")
     }
 
     @Test

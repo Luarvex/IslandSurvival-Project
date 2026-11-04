@@ -328,10 +328,12 @@ class AppFlowTest : FlowTestBase("") {
         shot("fire_2_burning")
         rule.mainClock.advanceTimeBy(4_000)
         rule.mainClock.autoAdvance = true
-        waitText("25 塊土地燒焦") // the whole 5×5 start burned
+        waitText("大火燒過全島") // the map notice once the whole island burned
         shot("fire_3_scorched")
         val p = kotlinx.coroutines.runBlocking { dao.player()!! }
         org.junit.Assert.assertEquals(0, p.hp)
+        // The whole 5×5 start island burned.
+        org.junit.Assert.assertEquals(25, kotlinx.coroutines.runBlocking { dao.tiles().count { it.damaged } })
     }
 }
 

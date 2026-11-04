@@ -42,14 +42,15 @@ object DailyRules {
 }
 
 /**
- * Streak of days on which the daily goal was reached. Rest tickets are kept here too; since
- * 0.8.0 they stop hunger for a day instead of covering a missed day.
+ * Streak of days on which at least one daily quest was done (0.18.0; before that, the daily
+ * focus goal). A vacation ticket marks today as "on vacation": it doesn't count, but it doesn't
+ * break the streak either. Rest tickets are kept here too; they stop hunger for a day.
  */
 data class Streak(
     val count: Int = 0,
     val best: Int = 0,
     val restTickets: Int = StreakRules.START_TICKETS,
-    /** Last day the daily goal was reached. */
+    /** Last day that counted (or was a vacation day). */
     val lastDate: LocalDate? = null,
 )
 
@@ -82,15 +83,29 @@ object StreakRules {
 
     fun addTickets(s: Streak, n: Int): Streak = s.copy(restTickets = (s.restTickets + n).coerceIn(0, MAX_TICKETS))
 
-    /** The daily goal was reached today. */
-    fun onGoalReached(s: Streak, today: LocalDate): Streak {
+    /** Today counts: one of today's daily quests is done. Once per day. */
+    fun countDay(s: Streak, today: LocalDate): Streak {
         if (s.lastDate == today) return s
         val count = s.count + 1
         val tickets = if (count % TICKET_EVERY == 0) minOf(MAX_TICKETS, s.restTickets + 1) else s.restTickets
         return s.copy(count = count, best = maxOf(s.best, count), restTickets = tickets, lastDate = today)
     }
 
+    /** Today has been settled for the streak: counted, or taken as a vacation day. */
     fun reachedToday(s: Streak, today: LocalDate) = s.lastDate == today
+
+    /**
+     * Uses a vacation ticket for [today]: today won't count, and the streak carries over to
+     * tomorrow as if today had been kept. Not possible once today has already counted.
+     */
+    fun takeVacation(s: Streak, today: LocalDate, onVacation: Boolean): Pair<ItemCheck, Streak> = when {
+        onVacation -> ItemCheck.ALREADY_ON_VACATION to s
+        s.lastDate == today -> ItemCheck.ALREADY_COUNTED to s
+        s.count <= 0 -> ItemCheck.NO_STREAK to s
+        else -> ItemCheck.OK to s.copy(lastDate = today)
+    }
+
+    fun vacationKey(day: LocalDate) = "vacation:$day"
 
     fun nextMilestone(count: Int): Pair<Int, BuildingType>? = MILESTONES.entries.firstOrNull { it.key > count }?.toPair()
 }

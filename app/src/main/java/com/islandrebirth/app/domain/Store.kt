@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 // ---- Shop items (consumables and resources) ----------------------------------------------
 
-enum class ItemKind { FLAG, REST, HEAL, FERTILIZE, FOOD, CHARM, BOOST, BUFF, FULL, ELIXIR }
+enum class ItemKind { FLAG, REST, HEAL, FERTILIZE, FOOD, CHARM, BOOST, BUFF, FULL, ELIXIR, VACATION }
 
 /**
  * Everything the item shop sells besides buildings. Flags and rest tickets go straight to the
@@ -24,6 +24,7 @@ enum class ShopItem(
 ) {
     FLAG("開拓旗", ItemKind.FLAG, 1, 120, 1),
     REST_TICKET("休息券", ItemKind.REST, 1, 300, 1),
+    VACATION_TICKET("休假券", ItemKind.VACATION, 1, 400, 1),
     POTION_SMALL("小傷藥", ItemKind.HEAL, 20, 60, 1),
     RICEBALL("飯糰", ItemKind.FOOD, 30, 40, 2),
     FERTILIZER_SMALL("小土地營養劑", ItemKind.FERTILIZE, 1, 80, 3),
@@ -81,6 +82,7 @@ enum class ShopItem(
             ItemKind.BUFF -> buff?.description.orEmpty()
             ItemKind.FULL -> "一段時間內不會飢餓"
             ItemKind.ELIXIR -> "回復 HP，也消除飢餓"
+            ItemKind.VACATION -> "今天休假：不用做每日任務，連續天數也不會中斷（今天不算進連續）"
         }
 
     val isBuffItem: Boolean get() = kind == ItemKind.BUFF || kind == ItemKind.FULL
@@ -103,6 +105,9 @@ enum class ItemCheck(val message: String) {
     ALREADY_RESTING("今天已經在休息了"),
     NOTHING_TO_DO("HP 已滿，也不餓"),
     NOT_USABLE("這個道具會自動生效"),
+    NO_STREAK("目前沒有連續天數，不需要休假"),
+    ALREADY_COUNTED("今天已經算進連續天數了，不需要休假"),
+    ALREADY_ON_VACATION("今天已經在休假了"),
 }
 
 object ItemRules {

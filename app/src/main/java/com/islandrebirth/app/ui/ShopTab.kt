@@ -309,7 +309,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             }
             Text("背包 $inBag・島上 $onIsland", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (t.collectible) {
-                val how = StreakRules.MILESTONES.entries.firstOrNull { it.value == t }?.let { "連續達成每日目標 ${it.key} 天取得" }
+                val how = StreakRules.MILESTONES.entries.firstOrNull { it.value == t }?.let { "連續 ${it.key} 天完成每日任務取得" }
                     ?: "達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得"
                 HelpText(how)
             } else {

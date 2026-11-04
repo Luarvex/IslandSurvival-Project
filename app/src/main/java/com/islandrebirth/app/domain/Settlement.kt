@@ -156,8 +156,6 @@ data class SettlementResult(
     /** Minutes this session added to today's goal. */
     val goalMinutesAdded: Int = 0,
     val goalReachedNow: Boolean = false,
-    /** Streak milestone building earned by this session, if any. */
-    val milestone: Pair<Int, BuildingType>? = null,
     val diamonds: Int = 0,
     /** The new level, when this session levelled up. */
     val levelUp: Int? = null,
@@ -233,7 +231,6 @@ object Settlement {
 
         var goalAdded = 0
         var goalReachedNow = false
-        var milestone: Pair<Int, BuildingType>? = null
 
         /** Focus rewards with diminishing returns, and progress toward today's goal. */
         fun focusTime(minutes: Int) {
@@ -250,12 +247,10 @@ object Settlement {
             }
             goalAdded = minutes
             p = p.copy(focusMinutesToday = before + minutes)
-            if (before + minutes >= goal && !StreakRules.reachedToday(p.streak, today)) {
+            // The streak now follows daily quests (see GameRepository.updateStreak).
+            if (before < goal && before + minutes >= goal) {
                 goalReachedNow = true
-                val streak = StreakRules.onGoalReached(p.streak, today)
-                p = p.copy(streak = streak)
-                notes += "達成今日目標 $goal 分鐘！連續 ${streak.count} 天。回島上打開今日寶箱"
-                StreakRules.MILESTONES[streak.count]?.let { milestone = streak.count to it }
+                notes += "達成今日目標 $goal 分鐘！回島上打開今日寶箱"
             }
         }
 
@@ -444,7 +439,6 @@ object Settlement {
             ledger = ledger,
             goalMinutesAdded = goalAdded,
             goalReachedNow = goalReachedNow,
-            milestone = milestone,
             diamonds = mineDiamonds,
             levelUp = levelAfter.takeIf { it > levelBefore },
             hungerHpLoss = hungerHpLoss,

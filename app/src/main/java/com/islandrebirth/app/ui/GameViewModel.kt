@@ -138,6 +138,8 @@ data class DailyUi(
     val chestOpened: Boolean,
     val quests: List<QuestUi>,
     val bonusClaimed: Boolean,
+    /** A vacation ticket was used for today: it neither counts nor breaks the streak. */
+    val vacationToday: Boolean = false,
 ) {
     val goalReached: Boolean get() = minutes >= goal
     val allQuestsClaimed: Boolean get() = quests.all { it.claimed }
@@ -396,11 +398,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     ItemKind.BUFF -> "${item.label}生效了"
                     ItemKind.FULL -> "${item.label}：一段時間內不會飢餓"
                     ItemKind.ELIXIR -> "${item.label}：HP 回復、飢餓減少了"
+                    ItemKind.VACATION -> "今天休假：不算進連續天數，連續也不會中斷"
                     else -> null
                 }
             } else {
                 c.message
             }
+            if (c == ItemCheck.OK && item.kind == ItemKind.VACATION) loadDaily()
         }
     }
 
@@ -1022,9 +1026,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val p = repo.rolloverDaily(today)
         if (roll.broken) {
             message = "連續天數中斷了（最佳紀錄 ${p.streak.best} 天），今天重新開始！"
-        } else if (roll.ticketsUsed > 0) {
-            message = "沒達成目標的 ${roll.ticketsUsed} 天用掉了休息券，連續天數保住了"
         }
+        // The streak grows on the first day's quest done (not on a vacation day).
+        repo.updateStreak(today, System.currentTimeMillis())?.let { count ->
+            message = "完成每日任務，連續 $count 天！" +
+                (StreakRules.MILESTONES[count]?.let { "獲得連續里程碑：${it.label}" } ?: "")
+        }
+        val vacation = repo.onVacation(today)
         newbie = repo.newbieProgress()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true
@@ -1036,12 +1044,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             today = today,
             goal = p.dailyGoalMinutes,
             minutes = p.focusMinutesToday,
-            streak = p.streak,
+            streak = repo.currentPlayer()?.streak ?: p.streak, // after updateStreak
             chestOpened = "chest:$today" in claimed,
             quests = DailyQuests.forDate(today).map {
                 QuestUi(DailyQuests.progress(it, digest), "quest:$today:${it.name}" in claimed)
             },
             bonusClaimed = "quest:$today:all" in claimed,
+            vacationToday = vacation,
         )
     }
 

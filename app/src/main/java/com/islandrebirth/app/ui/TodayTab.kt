@@ -144,7 +144,11 @@ private fun StreakCard(d: DailyUi) {
             Column(Modifier.weight(1f)) {
                 Text("連續 ${d.streak.count} 天", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (d.reachedToday) "今天已經算進去了" else "今天達成目標就能延續",
+                    when {
+                        d.vacationToday -> "今天休假：不算進連續，也不會中斷"
+                        d.reachedToday -> "今天已經算進去了"
+                        else -> "今天完成任一每日任務就能延續"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -172,7 +176,7 @@ private fun StreakCard(d: DailyUi) {
                 }
             }
         }
-        HelpText("休息券：在背包使用後，當天剩下的時間不會飢餓。連續達成目標或到商店都能拿到。沒達成目標的一天會讓連續天數重來。")
+        HelpText("每天完成任一每日任務，連續天數就 +1；有一天沒做到，連續天數會重來。那天沒空的話，先在背包使用「休假券」：當天不算進連續，也不會中斷。休息券則是讓當天剩下的時間不會飢餓。")
     }
 }
 

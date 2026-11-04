@@ -97,7 +97,9 @@ class RewardsTest {
     fun `ten bundles climb gradually in price`() {
         val prices = BundleShop.BUNDLES.map { it.priceTwd }
         assertEquals(10, prices.size)
-        assertEquals(listOf(30, 50, 80, 120, 170, 240, 330, 450, 620, 850), prices)
+        assertEquals(listOf(30, 50, 80, 120, 190, 270, 330, 500, 620, 930), prices)
+        // Four of them now carry vacation tickets.
+        assertEquals(4, BundleShop.BUNDLES.count { b -> b.items.any { it.first == ShopItem.VACATION_TICKET } })
         // Each step is a gentle rise: never more than 1.7× the one before.
         prices.zipWithNext().forEach { (a, b) -> assertTrue("$a → $b", b > a && b <= a * 1.7) }
         assertEquals(10, BundleShop.BUNDLES.map { it.id }.toSet().size)

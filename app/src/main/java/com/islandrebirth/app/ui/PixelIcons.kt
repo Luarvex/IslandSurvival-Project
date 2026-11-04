@@ -128,6 +128,11 @@ enum class Badge(rows: List<String>) {
         "......R.....", "......V.....", "....kkkkk...", "...kkVkkVk..", "..VVVVVVVVV.", "..yyyyyyyyy.",
         "..kkkkkkkkk.", "..yyyyyyyyy.", "..VVVVVVVVV.", "..yyyyyyyyy.", ".KKKKKKKKKKK", "............",
     )),
+    /** Vacation ticket: a beach umbrella on the sand. */
+    VACATION(listOf(
+        "........Y...", "...RRVVRRY..", "..RRVVRRVV..", ".RRVVRRVVRR.", "RRVVRRVVRRVV", "......t.....",
+        "......t.....", "......t.....", "..BB..t.....", ".BbBB.t.....", "EEEEEEEEEEEE", "EeEEEEEEEeEE",
+    )),
     GIFT(listOf(
         "...RR..RR...", "..R..RR..R..", "...RRRRRR...", ".PPPPRRPPPP.", ".PPPPRRPPPP.", ".pppPRRPppp.",
         "..PPPRRPPP..", "..PPPRRPPP..", "..PPPRRPPP..", "..PPPRRPPP..", "..PPPRRPPP..", "............",

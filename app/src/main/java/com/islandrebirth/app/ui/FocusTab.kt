@@ -166,7 +166,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     AnimatedVisibility(showRules) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             HelpText("完成專注可以得到 XP 和金幣，也會回復 HP。專注越久獎勵越多，HP 越低回復越多。")
-                            HelpText("每天第一次完成會額外回復 HP；達成今日目標可以開寶箱、延續連續天數。")
+                            HelpText("每天第一次完成會額外回復 HP；達成今日目標可以開寶箱。完成任一每日任務就能延續連續天數。")
                             HelpText("飢餓：沒在專注時會慢慢變餓，專注可以餵飽島嶼。太餓會開始扣 HP，等級越高越耐餓。")
                             HelpText("暫停：每場可以暫停幾次，時間用完會自動繼續。")
                             HelpText("沒開封鎖模式時，使用封印的 App 太久算違規，會扣 HP，同一場違規越多扣越重。")

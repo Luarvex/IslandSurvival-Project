@@ -34,12 +34,34 @@ class DailyTest {
         for (d in 0 until 7) {
             val day = today.plusDays(d.toLong())
             s = StreakRules.rollover(s, day).streak
-            s = StreakRules.onGoalReached(s, day)
-            s = StreakRules.onGoalReached(s, day) // same day again: no change
+            s = StreakRules.countDay(s, day)
+            s = StreakRules.countDay(s, day) // same day again: no change
         }
         assertEquals(7, s.count)
         assertEquals(1, s.restTickets)
         assertEquals(7, s.best)
+    }
+
+    @Test
+    fun `a vacation day neither counts nor breaks the streak`() {
+        val s = Streak(count = 5, best = 5, lastDate = today.minusDays(1))
+        val (ok, onHoliday) = StreakRules.takeVacation(s, today, onVacation = false)
+        assertEquals(ItemCheck.OK, ok)
+        assertEquals(5, onHoliday.count) // today doesn't count
+        assertTrue(StreakRules.reachedToday(onHoliday, today)) // ...and can't be counted later today
+        assertEquals(onHoliday, StreakRules.countDay(onHoliday, today))
+        // Tomorrow the streak carries on.
+        val tomorrow = today.plusDays(1)
+        val next = StreakRules.rollover(onHoliday, tomorrow)
+        assertFalse(next.broken)
+        assertEquals(6, StreakRules.countDay(next.streak, tomorrow).count)
+        // Without the ticket, missing today would have broken it.
+        assertTrue(StreakRules.rollover(s, tomorrow).broken)
+
+        assertEquals(ItemCheck.ALREADY_ON_VACATION, StreakRules.takeVacation(onHoliday, today, onVacation = true).first)
+        val counted = StreakRules.countDay(s, today)
+        assertEquals(ItemCheck.ALREADY_COUNTED, StreakRules.takeVacation(counted, today, onVacation = false).first)
+        assertEquals(ItemCheck.NO_STREAK, StreakRules.takeVacation(Streak(), today, onVacation = false).first)
     }
 
     @Test

@@ -90,6 +90,7 @@ private fun kindBadge(item: ShopItem): Badge = when (item.kind) {
     ItemKind.BUFF -> Badge.STAR
     ItemKind.FULL -> Badge.FOOD
     ItemKind.ELIXIR -> Badge.POTION
+    ItemKind.VACATION -> Badge.VACATION
 }
 
 private val dateFormat = DateTimeFormatter.ofPattern("yyyy/M/d")

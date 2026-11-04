@@ -57,7 +57,7 @@ object BundlePricing {
 }
 
 /**
- * Ten bundles whose prices climb step by step (each about 1.4–1.7× the one before, NT$30 → 850),
+ * Ten bundles whose prices climb step by step (each about 1.2–1.7× the one before, NT$30 → 930),
  * so there is no big jump anywhere along the list. Prices still come from the contents
  * ([BundlePricing]); the contents were chosen to land on that ladder.
  */
@@ -85,14 +85,17 @@ object BundleShop {
         ),
         Bundle(
             "bundle_focus", "專注衝刺包", "考試週、趕報告的好夥伴",
-            coins = 1_100,
-            items = listOf(ShopItem.FOCUS_TEA to 2, ShopItem.XP_BOOK to 2, ShopItem.COIN_MAGNET to 1, ShopItem.GRIT_BADGE to 1),
+            coins = 1_000,
+            items = listOf(
+                ShopItem.FOCUS_TEA to 2, ShopItem.XP_BOOK to 2, ShopItem.COIN_MAGNET to 1, ShopItem.GRIT_BADGE to 1,
+                ShopItem.VACATION_TICKET to 1,
+            ),
             tag = "熱門",
         ),
         Bundle(
             "bundle_daily", "日常補給箱", "金幣、鑽石和一點好運",
             coins = 2_700, diamonds = 30, restTickets = 1,
-            items = listOf(ShopItem.CAKE to 1, ShopItem.LUCKY_CLOVER to 1),
+            items = listOf(ShopItem.CAKE to 1, ShopItem.LUCKY_CLOVER to 1, ShopItem.VACATION_TICKET to 1),
         ),
         Bundle(
             "bundle_rebuild", "焦土重建包", "大火過後，很快把島救回來",
@@ -101,8 +104,11 @@ object BundleShop {
         ),
         Bundle(
             "bundle_winter", "暖冬禮包", "冬天的暖心補給，吃飽睡好",
-            coins = 3_700, diamonds = 100, restTickets = 2,
-            items = listOf(ShopItem.CAKE to 3, ShopItem.BENTO to 3, ShopItem.FULLNESS_PILL to 2, ShopItem.VITALITY_DEW to 2),
+            coins = 3_700, diamonds = 90, restTickets = 2,
+            items = listOf(
+                ShopItem.CAKE to 3, ShopItem.BENTO to 3, ShopItem.FULLNESS_PILL to 2, ShopItem.VITALITY_DEW to 2,
+                ShopItem.VACATION_TICKET to 2,
+            ),
             tag = "冬日",
         ),
         Bundle(
@@ -115,7 +121,7 @@ object BundleShop {
             coins = 5_000, diamonds = 600, flags = 10,
             items = listOf(
                 ShopItem.FIRE_CHARM to 2, ShopItem.ELIXIR to 3, ShopItem.GUARD_SHIELD to 1, ShopItem.MINER_LAMP to 1,
-                ShopItem.POTION_MEDIUM to 1,
+                ShopItem.POTION_MEDIUM to 1, ShopItem.VACATION_TICKET to 3,
             ),
             tag = "最豪華",
         ),

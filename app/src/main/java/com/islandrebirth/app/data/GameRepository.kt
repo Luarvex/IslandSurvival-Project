@@ -158,7 +158,6 @@ class GameRepository(private val db: GameDatabase) {
         }
         dao.updatePlayer(result.newPlayer.toEntity())
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
-        result.milestone?.let { (days, type) -> grantItem(type, "MILESTONE_$days", "milestone:$days", nowMs) }
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
         val penalizedKeys = result.penalized.map { it.packageName to it.startMs }.toSet()
@@ -399,6 +398,25 @@ class GameRepository(private val db: GameDatabase) {
     // ---- Daily: goal, streak, quests, chest ------------------------------------------------
 
     /** Resets today's counters and settles the streak for missed days. Idempotent. */
+    /**
+     * Counts [today] toward the streak once any of today's daily quests is done (0.18.0), and
+     * grants the streak milestone building it reaches. Nothing on a day already counted or taken
+     * as a vacation. Returns the new streak length when it just grew.
+     */
+    suspend fun updateStreak(today: LocalDate, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int? = db.withTransaction {
+        val p = dao.player()!!.toDomain()
+        val s = StreakRules.rollover(p.streak, today).streak
+        if (StreakRules.reachedToday(s, today)) return@withTransaction null
+        val digest = dayDigest(today, zone)
+        if (DailyQuests.forDate(today).none { DailyQuests.progress(it, digest).done }) return@withTransaction null
+        val next = StreakRules.countDay(s, today)
+        dao.updatePlayer(p.copy(streak = next).toEntity())
+        StreakRules.MILESTONES[next.count]?.let { grantItem(it, "MILESTONE_${next.count}", "milestone:${next.count}", nowMs) }
+        next.count
+    }
+
+    suspend fun onVacation(today: LocalDate): Boolean = dao.ledgerKeyCount(StreakRules.vacationKey(today)) > 0
+
     suspend fun rolloverDaily(today: LocalDate): PlayerState = db.withTransaction {
         val p = dao.player()!!.toDomain()
         val r = p.rolledTo(today)
@@ -582,6 +600,19 @@ class GameRepository(private val db: GameDatabase) {
             return@withTransaction ItemCheck.OK
         }
         if (itemCount(item) <= 0) return@withTransaction ItemCheck.NONE_OWNED
+        if (item.kind == ItemKind.VACATION) {
+            val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+            val s = StreakRules.rollover(p.streak, today).streak
+            val (check, next) = StreakRules.takeVacation(s, today, onVacation(today))
+            if (check != ItemCheck.OK) return@withTransaction check
+            dao.insertLedger(
+                LedgerEntity(currency = "ITEM", delta = -1, reason = "VACATION", sessionId = null,
+                    idempotencyKey = StreakRules.vacationKey(today), createdAtMs = nowMs),
+            )
+            addItem(item, -1)
+            dao.updatePlayer(p.copy(streak = next).toEntity())
+            return@withTransaction ItemCheck.OK
+        }
         val next = when (item.kind) {
             ItemKind.HEAL -> {
                 val max = HpRules.max(Progression.levelFor(p.xp))

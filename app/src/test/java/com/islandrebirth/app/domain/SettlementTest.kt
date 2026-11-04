@@ -166,24 +166,16 @@ class SettlementTest {
     }
 
     @Test
-    fun `reaching the goal extends the streak once`() {
+    fun `reaching the goal opens the chest once and leaves the streak to daily quests`() {
         val p = oldPlayer.copy(focusCoinsDate = today, focusMinutesToday = 50,
             streak = Streak(count = 4, best = 4, lastDate = today.minusDays(1)))
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
         assertTrue(r.goalReachedNow)
-        assertEquals(5, r.newPlayer.streak.count)
-        assertEquals(today, r.newPlayer.streak.lastDate)
-        // A second session the same day doesn't count again.
+        // The streak now follows daily quests (GameRepository.updateStreak), not the focus goal.
+        assertEquals(p.streak, r.newPlayer.streak)
+        // A second session the same day doesn't reach it again.
         val r2 = settle(session(FocusStatus.COMPLETED, 25), player = r.newPlayer)
         assertFalse(r2.goalReachedNow)
-        assertEquals(5, r2.newPlayer.streak.count)
-    }
-
-    @Test
-    fun `third day in a row earns the campfire`() {
-        val p = oldPlayer.copy(streak = Streak(count = 2, best = 2, lastDate = today.minusDays(1)))
-        val r = settle(session(FocusStatus.COMPLETED, 60), player = p)
-        assertEquals(3 to BuildingType.CAMPFIRE, r.milestone)
     }
 
     @Test

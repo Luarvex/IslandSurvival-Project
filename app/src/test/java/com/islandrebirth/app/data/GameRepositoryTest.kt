@@ -142,7 +142,7 @@ class GameRepositoryTest {
         assertNull(repo.openChest(today, t0.wallMs)) // goal not reached yet
         completeSession(60, t0.wallMs)
         val p = repo.player.first()
-        assertEquals(1, p.streak.count)
+        assertEquals(0, p.streak.count) // the streak follows daily quests, not the focus goal
         val coins = p.coins
         val item = repo.openChest(today, t0.wallMs + 1, kotlin.random.Random(1))!!
         assertTrue(item.collectible)
@@ -158,6 +158,35 @@ class GameRepositoryTest {
         repo.remove(placed.buildingId!!, t0.wallMs)
         assertEquals(1, repo.inventory.first()[item])
         assertEquals(coins + DailyRules.CHEST_COINS, repo.player.first().coins)
+    }
+
+    @Test
+    fun `a day counts once any daily quest is done, and a vacation day keeps the streak`() = runBlocking {
+        val day = java.time.Instant.ofEpochMilli(t0.wallMs).atZone(zone).toLocalDate() // 21:00 local
+        assertNull(repo.updateStreak(day, t0.wallMs, zone)) // nothing done yet
+        // 45 + 25 minutes, no pauses, nothing blocked: every quest but the morning one is done.
+        completeSession(45, t0.wallMs)
+        completeSession(25, t0.wallMs + 60 * 60_000L)
+        assertEquals(1, repo.updateStreak(day, t0.wallMs, zone))
+        assertNull(repo.updateStreak(day, t0.wallMs, zone)) // once a day
+        assertEquals(1, repo.player.first().streak.count)
+
+        // The next day: a vacation ticket instead of quests.
+        val nextMs = t0.wallMs + 24 * 3_600_000L
+        val next = day.plusDays(1)
+        assertEquals(ItemCheck.NONE_OWNED, repo.useItem(ShopItem.VACATION_TICKET, nextMs, zone))
+        giveCoins(1_000)
+        assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.VACATION_TICKET, nextMs, 2))
+        assertEquals(ItemCheck.OK, repo.useItem(ShopItem.VACATION_TICKET, nextMs, zone))
+        assertEquals(ItemCheck.ALREADY_ON_VACATION, repo.useItem(ShopItem.VACATION_TICKET, nextMs + 1, zone))
+        assertEquals(1, repo.items.first()[ShopItem.VACATION_TICKET])
+        assertTrue(repo.onVacation(next))
+        assertEquals(1, repo.player.first().streak.count) // the vacation day doesn't count...
+        assertNull(repo.updateStreak(next, nextMs, zone))
+        // ...and the day after, the streak is still there.
+        val later = com.islandrebirth.app.domain.StreakRules.rollover(repo.player.first().streak, next.plusDays(1))
+        assertFalse(later.broken)
+        assertEquals(1, later.streak.count)
     }
 
     @Test

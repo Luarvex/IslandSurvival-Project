@@ -42,6 +42,8 @@ object Sprites {
         'E' to Color(0xFFE9C46A), 'e' to Color(0xFFC9963A),
         'F' to Color(0xFFFF7043), 'f' to Color(0xFFFFCA28),
         // v0.7: gold, crystal, royal, pumpkin, cherry, brick, hay, bamboo, jade
+        // v0.8: maroon, taupe, deep purple, ice, dark jade
+        'n' to Color(0xFF7B1F1F), 'u' to Color(0xFFBCAAA4), 'x' to Color(0xFF4A148C), 'i' to Color(0xFFE3F2FD), 'J' to Color(0xFF00695C),
         'A' to Color(0xFFFFC107), 'a' to Color(0xFFFF8F00), 'C' to Color(0xFF26C6DA), 'c' to Color(0xFFB2EBF2),
         'M' to Color(0xFFAB47BC), 'm' to Color(0xFFE1BEE7), 'N' to Color(0xFF283593), 'U' to Color(0xFFFB8C00),
         'k' to Color(0xFF212121), 'L' to Color(0xFFF8BBD0), 'X' to Color(0xFF8D3B2B), 'H' to Color(0xFFE6C35C),
@@ -354,7 +356,7 @@ object Sprites {
             "...Y.N.Y....", ".....NN.....", "....NmmN....", "....NNNN....",
             "...NNmmNN...", "...NNNNNN...", "..NNNkkNNN..", ".SSSSSSSSSS.",
         ),
-    ) + SpriteTemplates.generated()
+    ) + ExtraSprites.sprites
 
     fun DrawScope.drawSprite(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f) {
         val rows = sprites[type] ?: return

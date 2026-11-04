@@ -18,4 +18,11 @@ class SpritesTest {
             }
         }
     }
+
+    @Test
+    fun `every building has its own art, no two sprites are the same`() {
+        val byArt = BuildingType.entries.groupBy { Sprites.sprites.getValue(it) }
+        val shared = byArt.values.filter { it.size > 1 }
+        assertTrue("buildings sharing a sprite: $shared", shared.isEmpty())
+    }
 }

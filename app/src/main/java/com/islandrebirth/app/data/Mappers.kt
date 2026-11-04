@@ -129,7 +129,7 @@ fun FocusSession.toEntity(base: FocusSessionEntity? = null): FocusSessionEntity 
 }
 
 fun BuildingEntity.toDomain(): PlacedBuilding? =
-    runCatching { BuildingType.valueOf(type) }.getOrNull()?.let { PlacedBuilding(id, it, x, y) }
+    runCatching { BuildingType.valueOf(type) }.getOrNull()?.let { PlacedBuilding(id, it, x, y, flipped) }
 
 fun FocusEventEntity.toViolation() = Violation(packageName, startMs, endMs, Confidence.valueOf(confidence))
 

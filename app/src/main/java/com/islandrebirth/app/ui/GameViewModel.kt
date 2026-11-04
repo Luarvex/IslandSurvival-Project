@@ -136,7 +136,7 @@ sealed interface Purchase {
     data object Membership : Purchase
 }
 
-enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOVE("移除"), REPAIR("修復") }
+enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), FLIP("轉向"), REMOVE("移除"), REPAIR("修復") }
 
 /** Everything the "today" card shows. */
 data class QuestUi(val progress: QuestProgress, val claimed: Boolean)
@@ -160,10 +160,18 @@ data class DailyUi(
 /** One build-mode step, with what it takes to undo (上一步) and redo (下一步) it. */
 private sealed interface BuildStep {
     /** [fromBag]: it came out of the bag (or the collection), so undo puts it back there. */
-    data class Placed(val id: Long, val type: BuildingType, val x: Int, val y: Int, val cost: Int, val fromBag: Boolean) : BuildStep
+    data class Placed(
+        val id: Long, val type: BuildingType, val x: Int, val y: Int, val cost: Int, val fromBag: Boolean,
+        val flipped: Boolean = false,
+    ) : BuildStep
     data class Moved(val id: Long, val fromX: Int, val fromY: Int, val toX: Int, val toY: Int) : BuildStep
     /** [id] is the building restored by undo, which redo removes again. */
-    data class Removed(val type: BuildingType, val x: Int, val y: Int, val refund: Int, val id: Long = 0) : BuildStep
+    data class Removed(
+        val type: BuildingType, val x: Int, val y: Int, val refund: Int, val id: Long = 0,
+        val flipped: Boolean = false,
+    ) : BuildStep
+    /** Turned to face the other way; undo and redo both turn it again. */
+    data class Flipped(val id: Long) : BuildStep
 }
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
@@ -303,6 +311,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The build menu folds down once a building is picked, leaving the map free to tap. */
     var paletteCollapsed by mutableStateOf(false)
+
+    /** Which way the next placed building faces (轉向 in the placing bar). */
+    var placeFlipped by mutableStateOf(false); private set
+
+    fun togglePlaceFlipped() {
+        placeFlipped = !placeFlipped
+    }
     var buildTool by mutableStateOf(BuildTool.PLACE)
     var selectedType by mutableStateOf(BuildingType.PALM)
     var movingId by mutableStateOf<Long?>(null); private set
@@ -911,8 +926,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         paletteCollapsed = false
                         return@launch
                     }
-                    val r = repo.placeCollected(type, x, y, nowMs)
-                    if (r.check == PlaceCheck.OK && r.buildingId != null) push(BuildStep.Placed(r.buildingId, type, x, y, type.cost, fromBag = true))
+                    val r = repo.placeCollected(type, x, y, nowMs, placeFlipped)
+                    if (r.check == PlaceCheck.OK && r.buildingId != null) {
+                        push(BuildStep.Placed(r.buildingId, type, x, y, type.cost, fromBag = true, flipped = placeFlipped))
+                    }
                     if (r.check == PlaceCheck.OK && owned - 1 <= 0) {
                         Sounds.play(Sfx.PLACE)
                         message = "${type.label}放好了，背包裡已經沒有了"
@@ -943,12 +960,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         report(check)
                     }
                 }
+                BuildTool.FLIP -> {
+                    if (at == null) {
+                        message = "這格是空的"
+                    } else {
+                        val check = repo.flip(at.id)
+                        if (check == PlaceCheck.OK) push(BuildStep.Flipped(at.id))
+                        report(check, "${at.type.label}轉向了")
+                    }
+                }
                 BuildTool.REMOVE -> {
                     if (at == null) {
                         message = "這格是空的"
                     } else {
                         val check = repo.remove(at.id, nowMs)
-                        if (check == PlaceCheck.OK) push(BuildStep.Removed(at.type, x, y, refund = 0))
+                        if (check == PlaceCheck.OK) push(BuildStep.Removed(at.type, x, y, refund = 0, flipped = at.flipped))
                         report(check, "${at.type.label}已收回背包")
                     }
                 }
@@ -1003,8 +1029,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     c
                 }
                 is BuildStep.Moved -> repo.move(a.id, a.fromX, a.fromY).also { if (it == PlaceCheck.OK) redoAs = a }
+                is BuildStep.Flipped -> repo.flip(a.id).also { if (it == PlaceCheck.OK) redoAs = a }
                 is BuildStep.Removed -> {
-                    val r = repo.restore(a.type, a.x, a.y, nowMs)
+                    val r = repo.restore(a.type, a.x, a.y, nowMs, a.flipped)
                     if (r.check == PlaceCheck.OK && r.buildingId != null) redoAs = a.copy(id = r.buildingId)
                     r.check
                 }
@@ -1026,11 +1053,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 is BuildStep.Placed -> {
                     // Undo put it in the bag or the collection, so it comes back out of there.
                     val fromBag = a.fromBag || a.type.returnsToCollection
-                    val r = if (fromBag) repo.placeCollected(a.type, a.x, a.y, nowMs) else repo.place(a.type, a.x, a.y, nowMs)
+                    val r = if (fromBag) repo.placeCollected(a.type, a.x, a.y, nowMs, a.flipped) else repo.place(a.type, a.x, a.y, nowMs)
                     if (r.check == PlaceCheck.OK && r.buildingId != null) again = a.copy(id = r.buildingId, fromBag = fromBag)
                     r.check
                 }
                 is BuildStep.Moved -> repo.move(a.id, a.toX, a.toY).also { if (it == PlaceCheck.OK) again = a }
+                is BuildStep.Flipped -> repo.flip(a.id).also { if (it == PlaceCheck.OK) again = a }
                 is BuildStep.Removed -> repo.remove(a.id, nowMs).also { if (it == PlaceCheck.OK) again = a.copy(id = 0) }
             }
             if (again != null) {

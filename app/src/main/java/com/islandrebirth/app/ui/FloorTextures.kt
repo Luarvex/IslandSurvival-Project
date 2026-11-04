@@ -103,7 +103,7 @@ object FloorTextures {
     fun has(type: BuildingType): Boolean = type in textures
 
     /** The texture laid on the iso diamond whose centre is [c] and width is [w]. */
-    fun DrawScope.drawFloor(type: BuildingType, c: Offset, w: Float, alpha: Float = 1f) {
+    fun DrawScope.drawFloor(type: BuildingType, c: Offset, w: Float, alpha: Float = 1f, flipped: Boolean = false) {
         val rows = textures[type] ?: return
         val top = Offset(c.x, c.y - w / 4f)
         val du = Offset(w / 2f / SIZE, w / 4f / SIZE) // one cell along the upper-right edge
@@ -122,7 +122,9 @@ object FloorTextures {
         rows.forEachIndexed { v, row ->
             row.forEachIndexed { u, ch ->
                 val color = Sprites.palette[ch] ?: return@forEachIndexed
-                val o = Offset(top.x + du.x * u + dv.x * v, top.y + du.y * u + dv.y * v)
+                // Mirrored left-right on screen = the two tile edges swap (u ↔ v).
+                val (a, b) = if (flipped) v to u else u to v
+                val o = Offset(top.x + du.x * a + dv.x * b, top.y + du.y * a + dv.y * b)
                 drawPath(Path().apply {
                     moveTo(o.x, o.y)
                     lineTo(o.x + du.x * grow, o.y + du.y * grow)
@@ -135,7 +137,7 @@ object FloorTextures {
     }
 
     /** Shop and palette icon: the floor as a small raised slab, seen from the same angle. */
-    fun DrawScope.drawFloorIcon(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f) {
+    fun DrawScope.drawFloorIcon(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f, flipped: Boolean = false) {
         val rows = textures[type] ?: return
         val w = size * 0.96f
         val c = Offset(topLeft.x + size / 2f, topLeft.y + size * 0.5f)
@@ -149,6 +151,6 @@ object FloorTextures {
         drawPath(Path().apply {
             moveTo(c.x, c.y + w / 4f); lineTo(c.x + w / 2f, c.y); lineTo(c.x + w / 2f, c.y + depth); lineTo(c.x, c.y + w / 4f + depth); close()
         }, right, alpha = alpha)
-        drawFloor(type, c, w, alpha)
+        drawFloor(type, c, w, alpha, flipped)
     }
 }

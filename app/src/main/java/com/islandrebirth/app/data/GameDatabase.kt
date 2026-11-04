@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LedgerEntity::class,
         InventoryEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -26,6 +26,13 @@ abstract class GameDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: GameDatabase? = null
+
+        /** v6 → v7: buildings can face left or right. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `building` ADD COLUMN `flipped` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         /** v5 → v6: buff items. */
         val MIGRATION_5_6 = object : Migration(5, 6) {
@@ -82,7 +89,7 @@ abstract class GameDatabase : RoomDatabase() {
 
         fun get(context: Context): GameDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GameDatabase::class.java, "island.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
                 .also { instance = it }
         }

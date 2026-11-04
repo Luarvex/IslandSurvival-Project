@@ -120,6 +120,17 @@ class GameRepositoryTest {
         assertEquals(PlaceCheck.OK, repo.restore(BuildingType.PALM, 5, 5, t0.wallMs).check)
         assertEquals(0, repo.inventory.first()[BuildingType.PALM])
 
+        // Any building can be turned to face the other way, and back.
+        val placedPalm = repo.buildings.first().first { it.type == BuildingType.PALM }
+        assertFalse(placedPalm.flipped)
+        assertEquals(PlaceCheck.OK, repo.flip(placedPalm.id))
+        assertTrue(repo.buildings.first().first { it.id == placedPalm.id }.flipped)
+        assertEquals(PlaceCheck.OK, repo.move(placedPalm.id, 5, 6)) // moving keeps the direction
+        assertTrue(repo.buildings.first().first { it.id == placedPalm.id }.flipped)
+        assertEquals(PlaceCheck.OK, repo.flip(placedPalm.id))
+        assertFalse(repo.buildings.first().first { it.id == placedPalm.id }.flipped)
+        assertEquals(PlaceCheck.OK, repo.move(placedPalm.id, 5, 5))
+
         // A floor goes under a building on the same tile.
         assertEquals(PlaceCheck.OK, repo.place(BuildingType.WOOD_FLOOR, 5, 5, t0.wallMs).check)
         assertEquals(PlaceCheck.OCCUPIED, repo.place(BuildingType.SAND_PATH, 5, 5, t0.wallMs).check)

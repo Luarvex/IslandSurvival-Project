@@ -359,9 +359,10 @@ object Sprites {
         ),
     ) + ExtraSprites.sprites
 
-    fun DrawScope.drawSprite(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f) {
+    /** [flipped] mirrors the sprite left-right (buildings can face either way). */
+    fun DrawScope.drawSprite(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f, flipped: Boolean = false) {
         if (FloorTextures.has(type)) {
-            with(FloorTextures) { drawFloorIcon(type, topLeft, size, alpha) }
+            with(FloorTextures) { drawFloorIcon(type, topLeft, size, alpha, flipped) }
             return
         }
         val rows = sprites[type] ?: return
@@ -369,9 +370,10 @@ object Sprites {
         rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
                 val color = palette[c] ?: return@forEachIndexed
+                val col = if (flipped) row.length - 1 - x else x
                 drawRect(
                     color = color,
-                    topLeft = Offset(topLeft.x + x * px, topLeft.y + y * px),
+                    topLeft = Offset(topLeft.x + col * px, topLeft.y + y * px),
                     size = Size(px + 0.6f, px + 0.6f),
                     alpha = alpha,
                 )
@@ -382,8 +384,8 @@ object Sprites {
 
 /** Single sprite preview for the build palette. */
 @Composable
-fun SpriteIcon(type: BuildingType, modifier: Modifier = Modifier) {
+fun SpriteIcon(type: BuildingType, modifier: Modifier = Modifier, flipped: Boolean = false) {
     Canvas(modifier.aspectRatio(1f)) {
-        with(Sprites) { drawSprite(type, Offset.Zero, size.width) }
+        with(Sprites) { drawSprite(type, Offset.Zero, size.width, flipped = flipped) }
     }
 }

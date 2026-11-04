@@ -246,7 +246,7 @@ fun IsoIslandView(
                     drawBlock(geo, tile, odd, t, burn)
                     floorByTile[tile.tile]?.let { f ->
                         val c = geo.center(tile.x, tile.y, geo.ownedElev)
-                        with(FloorTextures) { drawFloor(f.type, c, geo.w) }
+                        with(FloorTextures) { drawFloor(f.type, c, geo.w, flipped = f.flipped) }
                         if (burn > 0f) drawDiamond(c, geo.w, if (odd) IsoColors.burntTopOdd else IsoColors.burntTop, alpha = 0.75f * burn)
                         if (f.id == highlightId && byTile[tile.tile] == null) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / scale)
                     }
@@ -257,7 +257,7 @@ fun IsoIslandView(
                         val c = geo.center(tile.x, tile.y, geo.ownedElev)
                         if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / scale)
                         val s = geo.w * 0.95f
-                        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+                        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s, flipped = b.flipped) }
                     }
                     if (local != null) drawWildfire(geo, tile, local, t)
                 } else {

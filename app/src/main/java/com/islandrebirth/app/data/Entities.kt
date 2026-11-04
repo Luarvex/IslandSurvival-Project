@@ -104,6 +104,8 @@ data class BuildingEntity(
     val x: Int,
     val y: Int,
     val createdAtMs: Long,
+    /** v7: drawn mirrored left-right. */
+    @ColumnInfo(defaultValue = "0") val flipped: Boolean = false,
 )
 
 @Entity(tableName = "tile", primaryKeys = ["x", "y"])

@@ -519,7 +519,8 @@ enum class BuildingType(
     val returnsToCollection: Boolean get() = collectible || premium
 }
 
-data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int)
+/** [flipped]: drawn mirrored left-right (any building can face either way). */
+data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int, val flipped: Boolean = false)
 
 enum class PlaceCheck(val message: String) {
     OK("OK"),

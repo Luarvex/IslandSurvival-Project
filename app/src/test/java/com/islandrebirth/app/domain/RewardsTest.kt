@@ -22,11 +22,20 @@ class RewardsTest {
 
     @Test
     fun `day phases follow the clock`() {
-        assertEquals(DayPhase.LATE_NIGHT, DayPhase.at(3))
+        // 清晨 5–8, 白天 8–12, 下午 12–18, 夜晚 18–23, 深夜 23–5
+        assertEquals(DayPhase.LATE_NIGHT, DayPhase.at(0))
+        assertEquals(DayPhase.LATE_NIGHT, DayPhase.at(4))
         assertEquals(DayPhase.DAWN, DayPhase.at(5))
-        assertEquals(DayPhase.DAY, DayPhase.at(12))
-        assertEquals(DayPhase.DUSK, DayPhase.at(18))
-        assertEquals(DayPhase.NIGHT, DayPhase.at(23))
+        assertEquals(DayPhase.DAWN, DayPhase.at(7))
+        assertEquals(DayPhase.DAY, DayPhase.at(8))
+        assertEquals(DayPhase.DAY, DayPhase.at(11))
+        assertEquals(DayPhase.AFTERNOON, DayPhase.at(12))
+        assertEquals(DayPhase.AFTERNOON, DayPhase.at(17))
+        assertEquals(DayPhase.NIGHT, DayPhase.at(18))
+        assertEquals(DayPhase.NIGHT, DayPhase.at(22))
+        assertEquals(DayPhase.LATE_NIGHT, DayPhase.at(23))
+        assertEquals("下午", DayPhase.AFTERNOON.label)
+        assertEquals("23:00–05:00", DayPhase.LATE_NIGHT.hours)
         assertEquals(20, DayPhase.lightBonusPercent(50))
     }
 
@@ -61,9 +70,14 @@ class RewardsTest {
     }
 
     @Test
-    fun `bigger coin packs give more coins per NT dollar`() {
-        assertEquals(50, CoinShop.PACKS.first().priceTwd) // 1,000 coins
-        assertTrue(CoinShop.PACKS.zipWithNext().all { (a, b) -> b.total.toDouble() / b.priceTwd >= a.total.toDouble() / a.priceTwd })
+    fun `coin packs climb gradually and cost more than before`() {
+        // No jump between neighbouring tiers is bigger than 2×; bigger packs give more per NT$.
+        CoinShop.PACKS.zipWithNext().forEach { (a, b) ->
+            assertTrue(b.priceTwd > a.priceTwd && b.priceTwd <= a.priceTwd * 2)
+            assertTrue(b.total.toDouble() / b.priceTwd >= a.total.toDouble() / a.priceTwd)
+        }
+        // About 12 coins per NT$, well under 0.15's 20 (and 0.10's 66).
+        assertTrue(CoinShop.PACKS.all { it.total.toDouble() / it.priceTwd in 12.0..15.0 })
         assertEquals(50, EconomyRules.START_COINS)
     }
 
@@ -74,9 +88,19 @@ class RewardsTest {
             assertTrue("${b.id}: ${b.priceTwd} vs $expected", kotlin.math.abs(b.priceTwd - expected) <= 2.5)
             assertEquals(0, b.priceTwd % 5)
         }
-        // Starter: 1,500 coins + 3 flags (360) + rest ticket (300) + 2 small potions (120) + 3 rice balls (120)
-        // = 2,400 coins → NT$120, plus 30 diamonds → NT$15; × 0.8 = NT$108 → NT$110.
-        assertEquals(110, BundleShop.byId("bundle_starter")!!.priceTwd)
+        // Starter: 100 coins + 3 flags (360) + 2 small potions (120) + 3 rice balls (120) = 700 coins
+        // at NT$30 per 360 → NT$58.3, plus 10 diamonds → NT$5; × 0.8 = NT$50.7 → NT$50.
+        assertEquals(50, BundleShop.byId("bundle_starter")!!.priceTwd)
+    }
+
+    @Test
+    fun `ten bundles climb gradually in price`() {
+        val prices = BundleShop.BUNDLES.map { it.priceTwd }
+        assertEquals(10, prices.size)
+        assertEquals(listOf(30, 50, 80, 120, 170, 240, 330, 450, 620, 850), prices)
+        // Each step is a gentle rise: never more than 1.7× the one before.
+        prices.zipWithNext().forEach { (a, b) -> assertTrue("$a → $b", b > a && b <= a * 1.7) }
+        assertEquals(10, BundleShop.BUNDLES.map { it.id }.toSet().size)
     }
 
     @Test

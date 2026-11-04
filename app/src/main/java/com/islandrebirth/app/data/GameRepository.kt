@@ -77,8 +77,6 @@ class GameRepository(private val db: GameDatabase) {
             dao.insertTiles(IslandRules.allTiles().map { TileEntity(it.x, it.y) })
             val hut = IslandRules.HUT_START
             dao.insertBuilding(BuildingEntity(type = BuildingType.HUT.name, x = hut.x, y = hut.y, createdAtMs = nowMs))
-            dao.insertBuilding(BuildingEntity(type = BuildingType.PALM.name, x = 3, y = 5, createdAtMs = nowMs))
-            dao.insertBuilding(BuildingEntity(type = BuildingType.FLOWERS.name, x = 5, y = 3, createdAtMs = nowMs))
         }
     }
 
@@ -297,10 +295,11 @@ class GameRepository(private val db: GameDatabase) {
 
     data class BuildResult(val check: PlaceCheck, val buildingId: Long? = null)
 
-    suspend fun place(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = db.withTransaction {
+    suspend fun place(type: BuildingType, x: Int, y: Int, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): BuildResult = db.withTransaction {
         val (p, b, d) = islandState()
         val check = IslandRules.checkPlace(
             type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand(), p.diamonds, p.subscribed(nowMs),
+            Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
         )
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
         if (type.premium) spendDiamonds(p, type.diamondCost, "BUY_${type.name}", nowMs) else spend(p, type.cost, "BUY_${type.name}", nowMs)
@@ -320,17 +319,14 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Removes a building. [refund] defaults to the normal 50% refund; undo passes the full price. */
-    suspend fun remove(id: Long, nowMs: Long, refund: Int? = null): PlaceCheck = db.withTransaction {
-        val (p, b, _) = islandState()
+    /** Takes a building off the island and puts it back in the bag (nothing is sold). */
+    suspend fun remove(id: Long, @Suppress("UNUSED_PARAMETER") nowMs: Long): PlaceCheck = db.withTransaction {
+        val (_, b, _) = islandState()
         val building = b.firstOrNull { it.id == id } ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
         val check = IslandRules.checkRemove(building)
         if (check != PlaceCheck.OK) return@withTransaction check
         dao.deleteBuilding(id)
-        if (building.type.returnsToCollection) {
-            addInventory(building.type, +1, countAsObtained = false)
-        } else {
-            spend(p, -(refund ?: IslandRules.removeRefund(building.type)), "REMOVE_${building.type.name}", nowMs)
-        }
+        addInventory(building.type, +1, countAsObtained = false)
         PlaceCheck.OK
     }
 
@@ -343,33 +339,20 @@ class GameRepository(private val db: GameDatabase) {
         PlaceCheck.OK
     }
 
-    /** Puts a removed building back (undo of remove), charging back the refund it gave. */
-    suspend fun restore(type: BuildingType, x: Int, y: Int, chargeBack: Int, nowMs: Long): BuildResult = db.withTransaction {
-        val (p, b, d) = islandState()
-        val owned = dao.inventory(type.name)?.count ?: 0
-        val check = when {
-            Tile(x, y) !in ownedLand() -> PlaceCheck.OUT_OF_BOUNDS
-            b.any { it.x == x && it.y == y } -> PlaceCheck.OCCUPIED
-            Tile(x, y) in d -> PlaceCheck.DAMAGED_TILE
-            type.returnsToCollection && owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
-            !type.returnsToCollection && p.coins < chargeBack -> PlaceCheck.NOT_ENOUGH_COINS
-            else -> PlaceCheck.OK
-        }
-        if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
-        if (type.returnsToCollection) addInventory(type, -1, countAsObtained = false) else spend(p, chargeBack, "UNDO_REMOVE_${type.name}", nowMs)
-        BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs)))
-    }
+    /** Puts a removed building back from the bag (undo of remove). */
+    suspend fun restore(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = placeCollected(type, x, y, nowMs)
 
     /** What it takes to repair ([x], [y]), by the building standing on it. */
     suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
         val p = dao.player()!!.toDomain()
-        val on = dao.buildings().mapNotNull { it.toDomain() }.firstOrNull { it.x == x && it.y == y }
-        return IslandRules.repairCost(on?.type, p.subscribed(nowMs))
+        val on = dao.buildings().mapNotNull { it.toDomain() }.filter { it.x == x && it.y == y }.map { it.type }
+        return IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs))
     }
 
     suspend fun repair(x: Int, y: Int, nowMs: Long): PlaceCheck = db.withTransaction {
         val (p, b, d) = islandState()
-        val cost = IslandRules.repairCost(b.firstOrNull { it.x == x && it.y == y }?.type, p.subscribed(nowMs))
+        val on = b.filter { it.x == x && it.y == y }.map { it.type }
+        val cost = IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs))
         val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
             spend(p, cost.coins, "REPAIR", nowMs)
@@ -494,7 +477,8 @@ class GameRepository(private val db: GameDatabase) {
     /** Claims one unowned tile next to the territory for one flag. */
     suspend fun claimTile(x: Int, y: Int, nowMs: Long): ClaimResult = db.withTransaction {
         val p = dao.player()!!.toDomain()
-        val check = Territory.checkClaim(Tile(x, y), ownedLand(), p.flags)
+        val damaged = dao.tiles().filter { it.damaged }.map { Tile(it.x, it.y) }.toSet()
+        val check = Territory.checkClaim(Tile(x, y), ownedLand(), p.flags, damaged)
         if (check != ClaimCheck.OK) return@withTransaction ClaimResult(check)
         dao.insertLedger(
             LedgerEntity(currency = "FLAG", delta = -1, reason = "CLAIM_${x}_$y", sessionId = null,
@@ -647,12 +631,13 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Buys a building into the bag (collection) to place later for free. */
     /** Buys [quantity] of a building into the bag in one go: all of them or none. */
-    suspend fun buyBuilding(type: BuildingType, nowMs: Long, quantity: Int = 1): PlaceCheck = db.withTransaction {
+    suspend fun buyBuilding(type: BuildingType, nowMs: Long, quantity: Int = 1, zone: ZoneId = ZoneId.systemDefault()): PlaceCheck = db.withTransaction {
         val p = dao.player()!!.toDomain()
         val level = Progression.levelFor(p.xp)
         val n = quantity.coerceAtLeast(1)
         val check = when {
             !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
+            !IslandRules.inSeason(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()) -> PlaceCheck.OUT_OF_SEASON
             type.subscriberOnly && !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
             level < type.unlockLevel -> PlaceCheck.LOCKED
             p.coins < type.cost * n -> PlaceCheck.NOT_ENOUGH_COINS

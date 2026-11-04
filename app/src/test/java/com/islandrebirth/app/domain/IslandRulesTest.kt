@@ -82,23 +82,62 @@ class IslandRulesTest {
     fun `repair requires a damaged tile and coins`() {
         val d = setOf(Tile(1, 1))
         val bare = IslandRules.repairCost(null)
-        assertEquals(PlaceCheck.OK, IslandRules.checkRepair(Tile(1, 1), d, 10, 5, bare))
-        assertEquals(PlaceCheck.NOT_ENOUGH_COINS, IslandRules.checkRepair(Tile(1, 1), d, 9, 5, bare))
-        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, IslandRules.checkRepair(Tile(1, 1), d, 10, 4, bare))
+        val precious = IslandRules.repairCost(BuildingType.UNICORN)
+        assertEquals(PlaceCheck.OK, IslandRules.checkRepair(Tile(1, 1), d, 10, 0, bare))
+        assertEquals(PlaceCheck.NOT_ENOUGH_COINS, IslandRules.checkRepair(Tile(1, 1), d, 9, 0, bare))
+        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, IslandRules.checkRepair(Tile(1, 1), d, 50, 9, precious))
         assertEquals(PlaceCheck.NOT_DAMAGED, IslandRules.checkRepair(Tile(2, 2), d, 500, 500, bare))
     }
 
     @Test
-    fun `repair costs 10-50 coins plus 5-10 diamonds depending on the building`() {
-        assertEquals(IslandRules.RepairCost(10, 5), IslandRules.repairCost(null))
-        assertEquals(IslandRules.RepairCost(10, 5), IslandRules.repairCost(BuildingType.PATH)) // Lv1
+    fun `repair costs 10-50 coins, and diamonds only under buildings worth over 500 coins`() {
+        assertEquals(IslandRules.RepairCost(10, 0), IslandRules.repairCost(null))
+        assertEquals(IslandRules.RepairCost(10, 0), IslandRules.repairCost(BuildingType.PATH)) // Lv1, 5 coins
+        assertEquals(IslandRules.RepairCost(26, 0), IslandRules.repairCost(BuildingType.HUT))
         assertEquals(IslandRules.RepairCost(50, 10), IslandRules.repairCost(BuildingType.HEART_OF_ISLAND)) // Lv100
         assertEquals(IslandRules.RepairCost(50, 10), IslandRules.repairCost(BuildingType.UNICORN)) // diamond building
-        assertEquals(IslandRules.RepairCost(26, 7), IslandRules.repairCost(BuildingType.HUT))
         assertEquals(IslandRules.RepairCost(25, 5), IslandRules.repairCost(BuildingType.UNICORN, subscribed = true)) // members half
-        val all = BuildingType.entries.map { IslandRules.repairCost(it) } + IslandRules.repairCost(null)
-        assertTrue(all.all { it.coins in 10..50 && it.diamonds in 5..10 })
+        // 500 coins exactly is not "over 500"
+        val at500 = BuildingType.entries.filter { !it.premium && it.cost == 500 }
+        at500.forEach { assertEquals(0, IslandRules.repairCost(it).diamonds) }
+        for (t in BuildingType.entries) {
+            val c = IslandRules.repairCost(t)
+            assertTrue(c.coins in 10..50)
+            if (t.premium || t.cost > 500) assertTrue("$t", c.diamonds in 5..10) else assertEquals("$t", 0, c.diamonds)
+        }
         assertTrue(IslandRules.repairCost(BuildingType.WORLD_TREE).coins > IslandRules.repairCost(BuildingType.PALM).coins)
+        assertEquals("10 金幣", IslandRules.RepairCost(10, 0).toString())
+        // A floor with something on it: the more valuable one sets the price.
+        assertEquals(BuildingType.UNICORN, IslandRules.mostValuable(listOf(BuildingType.WOOD_FLOOR, BuildingType.UNICORN)))
+    }
+
+    @Test
+    fun `a tile holds one floor plus one building on top`() {
+        val floor = PlacedBuilding(1, BuildingType.WOOD_FLOOR, 3, 3)
+        val land = IslandRules.allTiles().toSet()
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.PALM, 3, 3, listOf(floor), emptySet(), 1000, land = land))
+        assertEquals(PlaceCheck.OCCUPIED, IslandRules.checkPlace(BuildingType.STONE_TILE, 3, 3, listOf(floor), emptySet(), 1000, land = land))
+        val palm = PlacedBuilding(2, BuildingType.PALM, 3, 4)
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.WOOD_FLOOR, 3, 4, listOf(palm), emptySet(), 1000, land = land))
+        assertEquals(PlaceCheck.OCCUPIED, IslandRules.checkPlace(BuildingType.ROCK, 3, 4, listOf(palm), emptySet(), 1000, land = land))
+        assertEquals(PlaceCheck.OK, IslandRules.checkMove(floor, 3, 4, listOf(floor, palm), emptySet(), land))
+        assertEquals(PlaceCheck.OCCUPIED, IslandRules.checkMove(palm, 3, 3, listOf(floor, palm, PlacedBuilding(3, BuildingType.ROCK, 3, 3)), emptySet(), land))
+    }
+
+    @Test
+    fun `winter buildings are sold from November to February only`() {
+        val land = IslandRules.allTiles().toSet()
+        val nov = java.time.LocalDate.of(2026, 11, 4)
+        val feb = java.time.LocalDate.of(2027, 2, 28)
+        val mar = java.time.LocalDate.of(2027, 3, 1)
+        val oct = java.time.LocalDate.of(2026, 10, 31)
+        fun check(day: java.time.LocalDate) =
+            IslandRules.checkPlace(BuildingType.WINTER_SNOWBALLS, 3, 3, emptyList(), emptySet(), 1000, land = land, today = day)
+        assertEquals(PlaceCheck.OK, check(nov))
+        assertEquals(PlaceCheck.OK, check(feb))
+        assertEquals(PlaceCheck.OUT_OF_SEASON, check(mar))
+        assertEquals(PlaceCheck.OUT_OF_SEASON, check(oct))
+        assertTrue(IslandRules.inSeason(BuildingType.PALM, mar))
     }
 
     @Test

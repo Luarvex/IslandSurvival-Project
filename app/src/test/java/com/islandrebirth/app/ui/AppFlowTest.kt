@@ -120,6 +120,7 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("expand-done").performClick()
         rule.onNodeWithTag("btn-build").performClick()
         waitTag("build-done")
+        waitTag("build-go-shop") // a new island has nothing in the bag yet
         shot("7_build")
         rule.onNodeWithTag("build-done").performClick()
 
@@ -249,6 +250,9 @@ class AppFlowTest : FlowTestBase("") {
         waitText("野餐桌")
         pick("地板")
         waitText("木地板")
+        pick("冬季限定")
+        waitText("雪球堆")
+        shot("13_shop_winter")
         pick("植物")
         // A Lv100 building is shown (not hidden), just locked.
         rule.onNodeWithTag("shop-grid").performScrollToNode(hasTestTag("card-ETERNAL_TREE"))
@@ -262,7 +266,12 @@ class AppFlowTest : FlowTestBase("") {
         waitText("放進背包了")
         waitTag("place-from-bag")
         rule.onNodeWithTag("place-from-bag").performSemanticsAction(SemanticsActions.OnClick)
+        // Picking a building folds the build menu so the map is free to tap.
+        waitTag("build-collapsed")
         waitTag("build-done")
+        shot("15_build_collapsed")
+        rule.onNodeWithTag("build-change").performSemanticsAction(SemanticsActions.OnClick)
+        waitText("背包 ×1")
     }
 
     @Test

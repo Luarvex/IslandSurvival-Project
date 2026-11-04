@@ -47,33 +47,70 @@ class BuildUndoRedoTest {
     private fun bag(t: BuildingType) = runBlocking { dao.inventory(t.name)?.count ?: 0 }
     private fun at(x: Int, y: Int) = vm.buildings.value.firstOrNull { it.x == x && it.y == y }
 
-    /** Owned, undamaged tiles with nothing on them (the start island already has a few buildings). */
+    /** Owned, undamaged tiles with nothing on them (the start island has only the hut). */
     private fun freeTiles(): List<Pair<Int, Int>> = runBlocking {
         val taken = dao.buildings().map { it.x to it.y }.toSet()
         dao.tiles().filter { it.owned && !it.damaged && (it.x to it.y) !in taken }.map { it.x to it.y }.sortedWith(compareBy({ it.second }, { it.first }))
     }
 
+    /** Buys [n] of [t] into the bag through the shop, the only way to get buildings to place. */
+    private fun buy(t: BuildingType, n: Int) {
+        runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 1_000)) }
+        vm.buyBuilding(t, n)
+        until { bag(t) == n && vm.inventory.value[t] == n }
+    }
+
     @Test
-    fun `placing can be undone and redone`() {
+    fun `only buildings in the bag can be placed, and picking one folds the menu`() {
         val (x, y) = freeTiles().first()
         val start = coins()
         vm.enterBuildMode()
-        vm.selectBuilding(BuildingType.PALM, fromBag = false)
+        vm.selectBuilding(BuildingType.PALM)
+        assertTrue(vm.paletteCollapsed)
+        vm.onTileTap(x, y) // nothing in the bag: nothing is bought or placed
+        until { !vm.paletteCollapsed }
+        assertEquals(null, at(x, y))
+        assertEquals(start, coins())
+        assertFalse(vm.canUndo)
+
+        buy(BuildingType.PALM, 1)
+        val coins = coins()
+        vm.selectBuilding(BuildingType.PALM)
         vm.onTileTap(x, y)
         until { at(x, y) != null }
-        assertEquals(start - BuildingType.PALM.cost, coins())
+        assertEquals(coins, coins()) // placing from the bag costs nothing
+        assertFalse(vm.paletteCollapsed) // that was the last one: the menu opens again
         assertTrue(vm.canUndo)
         assertFalse(vm.canRedo)
 
-        vm.undo() // 上一步: the palm goes, the coins come back
+        vm.undo() // 上一步: the palm goes back to the bag
         until { at(x, y) == null && vm.canRedo }
-        assertEquals(start, coins())
+        assertEquals(1, bag(BuildingType.PALM))
         assertFalse(vm.canUndo)
 
         vm.redo() // 下一步: placed again
         until { at(x, y) != null && vm.canUndo }
-        assertEquals(start - BuildingType.PALM.cost, coins())
+        assertEquals(0, bag(BuildingType.PALM))
         assertFalse(vm.canRedo)
+    }
+
+    @Test
+    fun `a floor and a building share one tile`() {
+        buy(BuildingType.WOOD_FLOOR, 1)
+        buy(BuildingType.PALM, 1)
+        val (x, y) = freeTiles().first()
+        vm.enterBuildMode()
+        vm.selectBuilding(BuildingType.WOOD_FLOOR)
+        vm.onTileTap(x, y)
+        until { vm.buildings.value.count { it.x == x && it.y == y } == 1 }
+        vm.selectBuilding(BuildingType.PALM)
+        vm.onTileTap(x, y)
+        until { vm.buildings.value.count { it.x == x && it.y == y } == 2 }
+        // Removing takes the palm off first, then the floor.
+        vm.selectTool(BuildTool.REMOVE)
+        vm.onTileTap(x, y)
+        until { bag(BuildingType.PALM) == 1 }
+        assertEquals(BuildingType.WOOD_FLOOR, at(x, y)?.type)
     }
 
     @Test
@@ -84,7 +121,7 @@ class BuildUndoRedoTest {
         val coins = coins()
         val (x, y) = freeTiles().first()
         vm.enterBuildMode()
-        vm.selectBuilding(BuildingType.PALM, fromBag = true)
+        vm.selectBuilding(BuildingType.PALM)
         vm.onTileTap(x, y)
         until { at(x, y) != null }
         assertEquals(0, bag(BuildingType.PALM))
@@ -106,8 +143,9 @@ class BuildUndoRedoTest {
         val (ax, ay) = free[0]
         val (bx, by) = free[1]
         val (cx, cy) = free[2]
+        buy(BuildingType.ROCK, 2)
         vm.enterBuildMode()
-        vm.selectBuilding(BuildingType.ROCK, fromBag = false)
+        vm.selectBuilding(BuildingType.ROCK)
         vm.onTileTap(ax, ay)
         until { at(ax, ay) != null }
         val id = at(ax, ay)!!.id

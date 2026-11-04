@@ -327,7 +327,7 @@ object Settlement {
         if (fed && (xp > 0 || coins > 0)) {
             when (phase) {
                 DayPhase.DAWN -> { xp = xp * 6 / 5; notes += phase.effect }
-                DayPhase.DUSK -> { coins = coins * 11 / 10; notes += phase.effect }
+                DayPhase.AFTERNOON -> { coins = coins * 11 / 10; notes += phase.effect }
                 DayPhase.NIGHT -> {
                     val bonus = DayPhase.lightBonusPercent(lights)
                     if (bonus > 0) {

@@ -13,6 +13,8 @@ enum class BuildingType(
     val diamondCost: Int = 0,
     /** Only members (月卡) can buy it. */
     val subscriberOnly: Boolean = false,
+    /** Seasonal buildings are only sold while their season is open. */
+    val season: Season? = null,
 ) {
     HUT("島主小屋", 0, removable = false, purchasable = false),
 
@@ -442,6 +444,57 @@ enum class BuildingType(
     SAKURA_GOLD_TREE("金櫻樹", 2550, unlockLevel = 96, subscriberOnly = true),
     NEBULA_TREE("星雲樹", 2600, unlockLevel = 98, subscriberOnly = true),
     CROWN_STATUE("皇冠雕像", 2650, unlockLevel = 100, subscriberOnly = true),
+    // Winter-limited (冬季限定): sold only while Season.WINTER is open
+    WINTER_SNOWBALLS("雪球堆", 15, unlockLevel = 1, season = Season.WINTER),
+    WINTER_ICICLE_FENCE("冰柱圍籬", 40, unlockLevel = 2, season = Season.WINTER),
+    WINTER_MITTEN_LINE("手套曬衣繩", 60, unlockLevel = 3, season = Season.WINTER),
+    WINTER_COCOA_STALL("熱可可小舖", 150, unlockLevel = 5, season = Season.WINTER),
+    WINTER_SNOW_LANTERN("雪燈籠", 300, unlockLevel = 8, season = Season.WINTER),
+    WINTER_HOLLY_BUSH("冬青叢", 320, unlockLevel = 9, season = Season.WINTER),
+    WINTER_SLED_RACK("雪橇架", 520, unlockLevel = 11, season = Season.WINTER),
+    WINTER_CHESTNUT_STALL("糖炒栗子攤", 1100, unlockLevel = 15, season = Season.WINTER),
+    WINTER_PENGUIN("企鵝", 1700, unlockLevel = 17, season = Season.WINTER),
+    WINTER_IGLOO("冰屋", 2300, unlockLevel = 19, season = Season.WINTER),
+    WINTER_WREATH_GATE("花圈拱門", 3000, unlockLevel = 21, season = Season.WINTER),
+    WINTER_CANDY_LAMP("拐杖糖燈柱", 4400, unlockLevel = 23, season = Season.WINTER),
+    WINTER_SKI_LODGE("滑雪小屋", 3800, unlockLevel = 25, season = Season.WINTER),
+    WINTER_FROST_FERN("霜蕨", 4300, unlockLevel = 27, season = Season.WINTER),
+    WINTER_ICE_FOUNTAIN("冰噴泉", 5000, unlockLevel = 30, season = Season.WINTER),
+    WINTER_REINDEER("麋鹿", 5500, unlockLevel = 32, season = Season.WINTER),
+    WINTER_STOCKING_BANNER("聖誕襪旗", 6000, unlockLevel = 34, season = Season.WINTER),
+    WINTER_HOTPOT_STALL("火鍋攤", 6800, unlockLevel = 37, season = Season.WINTER),
+    WINTER_CABIN_STOVE("柴火暖爐", 11500, unlockLevel = 43, season = Season.WINTER),
+    WINTER_POLAR_BEAR("北極熊", 9300, unlockLevel = 46, season = Season.WINTER),
+    WINTER_SKATE_RINK("溜冰場", 10500, unlockLevel = 50, season = Season.WINTER),
+    WINTER_BELL_TOWER("聖誕鐘樓", 11700, unlockLevel = 54, season = Season.WINTER),
+    WINTER_PLUM_TREE("冬梅樹", 13000, unlockLevel = 58, season = Season.WINTER),
+    WINTER_GIFT_PILE("禮物堆", 14300, unlockLevel = 62, season = Season.WINTER),
+    WINTER_SNOW_OWL("雪鴞", 16000, unlockLevel = 67, season = Season.WINTER),
+    WINTER_ICE_PALACE_GATE("冰宮之門", 29800, unlockLevel = 73, season = Season.WINTER),
+    WINTER_STAR_TREE("星光冬樹", 34000, unlockLevel = 80, season = Season.WINTER),
+    WINTER_ICE_PATH("冰面小徑", 170, unlockLevel = 6, season = Season.WINTER),
+    WINTER_WOOL_RUG("毛毯地墊", 780, unlockLevel = 13, season = Season.WINTER),
+    WINTER_SNOWFLAKE_TILE("雪花地磚", 7600, unlockLevel = 40, season = Season.WINTER),
+    WINTER_CRYSTAL_SNOWMAN("水晶雪人", 0, unlockLevel = 4, diamondCost = 30, season = Season.WINTER),
+    WINTER_MUSIC_BOX("冬日音樂盒", 0, unlockLevel = 9, diamondCost = 40, season = Season.WINTER),
+    WINTER_SANTA_SLEIGH("耶誕雪橇", 0, unlockLevel = 15, diamondCost = 55, season = Season.WINTER),
+    WINTER_ICE_DRAGON("冰龍", 0, unlockLevel = 22, diamondCost = 70, season = Season.WINTER),
+    WINTER_SNOW_FAIRY("雪精靈", 0, unlockLevel = 28, diamondCost = 85, season = Season.WINTER),
+    WINTER_GINGER_HOUSE("薑餅屋", 0, unlockLevel = 34, diamondCost = 100, season = Season.WINTER),
+    WINTER_AURORA_WHALE("極光鯨", 0, unlockLevel = 40, diamondCost = 115, season = Season.WINTER),
+    WINTER_ICE_CAROUSEL("冰雪旋轉木馬", 0, unlockLevel = 46, diamondCost = 130, season = Season.WINTER),
+    WINTER_FROST_PHOENIX("霜鳳凰", 0, unlockLevel = 52, diamondCost = 145, season = Season.WINTER),
+    WINTER_TRAIN("冬季小火車", 0, unlockLevel = 58, diamondCost = 160, season = Season.WINTER),
+    WINTER_CRYSTAL_TREE("冰晶聖誕樹", 0, unlockLevel = 64, diamondCost = 175, season = Season.WINTER),
+    WINTER_SNOW_LION("雪獅", 0, unlockLevel = 70, diamondCost = 190, season = Season.WINTER),
+    WINTER_ICE_LIGHTHOUSE("冰燈塔", 0, unlockLevel = 77, diamondCost = 205, season = Season.WINTER),
+    WINTER_NORTH_STAR("北極星台", 0, unlockLevel = 85, diamondCost = 225, season = Season.WINTER),
+    WINTER_PALACE("冬宮", 0, unlockLevel = 93, diamondCost = 245, season = Season.WINTER),
+    WINTER_MEMBER_GLOBE("會員雪景球", 220, unlockLevel = 1, subscriberOnly = true, season = Season.WINTER),
+    WINTER_MEMBER_CHALET("會員木屋", 700, unlockLevel = 20, subscriberOnly = true, season = Season.WINTER),
+    WINTER_MEMBER_THRONE("冰晶王座", 1350, unlockLevel = 45, subscriberOnly = true, season = Season.WINTER),
+    WINTER_MEMBER_CROWN("冬之皇冠", 2600, unlockLevel = 95, subscriberOnly = true, season = Season.WINTER),
+    WINTER_MEMBER_AURORA_RUG("極光雪毯", 1950, unlockLevel = 70, subscriberOnly = true, season = Season.WINTER),
 
     // Daily chest (drift items)
     SHELL("貝殼", 0, purchasable = false),
@@ -472,6 +525,7 @@ enum class PlaceCheck(val message: String) {
     OK("OK"),
     OUT_OF_BOUNDS("這裡還不是你的領土"),
     OCCUPIED("這格已經有建築"),
+    OUT_OF_SEASON("季節限定建築，現在不是販售季節"),
     DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
     NOT_ENOUGH_DIAMONDS("鑽石不足"),
@@ -500,8 +554,9 @@ object IslandRules {
     /** On the player's land: the owned tiles when known, otherwise the starting 5×5. */
     fun onLand(x: Int, y: Int, land: Set<Tile>?): Boolean = land?.contains(Tile(x, y)) ?: inBounds(x, y)
 
-    private fun occupied(x: Int, y: Int, buildings: List<PlacedBuilding>, ignoreId: Long?): Boolean =
-        buildings.any { it.id != ignoreId && it.x == x && it.y == y }
+    /** Taken for [type]: a floor only clashes with another floor, anything else with a non-floor. */
+    fun occupied(x: Int, y: Int, buildings: List<PlacedBuilding>, ignoreId: Long?, type: BuildingType): Boolean =
+        buildings.any { it.id != ignoreId && it.x == x && it.y == y && it.type.isFloor == type.isFloor }
 
     fun checkPlace(
         type: BuildingType,
@@ -514,12 +569,14 @@ object IslandRules {
         land: Set<Tile>? = null,
         diamonds: Int = Int.MAX_VALUE,
         subscribed: Boolean = true,
+        today: java.time.LocalDate? = null,
     ): PlaceCheck = when {
         !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
+        !inSeason(type, today) -> PlaceCheck.OUT_OF_SEASON
         type.subscriberOnly && !subscribed -> PlaceCheck.MEMBERS_ONLY
         level < type.unlockLevel -> PlaceCheck.LOCKED
         !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
-        occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
+        occupied(x, y, buildings, null, type) -> PlaceCheck.OCCUPIED
         Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         coins < type.cost -> PlaceCheck.NOT_ENOUGH_COINS
         diamonds < type.diamondCost -> PlaceCheck.NOT_ENOUGH_DIAMONDS
@@ -539,7 +596,7 @@ object IslandRules {
         !type.removable -> PlaceCheck.NOT_PURCHASABLE
         owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
         !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
-        occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
+        occupied(x, y, buildings, null, type) -> PlaceCheck.OCCUPIED
         Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         else -> PlaceCheck.OK
     }
@@ -554,10 +611,14 @@ object IslandRules {
         land: Set<Tile>? = null,
     ): PlaceCheck = when {
         !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
-        occupied(x, y, buildings, building.id) -> PlaceCheck.OCCUPIED
+        occupied(x, y, buildings, building.id, building.type) -> PlaceCheck.OCCUPIED
         Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
         else -> PlaceCheck.OK
     }
+
+    /** Seasonal buildings are only sold in their season ([today] null = not checked). */
+    fun inSeason(type: BuildingType, today: java.time.LocalDate?): Boolean =
+        type.season == null || today == null || type.season.isOpen(today)
 
     fun checkRemove(building: PlacedBuilding): PlaceCheck =
         if (building.type.removable) PlaceCheck.OK else PlaceCheck.NOT_REMOVABLE
@@ -566,8 +627,23 @@ object IslandRules {
     fun removeRefund(type: BuildingType): Int = if (type.returnsToCollection) 0 else type.cost / 2
 
     data class RepairCost(val coins: Int, val diamonds: Int) {
-        override fun toString() = "$coins 金幣 + $diamonds 鑽石"
+        override fun toString() = if (diamonds > 0) "$coins 金幣 + $diamonds 鑽石" else "$coins 金幣"
     }
+
+    /** Buildings worth more than this (in coins) make their scorched tile cost diamonds to repair. */
+    const val REPAIR_DIAMOND_THRESHOLD = 500
+
+    /** What a building is worth in coins; anything bought with diamonds always counts as valuable. */
+    fun coinValue(building: BuildingType?): Int = when {
+        building == null -> 0
+        building.premium -> Int.MAX_VALUE
+        else -> building.cost
+    }
+
+    fun needsDiamondsToRepair(building: BuildingType?): Boolean = coinValue(building) > REPAIR_DIAMOND_THRESHOLD
+
+    /** Of the things on one tile (a floor and what stands on it), the one that sets the repair price. */
+    fun mostValuable(types: List<BuildingType>): BuildingType? = types.maxByOrNull { coinValue(it) }
 
     /** 0 = bare land … 1 = the most valuable buildings. */
     private fun repairValue(building: BuildingType?): Float = when {
@@ -579,14 +655,19 @@ object IslandRules {
     }
 
     /**
-     * Repairing a tile costs 10–50 coins plus 5–10 diamonds, by what stands on it: bare land is
-     * the cheapest (10 + 5), shop buildings rise with their unlock level, diamond buildings cost
-     * the most (50 + 10). Members pay half of each (rounded up).
+     * Repairing a tile costs 10–50 coins by what stands on it: bare land is the cheapest, shop
+     * buildings rise with their unlock level, diamond buildings cost the most. Only a tile whose
+     * building is worth more than 500 coins (or was bought with diamonds) also costs 5–10
+     * diamonds. Members pay half of each (rounded up).
      */
     fun repairCost(building: BuildingType?, subscribed: Boolean = false): RepairCost {
         val v = repairValue(building).coerceIn(0f, 1f)
         val coins = REPAIR_MIN_COINS + Math.round((REPAIR_MAX_COINS - REPAIR_MIN_COINS) * v)
-        val diamonds = REPAIR_MIN_DIAMONDS + Math.round((REPAIR_MAX_DIAMONDS - REPAIR_MIN_DIAMONDS) * v)
+        val diamonds = if (needsDiamondsToRepair(building)) {
+            REPAIR_MIN_DIAMONDS + Math.round((REPAIR_MAX_DIAMONDS - REPAIR_MIN_DIAMONDS) * v)
+        } else {
+            0
+        }
         return if (subscribed) RepairCost((coins + 1) / 2, (diamonds + 1) / 2) else RepairCost(coins, diamonds)
     }
 

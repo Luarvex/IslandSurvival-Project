@@ -360,6 +360,10 @@ object Sprites {
     ) + ExtraSprites.sprites
 
     fun DrawScope.drawSprite(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f) {
+        if (FloorTextures.has(type)) {
+            with(FloorTextures) { drawFloorIcon(type, topLeft, size, alpha) }
+            return
+        }
         val rows = sprites[type] ?: return
         val px = size / 12f
         rows.forEachIndexed { y, row ->

@@ -56,38 +56,67 @@ object BundlePricing {
     fun price(bundle: Bundle): Int = (Math.round(fullValue(bundle) * DISCOUNT / 5.0) * 5).toInt().coerceAtLeast(5)
 }
 
+/**
+ * Ten bundles whose prices climb step by step (each about 1.4–1.7× the one before, NT$30 → 850),
+ * so there is no big jump anywhere along the list. Prices still come from the contents
+ * ([BundlePricing]); the contents were chosen to land on that ladder.
+ */
 object BundleShop {
     val BUNDLES = listOf(
         Bundle(
+            "bundle_pouch", "小小補給袋", "一點金幣和食物，墊墊肚子",
+            coins = 300,
+            items = listOf(ShopItem.POTION_SMALL to 1, ShopItem.RICEBALL to 2),
+        ),
+        Bundle(
             "bundle_starter", "新手禮包", "剛上島的第一份補給",
-            coins = 1_500, diamonds = 30, flags = 3, restTickets = 1,
+            coins = 100, diamonds = 10, flags = 3,
             items = listOf(ShopItem.POTION_SMALL to 2, ShopItem.RICEBALL to 3),
             limit = 1, tag = "限購 1 次",
         ),
         Bundle(
+            "bundle_survival", "生存補給包", "HP 和飢餓都顧好",
+            items = listOf(ShopItem.POTION_MEDIUM to 2, ShopItem.BENTO to 2, ShopItem.FIRE_CHARM to 1, ShopItem.FULLNESS_PILL to 1),
+        ),
+        Bundle(
             "bundle_explorer", "開拓者禮包", "一口氣把島擴大",
-            coins = 2_000, flags = 8,
+            coins = 400, flags = 8,
             items = listOf(ShopItem.FERTILIZER_SMALL to 2, ShopItem.FLAG_COUPON to 1),
         ),
         Bundle(
             "bundle_focus", "專注衝刺包", "考試週、趕報告的好夥伴",
-            coins = 3_000,
+            coins = 1_100,
             items = listOf(ShopItem.FOCUS_TEA to 2, ShopItem.XP_BOOK to 2, ShopItem.COIN_MAGNET to 1, ShopItem.GRIT_BADGE to 1),
             tag = "熱門",
         ),
         Bundle(
-            "bundle_survival", "生存補給包", "HP 和飢餓都顧好",
-            items = listOf(ShopItem.POTION_MEDIUM to 3, ShopItem.BENTO to 3, ShopItem.FIRE_CHARM to 1, ShopItem.FULLNESS_PILL to 1),
-        ),
-        Bundle(
             "bundle_daily", "日常補給箱", "金幣、鑽石和一點好運",
-            coins = 2_500, diamonds = 20, restTickets = 1,
+            coins = 2_700, diamonds = 30, restTickets = 1,
             items = listOf(ShopItem.CAKE to 1, ShopItem.LUCKY_CLOVER to 1),
         ),
         Bundle(
+            "bundle_rebuild", "焦土重建包", "大火過後，很快把島救回來",
+            coins = 1_900, diamonds = 60,
+            items = listOf(ShopItem.FERTILIZER_MEDIUM to 3, ShopItem.FERTILIZER_LARGE to 2, ShopItem.POTION_LARGE to 2, ShopItem.ELIXIR to 2),
+        ),
+        Bundle(
+            "bundle_winter", "暖冬禮包", "冬天的暖心補給，吃飽睡好",
+            coins = 3_700, diamonds = 100, restTickets = 2,
+            items = listOf(ShopItem.CAKE to 3, ShopItem.BENTO to 3, ShopItem.FULLNESS_PILL to 2, ShopItem.VITALITY_DEW to 2),
+            tag = "冬日",
+        ),
+        Bundle(
+            "bundle_gems", "鑽石寶箱", "一次補足鑽石，買鑽石建築剛好",
+            coins = 2_900, diamonds = 900,
+            items = listOf(ShopItem.MINER_LAMP to 1, ShopItem.LUCKY_CLOVER to 1, ShopItem.GUARD_SHIELD to 1),
+        ),
+        Bundle(
             "bundle_deluxe", "豪華島主禮包", "金幣、鑽石、旗子和珍貴道具一次到位",
-            coins = 20_000, diamonds = 600, flags = 10,
-            items = listOf(ShopItem.FIRE_CHARM to 2, ShopItem.ELIXIR to 3, ShopItem.GUARD_SHIELD to 1, ShopItem.MINER_LAMP to 1),
+            coins = 5_000, diamonds = 600, flags = 10,
+            items = listOf(
+                ShopItem.FIRE_CHARM to 2, ShopItem.ELIXIR to 3, ShopItem.GUARD_SHIELD to 1, ShopItem.MINER_LAMP to 1,
+                ShopItem.POTION_MEDIUM to 1,
+            ),
             tag = "最豪華",
         ),
     )

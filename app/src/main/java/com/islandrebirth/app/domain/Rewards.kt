@@ -33,20 +33,29 @@ object FocusRewards {
 
 // ---- Day and night ------------------------------------------------------------------------
 
-/** Phases of the local day, each with its own bonus for sessions started in it. */
-enum class DayPhase(val label: String, val startHour: Int, val effect: String) {
-    LATE_NIGHT("深夜", 0, "月光療癒：專注回復的 HP 更多"),
-    DAWN("清晨", 5, "晨光加成：專注 XP 提升"),
-    DAY("白天", 9, "陽光充足：專注更能消除飢餓"),
-    DUSK("黃昏", 17, "黃昏市集：專注金幣提升"),
-    NIGHT("夜晚", 20, "燈火通明：島上的燈飾越多，專注金幣越多"),
+/**
+ * Phases of the local day, each with its own bonus for sessions started in it:
+ * 清晨 5–8, 白天 8–12, 下午 12–18, 夜晚 18–23, 深夜 23–5 (across midnight).
+ */
+enum class DayPhase(val label: String, val startHour: Int, val endHour: Int, val effect: String) {
+    DAWN("清晨", 5, 8, "晨光加成：專注 XP 提升"),
+    DAY("白天", 8, 12, "陽光充足：專注更能消除飢餓"),
+    AFTERNOON("下午", 12, 18, "午後市集：專注金幣提升"),
+    NIGHT("夜晚", 18, 23, "燈火通明：島上的燈飾越多，專注金幣越多"),
+    LATE_NIGHT("深夜", 23, 5, "月光療癒：專注回復的 HP 更多"),
     ;
+
+    /** "05:00–08:00" */
+    val hours: String get() = "%02d:00–%02d:00".format(startHour, endHour)
 
     companion object {
         const val LIGHT_BONUS_PERCENT = 2
         const val LIGHT_BONUS_MAX_PERCENT = 20
 
-        fun at(hour: Int): DayPhase = entries.last { hour >= it.startHour }
+        fun at(hour: Int): DayPhase {
+            val h = Math.floorMod(hour, 24)
+            return entries.firstOrNull { it.startHour < it.endHour && h >= it.startHour && h < it.endHour } ?: LATE_NIGHT
+        }
 
         fun at(ms: Long, zone: ZoneId): DayPhase = at(Instant.ofEpochMilli(ms).atZone(zone).hour)
 
@@ -159,17 +168,28 @@ object SleepRules {
 
 // ---- Coins for money ----------------------------------------------------------------------
 
-/** Coin packs: cheaper than diamonds (NT$15 ~ 300). */
+/**
+ * Coin packs: NT$1 buys about 12 coins (a 25-minute focus earns roughly 90), so buying coins
+ * skips some grinding without making it pointless. Prices climb gradually (NT$30 → 450) and
+ * bigger packs add a growing bonus (0% → 20%).
+ */
 data class CoinPack(val id: String, val coins: Int, val bonus: Int, val priceTwd: Int, val tag: String? = null) {
     val total: Int get() = coins + bonus
 }
 
 object CoinShop {
+    const val COINS_PER_TWD = 12
+
+    private fun pack(priceTwd: Int, bonusPercent: Int, tag: String? = null): CoinPack {
+        val base = priceTwd * COINS_PER_TWD
+        return CoinPack("coins_$base", base, Math.round(base * bonusPercent / 100.0).toInt(), priceTwd, tag)
+    }
+
     val PACKS = listOf(
-        CoinPack("coins_1000", 1_000, 0, 50),
-        CoinPack("coins_2200", 2_000, 200, 100),
-        CoinPack("coins_6000", 5_000, 1_000, 240, tag = "熱門"),
-        CoinPack("coins_13000", 10_000, 3_000, 480),
-        CoinPack("coins_28000", 20_000, 8_000, 980, tag = "最划算"),
+        pack(30, 0),
+        pack(60, 5),
+        pack(120, 10, tag = "熱門"),
+        pack(240, 15),
+        pack(450, 20, tag = "最划算"),
     )
 }

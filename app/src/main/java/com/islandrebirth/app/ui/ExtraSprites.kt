@@ -1820,5 +1820,236 @@ object ExtraSprites {
             "..ARAAAAMA..", "..AAAAAAAA..", "..aaaaaaaa..", "...AAAAAA...",
             "....AAAA....", "..SSSSSSSS..", "..ssssssss..", ".SSSSSSSSSS.",
         ),
+        // Winter-limited
+        BuildingType.WINTER_SNOWBALLS to listOf(
+            "............", "............", "............", "............",
+            "............", ".....VV.....", "....ViVV....", "....VVVl....",
+            "..VV.ll.VV..", ".ViVVVVViVV.", ".VVlVVVVVlV.", "..llllllll..",
+        ),
+        BuildingType.WINTER_ICICLE_FENCE to listOf(
+            "............", "............", "............", "............",
+            ".V..V..V..V.", ".T..T..T..T.", "VVVVVVVVVVVV", "TTTTTTTTTTTT",
+            "cTc.cTc.cTc.", ".T...T..cT..", ".T..cT...T..", "llllllllllll",
+        ),
+        BuildingType.WINTER_MITTEN_LINE to listOf(
+            "............", "............", "T..........T", "TkkkkkkkkkkT",
+            "T.RR..BB...T", "T.RRR.BBB..T", "T.RVR.BVB..T", "T..R...B.hhT",
+            "T.......hhhT", "T.......hVhT", "T........h.T", "llllllllllll",
+        ),
+        BuildingType.WINTER_COCOA_STALL to listOf(
+            "............", "..RVRVRVRV..", ".RVRVRVRVRV.", ".T........T.",
+            ".T...V.V..T.", ".T..V.V...T.", ".T.wwwwwV.T.", ".T.wDDDwwVT.",
+            "TTTTTTTTTTTT", "TWWWWWWWWWWT", "TWWWWWWWWWWT", "llllllllllll",
+        ),
+        BuildingType.WINTER_SNOW_LANTERN to listOf(
+            "............", ".....VV.....", "....VVVV....", "...VVVVVV...",
+            "....SSSS....", "....SffS....", "....SfYS....", "....SSSS....",
+            ".....SS.....", "....SSSS....", "...SSSSSS...", "..llllllll..",
+        ),
+        BuildingType.WINTER_HOLLY_BUSH to listOf(
+            "............", "............", "............", ".....GG.....",
+            "...GGgGGG...", "..GgGRGgGG..", ".GGRRGGgRGG.", ".GgGGgGRRGG.",
+            ".GGRGGgGGgG.", "..GGgGGRGG..", "....tttt....", "..VVVVVVVV..",
+        ),
+        BuildingType.WINTER_SLED_RACK to listOf(
+            "............", "............", "............", "t..........t",
+            "tttttttttttt", "t.RR.BB.GG.t", "t.RR.BB.GG.t", "t.RR.BB.GG.t",
+            "t.RR.BB.GG.t", "t.SS.SS.SS.t", "t..........t", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_CHESTNUT_STALL to listOf(
+            "............", "..YRYRYRYR..", ".YRYRYRYRYR.", ".t........t.",
+            ".t..S.S.S.t.", ".t.kkkkkk.t.", ".t.kDdDdk.t.", ".t.kdDdDk.t.",
+            "TTTkkkkkkTTT", "TWWWWWWWWWWT", "TWWWFFFWWWWT", "llllllllllll",
+        ),
+        BuildingType.WINTER_PENGUIN to listOf(
+            "............", "....kkkk....", "...kkkkkk...", "...kVkkVk...",
+            "...kkUUkk...", "..kkVVVVkk..", ".kkVVVVVVkk.", ".k.VVVVVV.k.",
+            "...VVVVVV...", "...kVVVVk...", "...UU..UU...", "..llllllll..",
+        ),
+        BuildingType.WINTER_IGLOO to listOf(
+            "............", "............", "....iiii....", "...iVlVli...",
+            "..iVlVVlVi..", ".iVVlVVlVVi.", ".ilVVlVVlVl.", "iVVlVkkkVVli",
+            "iVlVVkkkVlVi", "ilVVlkkkVVli", "iiiiikkkiiii", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_WREATH_GATE to listOf(
+            "............", "..GGGGGGGG..", ".GGRGGGGRGG.", ".GG.GRRG.GG.",
+            ".GG..RR..GG.", ".GG......GG.", ".tt......tt.", ".tt......tt.",
+            ".tt......tt.", ".tt......tt.", ".tt......tt.", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_CANDY_LAMP to listOf(
+            "....RVR.....", "...V...R....", "...R...V....", ".......R..Y.",
+            "......VR.YyY", "......RV..Y.", "......VR....", "......RV....",
+            "......VR....", "......RV....", ".....SSSS...", "...llllllll.",
+        ),
+        BuildingType.WINTER_SKI_LODGE to listOf(
+            "............", ".....VV.....", "....VVVV....", "...VVVVVV...",
+            "..VVVVVVVV..", ".nnnnnnnnnn.", "..TTTTTTTT..", "..TbbTTbbT..",
+            "..TbbTTbbT..", "..TTTddTTT..", "S.TTTddTTT.S", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_FROST_FERN to listOf(
+            "............", ".....c......", "....cJc..c..", "..c.cJc.cJc.",
+            ".cJc.Jc.cJ..", "..cJcJ.cJ...", "...cJJcJ....", ".....JJ.....",
+            ".....J......", "....SSSS....", "...SSSSSS...", "..iiiiiiii..",
+        ),
+        BuildingType.WINTER_ICE_FOUNTAIN to listOf(
+            ".....c......", "....cic.....", "...c.i.c....", ".....i......",
+            "....iii.....", "...ccccc....", "....lll.....", ".....l......",
+            "..lllllll...", ".lcicicicl..", ".lllllllll..", "VVVVVVVVVVV.",
+        ),
+        BuildingType.WINTER_REINDEER to listOf(
+            "..T.T.......", "..TTT.......", "...T........", "...DD.......",
+            "..DDDk......", "..RDD.......", "...DDDDDDD..", "...DDDDDDDD.",
+            "...DuuuuDD..", "...D.D.D.D..", "...d.d.d.d..", "..VVVVVVVV..",
+        ),
+        BuildingType.WINTER_STOCKING_BANNER to listOf(
+            "....Y.......", "....T.......", "....TVVVVV..", "....TRRRRR..",
+            "....TRRRRR..", "....TRRRRRR.", "....TRRRRRR.", "....T.RRRR..",
+            "....T.......", "....T.......", "...SSS......", "..VVVVV.....",
+        ),
+        BuildingType.WINTER_HOTPOT_STALL to listOf(
+            "............", "..RRRRRRRR..", ".RRRRRRRRRR.", ".t...VV...t.",
+            ".t..V..V..t.", ".t.ssssss.t.", ".t.sRFRFs.t.", ".t.sFRFRs.t.",
+            "TTTTssssTTTT", "TWWWWFFWWWWT", "TWWWWWWWWWWT", "llllllllllll",
+        ),
+        BuildingType.WINTER_CABIN_STOVE to listOf(
+            "......ss....", "......ss....", "......ss....", "...KKKKKKK..",
+            "...KsssssK..", "...KkFFFkK..", "...KFfYfFK..", "...KkFFFkK..",
+            "...KKKKKKK..", "...K.....K..", ".TtTt.......", "..XXXXXXXXX.",
+        ),
+        BuildingType.WINTER_POLAR_BEAR to listOf(
+            "............", "............", "..VV........", ".VkVV.......",
+            ".VVVVVVVVV..", "kVVVVVVVVVV.", ".VVVVVVVVVVV", "..VVVVVVVVVV",
+            "..VlVVlVVlV.", "..VV.VV.VV..", "..ll.ll.ll..", ".cccccccccc.",
+        ),
+        BuildingType.WINTER_SKATE_RINK to listOf(
+            "............", "............", "............", "....R.......",
+            "...RRR..B...", "....R..BBB..", "....k...B...", "TTTTkTTTkTTT",
+            "TcicicicicT.", "TicicicicicT", "TcicicicicT.", "TTTTTTTTTTTT",
+        ),
+        BuildingType.WINTER_BELL_TOWER to listOf(
+            ".....Y......", "....VVV.....", "...VVVVV....", "...XXXXX....",
+            "...XAAAX....", "...XAYAX....", "...XAAAX....", "...XX.XX....",
+            "...XXXXX....", "...XbXbX....", "...XXXXX....", "..VVVVVVV...",
+        ),
+        BuildingType.WINTER_PLUM_TREE to listOf(
+            "............", "..h.L...h...", ".hLh.t.hLh..", "..h..t..h.L.",
+            ".L..ttt...hL", "..htt.tth...", ".hLh.t..tLh.", "..h..t...h..",
+            ".....t......", ".....tt.....", "....ttt.....", "..VVVVVVVV..",
+        ),
+        BuildingType.WINTER_GIFT_PILE to listOf(
+            "............", "............", "....Y.Y.....", ".....Y......",
+            "...RRYRR....", "...RRYRR....", "...YYYYY.G..", ".BBBYBGGYGG.",
+            ".BBBYBGGYGG.", ".YYYYYYYYYY.", ".BBBYBGGYGG.", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_SNOW_OWL to listOf(
+            "............", "...V....V...", "...VVVVVV...", "..VYkVVYkV..",
+            "..VVVaaVVV..", "..VVVVVVVV..", ".VVkVVVkVVV.", ".VVVVkVVVVV.",
+            "..VVVVVVkV..", "...aa..aa...", "tttttttttttt", "..t......t..",
+        ),
+        BuildingType.WINTER_ICE_PALACE_GATE to listOf(
+            "..c......c..", ".cic....cic.", ".cic.cc.cic.", ".cicciicic..",
+            ".ciciiiiic..", ".cic....cic.", ".cic....cic.", ".cic....cic.",
+            ".cic....cic.", ".cic....cic.", ".ccc....ccc.", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_STAR_TREE to listOf(
+            ".....Y......", "....YyY.....", ".....G......", "....GVG.....",
+            "...GYGGG....", "...VGGVG....", "..GGGYGGG...", "..GVGGGVGG..",
+            ".GGGYGGGYGG.", ".....tt.....", ".....tt.....", "..VVVVVVVV..",
+        ),
+        BuildingType.WINTER_CRYSTAL_SNOWMAN to listOf(
+            "............", "....NNN.....", "...NNNNN....", "....ccc.....",
+            "...ckcck....", "...ccUcc....", "...RRRRRR...", "..cciccicc..",
+            ".ccicciccic.", ".cicciccicc.", "..cciccicc..", "..bbbbbbbb..",
+        ),
+        BuildingType.WINTER_MUSIC_BOX to listOf(
+            "............", ".....h......", "....hLh.....", ".....h......",
+            ".....A......", "..AAAAAAA...", "..AMMMMMA...", "..AMYMYMA...",
+            "..AMMMMMA...", "..AMYMYMA...", "..AAAAAAA...", "..llllllll..",
+        ),
+        BuildingType.WINTER_SANTA_SLEIGH to listOf(
+            "............", "............", "......RR....", ".....RVVR...",
+            "...BRRRRRYG.", "..RRRRRRRRR.", "..RAARRAARR.", "..RRRRRRRRR.",
+            "...A.....A..", "..AAAAAAAAAA", "............", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_ICE_DRAGON to listOf(
+            "...cc.......", "..cccc......", ".cBcccc.....", "..cccic.....",
+            "....cic..c..", "...ciccccic.", "..ciccicci..", ".cic.cicc...",
+            ".ci..ci.ci..", "..c..c...c..", ".bbbbbbbbbb.", "............",
+        ),
+        BuildingType.WINTER_SNOW_FAIRY to listOf(
+            ".....yY.....", "....YoY.....", "....oko.....", "..c.ooo.c...",
+            ".cic.m..cic.", ".ciccmmccic.", "..ccmmmmcc..", "....mmmm....",
+            "...mmmmmm...", "....o..o....", "............", "..iiiiiiii..",
+        ),
+        BuildingType.WINTER_GINGER_HOUSE to listOf(
+            "............", ".....VV.....", "....VeeV....", "...VeeeeV...",
+            "..VeRVRVeV..", ".VVVVVVVVVV.", "..eeeeeeee..", "..eGVeeRVe..",
+            "..eVVeeVVe..", "..eeeddeee..", "..ehhddhhe..", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_AURORA_WHALE to listOf(
+            ".g.......M..", "..gC...CM...", "...gCCCM....", "............",
+            "...NNNNNN...", "..NNNNNNNNN.", ".NkNNNNNNNNN", ".NNNNNNNNNN.",
+            "..bbbbbbN.NN", "...bbbb...N.", "BbBbBbBbBbBb", "bBbBbBbBbBbB",
+        ),
+        BuildingType.WINTER_ICE_CAROUSEL to listOf(
+            ".....c......", "....ccc.....", "..ccccccc...", ".cicicicic..",
+            "..A..A..A...", "..A..A..A...", ".VVA.AVVA...", ".VVVVA.VVV..",
+            "..A..A..A...", ".ccccccccc..", ".AAAAAAAAA..", "iiiiiiiiiii.",
+        ),
+        BuildingType.WINTER_FROST_PHOENIX to listOf(
+            "....c.c.....", ".....cc.....", "....cBc.....", "c...cic...c.",
+            "cc.ciiic.cc.", ".ccciiiccc..", "..cciciicc..", "...ciiic....",
+            "....cic.....", "...c.c.c....", "..c..c..c...", "..llllllll..",
+        ),
+        BuildingType.WINTER_TRAIN to listOf(
+            "..ss........", "..ss...VV...", ".RRRR..RRRR.", ".RbbR..RbbR.",
+            "NRRRRRRRRRRN", "NRRRRRRRRRRN", ".kAk.kAk.kA.", "SSSSSSSSSSSS",
+            "............", "............", "VVVVVVVVVVVV", "............",
+        ),
+        BuildingType.WINTER_CRYSTAL_TREE to listOf(
+            ".....A......", "....AYA.....", ".....c......", "....cic.....",
+            "...ciMic....", "...cicci....", "..ciciYic...", "..cMiccic...",
+            ".cicicicMc..", ".....SS.....", "....SSSS....", "..iiiiiiii..",
+        ),
+        BuildingType.WINTER_SNOW_LION to listOf(
+            "............", "..VlVlV.....", ".lVVVVVl....", ".VVkVkVV....",
+            ".lVVRVVl....", "..VVVVVVVVV.", "...VVVVVVVVl", "...VVVVVVVV.",
+            "...VV.VV.VV.", "...SSSSSSSS.", "..SSSSSSSSSS", "..llllllllll",
+        ),
+        BuildingType.WINTER_ICE_LIGHTHOUSE to listOf(
+            ".....N......", "....NNN.....", "...cYYYc....", "...cyYyc....",
+            "....ccc.....", "....cic.....", "....NNN.....", "....cic.....",
+            "...ccicc....", "...NNNNN....", "...ccicc....", ".bbbbbbbbb..",
+        ),
+        BuildingType.WINTER_NORTH_STAR to listOf(
+            ".....Y......", ".Y...Y...Y..", "..Y.yYy.Y...", "...yYVYy....",
+            "YYYYVVVYYYY.", "...yYVYy....", "..Y.yYy.Y...", ".....Y......",
+            ".....N......", "....NNN.....", "...NNNNN....", "..NNNNNNN...",
+        ),
+        BuildingType.WINTER_PALACE to listOf(
+            "..Y...Y...Y.", ".cic.cic.cic", ".ccc.ccc.ccc", ".cic.cic.cic",
+            ".ccccccccccc", ".ciciciciccc", ".cccccccccic", ".cicNNNNcicc",
+            ".cccNNNNcccc", ".cicNYYNcicc", ".cccNNNNcccc", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_MEMBER_GLOBE to listOf(
+            ".....A......", "....AYA.....", "...cccccc...", "..ciVciVic..",
+            ".ccVGGGVcc..", ".cVGGVGGVc..", ".cciGtGicc..", "..cVVVVVc...",
+            "...cccccc...", "..AAAAAAAA..", "..AnnnnnnA..", "..AAAAAAAA..",
+        ),
+        BuildingType.WINTER_MEMBER_CHALET to listOf(
+            ".....A......", "....AYA.....", "...VVVVV....", "..VVVVVVV...",
+            ".VVVVVVVVV..", ".ttttttttt..", ".tTTyTTyTt..", ".tTTTTTTTt..",
+            ".tTyTddTyt..", ".tTTTddTTt..", ".tttttttttS.", "VVVVVVVVVVVV",
+        ),
+        BuildingType.WINTER_MEMBER_THRONE to listOf(
+            "...A.A.A....", "...AAAAA....", "..cicicic...", "..cciciic...",
+            "..cicicic...", "..cMMMMMc...", "..cMMMMMc...", "cccccccccc..",
+            "ciMMMMMMic..", "cc......cc..", "ci......ic..", "iiiiiiiiiiii",
+        ),
+        BuildingType.WINTER_MEMBER_CROWN to listOf(
+            "............", "..c..c..c...", ".cic.cic.cic", ".cAc.cAc.cAc",
+            ".AAAAAAAAAAA", ".AMAAcAAMAAA", ".AAAAAAAAAAA", "..aaaaaaaaa.",
+            "...SSSSSSS..", "..SSSSSSSSS.", ".SSSSSSSSSSS", ".llllllllll.",
+        ),
     )
 }

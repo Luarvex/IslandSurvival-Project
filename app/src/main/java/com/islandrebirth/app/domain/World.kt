@@ -54,26 +54,39 @@ enum class ClaimCheck(val message: String) {
     ALREADY_OWNED("這裡已經是你的領土"),
     NOT_ADJACENT("只能開拓和領土相鄰的土地"),
     NO_FLAGS("開拓旗不夠：完成每日任務可以獲得"),
+    NEXT_TO_BURNT("燒焦的土地旁邊不能插旗，先把焦土修好"),
 }
 
 /** Territory grows one tile at a time, paid with expansion flags earned from daily quests. */
 object Territory {
-    const val START_FLAGS = 3
+    const val START_FLAGS = 0
     const val FLAGS_PER_QUEST = 1
     const val FLAGS_ALL_QUESTS = 2
 
     fun neighbors(t: Tile): List<Tile> =
         listOf(Tile(t.x + 1, t.y), Tile(t.x - 1, t.y), Tile(t.x, t.y + 1), Tile(t.x, t.y - 1))
 
-    /** Unowned tiles that touch the territory (4-neighbourhood). The world has no edge. */
-    fun frontier(owned: Set<Tile>): Set<Tile> =
+    /**
+     * Unowned tiles that touch the territory (4-neighbourhood) and can take a flag: a tile next
+     * to scorched land cannot be claimed until that land is repaired. The world has no edge.
+     */
+    fun frontier(owned: Set<Tile>, damaged: Set<Tile> = emptySet()): Set<Tile> =
         owned.asSequence().flatMap { neighbors(it) }
-            .filter { it !in owned }
+            .filter { it !in owned && !nextToBurnt(it, damaged) }
             .toSet()
 
-    fun checkClaim(t: Tile, owned: Set<Tile>, flags: Int): ClaimCheck = when {
+    /** Unowned tiles next to the territory that are blocked by scorched land. */
+    fun blockedByBurnt(owned: Set<Tile>, damaged: Set<Tile>): Set<Tile> =
+        owned.asSequence().flatMap { neighbors(it) }
+            .filter { it !in owned && nextToBurnt(it, damaged) }
+            .toSet()
+
+    fun nextToBurnt(t: Tile, damaged: Set<Tile>): Boolean = neighbors(t).any { it in damaged }
+
+    fun checkClaim(t: Tile, owned: Set<Tile>, flags: Int, damaged: Set<Tile> = emptySet()): ClaimCheck = when {
         t in owned -> ClaimCheck.ALREADY_OWNED
         neighbors(t).none { it in owned } -> ClaimCheck.NOT_ADJACENT
+        nextToBurnt(t, damaged) -> ClaimCheck.NEXT_TO_BURNT
         flags <= 0 -> ClaimCheck.NO_FLAGS
         else -> ClaimCheck.OK
     }

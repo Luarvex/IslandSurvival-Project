@@ -78,7 +78,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val damaged by vm.damaged.collectAsStateWithLifecycle()
     val p = player ?: return
     val owned = remember(world) { world.filter { it.owned }.map { it.tile }.toSet() }
-    val frontier = remember(owned) { Territory.frontier(owned) }
+    val frontier = remember(owned, damaged) { Territory.frontier(owned, damaged) }
+    val blocked = remember(owned, damaged) { Territory.blockedByBurnt(owned, damaged).size }
     val game = LocalGameTokens.current
     val level = Progression.levelFor(p.xp)
     val hungerMax = HungerRules.max(level)
@@ -205,8 +206,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
             when {
-                p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或用土地營養劑、在建造模式花鑽石修復")
-                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或用土地營養劑、在建造模式花金幣 + 鑽石修復")
+                p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或用土地營養劑、在建造模式修復。焦土旁邊不能插旗")
+                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或用土地營養劑、在建造模式修復。焦土旁邊不能插旗")
                 starving -> MapNotice("島嶼餓壞了，會一直扣 HP！完成專注就能餵飽它")
                 HpRules.onFire(p.hp, maxHp) -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
                 HpRules.smoking(p.hp, maxHp) -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
@@ -241,7 +242,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
             AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) { BuildSheet(vm, p.coins, p.diamonds, level) }
-            AnimatedVisibility(visible = vm.expandMode, enter = sheetIn, exit = sheetOut) { ExpandSheet(vm, p.flags, frontier.size) }
+            AnimatedVisibility(visible = vm.expandMode, enter = sheetIn, exit = sheetOut) { ExpandSheet(vm, p.flags, frontier.size, blocked) }
             AnimatedVisibility(visible = vm.bagOpen, enter = sheetIn, exit = sheetOut) { BottomSheetCard { BagSheetContent(vm) } }
             val fert = vm.fertilizing
             AnimatedVisibility(visible = fert != null, enter = sheetIn, exit = sheetOut) {
@@ -312,7 +313,7 @@ private fun BottomSheetCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int) {
+private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int, blocked: Int) {
     BottomSheetCard {
         SectionTitle("開拓領土") {
             StatPill(Badge.FLAG, "$flags", "開拓旗")
@@ -322,6 +323,9 @@ private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int) {
             else "開拓旗用完了。完成每日任務可以拿到更多開拓旗。",
             color = if (flags > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
+        if (blocked > 0) {
+            HelpText("有 $blocked 格因為旁邊是燒焦的土地，不能插旗。修好焦土後就能開拓。", color = MaterialTheme.colorScheme.error)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedButton(
                 onClick = { vm.undoExpand() },
@@ -355,6 +359,10 @@ private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int) {
 @Composable
 private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int) {
     val inventory by vm.inventory.collectAsStateWithLifecycle()
+    if (vm.buildTool == BuildTool.PLACE && vm.paletteCollapsed && vm.selectedFromBag) {
+        CollapsedPlaceBar(vm, inventory[vm.selectedType] ?: 0)
+        return
+    }
     BottomSheetCard {
         SectionTitle("建造") {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -374,10 +382,10 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
         }
         HelpText(
             when (vm.buildTool) {
-                BuildTool.PLACE -> "選一個建築，再點地圖上的空地"
+                BuildTool.PLACE -> "從背包選一個建築，選好後選單會收起來，直接點地圖上的空地放置。地板可以鋪在建築底下"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
-                BuildTool.REMOVE -> "點建築移除：商店建築會退回部分金幣，收藏品和鑽石建築放回收藏"
-                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格，再按確認修復。上面的建築越高級，修復越貴"
+                BuildTool.REMOVE -> "點建築收回背包，之後隨時可以再放回島上"
+                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格，再按確認修復。上面的建築越高級，修復越貴，貴重建築還要鑽石"
             },
         )
         val target = vm.repairTarget
@@ -388,7 +396,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                     Text("修復這塊土地", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                         StatPill(Badge.COIN, "${quote.coins}", "金幣")
-                        StatPill(Badge.DIAMOND, "${quote.diamonds}", "鑽石")
+                        if (quote.diamonds > 0) StatPill(Badge.DIAMOND, "${quote.diamonds}", "鑽石")
                     }
                     val enough = coins >= quote.coins && diamonds >= quote.diamonds
                     if (!enough) HelpText("金幣或鑽石不夠", color = MaterialTheme.colorScheme.error)
@@ -404,39 +412,33 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
             }
         }
         if (vm.buildTool == BuildTool.PLACE) {
-            // Bag first (free to place), then the shop filtered by category; unlocked before locked.
+            // Only the bag: buildings are bought in the shop, then placed from here.
             val filter = vm.paletteFilter
-            val collected = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 && filter.matches(it) }
-            val shop = BuildingType.entries
-                .filter { it.purchasable && filter.matches(it) }
-                .sortedBy { if (level >= it.unlockLevel) it.unlockLevel else 1_000 + it.unlockLevel }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                items(BuildingFilter.ALL.filter { it != BuildingFilter.Category(BuildingCategory.COLLECTIBLE) }, key = { "f-${it.label}" }) { f ->
-                    FilterChip(
-                        selected = filter == f,
-                        onClick = { vm.paletteFilter = f },
-                        label = { Text(f.label) },
-                    )
-                }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                items(collected, key = { "c-${it.name}" }) { type ->
-                    PaletteTile(type, vm.selectedType == type && vm.selectedFromBag, false, "背包 ×${inventory[type] ?: 0}") {
-                        vm.selectBuilding(type, fromBag = true)
+            val bag = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
+            val shown = bag.filter { filter.matches(it) }
+            if (bag.isEmpty()) {
+                HelpText("背包裡還沒有建築。到商店買好，再回來放到島上。", color = MaterialTheme.colorScheme.error)
+                OutlinedButton(
+                    onClick = { vm.openShop(ShopSection.BUILDINGS) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("build-go-shop"),
+                ) { Text("去商店買建築") }
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    items(BuildingFilter.ALL.filter { it != BuildingFilter.Category(BuildingCategory.COLLECTIBLE) }, key = { "f-${it.label}" }) { f ->
+                        FilterChip(
+                            selected = filter == f,
+                            onClick = { vm.paletteFilter = f },
+                            label = { Text(f.label) },
+                        )
                     }
                 }
-                items(shop, key = { "s-${it.name}" }) { type ->
-                    val locked = level < type.unlockLevel
-                    PaletteTile(
-                        type, vm.selectedType == type && !vm.selectedFromBag, locked,
-                        when {
-                            locked -> "Lv${type.unlockLevel} 解鎖"
-                            type.premium -> "${type.diamondCost} 鑽石"
-                            type.subscriberOnly -> "會員 ${type.cost} 金幣"
-                            else -> "${type.cost} 金幣"
-                        },
-                        warn = !locked && (coins < type.cost || diamonds < type.diamondCost),
-                    ) { vm.selectBuilding(type, fromBag = false) }
+                if (shown.isEmpty()) HelpText("背包裡沒有這一類的建築")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    items(shown, key = { "c-${it.name}" }) { type ->
+                        PaletteTile(type, vm.selectedType == type && vm.selectedFromBag, false, "背包 ×${inventory[type] ?: 0}") {
+                            vm.selectBuilding(type)
+                        }
+                    }
                 }
             }
         }
@@ -467,6 +469,43 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("build-done"),
         ) { Text("完成") }
+    }
+}
+
+/** The folded build menu: what is being placed, how many are left, and a way back to the list. */
+@Composable
+private fun CollapsedPlaceBar(vm: GameViewModel, left: Int) {
+    val type = vm.selectedType
+    BottomSheetCard {
+        Row(
+            Modifier.fillMaxWidth().testTag("build-collapsed"),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SpriteIcon(type, Modifier.size(44.dp))
+            Column(Modifier.weight(1f)) {
+                Text(type.label, style = MaterialTheme.typography.titleSmall)
+                HelpText("背包 ×$left・點地圖上的空地放置")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OutlinedButton(
+                onClick = vm::undo,
+                enabled = vm.canUndo,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget),
+            ) { Text("上一步", maxLines = 1) }
+            OutlinedButton(
+                onClick = vm::expandPalette,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-change"),
+            ) { Text("換一個", maxLines = 1) }
+            Button(
+                onClick = vm::exitBuildMode,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-done"),
+            ) { Text("完成", maxLines = 1) }
+        }
     }
 }
 

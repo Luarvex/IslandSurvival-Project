@@ -34,6 +34,8 @@ import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.domain.Violation
 import com.islandrebirth.app.domain.ViolationJudge
 import com.islandrebirth.app.domain.DiamondPack
+import com.islandrebirth.app.domain.Season
+import com.islandrebirth.app.domain.isFloor
 import com.islandrebirth.app.domain.DayPhase
 import com.islandrebirth.app.domain.CoinPack
 import com.islandrebirth.app.domain.Subscription
@@ -99,17 +101,19 @@ sealed interface BuildingFilter {
     data object All : BuildingFilter { override val label = "全部" }
     data object Diamond : BuildingFilter { override val label = "鑽石限定" }
     data object Member : BuildingFilter { override val label = "會員限定" }
+    data object Winter : BuildingFilter { override val label = "冬季限定" }
     data class Category(val category: BuildingCategory) : BuildingFilter { override val label = category.label }
 
     fun matches(t: BuildingType): Boolean = when (this) {
         All -> t.purchasable || t.collectible
         Diamond -> t.premium
         Member -> t.subscriberOnly
+        Winter -> t.season == Season.WINTER
         is Category -> BuildingCategory.of(t) == category && (t.purchasable || t.collectible)
     }
 
     companion object {
-        val ALL: List<BuildingFilter> = listOf(All, Diamond, Member) + BuildingCategory.entries.map { Category(it) }
+        val ALL: List<BuildingFilter> = listOf(All, Winter, Diamond, Member) + BuildingCategory.entries.map { Category(it) }
     }
 }
 
@@ -275,6 +279,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // Build mode
     var buildMode by mutableStateOf(false); private set
     var selectedFromBag by mutableStateOf(false); private set
+
+    /** The build menu folds down once a building is picked, leaving the map free to tap. */
+    var paletteCollapsed by mutableStateOf(false)
     var buildTool by mutableStateOf(BuildTool.PLACE)
     var selectedType by mutableStateOf(BuildingType.PALM)
     var movingId by mutableStateOf<Long?>(null); private set
@@ -769,6 +776,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         buildMode = true
         buildTool = BuildTool.PLACE
         movingId = null
+        selectedFromBag = false
+        paletteCollapsed = false
     }
 
     fun exitBuildMode() {
@@ -780,15 +789,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         syncBuildHistory()
     }
 
-    fun selectBuilding(type: BuildingType, fromBag: Boolean) {
+    /** Picks a building from the bag to place; the menu folds away so the map can be tapped. */
+    fun selectBuilding(type: BuildingType, @Suppress("UNUSED_PARAMETER") fromBag: Boolean = true) {
         selectedType = type
-        selectedFromBag = fromBag
+        selectedFromBag = true
+        paletteCollapsed = true
+        message = null
+    }
+
+    fun expandPalette() {
+        paletteCollapsed = false
     }
 
     fun selectTool(tool: BuildTool) {
         buildTool = tool
         movingId = null
         cancelRepair()
+        paletteCollapsed = false
     }
 
     private fun syncBuildHistory() {
@@ -824,16 +841,38 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!buildMode) return
-        val at = buildings.value.firstOrNull { it.x == x && it.y == y }
+        // What stands on the tile comes before the floor under it.
+        val at = buildings.value.filter { it.x == x && it.y == y }.minByOrNull { if (it.type.isFloor) 1 else 0 }
         val nowMs = System.currentTimeMillis()
         viewModelScope.launch {
             when (buildTool) {
                 BuildTool.PLACE -> {
+                    // Only what is in the bag can be built; buying happens in the shop.
                     val type = selectedType
-                    val fromBag = type.collectible || (selectedFromBag && (inventory.value[type] ?: 0) > 0)
-                    val r = if (fromBag) repo.placeCollected(type, x, y, nowMs) else repo.place(type, x, y, nowMs)
-                    if (r.check == PlaceCheck.OK && r.buildingId != null) push(BuildStep.Placed(r.buildingId, type, x, y, type.cost, fromBag))
-                    report(r.check)
+                    val owned = inventory.value[type] ?: 0
+                    if (!selectedFromBag) {
+                        Sounds.play(Sfx.ERROR)
+                        message = "先從選單選一個背包裡的建築"
+                        paletteCollapsed = false
+                        return@launch
+                    }
+                    if (owned <= 0) {
+                        Sounds.play(Sfx.ERROR)
+                        message = "背包裡沒有${type.label}了，到商店購買後再放置"
+                        selectedFromBag = false
+                        paletteCollapsed = false
+                        return@launch
+                    }
+                    val r = repo.placeCollected(type, x, y, nowMs)
+                    if (r.check == PlaceCheck.OK && r.buildingId != null) push(BuildStep.Placed(r.buildingId, type, x, y, type.cost, fromBag = true))
+                    if (r.check == PlaceCheck.OK && owned - 1 <= 0) {
+                        Sounds.play(Sfx.PLACE)
+                        message = "${type.label}放好了，背包裡已經沒有了"
+                        selectedFromBag = false
+                        paletteCollapsed = false
+                    } else {
+                        report(r.check)
+                    }
                     if (r.check == PlaceCheck.OK) refreshDaily()
                 }
                 BuildTool.MOVE -> {
@@ -861,9 +900,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         message = "這格是空的"
                     } else {
                         val check = repo.remove(at.id, nowMs)
-                        val refund = IslandRules.removeRefund(at.type)
-                        if (check == PlaceCheck.OK) push(BuildStep.Removed(at.type, x, y, refund))
-                        report(check, if (refund > 0) "已移除，退回 $refund 金幣" else "已移除")
+                        if (check == PlaceCheck.OK) push(BuildStep.Removed(at.type, x, y, refund = 0))
+                        report(check, "${at.type.label}已收回背包")
                     }
                 }
                 BuildTool.REPAIR -> {
@@ -911,14 +949,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     val c = when {
                         a.type.returnsToCollection -> repo.remove(a.id, nowMs)
                         a.fromBag -> repo.returnToBag(a.id)
-                        else -> repo.remove(a.id, nowMs, refund = a.cost)
+                        else -> repo.remove(a.id, nowMs)
                     }
                     if (c == PlaceCheck.OK) redoAs = a
                     c
                 }
                 is BuildStep.Moved -> repo.move(a.id, a.fromX, a.fromY).also { if (it == PlaceCheck.OK) redoAs = a }
                 is BuildStep.Removed -> {
-                    val r = repo.restore(a.type, a.x, a.y, a.refund, nowMs)
+                    val r = repo.restore(a.type, a.x, a.y, nowMs)
                     if (r.check == PlaceCheck.OK && r.buildingId != null) redoAs = a.copy(id = r.buildingId)
                     r.check
                 }

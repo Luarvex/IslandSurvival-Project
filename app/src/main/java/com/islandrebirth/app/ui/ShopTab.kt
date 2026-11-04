@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +75,7 @@ import com.islandrebirth.app.domain.CoinPack
 import com.islandrebirth.app.domain.CoinShop
 import com.islandrebirth.app.domain.DiamondPack
 import com.islandrebirth.app.domain.DiamondShop
+import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.DriftLoot
 import com.islandrebirth.app.domain.ItemKind
 import com.islandrebirth.app.domain.ItemRules
@@ -158,7 +160,7 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     val list = remember(filter, vm.onlyAffordable, level, p.coins, p.diamonds) {
         BuildingType.entries
             .filter { it != BuildingType.HUT && filter.matches(it) }
-            .filter { !vm.onlyAffordable || (it.purchasable && level >= it.unlockLevel && canAfford(it, p)) }
+            .filter { !vm.onlyAffordable || (it.purchasable && level >= it.unlockLevel && canAfford(it, p) && IslandRules.inSeason(it, java.time.LocalDate.now())) }
             .sortedBy { sortKey(it, level) }
     }
     Column(Modifier.fillMaxSize()) {
@@ -260,6 +262,15 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
                 if (t.subscriberOnly) {
                     BadgeIcon(Badge.CROWN, contentDescription = null, size = 16.dp, modifier = Modifier.align(Alignment.TopStart).padding(Spacing.xs))
                 }
+                t.season?.let { season ->
+                    Surface(
+                        color = Color(0xFF1E88E5).copy(alpha = if (season.isOpen(java.time.LocalDate.now())) 0.9f else 0.45f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xs),
+                    ) {
+                        Text("${season.label}限定", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                }
             }
             Spacer(Modifier.size(Spacing.xs))
             Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -296,6 +307,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                 if (t.purchasable) InfoChip("Lv${t.unlockLevel} 解鎖")
                 if (t.premium) InfoChip("鑽石限定")
                 if (t.subscriberOnly) InfoChip("會員限定")
+                t.season?.let { InfoChip("${it.label}限定") }
             }
             Text("背包 $inBag・島上 $onIsland", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (t.collectible) {
@@ -303,7 +315,9 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                     ?: "達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得"
                 HelpText(how)
             } else {
+                val season = t.season
                 val reason = when {
+                    season != null && !season.isOpen(java.time.LocalDate.now()) -> "${season.label}限定：${season.window}才買得到"
                     t.subscriberOnly && !member -> "會員限定：開通月卡才能購買"
                     level < t.unlockLevel -> "升到 Lv${t.unlockLevel} 才能購買（目前 Lv$level）"
                     !canAfford(t, p) -> if (t.premium) "鑽石不足（還差 ${t.diamondCost - p.diamonds}）" else "金幣不足（還差 ${t.cost - p.coins}）"

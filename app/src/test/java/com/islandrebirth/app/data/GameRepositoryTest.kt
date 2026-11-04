@@ -55,6 +55,7 @@ class GameRepositoryTest {
 
     /** New islands start with 0 coins; tests that shop first get some. */
     private fun giveCoins(n: Int) = runBlocking { db.dao().updatePlayer(db.dao().player()!!.copy(coins = n)) }
+    private fun giveFlags(n: Int) = runBlocking { db.dao().updatePlayer(db.dao().player()!!.copy(expansionFlags = n)) }
 
     @Test
     fun `new player starts with island, hut and starter coins`() = runBlocking {
@@ -62,6 +63,13 @@ class GameRepositoryTest {
         assertEquals(EconomyRules.START_COINS, p.coins)
         assertEquals(EconomyRules.HP_START, p.hp)
         assertTrue(repo.buildings.first().any { it.type == BuildingType.HUT })
+        // Only 50 coins: no flags, rest tickets, items or decorations.
+        assertEquals(listOf(BuildingType.HUT), repo.buildings.first().map { it.type })
+        assertEquals(0, p.flags)
+        assertEquals(0, p.streak.restTickets)
+        assertEquals(0, p.diamonds)
+        assertTrue(repo.inventory.first().values.all { it == 0 })
+        assertTrue(repo.items.first().values.all { it == 0 })
         repo.ensureInitialized(t0.wallMs + 1) // idempotent
         assertEquals(1, repo.buildings.first().count { it.type == BuildingType.HUT })
     }
@@ -106,7 +114,15 @@ class GameRepositoryTest {
         assertEquals(PlaceCheck.OK, repo.move(palm.id, 5, 5))
         assertEquals(start - BuildingType.PALM.cost, repo.player.first().coins) // moving is free
         assertEquals(PlaceCheck.OK, repo.remove(palm.id, t0.wallMs))
-        assertEquals(start - BuildingType.PALM.cost + BuildingType.PALM.cost / 2, repo.player.first().coins)
+        // Removing never sells: it goes back to the bag, and placing it again is free.
+        assertEquals(start - BuildingType.PALM.cost, repo.player.first().coins)
+        assertEquals(1, repo.inventory.first()[BuildingType.PALM])
+        assertEquals(PlaceCheck.OK, repo.restore(BuildingType.PALM, 5, 5, t0.wallMs).check)
+        assertEquals(0, repo.inventory.first()[BuildingType.PALM])
+
+        // A floor goes under a building on the same tile.
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.WOOD_FLOOR, 5, 5, t0.wallMs).check)
+        assertEquals(PlaceCheck.OCCUPIED, repo.place(BuildingType.SAND_PATH, 5, 5, t0.wallMs).check)
 
         val hut = repo.buildings.first().first { it.type == BuildingType.HUT }
         assertEquals(PlaceCheck.NOT_REMOVABLE, repo.remove(hut.id, t0.wallMs))
@@ -166,6 +182,7 @@ class GameRepositoryTest {
 
     @Test
     fun `a claim can be undone for its flag and redone`() = runBlocking {
+        giveFlags(2) // new islands start without flags
         val flags = repo.player.first().flags
         assertEquals(ClaimCheck.OK, repo.claimTile(1, 4, t0.wallMs).check)
         assertEquals(flags - 1, repo.player.first().flags)
@@ -193,12 +210,14 @@ class GameRepositoryTest {
         assertEquals(25, world.size) // only owned land is stored
         assertTrue(world.all { it.owned })
         assertEquals(Territory.START_FLAGS, repo.player.first().flags)
+        assertEquals(ClaimCheck.NO_FLAGS, repo.claimTile(1, 4, t0.wallMs).check)
+        giveFlags(3)
 
         assertEquals(ClaimCheck.NOT_ADJACENT, repo.claimTile(0, 4, t0.wallMs).check)
         val r = repo.claimTile(1, 4, t0.wallMs)
         assertEquals(ClaimCheck.OK, r.check)
         assertEquals(ClaimCheck.ALREADY_OWNED, repo.claimTile(1, 4, t0.wallMs).check)
-        assertEquals(Territory.START_FLAGS - 1, repo.player.first().flags)
+        assertEquals(2, repo.player.first().flags)
         assertTrue(repo.world.first().single { it.x == 1 && it.y == 4 }.owned)
 
         // New land can be built on; the land beyond it still can't.
@@ -210,6 +229,38 @@ class GameRepositoryTest {
         repo.claimTile(-1, 4, t0.wallMs) // beyond where the old 16×16 world had its rim
         assertEquals(28, repo.world.first().size)
         assertEquals(ClaimCheck.NO_FLAGS, repo.claimTile(-2, 4, t0.wallMs).check)
+
+        // Scorched land blocks flags next to it.
+        giveFlags(5)
+        db.dao().setTileDamaged(2, 2, true)
+        assertEquals(ClaimCheck.NEXT_TO_BURNT, repo.claimTile(2, 1, t0.wallMs).check)
+        assertEquals(5, repo.player.first().flags)
+    }
+
+    @Test
+    fun `cheap scorched land is repaired with coins only, valuable land also costs diamonds`() = runBlocking {
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(coins = 1_000, diamonds = 0, xp = 3_000)) // Lv8
+        dao.setTileDamaged(3, 3, true)
+        assertEquals(0, repo.repairCost(3, 3, t0.wallMs).diamonds)
+        assertEquals(PlaceCheck.OK, repo.repair(3, 3, t0.wallMs))
+        dao.updatePlayer(dao.player()!!.copy(diamonds = 100))
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.UNICORN, 3, 4, t0.wallMs).check)
+        dao.updatePlayer(dao.player()!!.copy(diamonds = 0))
+        dao.setTileDamaged(3, 4, true)
+        assertTrue(repo.repairCost(3, 4, t0.wallMs).diamonds > 0)
+        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, repo.repair(3, 4, t0.wallMs))
+    }
+
+    @Test
+    fun `winter buildings are only sold in winter`() = runBlocking {
+        giveCoins(1_000)
+        val nov = java.time.LocalDateTime.of(2026, 11, 20, 12, 0).atZone(zone).toInstant().toEpochMilli()
+        val jun = java.time.LocalDateTime.of(2027, 6, 20, 12, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(PlaceCheck.OUT_OF_SEASON, repo.buyBuilding(BuildingType.WINTER_SNOWBALLS, jun, zone = zone))
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.WINTER_SNOWBALLS, nov, zone = zone))
+        // Once bought it can be placed any time of year.
+        assertEquals(PlaceCheck.OK, repo.placeCollected(BuildingType.WINTER_SNOWBALLS, 3, 3, jun).check)
     }
 
     @Test
@@ -259,6 +310,8 @@ class GameRepositoryTest {
     @Test
     fun `a rest ticket stops hunger for the rest of the day`() = runBlocking {
         val zone = java.time.ZoneOffset.UTC
+        assertEquals(ItemCheck.NONE_OWNED, repo.useItem(ShopItem.REST_TICKET, t0.wallMs, zone)) // none at the start
+        db.dao().updatePlayer(db.dao().player()!!.copy(restTickets = 1))
         val start = repo.player.first().streak.restTickets
         assertEquals(ItemCheck.OK, repo.useItem(ShopItem.REST_TICKET, t0.wallMs, zone))
         assertEquals(start - 1, repo.player.first().streak.restTickets)
@@ -298,6 +351,7 @@ class GameRepositoryTest {
         assertFalse(repo.claimNewbieReward(t0.wallMs))
         completeSession(25, t0.wallMs)
         repo.place(BuildingType.ROCK, 3, 3, t0.wallMs)
+        giveFlags(1)
         repo.claimTile(1, 4, t0.wallMs)
         repo.setBlocked("com.instagram.android", "Instagram", true)
         repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs)

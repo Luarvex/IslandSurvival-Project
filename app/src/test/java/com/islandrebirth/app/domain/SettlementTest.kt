@@ -339,12 +339,12 @@ class SettlementTest {
             IslandRules.allTiles(), Random(1), zone = java.time.ZoneOffset.ofHours(hourOffset), lights = 5,
         )
         val dawn = at(0) // 07:35
-        val dusk = at(10) // 17:35
+        val afternoon = at(10) // 17:35
         val night = at(13) // 20:35, 5 lamps → +10%
         assertEquals(DayPhase.DAWN, dawn.phase)
         assertEquals(72, dawn.xp) // 60 × 1.2
-        assertEquals(DayPhase.DUSK, dusk.phase)
-        assertEquals(100, dusk.coins) // 91 × 1.1
+        assertEquals(DayPhase.AFTERNOON, afternoon.phase)
+        assertEquals(100, afternoon.coins) // 91 × 1.1
         assertEquals(DayPhase.NIGHT, night.phase)
         assertEquals(100, night.coins)
     }

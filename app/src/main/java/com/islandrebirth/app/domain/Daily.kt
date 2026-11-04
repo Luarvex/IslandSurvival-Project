@@ -54,7 +54,7 @@ data class Streak(
 )
 
 object StreakRules {
-    const val START_TICKETS = 1
+    const val START_TICKETS = 0
     /** Rest tickets can be stockpiled up to this many. */
     const val MAX_TICKETS = 3
     const val TICKET_EVERY = 7

@@ -331,8 +331,8 @@ fun DayPhaseCard(vm: GameViewModel) {
         }
     }
     AppCard {
-        SectionTitle("現在是${phase.label}")
+        SectionTitle("現在是${phase.label}（${phase.hours}）")
         Text(phase.effect, style = MaterialTheme.typography.bodyMedium)
-        HelpText("清晨、白天、黃昏、夜晚、深夜開始專注，各有不同的好處。")
+        HelpText("清晨、白天、下午、夜晚、深夜開始專注，各有不同的好處，島嶼的樣子也會跟著變。")
     }
 }

@@ -51,4 +51,16 @@ class WorldTest {
         assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.PALM, 1, 4, emptyList(), emptySet(), 100, land = land))
         assertEquals(PlaceCheck.OUT_OF_BOUNDS, IslandRules.checkPlace(BuildingType.PALM, 0, 4, emptyList(), emptySet(), 100, land = land))
     }
+
+    @Test
+    fun `no flag can go next to scorched land`() {
+        val owned = setOf(Tile(0, 0), Tile(1, 0))
+        val damaged = setOf(Tile(1, 0))
+        assertEquals(ClaimCheck.NEXT_TO_BURNT, Territory.checkClaim(Tile(2, 0), owned, 3, damaged))
+        assertEquals(ClaimCheck.NEXT_TO_BURNT, Territory.checkClaim(Tile(1, 1), owned, 3, damaged))
+        assertEquals(ClaimCheck.OK, Territory.checkClaim(Tile(-1, 0), owned, 3, damaged))
+        assertEquals(setOf(Tile(-1, 0), Tile(0, 1), Tile(0, -1)), Territory.frontier(owned, damaged))
+        assertEquals(setOf(Tile(2, 0), Tile(1, 1), Tile(1, -1)), Territory.blockedByBurnt(owned, damaged))
+        assertEquals(0, Territory.START_FLAGS)
+    }
 }

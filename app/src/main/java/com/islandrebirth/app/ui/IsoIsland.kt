@@ -44,6 +44,7 @@ import com.islandrebirth.app.domain.Terrain
 import com.islandrebirth.app.domain.Tile
 import com.islandrebirth.app.domain.World
 import com.islandrebirth.app.domain.WorldTile
+import com.islandrebirth.app.domain.isFloor
 import kotlin.math.floor
 
 enum class IsoMode { VIEW, BUILD, EXPAND }
@@ -169,6 +170,11 @@ fun IsoIslandView(
         0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "t",
     )
     val t = if (animate) tLive else 0.25f // reduced motion: a still frame
+    // A slow clock for clouds, mist and birds drifting across the sky.
+    val driftLive by rememberInfiniteTransition(label = "drift").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart), label = "d",
+    )
+    val drift = if (animate) driftLive else 0.3f
 
     // Wildfire: a front sweeps diagonally across the burned tiles; each one catches fire,
     // flares up, turns brown and smokes. Reduced motion skips straight to the result.
@@ -194,7 +200,9 @@ fun IsoIslandView(
         }
         (world.filter { it.owned } + ring).sortedWith(compareBy({ it.x + it.y }, { it.x }))
     }
-    val byTile = remember(buildings) { buildings.associateBy { Tile(it.x, it.y) } }
+    // A tile can hold a floor (drawn flat on it) and one thing standing on top.
+    val floorByTile = remember(buildings) { buildings.filter { it.type.isFloor }.associateBy { Tile(it.x, it.y) } }
+    val byTile = remember(buildings) { buildings.filter { !it.type.isFloor }.associateBy { Tile(it.x, it.y) } }
 
     Canvas(
         modifier
@@ -223,7 +231,7 @@ fun IsoIslandView(
                 )
             },
     ) {
-        drawSea(t)
+        drawSea(t, phase)
         if (scale == 0f) return@Canvas
         withTransform({
             translate(pan.x, pan.y)
@@ -236,6 +244,12 @@ fun IsoIslandView(
                     val local = ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN }
                     val burn = if (tile.damaged) (local ?: 1f).coerceIn(0f, 1f) else 0f
                     drawBlock(geo, tile, odd, t, burn)
+                    floorByTile[tile.tile]?.let { f ->
+                        val c = geo.center(tile.x, tile.y, geo.ownedElev)
+                        with(FloorTextures) { drawFloor(f.type, c, geo.w) }
+                        if (burn > 0f) drawDiamond(c, geo.w, if (odd) IsoColors.burntTopOdd else IsoColors.burntTop, alpha = 0.75f * burn)
+                        if (f.id == highlightId && byTile[tile.tile] == null) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / scale)
+                    }
                     if (mode == IsoMode.BUILD) {
                         drawDiamond(geo.center(tile.x, tile.y, geo.ownedElev), geo.w, Color.White.copy(alpha = 0.22f), stroke = 1.2f / scale)
                     }
@@ -262,17 +276,10 @@ fun IsoIslandView(
             }
             drawHpEffects(geo, buildings, sorted, hp, maxHp, t)
         }
-        // Day and night: tint the whole view, then let the lamps glow through the dark.
-        val tint = when (phase) {
-            DayPhase.LATE_NIGHT -> Color(0xFF0A1633) to 0.45f
-            DayPhase.NIGHT -> Color(0xFF14204A) to 0.32f
-            DayPhase.DUSK -> Color(0xFFFF8A3D) to 0.14f
-            DayPhase.DAWN -> Color(0xFFFFB3C7) to 0.08f
-            DayPhase.DAY -> null
-        }
-        tint?.let { (c, a) -> drawRect(c, alpha = a) }
-        if (phase == DayPhase.NIGHT || phase == DayPhase.LATE_NIGHT || phase == DayPhase.DUSK) {
-            val glowAlpha = if (phase == DayPhase.DUSK) 0.25f else 0.45f
+        // Time of day: each phase has its own light, sky and life over the island.
+        drawPhaseScenery(phase, t, drift)
+        if (phase == DayPhase.NIGHT || phase == DayPhase.LATE_NIGHT) {
+            val glowAlpha = if (phase == DayPhase.LATE_NIGHT) 0.55f else 0.45f
             withTransform({
                 translate(pan.x, pan.y)
                 scale(scale, scale, pivot = Offset.Zero)
@@ -284,15 +291,6 @@ fun IsoIslandView(
                     drawCircle(Color(0xFFFFE08A), radius = geo.w * 0.7f, center = Offset(c.x, c.y - geo.w * 0.45f), alpha = glowAlpha * 0.35f * flicker)
                     drawCircle(Color(0xFFFFF4C2), radius = geo.w * 0.35f, center = Offset(c.x, c.y - geo.w * 0.5f), alpha = glowAlpha * 0.6f * flicker)
                 }
-            }
-        }
-        if (phase == DayPhase.LATE_NIGHT || phase == DayPhase.NIGHT) {
-            val px = size.width / 96f
-            for (i in 0 until 30) {
-                val x = (i * 61 % 97) / 97f * size.width
-                val y = (i * 29 % 41) / 41f * size.height * 0.35f
-                val tw = if (((t * 2 + i * 0.13f) % 1f) > 0.5f) 0.9f else 0.4f
-                drawRect(Color(0xFFFFF4C2), Offset(x, y), Size(px * 0.8f, px * 0.8f), alpha = tw)
             }
         }
         if (fire != null && fireP < 1f) {
@@ -350,15 +348,126 @@ private fun DrawScope.drawWildfire(geo: IsoGeometry, tile: WorldTile, local: Flo
     }
 }
 
-private fun DrawScope.drawSea(t: Float) {
-    drawRect(Brush.verticalGradient(IsoColors.sea))
+private fun seaColors(phase: DayPhase): List<Color> = when (phase) {
+    DayPhase.DAWN -> listOf(Color(0xFF4A5D9A), Color(0xFF7E86BF), Color(0xFFE9A69B))
+    DayPhase.DAY -> IsoColors.sea
+    DayPhase.AFTERNOON -> listOf(Color(0xFF1A6FA3), Color(0xFF2F8CBF), Color(0xFF6FB3C8))
+    DayPhase.NIGHT -> listOf(Color(0xFF0B2545), Color(0xFF13315C), Color(0xFF1D4E89))
+    DayPhase.LATE_NIGHT -> listOf(Color(0xFF040A1C), Color(0xFF0A1633), Color(0xFF0F2244))
+}
+
+private fun DrawScope.drawSea(t: Float, phase: DayPhase = DayPhase.DAY) {
+    drawRect(Brush.verticalGradient(seaColors(phase)))
+    val foamAlpha = when (phase) {
+        DayPhase.NIGHT -> 0.2f
+        DayPhase.LATE_NIGHT -> 0.12f
+        else -> 0.35f
+    }
     val px = size.width / 96f
     for (i in 0 until 26) {
         val period = size.width + px * 20
         val x = ((i * 53 % 97) / 97f * size.width + t * px * 18 * (if (i % 2 == 0) 1 else -1) + period) % period - px * 10
         val y = (i * 37 % 89) / 89f * size.height
-        drawRect(IsoColors.foam, Offset(x, y), Size(px * 5, px * 0.8f), alpha = 0.35f)
+        drawRect(IsoColors.foam, Offset(x, y), Size(px * 5, px * 0.8f), alpha = foamAlpha)
     }
+}
+
+/**
+ * Screen-space light and sky for each phase of the day:
+ * 清晨 pink light, a rising sun and drifting morning mist · 白天 bright sun and white clouds ·
+ * 下午 warm golden light, a lower sun and seagulls · 夜晚 blue night, a crescent moon and stars ·
+ * 深夜 deep dark, a full moon with a halo, many stars and fireflies.
+ */
+private fun DrawScope.drawPhaseScenery(phase: DayPhase, t: Float, drift: Float) {
+    val w = size.width
+    val h = size.height
+    val px = w / 96f
+    fun wrap(v: Float) = ((v % 1f) + 1f) % 1f
+    when (phase) {
+        DayPhase.DAWN -> {
+            drawRect(Color(0xFFFFB3C7), alpha = 0.10f)
+            val sun = Offset(w * 0.14f, h * 0.13f)
+            drawCircle(Color(0xFFFFC9A3), radius = w * 0.14f, center = sun, alpha = 0.25f)
+            drawCircle(Color(0xFFFFB074), radius = w * 0.07f, center = sun, alpha = 0.9f)
+            for (k in 0 until 4) {
+                val y = h * (0.5f + k * 0.12f)
+                val x = (wrap(drift * (if (k % 2 == 0) 1f else -1f) + k * 0.27f) - 0.5f) * w
+                drawRoundRect(Color.White, Offset(x, y), Size(w * 1.2f, h * 0.045f), androidx.compose.ui.geometry.CornerRadius(h * 0.03f), alpha = 0.16f)
+            }
+            for (i in 0 until 10) {
+                val x = (i * 41 % 97) / 97f * w
+                val y = h * 0.45f + (i * 23 % 53) / 53f * h * 0.45f
+                val tw = if (((t * 2 + i * 0.19f) % 1f) > 0.8f) 0.9f else 0f
+                drawRect(Color.White, Offset(x, y), Size(px * 0.6f, px * 0.6f), alpha = tw)
+            }
+        }
+        DayPhase.DAY -> {
+            val sun = Offset(w * 0.86f, h * 0.08f)
+            drawCircle(Color(0xFFFFF59D), radius = w * 0.16f, center = sun, alpha = 0.18f)
+            drawCircle(Color(0xFFFFF176), radius = w * 0.1f, center = sun, alpha = 0.3f)
+            drawCircle(Color(0xFFFFEB3B), radius = w * 0.06f, center = sun)
+            for (k in 0 until 3) drawCloud(Offset((wrap(drift + k * 0.37f) * 1.4f - 0.2f) * w, h * (0.06f + k * 0.07f)), w * (0.16f + k * 0.03f), Color.White, 0.85f)
+        }
+        DayPhase.AFTERNOON -> {
+            drawRect(Color(0xFFFFB74D), alpha = 0.12f)
+            val sun = Offset(w * 0.8f, h * 0.17f)
+            drawCircle(Color(0xFFFFCC80), radius = w * 0.15f, center = sun, alpha = 0.22f)
+            drawCircle(Color(0xFFFFA726), radius = w * 0.065f, center = sun, alpha = 0.95f)
+            for (k in 0 until 2) drawCloud(Offset((wrap(drift * 0.8f + k * 0.5f) * 1.4f - 0.2f) * w, h * (0.07f + k * 0.08f)), w * 0.17f, Color(0xFFFFE0B2), 0.75f)
+            for (i in 0 until 3) {
+                val x = (1f - wrap(drift * 2f + i * 0.31f)) * w * 1.2f - w * 0.1f
+                val y = h * (0.22f + i * 0.05f)
+                val flap = if (((t * 2 + i * 0.3f) % 1f) > 0.5f) px * 1.2f else px * 0.4f
+                val gull = Path().apply { moveTo(x - px * 2.5f, y - flap); lineTo(x, y); lineTo(x + px * 2.5f, y - flap) }
+                drawPath(gull, Color(0xFF4E342E), style = Stroke(width = px * 0.6f))
+            }
+        }
+        DayPhase.NIGHT -> {
+            drawRect(Color(0xFF14204A), alpha = 0.32f)
+            drawStars(t, 30, 0.35f)
+            val moon = Offset(w * 0.84f, h * 0.1f)
+            drawCircle(Color(0xFFFFF4C2), radius = w * 0.1f, center = moon, alpha = 0.12f)
+            drawCircle(Color(0xFFFFF4C2), radius = w * 0.05f, center = moon)
+            drawCircle(Color(0xFF1B2A55), radius = w * 0.045f, center = Offset(moon.x + w * 0.022f, moon.y - w * 0.012f))
+        }
+        DayPhase.LATE_NIGHT -> {
+            drawRect(Color(0xFF0A1633), alpha = 0.48f)
+            drawStars(t, 55, 0.5f)
+            val moon = Offset(w * 0.18f, h * 0.1f)
+            drawCircle(Color(0xFFE3F2FD), radius = w * 0.14f, center = moon, alpha = 0.1f)
+            drawCircle(Color(0xFFE3F2FD), radius = w * 0.09f, center = moon, alpha = 0.14f)
+            drawCircle(Color(0xFFF5F5F5), radius = w * 0.055f, center = moon)
+            drawCircle(Color(0xFFCFD8DC), radius = w * 0.012f, center = Offset(moon.x - w * 0.015f, moon.y - w * 0.01f))
+            drawCircle(Color(0xFFCFD8DC), radius = w * 0.008f, center = Offset(moon.x + w * 0.02f, moon.y + w * 0.015f))
+            for (i in 0 until 14) {
+                val baseX = (i * 37 % 89) / 89f
+                val baseY = 0.4f + (i * 53 % 61) / 61f * 0.45f
+                val a = (drift * 40f + i * 0.7f) * 6.2832f
+                val x = (baseX + kotlin.math.sin(a) * 0.03f) * w
+                val y = (baseY + kotlin.math.cos(a * 0.7f) * 0.02f) * h
+                val on = if (((t + i * 0.23f) % 1f) > 0.35f) 1f else 0.25f
+                drawCircle(Color(0xFFCCFF90), radius = px * 1.6f, center = Offset(x, y), alpha = 0.25f * on)
+                drawCircle(Color(0xFFF4FF81), radius = px * 0.6f, center = Offset(x, y), alpha = 0.9f * on)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawStars(t: Float, count: Int, band: Float) {
+    val px = size.width / 96f
+    for (i in 0 until count) {
+        val x = (i * 61 % 97) / 97f * size.width
+        val y = (i * 29 % 41) / 41f * size.height * band
+        val tw = if (((t * 2 + i * 0.13f) % 1f) > 0.5f) 0.9f else 0.4f
+        drawRect(Color(0xFFFFF4C2), Offset(x, y), Size(px * 0.8f, px * 0.8f), alpha = tw)
+    }
+}
+
+private fun DrawScope.drawCloud(left: Offset, width: Float, color: Color, alpha: Float) {
+    val hgt = width * 0.32f
+    drawOval(color, Offset(left.x, left.y + hgt * 0.35f), Size(width, hgt * 0.65f), alpha = alpha)
+    drawOval(color, Offset(left.x + width * 0.18f, left.y), Size(width * 0.42f, hgt * 0.8f), alpha = alpha)
+    drawOval(color, Offset(left.x + width * 0.45f, left.y + hgt * 0.12f), Size(width * 0.38f, hgt * 0.7f), alpha = alpha)
 }
 
 private fun diamond(c: Offset, w: Float): Path = Path().apply {

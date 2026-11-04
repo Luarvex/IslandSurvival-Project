@@ -50,6 +50,7 @@ import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.FocusRules
 import com.islandrebirth.app.domain.HpRules
+import com.islandrebirth.app.domain.HungerRules
 import com.islandrebirth.app.domain.ViolationJudge
 
 /** Focus tab: choose a duration and the sealed apps, check block mode, start. */

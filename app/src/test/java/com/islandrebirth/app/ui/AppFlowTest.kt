@@ -160,6 +160,7 @@ class AppFlowTest : FlowTestBase("") {
         org.junit.Assert.assertTrue(kotlinx.coroutines.runBlocking { dao.player()!!.subscriptionUntilMs } > System.currentTimeMillis())
         rule.onNodeWithTag("checkout-done").performSemanticsAction(SemanticsActions.OnClick)
 
+        kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 100)) } // new islands start at 0 coins
         rule.onNodeWithTag("shop-tab-ITEMS").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-POTION_SMALL")
         rule.onNodeWithTag("buy-POTION_SMALL").performSemanticsAction(SemanticsActions.OnClick)
@@ -173,11 +174,16 @@ class AppFlowTest : FlowTestBase("") {
         kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 200)) } // new islands start at 0
         tab("shop")
         waitTag("shop-grid")
-        rule.onNodeWithTag("filter-家具").performSemanticsAction(SemanticsActions.OnClick)
+        // The category chips scroll sideways; bring each into view before tapping it.
+        fun pick(label: String) {
+            rule.onNodeWithTag("filter-row").performScrollToNode(hasTestTag("filter-$label"))
+            rule.onNodeWithTag("filter-$label").performSemanticsAction(SemanticsActions.OnClick)
+        }
+        pick("家具")
         waitText("野餐桌")
-        rule.onNodeWithTag("filter-地板").performSemanticsAction(SemanticsActions.OnClick)
+        pick("地板")
         waitText("木地板")
-        rule.onNodeWithTag("filter-植物").performSemanticsAction(SemanticsActions.OnClick)
+        pick("植物")
         // A Lv100 building is shown (not hidden), just locked.
         rule.onNodeWithTag("shop-grid").performScrollToNode(hasTestTag("card-ETERNAL_TREE"))
         waitText("永恆之樹")

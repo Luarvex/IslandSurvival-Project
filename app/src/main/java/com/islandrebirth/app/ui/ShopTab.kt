@@ -144,6 +144,7 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     }
     Column(Modifier.fillMaxSize()) {
         LazyRow(
+            modifier = Modifier.testTag("filter-row"),
             contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {

@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 // ---- Shop items (consumables and resources) ----------------------------------------------
 
-enum class ItemKind { FLAG, REST, HEAL, FERTILIZE, FOOD, CHARM, BOOST }
+enum class ItemKind { FLAG, REST, HEAL, FERTILIZE, FOOD, CHARM, BOOST, BUFF, FULL, ELIXIR }
 
 /**
  * Everything the item shop sells besides buildings. Flags and rest tickets go straight to the
@@ -19,17 +19,32 @@ enum class ShopItem(
     val power: Int,
     val coinCost: Int,
     val unlockLevel: Int,
+    /** For [ItemKind.BUFF]: the effect it starts. */
+    val buff: BuffType? = null,
 ) {
     FLAG("開拓旗", ItemKind.FLAG, 1, 120, 1),
     REST_TICKET("休息券", ItemKind.REST, 1, 300, 1),
     POTION_SMALL("小傷藥", ItemKind.HEAL, 20, 60, 1),
     RICEBALL("飯糰", ItemKind.FOOD, 30, 40, 2),
     FERTILIZER_SMALL("小土地營養劑", ItemKind.FERTILIZE, 1, 80, 3),
+    FOCUS_TEA("專注之茶", ItemKind.BUFF, 0, 180, 4, BuffType.FOCUS_TEA),
     FIRE_CHARM("防火護符", ItemKind.CHARM, 1, 500, 5),
+    FULLNESS_PILL("飽足藥丸", ItemKind.FULL, 12, 220, 5),
+    COIN_MAGNET("金幣磁鐵", ItemKind.BUFF, 0, 300, 6, BuffType.COIN_MAGNET),
+    FLAG_BOX("開拓旗禮盒", ItemKind.FLAG, 3, 330, 6),
+    LUCKY_CLOVER("幸運草", ItemKind.BUFF, 0, 280, 7, BuffType.LUCKY_CLOVER),
     BENTO("便當", ItemKind.FOOD, 80, 100, 8),
+    XP_BOOK("經驗之書", ItemKind.BUFF, 0, 260, 8, BuffType.XP_BOOK),
+    GRIT_BADGE("堅毅徽章", ItemKind.BUFF, 0, 240, 9, BuffType.GRIT_BADGE),
     POTION_MEDIUM("中傷藥", ItemKind.HEAL, 50, 150, 10),
+    GUARD_SHIELD("守護盾", ItemKind.BUFF, 0, 350, 10, BuffType.GUARD_SHIELD),
+    FLAG_COUPON("雙倍旗幟券", ItemKind.BUFF, 0, 300, 11, BuffType.FLAG_COUPON),
     COIN_BOOST("雙倍金幣券", ItemKind.BOOST, 1, 250, 12),
+    VITALITY_DEW("回春露", ItemKind.BUFF, 0, 320, 12, BuffType.VITALITY_DEW),
+    CAKE("蛋糕", ItemKind.FOOD, 150, 160, 14),
     FERTILIZER_MEDIUM("中土地營養劑", ItemKind.FERTILIZE, 2, 200, 15),
+    MINER_LAMP("礦工頭燈", ItemKind.BUFF, 0, 400, 15, BuffType.MINER_LAMP),
+    ELIXIR("萬用藥水", ItemKind.ELIXIR, 40, 350, 18),
     POTION_LARGE("大傷藥", ItemKind.HEAL, 100, 280, 25),
     FERTILIZER_LARGE("大土地營養劑", ItemKind.FERTILIZE, 3, 400, 30),
     ;
@@ -44,14 +59,19 @@ enum class ShopItem(
 
     val description: String
         get() = when (kind) {
-            ItemKind.FLAG -> "開拓 1 塊相鄰土地"
+            ItemKind.FLAG -> if (power > 1) "開拓旗 ×$power" else "開拓 1 塊相鄰土地"
             ItemKind.REST -> "今天剩下的時間不會飢餓（最多存 ${StreakRules.MAX_TICKETS} 張）"
             ItemKind.HEAL -> "HP +$power"
             ItemKind.FERTILIZE -> "點一塊地，周圍 $areaSide×$areaSide 的焦土全部恢復"
             ItemKind.FOOD -> "飢餓 −$power"
             ItemKind.CHARM -> "HP 歸零時自動使用：HP 留 1，不會起火"
             ItemKind.BOOST -> "下一場完成的專注金幣 ×2"
+            ItemKind.BUFF -> buff?.description.orEmpty()
+            ItemKind.FULL -> "$power 小時內不會飢餓"
+            ItemKind.ELIXIR -> "HP +$power、飢餓 −$power"
         }
+
+    val isBuffItem: Boolean get() = kind == ItemKind.BUFF || kind == ItemKind.FULL
 
     companion object {
         fun fromKey(key: String): ShopItem? =
@@ -69,6 +89,7 @@ enum class ItemCheck(val message: String) {
     TICKETS_FULL("休息券最多存 ${StreakRules.MAX_TICKETS} 張"),
     NOTHING_TO_RESTORE("這附近沒有焦土"),
     ALREADY_RESTING("今天已經在休息了"),
+    NOTHING_TO_DO("HP 已滿，也不餓"),
     NOT_USABLE("這個道具會自動生效"),
 }
 

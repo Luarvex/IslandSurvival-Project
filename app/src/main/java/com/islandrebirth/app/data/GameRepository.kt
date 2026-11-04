@@ -15,6 +15,9 @@ import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.HungerRules
 import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.Wildfire
+import com.islandrebirth.app.domain.BuildingCategory
+import com.islandrebirth.app.domain.BuffType
+import com.islandrebirth.app.domain.Buffs
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.StreakRules
 import com.islandrebirth.app.domain.Subscription
@@ -109,6 +112,7 @@ class GameRepository(private val db: GameDatabase) {
         monitoringAvailable: Boolean,
         today: LocalDate,
         nowMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
     ): FocusSessionEntity = db.withTransaction {
         val entity = dao.session(sessionId) ?: error("session $sessionId missing")
         if (entity.settled) return@withTransaction entity
@@ -136,6 +140,8 @@ class GameRepository(private val db: GameDatabase) {
             intactTiles = tiles.filter { !it.damaged && it.owned }.map { Tile(it.x, it.y) },
             random = Random(sessionId * 31 + session.wallStartMs),
             hasFireCharm = itemCount(ShopItem.FIRE_CHARM) > 0,
+            lights = dao.buildings().mapNotNull { it.toDomain() }.count { BuildingCategory.of(it.type) == BuildingCategory.LIGHT },
+            zone = zone,
         )
 
         val marker = dao.insertLedger(
@@ -199,6 +205,16 @@ class GameRepository(private val db: GameDatabase) {
         )
         dao.updatePlayer(p.copy(diamonds = p.diamonds - amount).toEntity())
     }
+
+    /** Adds purchased coins once per purchase token. */
+    suspend fun grantCoins(amount: Int, purchaseToken: String, nowMs: Long): Boolean =
+        db.withTransaction { addCoins(amount, "PURCHASE", "purchase:$purchaseToken", nowMs) }
+
+    /** The sleep-mode reward for the night ending on [night], once. */
+    suspend fun claimSleepReward(night: LocalDate, coins: Int, nowMs: Long): Boolean =
+        db.withTransaction { addCoins(coins, "SLEEP", "sleep:$night", nowMs) }
+
+    suspend fun sleepClaimed(night: LocalDate): Boolean = dao.countLedgerKey("sleep:$night") > 0
 
     /** Adds purchased diamonds once per purchase token (for the future payment integration). */
     suspend fun grantDiamonds(amount: Int, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
@@ -405,7 +421,8 @@ class GameRepository(private val db: GameDatabase) {
         if (type !in DailyQuests.forDate(today)) return@withTransaction false
         if (!DailyQuests.progress(type, dayDigest(today)).done) return@withTransaction false
         val ok = addCoins(type.reward, "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
-        if (ok) addFlags(Territory.FLAGS_PER_QUEST, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
+        val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
+        if (ok) addFlags(Territory.FLAGS_PER_QUEST * mult, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
         ok
     }
 
@@ -413,7 +430,8 @@ class GameRepository(private val db: GameDatabase) {
         val all = DailyQuests.forDate(today).all { dao.ledgerKeyCount("quest:$today:${it.name}") > 0 }
         if (!all) return@withTransaction false
         val ok = addCoins(DailyQuests.ALL_DONE_BONUS, "QUEST_BONUS", "quest:$today:all", nowMs)
-        if (ok) addFlags(Territory.FLAGS_ALL_QUESTS, "QUEST_BONUS", "quest-flag:$today:all", nowMs)
+        val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
+        if (ok) addFlags(Territory.FLAGS_ALL_QUESTS * mult, "QUEST_BONUS", "quest-flag:$today:all", nowMs)
         ok
     }
 
@@ -452,6 +470,7 @@ class GameRepository(private val db: GameDatabase) {
         if (!addCoins(DailyRules.CHEST_COINS, "CHEST", "chest:$today", nowMs)) return@withTransaction null
         val item = DriftLoot.roll(random)
         grantItem(item, "CHEST_ITEM", "chest-item:$today", nowMs)
+        if (p.buff(BuffType.LUCKY_CLOVER, nowMs)) grantItem(DriftLoot.roll(random), "CHEST_LUCKY", "chest-lucky:$today", nowMs)
         item
     }
 
@@ -471,7 +490,7 @@ class GameRepository(private val db: GameDatabase) {
         when (item.kind) {
             ItemKind.FLAG -> {
                 val p = dao.player()!!.toDomain()
-                dao.updatePlayer(p.copy(flags = p.flags + n).toEntity())
+                dao.updatePlayer(p.copy(flags = p.flags + n * item.power).toEntity())
             }
             ItemKind.REST -> {
                 val p = dao.player()!!.toDomain()
@@ -527,6 +546,21 @@ class GameRepository(private val db: GameDatabase) {
                 p.copy(hunger = HungerRules.eat(p.hunger, item.power))
             }
             ItemKind.BOOST -> p.copy(coinBoosts = p.coinBoosts + 1)
+            ItemKind.BUFF -> p.copy(buffs = Buffs.activate(p.buffs, item.buff!!, nowMs))
+            ItemKind.FULL -> {
+                // Hunger up to now, then no hunger for the pill's hours.
+                val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs))
+                p.copy(
+                    hunger = tick.state,
+                    hp = (p.hp - tick.hpLoss).coerceAtLeast(0),
+                    restUntilMs = maxOf(p.restUntilMs, nowMs) + item.power * 3_600_000L,
+                )
+            }
+            ItemKind.ELIXIR -> {
+                val max = HpRules.max(Progression.levelFor(p.xp))
+                if (p.hp >= max && p.hunger.hunger <= 0) return@withTransaction ItemCheck.NOTHING_TO_DO
+                p.copy(hp = (p.hp + item.power).coerceAtMost(max), hunger = HungerRules.eat(p.hunger, item.power))
+            }
             else -> return@withTransaction ItemCheck.NOT_USABLE
         }
         addItem(item, -1)

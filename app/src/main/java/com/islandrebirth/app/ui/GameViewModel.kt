@@ -31,6 +31,8 @@ import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.domain.Violation
 import com.islandrebirth.app.domain.ViolationJudge
 import com.islandrebirth.app.domain.DiamondPack
+import com.islandrebirth.app.domain.DayPhase
+import com.islandrebirth.app.domain.CoinPack
 import com.islandrebirth.app.domain.Subscription
 import com.islandrebirth.app.domain.AdReward
 import com.islandrebirth.app.domain.NewbieProgress
@@ -40,6 +42,9 @@ import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.platform.AndroidTimeSource
 import com.islandrebirth.app.platform.BillingGateway
 import com.islandrebirth.app.platform.MockBilling
+import com.islandrebirth.app.platform.SleepNight
+import com.islandrebirth.app.platform.SleepMode
+import com.islandrebirth.app.platform.SleepStore
 import com.islandrebirth.app.platform.PurchaseOutcome
 import com.islandrebirth.app.platform.FocusSync
 import com.islandrebirth.app.platform.BlockerStatus
@@ -79,7 +84,7 @@ sealed interface Route {
 }
 
 enum class ShopSection(val label: String) {
-    BUILDINGS("建築"), ITEMS("道具"), DIAMONDS("鑽石"), MEMBERSHIP("月卡"),
+    BUILDINGS("建築"), ITEMS("道具"), DIAMONDS("儲值"), MEMBERSHIP("月卡"),
 }
 
 /** The chip row above the building grid. */
@@ -105,6 +110,7 @@ sealed interface BuildingFilter {
 /** A paid product waiting for the (simulated) payment confirmation. */
 sealed interface Purchase {
     data class Pack(val pack: DiamondPack) : Purchase
+    data class Coins(val pack: CoinPack) : Purchase
     data object Membership : Purchase
 }
 
@@ -202,6 +208,46 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var pendingPurchase by mutableStateOf<Purchase?>(null)
     var showAd by mutableStateOf(false); private set
     var newbie by mutableStateOf<NewbieProgress?>(null); private set
+
+    // Sleep mode (settings live in SleepStore so the blocker can read them)
+    private val sleepStore = SleepStore(getApplication())
+    var sleepEnabled by mutableStateOf(sleepStore.enabled); private set
+    var sleepStart by mutableStateOf(sleepStore.startMin); private set
+    var sleepEnd by mutableStateOf(sleepStore.endMin); private set
+    var sleepNight by mutableStateOf<SleepNight?>(null); private set
+    var sleepClaimed by mutableStateOf(true); private set
+
+    fun setSleepEnabled(on: Boolean) {
+        sleepStore.enabled = on
+        sleepEnabled = on
+        viewModelScope.launch { loadDaily() }
+    }
+
+    /** Moves the start or end of the sleep hours by [deltaMin] (30-minute steps). */
+    fun adjustSleep(start: Boolean, deltaMin: Int) {
+        val day = 24 * 60
+        if (start) {
+            sleepStore.startMin = ((sleepStart + deltaMin) % day + day) % day
+            sleepStart = sleepStore.startMin
+        } else {
+            sleepStore.endMin = ((sleepEnd + deltaMin) % day + day) % day
+            sleepEnd = sleepStore.endMin
+        }
+        viewModelScope.launch { loadDaily() }
+    }
+
+    fun claimSleep() = viewModelScope.launch {
+        val n = SleepMode.claimableNight(sleepStore)
+        if (!n.eligible) return@launch
+        if (repo.claimSleepReward(n.night, n.reward, System.currentTimeMillis())) {
+            sleepStore.recordReward(n.night, n.streakBefore + 1)
+            message = "睡眠獎勵：金幣 +${n.reward}" + if (n.streakBefore > 0) "（連續 ${n.streakBefore + 1} 晚）" else ""
+        }
+        loadDaily()
+    }
+
+    /** The current part of the day (re-read every minute by the island). */
+    fun dayPhase(): DayPhase = DayPhase.at(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
     var adClaimed by mutableStateOf(true); private set
     var memberDailyClaimed by mutableStateOf(true); private set
 
@@ -343,6 +389,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val p = pendingPurchase ?: return@launch
         val (id, price) = when (p) {
             is Purchase.Pack -> p.pack.id to p.pack.priceTwd
+            is Purchase.Coins -> p.pack.id to p.pack.priceTwd
             Purchase.Membership -> "membership_monthly" to Subscription.PRICE_TWD
         }
         when (val r = billing.purchase(id, price)) {
@@ -352,6 +399,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     is Purchase.Pack -> {
                         repo.grantDiamonds(p.pack.total, r.token, now)
                         listOf("鑽石 ×${p.pack.total}")
+                    }
+                    is Purchase.Coins -> {
+                        repo.grantCoins(p.pack.total, r.token, now)
+                        listOf("金幣 ×${"%,d".format(p.pack.total)}")
                     }
                     Purchase.Membership -> {
                         repo.subscribe(r.token, now)
@@ -727,6 +778,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             message = "沒達成目標的 ${roll.ticketsUsed} 天用掉了休息券，連續天數保住了"
         }
         newbie = repo.newbieProgress()
+        sleepNight = SleepMode.claimableNight(sleepStore)
+        sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true
         adClaimed = repo.adClaimed(today)
         memberDailyClaimed = repo.memberDailyClaimed(today)
         val digest = repo.dayDigest(today)

@@ -50,6 +50,7 @@ import com.islandrebirth.app.domain.PlayerState
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.domain.StreakRules
+import com.islandrebirth.app.domain.SleepRules
 import com.islandrebirth.app.domain.Subscription
 import java.time.Instant
 import java.time.LocalDate
@@ -64,9 +65,15 @@ fun itemBadge(item: ShopItem): Badge = when (item.kind) {
     ItemKind.FOOD -> Badge.FOOD
     ItemKind.CHARM -> Badge.CHARM
     ItemKind.BOOST -> Badge.COIN
+    ItemKind.BUFF -> Badge.STAR
+    ItemKind.FULL -> Badge.FOOD
+    ItemKind.ELIXIR -> Badge.POTION
 }
 
 private val dateFormat = DateTimeFormatter.ofPattern("yyyy/M/d")
+
+internal fun formatTime(ms: Long): String =
+    Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime().format(DateTimeFormatter.ofPattern("M/d HH:mm"))
 
 internal fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(dateFormat)
 
@@ -126,8 +133,21 @@ fun BagSheetContent(vm: GameViewModel) {
     SectionTitle("背包") {
         StatPill(Badge.TICKET, "${p.streak.restTickets}/${StreakRules.MAX_TICKETS}", "休息券")
     }
-    if (p.restUntilMs > System.currentTimeMillis()) {
-        HelpText("今天休息中：到午夜前不會飢餓", color = MaterialTheme.colorScheme.primary)
+    val nowMs = System.currentTimeMillis()
+    if (p.restUntilMs > nowMs) {
+        HelpText("不會飢餓：到 ${formatTime(p.restUntilMs)} 為止", color = MaterialTheme.colorScheme.primary)
+    }
+    val active = p.buffs.filterValues { it.active(nowMs) }
+    if (active.isNotEmpty()) {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag("active-buffs")) {
+            Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("生效中的 Buff", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                active.forEach { (type, st) ->
+                    val left = if (st.charges > 0) "剩 ${st.charges} 次" else "到 ${formatTime(st.untilMs)}"
+                    Text("${type.label}：${type.description}（$left）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+            }
+        }
     }
     LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         item(key = "rest") {
@@ -244,5 +264,44 @@ fun MemberDailyCard(vm: GameViewModel) {
             enabled = !vm.memberDailyClaimed,
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
         ) { Text(if (vm.memberDailyClaimed) "今日已領取" else "領取") }
+    }
+}
+
+
+@Composable
+fun SleepRewardCard(vm: GameViewModel) {
+    val n = vm.sleepNight ?: return
+    if (!vm.sleepEnabled) return
+    AppCard(Modifier.testTag("sleep-card")) {
+        SectionTitle("睡眠簽到") { Text("☾", style = MaterialTheme.typography.titleLarge) }
+        when {
+            vm.sleepClaimed -> HelpText("${n.night} 的睡眠獎勵已領取。今晚 ${SleepRules.format(vm.sleepStart)} 開始睡眠模式。")
+            n.broken -> HelpText("昨晚中途開了 App，這晚沒有睡眠獎勵（不扣分）。今晚再試一次！")
+            n.eligible -> {
+                Text("昨晚整晚沒有開 App，太棒了！", style = MaterialTheme.typography.bodyLarge)
+                if (n.streakBefore > 0) HelpText("連續 ${n.streakBefore} 晚，加成 +${SleepRules.streakBonusPercent(n.streakBefore)}%")
+                Button(
+                    onClick = { vm.claimSleep() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("claim-sleep"),
+                ) { Text("簽到領 ${formatAmount(n.reward)} 金幣") }
+            }
+            else -> HelpText("睡眠模式從今晚 ${SleepRules.format(vm.sleepStart)} 開始算，明天起床後回來簽到領金幣。")
+        }
+    }
+}
+
+@Composable
+fun DayPhaseCard(vm: GameViewModel) {
+    var phase by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(vm.dayPhase()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            phase = vm.dayPhase()
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
+    AppCard {
+        SectionTitle("現在是${phase.label}")
+        Text(phase.effect, style = MaterialTheme.typography.bodyMedium)
+        HelpText("清晨 5–9 點 XP +20%・白天 9–17 點消除飢餓 ×1.5・黃昏 17–20 點金幣 +10%・夜晚 20–24 點燈飾加成・深夜 0–5 點 HP 回復 ×1.5（依專注開始的時間）")
     }
 }

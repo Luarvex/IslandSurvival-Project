@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.CoinPack
+import com.islandrebirth.app.domain.CoinShop
 import com.islandrebirth.app.domain.DiamondPack
 import com.islandrebirth.app.domain.DiamondShop
 import com.islandrebirth.app.domain.DriftLoot
@@ -113,8 +115,8 @@ private fun ShopHeader(p: PlayerState, level: Int, member: Boolean) {
         }
         Spacer(Modifier.size(Spacing.sm))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            StatPill(Badge.COIN, "${p.coins}", "金幣")
-            StatPill(Badge.DIAMOND, "${p.diamonds}", "鑽石")
+            StatPill(Badge.COIN, formatAmount(p.coins), "金幣")
+            StatPill(Badge.DIAMOND, formatAmount(p.diamonds), "鑽石")
             StatPill(Badge.FLAG, "${p.flags}", "開拓旗")
         }
     }
@@ -181,25 +183,15 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
 }
 
 @Composable
-private fun PriceTag(t: BuildingType) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        when {
-            t.collectible -> Text(
-                if (t in StreakRules.MILESTONES.values) "連續里程碑" else "每日寶箱",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            t.premium -> {
-                BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.sm)
-                Spacer(Modifier.width(Spacing.xs))
-                Text("${t.diamondCost}", style = MaterialTheme.typography.labelLarge)
-            }
-            else -> {
-                BadgeIcon(Badge.COIN, contentDescription = null, size = IconSize.sm)
-                Spacer(Modifier.width(Spacing.xs))
-                Text("${t.cost}", style = MaterialTheme.typography.labelLarge)
-            }
-        }
+private fun PriceTag(t: BuildingType, dim: Boolean = false) {
+    when {
+        t.collectible -> Text(
+            if (t in StreakRules.MILESTONES.values) "連續里程碑" else "每日寶箱",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        t.premium -> PriceChip(t.diamondCost, Currency.DIAMONDS, dim = dim)
+        else -> PriceChip(t.cost, Currency.COINS, dim = dim)
     }
 }
 
@@ -254,7 +246,8 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
             }
             Spacer(Modifier.size(Spacing.xs))
             Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            PriceTag(t)
+            Spacer(Modifier.size(2.dp))
+            PriceTag(t, dim = locked || (!t.collectible && !canAfford(t, p)))
         }
     }
 }
@@ -370,19 +363,25 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                         }
                     }
                     Text(item.description, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 3)
-                    FilledTonalButton(
-                        onClick = { vm.buyItem(item) },
-                        enabled = !locked,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${item.name}"),
-                    ) {
-                        if (locked) {
-                            GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.sm)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text("Lv${item.unlockLevel} 解鎖")
-                        } else {
-                            BadgeIcon(Badge.COIN, contentDescription = null, size = IconSize.sm)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text("${ItemRules.price(item, member)}")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PriceChip(
+                            ItemRules.price(item, member), Currency.COINS,
+                            original = if (member) item.coinCost else null,
+                            dim = locked || p.coins < ItemRules.price(item, member),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        FilledTonalButton(
+                            onClick = { vm.buyItem(item) },
+                            enabled = !locked,
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("buy-${item.name}"),
+                        ) {
+                            if (locked) {
+                                GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.sm)
+                                Spacer(Modifier.width(Spacing.xs))
+                                Text("Lv${item.unlockLevel}")
+                            } else {
+                                Text("購買")
+                            }
                         }
                     }
                 }
@@ -415,7 +414,35 @@ private fun DiamondsSection(vm: GameViewModel) {
                 }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石") }
         items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack) { vm.requestPurchase(Purchase.Pack(pack)) } }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.padding(top = Spacing.md)) {
+                SectionTitle("金幣")
+                HelpText("比鑽石便宜，適合想多蓋一點的時候。")
+            }
+        }
+        items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack) { vm.requestPurchase(Purchase.Coins(pack)) } }
+    }
+}
+
+@Composable
+private fun CoinPackCard(pack: CoinPack, onBuy: () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+                pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
+            }
+            BadgeIcon(Badge.COIN, contentDescription = null, size = 48.dp)
+            Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                if (pack.bonus > 0) "${formatAmount(pack.coins)} + 加贈 ${formatAmount(pack.bonus)}" else "金幣",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
+                Text("NT\$${pack.priceTwd}")
+            }
+        }
     }
 }
 
@@ -427,7 +454,7 @@ private fun PackCard(pack: DiamondPack, onBuy: () -> Unit) {
                 pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
             }
             BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 48.dp)
-            Text("${pack.total}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(if (pack.bonus > 0) "${pack.diamonds} + 加贈 ${pack.bonus}" else "鑽石", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
                 Text("NT\$${pack.priceTwd}")

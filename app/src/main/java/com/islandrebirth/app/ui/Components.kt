@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -199,3 +201,45 @@ fun formatMs(ms: Long): String {
 }
 
 fun signed(n: Int) = if (n > 0) "+$n" else "$n"
+
+/** 1234567 → "1,234,567". */
+fun formatAmount(n: Int): String = "%,d".format(n)
+
+enum class Currency { COINS, DIAMONDS }
+
+/**
+ * A price shown as a pill: coin or diamond icon and a bold amount with thousands separators.
+ * [original] (e.g. the price before a member discount) is shown struck through.
+ */
+@Composable
+fun PriceChip(amount: Int, currency: Currency, modifier: Modifier = Modifier, original: Int? = null, dim: Boolean = false) {
+    val tint = when (currency) {
+        Currency.COINS -> Color(0xFFFFC83D)
+        Currency.DIAMONDS -> Color(0xFF4FC3F7)
+    }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = tint.copy(alpha = if (dim) 0.12f else 0.22f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, tint.copy(alpha = 0.55f)),
+        modifier = modifier,
+    ) {
+        Row(Modifier.padding(start = 6.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            BadgeIcon(if (currency == Currency.COINS) Badge.COIN else Badge.DIAMOND, contentDescription = null, size = 16.dp)
+            Spacer(Modifier.width(4.dp))
+            if (original != null && original != amount) {
+                Text(
+                    formatAmount(original),
+                    style = MaterialTheme.typography.labelSmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                formatAmount(amount),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (dim) 0.6f else 1f),
+            )
+        }
+    }
+}

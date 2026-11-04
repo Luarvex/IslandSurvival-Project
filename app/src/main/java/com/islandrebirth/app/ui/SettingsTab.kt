@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -53,6 +54,29 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         item { ScreenHeader("設定") }
+
+        item(key = "sleep") {
+            AppCard(Modifier.testTag("sleep-settings")) {
+                SectionTitle("睡眠模式") {
+                    androidx.compose.material3.Switch(
+                        checked = vm.sleepEnabled,
+                        onCheckedChange = vm::setSleepEnabled,
+                        modifier = Modifier.testTag("sleep-switch"),
+                    )
+                }
+                HelpText("睡眠時間內打開任何 App 都會被擋下（電話、鬧鐘、桌面和設定可以用）。整晚沒開 App，隔天簽到領金幣；中途開了也不扣分。需要開啟「封鎖模式」的無障礙服務。")
+                SleepTimeRow("睡覺", vm.sleepStart, onMinus = { vm.adjustSleep(true, -30) }, onPlus = { vm.adjustSleep(true, 30) })
+                SleepTimeRow("起床", vm.sleepEnd, onMinus = { vm.adjustSleep(false, -30) }, onPlus = { vm.adjustSleep(false, 30) })
+                val hours = com.islandrebirth.app.domain.SleepRules.durationMinutes(vm.sleepStart, vm.sleepEnd) / 60.0
+                Text(
+                    "共 ${"%.1f".format(hours)} 小時・整晚不開 App 可領 ${formatAmount(com.islandrebirth.app.domain.SleepRules.baseReward(vm.sleepStart, vm.sleepEnd))} 金幣（連續每晚再 +10%，最多 +50%）",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (vm.sleepEnabled && !vm.blockerEnabled) {
+                    HelpText("封鎖模式還沒開啟，睡眠模式擋不了 App。請到下方開啟。", color = error)
+                }
+            }
+        }
 
         item(key = "diamonds") {
             AppCard {
@@ -196,5 +220,20 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 TextButton(onClick = { confirmClear = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
             },
         )
+    }
+}
+
+
+@Composable
+private fun SleepTimeRow(label: String, minutes: Int, onMinus: () -> Unit, onPlus: () -> Unit) {
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        androidx.compose.material3.FilledTonalIconButton(onClick = onMinus) { GlyphIcon(Glyph.MINUS, contentDescription = "提早 30 分鐘") }
+        Text(
+            com.islandrebirth.app.domain.SleepRules.format(minutes),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = Spacing.md),
+        )
+        androidx.compose.material3.FilledTonalIconButton(onClick = onPlus) { GlyphIcon(Glyph.PLUS, contentDescription = "延後 30 分鐘") }
     }
 }

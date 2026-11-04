@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandrebirth.app.domain.Confidence
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.FocusEngine
+import com.islandrebirth.app.domain.FocusRewards
 import com.islandrebirth.app.domain.FocusRules
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
@@ -173,7 +174,12 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         AlertDialog(
             onDismissRequest = { confirmAbandon = false },
             title = { Text("確定要放棄嗎？") },
-            text = { Text("放棄會扣 HP ${HpRules.ABANDON_MIN}～${HpRules.ABANDON_MAX}（越接近完成扣越少），已專注的時間只給一半 XP、不給金幣。\n\n如果是真的有急事，請改用「緊急退出」，不會扣 HP。") },
+            text = {
+                val remaining = FocusRewards.remainingMinutes(FocusEngine.activeMs(session, vm.now()), session.targetMs)
+                Text(
+                    "還剩 $remaining 分鐘。現在放棄會扣 HP ${FocusRewards.abandonHp(remaining)}、金幣 ${FocusRewards.abandonCoins(remaining)}（剩越多扣越多），已專注的時間只給一半 XP。\n\n如果是真的有急事，請改用「緊急退出」，不會扣分。",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { confirmAbandon = false; vm.abandon() }, modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-abandon")) {
                     Text("放棄", color = MaterialTheme.colorScheme.error)

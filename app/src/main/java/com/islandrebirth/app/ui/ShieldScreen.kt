@@ -352,3 +352,55 @@ private fun SeaBand(modifier: Modifier, animate: Boolean) {
         }
     }
 }
+
+/**
+ * Sleep-mode shield: shown over any app opened during the sleep hours. Going back home keeps
+ * tonight's reward; "use anyway" just gives it up (no penalty).
+ */
+@Composable
+fun SleepShieldScreen(
+    appLabel: String,
+    window: String,
+    reward: Int,
+    onHome: () -> Unit,
+    onUseAnyway: () -> Unit,
+) {
+    val reduced = LocalReducedMotion.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(NightTop, NightMid, Color(0xFF0F3D60)))),
+    ) {
+        NightSky(Modifier.fillMaxSize(), animate = !reduced)
+        SeaBand(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp), animate = !reduced)
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.size(96.dp).clip(CircleShape).background(Star.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Text("☾", fontSize = 56.sp, color = Star)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("睡覺時間到了", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            Text("睡眠模式 $window", fontSize = 16.sp, color = Color.White.copy(alpha = 0.8f))
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "今晚都不打開 App，明天起床簽到可以領 $reward 金幣。",
+                fontSize = 16.sp, color = Star, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(32.dp))
+            Button(
+                onClick = onHome,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = IslandColors.Sand, contentColor = Color(0xFF3B2A12)),
+            ) { Text("好，去睡覺", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onUseAnyway) {
+                Text("仍要使用 $appLabel（今晚不領睡眠獎勵）", color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+            }
+        }
+    }
+}

@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LedgerEntity::class,
         InventoryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -26,6 +26,13 @@ abstract class GameDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: GameDatabase? = null
+
+        /** v5 → v6: buff items. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `buffs` TEXT NOT NULL DEFAULT ''")
+            }
+        }
 
         /** v4 → v5: membership, rest-ticket hunger pause, Monday mine, coin boosts. */
         val MIGRATION_4_5 = object : Migration(4, 5) {
@@ -75,7 +82,7 @@ abstract class GameDatabase : RoomDatabase() {
 
         fun get(context: Context): GameDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GameDatabase::class.java, "island.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
                 .also { instance = it }
         }

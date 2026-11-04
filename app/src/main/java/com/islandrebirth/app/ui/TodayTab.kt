@@ -62,11 +62,13 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     ) {
         item { ScreenHeader("今日", d?.today?.format(dayTitle)) }
         if (d == null) return@LazyColumn
+        item(key = "sleep") { SleepRewardCard(vm) }
         item(key = "newbie") { NewbieCard(vm) }
         item(key = "goal") { GoalCard(vm, d) }
         item(key = "streak") { StreakCard(d) }
         item(key = "quests") { QuestsCard(vm, d) }
         item(key = "ad") { AdCard(vm) }
+        item(key = "phase") { DayPhaseCard(vm) }
         item(key = "mine") { MineCard(vm, d.today) }
         item(key = "member-daily") { MemberDailyCard(vm) }
         item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }

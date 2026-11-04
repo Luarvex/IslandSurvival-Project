@@ -1,6 +1,7 @@
 package com.islandrebirth.app.data
 
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.Buffs
 import com.islandrebirth.app.domain.Confidence
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
@@ -38,6 +39,7 @@ fun PlayerEntity.toDomain() = PlayerState(
     mineDate = mineDate.toDate(),
     mineMinutes = mineMinutes,
     coinBoosts = coinBoosts,
+    buffs = Buffs.decode(buffs),
 )
 
 fun PlayerState.toEntity() = PlayerEntity(
@@ -67,6 +69,7 @@ fun PlayerState.toEntity() = PlayerEntity(
     mineDate = mineDate?.toString(),
     mineMinutes = mineMinutes,
     coinBoosts = coinBoosts,
+    buffs = Buffs.encode(buffs),
 )
 
 private fun encodePauses(p: List<PauseInterval>) = p.joinToString(";") { "${it.startWallMs}-${it.endWallMs}" }

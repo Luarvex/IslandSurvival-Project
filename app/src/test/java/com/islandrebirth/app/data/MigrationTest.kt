@@ -74,7 +74,7 @@ class MigrationTest {
         // Opening through Room runs the migration and validates the schema against the entities.
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val db = androidx.room.Room.databaseBuilder(ctx, GameDatabase::class.java, "mig4.db")
-            .addMigrations(GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3, GameDatabase.MIGRATION_3_4, GameDatabase.MIGRATION_4_5)
+            .addMigrations(GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3, GameDatabase.MIGRATION_3_4, GameDatabase.MIGRATION_4_5, GameDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
         kotlinx.coroutines.runBlocking {
@@ -84,6 +84,7 @@ class MigrationTest {
             assertEquals(0L, p.hungerAtMs)
             assertEquals(0L, p.subscriptionUntilMs)
             assertEquals(0, p.coinBoosts)
+            assertEquals("", p.buffs)
             assertEquals(120, p.coins)
             assertEquals(70, p.hp)
             val tiles = db.dao().tiles()

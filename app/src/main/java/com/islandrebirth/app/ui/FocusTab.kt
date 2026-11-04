@@ -170,7 +170,8 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                             HelpText("飢餓：沒在專注時每小時 +${HungerRules.PER_HOUR}，每專注 1 分鐘 −${HungerRules.FEED_PER_MINUTE}；到達上限（Lv1 是 ${HungerRules.max(1)}，每升一級 +10）後每 10 分鐘 HP −${HungerRules.STARVE_HP}")
                             HelpText("暫停：每場最多 ${FocusRules.MAX_PAUSES} 次、合計 ${FocusRules.PAUSE_BUDGET_MS / 60_000} 分鐘，超過自動繼續")
                             HelpText("沒開封鎖模式時，封印 App 連續使用超過 ${ViolationJudge.GRACE_MS / 1000} 秒算違規：第 1 次 HP −${HpRules.violationCost(1)}、第 2 次 −${HpRules.violationCost(2)}（每場最多計 ${EconomyRules.MAX_PENALIZED_VIOLATIONS} 次）")
-                            HelpText("放棄：HP −${HpRules.ABANDON_MIN}～−${HpRules.ABANDON_MAX}（越接近完成扣越少），已專注時間給一半 XP；緊急退出：不扣 HP、不給獎勵，每天 ${EconomyRules.EMERGENCY_PER_DAY} 次")
+                            HelpText("專注越久獎勵越多：完成時 XP、金幣、HP 回復 ×(1 + 分鐘 ÷ 120)，25 分 ×1.2、60 分 ×1.5、120 分 ×2")
+                            HelpText("放棄：剩越多扣越多，HP −(5 + 剩餘分鐘 ÷ 2)（最多 −40）、金幣 −剩餘分鐘 × 1.5，已專注時間給一半 XP；緊急退出：不扣、不給獎勵，每天 ${EconomyRules.EMERGENCY_PER_DAY} 次")
                         }
                     }
                 }

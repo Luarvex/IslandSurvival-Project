@@ -33,7 +33,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.DayPhase
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.IslandRules
@@ -146,6 +148,8 @@ fun IsoIslandView(
     camera: IsoCameraState = rememberIsoCamera(),
     /** Tiles a wildfire just burned: the fire sweeps across them once, then [onFireDone]. */
     fire: Set<Tile>? = null,
+    /** Time of day: tints the map; lamps glow after dark. */
+    phase: DayPhase = DayPhase.DAY,
     onFireDone: () -> Unit = {},
 ) {
     val size = camera.viewport
@@ -257,6 +261,39 @@ fun IsoIslandView(
                 drawDiamond(geo.center(h.x, h.y, geo.ownedElev), geo.w, Color(0xFFFFEB3B).copy(alpha = pulse), stroke = 3f / scale)
             }
             drawHpEffects(geo, buildings, sorted, hp, maxHp, t)
+        }
+        // Day and night: tint the whole view, then let the lamps glow through the dark.
+        val tint = when (phase) {
+            DayPhase.LATE_NIGHT -> Color(0xFF0A1633) to 0.45f
+            DayPhase.NIGHT -> Color(0xFF14204A) to 0.32f
+            DayPhase.DUSK -> Color(0xFFFF8A3D) to 0.14f
+            DayPhase.DAWN -> Color(0xFFFFB3C7) to 0.08f
+            DayPhase.DAY -> null
+        }
+        tint?.let { (c, a) -> drawRect(c, alpha = a) }
+        if (phase == DayPhase.NIGHT || phase == DayPhase.LATE_NIGHT || phase == DayPhase.DUSK) {
+            val glowAlpha = if (phase == DayPhase.DUSK) 0.25f else 0.45f
+            withTransform({
+                translate(pan.x, pan.y)
+                scale(scale, scale, pivot = Offset.Zero)
+            }) {
+                for (b in buildings) {
+                    if (BuildingCategory.of(b.type) != BuildingCategory.LIGHT) continue
+                    val c = geo.center(b.x, b.y, geo.ownedElev)
+                    val flicker = 0.85f + 0.15f * (if (((t * 3 + b.x * 0.37f) % 1f) > 0.5f) 1f else 0f)
+                    drawCircle(Color(0xFFFFE08A), radius = geo.w * 0.7f, center = Offset(c.x, c.y - geo.w * 0.45f), alpha = glowAlpha * 0.35f * flicker)
+                    drawCircle(Color(0xFFFFF4C2), radius = geo.w * 0.35f, center = Offset(c.x, c.y - geo.w * 0.5f), alpha = glowAlpha * 0.6f * flicker)
+                }
+            }
+        }
+        if (phase == DayPhase.LATE_NIGHT || phase == DayPhase.NIGHT) {
+            val px = size.width / 96f
+            for (i in 0 until 30) {
+                val x = (i * 61 % 97) / 97f * size.width
+                val y = (i * 29 % 41) / 41f * size.height * 0.35f
+                val tw = if (((t * 2 + i * 0.13f) % 1f) > 0.5f) 0.9f else 0.4f
+                drawRect(Color(0xFFFFF4C2), Offset(x, y), Size(px * 0.8f, px * 0.8f), alpha = tw)
+            }
         }
         if (fire != null && fireP < 1f) {
             // The whole view glows orange while the island burns.

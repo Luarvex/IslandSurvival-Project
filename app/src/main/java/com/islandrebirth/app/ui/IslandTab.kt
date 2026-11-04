@@ -37,6 +37,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
@@ -77,6 +80,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val maxHp = HpRules.max(level)
     val starving = HungerRules.starving(p.hunger, level)
     val camera = rememberIsoCamera()
+    var phase by remember { mutableStateOf(vm.dayPhase()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            phase = vm.dayPhase()
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     val reduced = LocalReducedMotion.current
     val sheetIn = if (reduced) EnterTransition.None else slideInVertically { it } + fadeIn()
     val sheetOut = if (reduced) ExitTransition.None else slideOutVertically { it } + fadeOut()
@@ -99,6 +109,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             animate = !reduced,
             camera = camera,
             fire = vm.pendingFire,
+            phase = phase,
             onFireDone = { vm.pendingFire = null },
             modifier = Modifier.fillMaxSize().testTag("island-map"),
         )
@@ -171,7 +182,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                StatPill(Badge.COIN, "${p.coins}", "金幣", container = game.mapScrim, content = Color.White)
+                StatPill(Badge.COIN, formatAmount(p.coins), "金幣", container = game.mapScrim, content = Color.White)
                 StatPill(
                     Badge.DIAMOND, "${p.diamonds}", "鑽石，點一下開啟鑽石商店",
                     modifier = Modifier.clickable(onClick = vm::openDiamondShop).testTag("pill-diamonds"),
@@ -179,6 +190,14 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 )
                 StatPill(Badge.FLAG, "${p.flags}", "開拓旗", container = game.mapScrim, content = Color.White)
                 StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0}", "連續天數", container = game.mapScrim, content = Color.White)
+                Surface(color = game.mapScrim, shape = RoundedCornerShape(50), modifier = Modifier.testTag("day-phase")) {
+                    Text(
+                        phase.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
+                    )
+                }
             }
             when {
                 p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或用土地營養劑、在建造模式花鑽石修復")

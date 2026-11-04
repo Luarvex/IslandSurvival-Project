@@ -39,10 +39,12 @@ import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusRules
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.SleepRules
 import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.ui.IslandTheme
 import com.islandrebirth.app.ui.ShieldScreen
 import com.islandrebirth.app.ui.ShieldUiState
+import com.islandrebirth.app.ui.SleepShieldScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -160,13 +162,24 @@ class ShieldOverlay(private val service: AccessibilityService, private val scope
     private var root: FrameLayout? = null
     private var owner: OverlayOwner? = null
     private var uiState by mutableStateOf<ShieldUiState?>(null)
+    /** Showing the sleep-mode shield instead of the focus one. */
+    private var sleepMode by mutableStateOf(false)
 
     var shownFor: String? = null
         private set
 
     val isShowing: Boolean get() = root != null
 
+    /** Sleep mode: any app opened during the sleep hours gets this shield. */
+    fun showSleep(pkg: String) {
+        sleepMode = true
+        uiState = baseState(pkg)
+        shownFor = pkg
+        if (root == null) attach()
+    }
+
     fun show(pkg: String) {
+        sleepMode = false
         uiState = baseState(pkg)
         shownFor = pkg
         if (root == null) attach()
@@ -219,19 +232,37 @@ class ShieldOverlay(private val service: AccessibilityService, private val scope
             setContent {
                 IslandTheme {
                     val s = uiState
-                    LaunchedEffect(Unit) {
+                    val asleep = sleepMode
+                    LaunchedEffect(asleep) {
                         while (true) {
-                            val st = BlockStateStore(service).read()
-                            val now = AndroidTimeSource(service).now()
-                            if (!BlockPolicy.isActive(st, now)) {
-                                hide()
-                                break
+                            if (asleep) {
+                                val sleep = SleepStore(service)
+                                if (!SleepMode.asleepNow(sleep) || sleep.bypassUntilMs > System.currentTimeMillis()) {
+                                    hide()
+                                    break
+                                }
+                            } else {
+                                val st = BlockStateStore(service).read()
+                                val now = AndroidTimeSource(service).now()
+                                if (!BlockPolicy.isActive(st, now)) {
+                                    hide()
+                                    break
+                                }
+                                uiState = uiState?.copy(focusRemainingMs = BlockPolicy.focusRemainingMs(st, now))
                             }
-                            uiState = uiState?.copy(focusRemainingMs = BlockPolicy.focusRemainingMs(st, now))
                             delay(500)
                         }
                     }
-                    if (s != null) {
+                    if (s != null && asleep) {
+                        val sleep = SleepStore(service)
+                        SleepShieldScreen(
+                            appLabel = s.appLabel,
+                            window = "${SleepRules.format(sleep.startMin)}–${SleepRules.format(sleep.endMin)}",
+                            reward = SleepMode.claimableNight(sleep).let { SleepRules.reward(sleep.startMin, sleep.endMin, it.streakBefore) },
+                            onHome = ::closeApp,
+                            onUseAnyway = ::sleepBypass,
+                        )
+                    } else if (s != null) {
                         ShieldScreen(
                             state = s,
                             onClose = ::closeApp,
@@ -265,6 +296,12 @@ class ShieldOverlay(private val service: AccessibilityService, private val scope
         } catch (_: RuntimeException) {
             o.stop()
         }
+    }
+
+    private fun sleepBypass() {
+        SleepMode.bypass(SleepStore(service))
+        hide()
+        Toast.makeText(service, "今晚的睡眠獎勵取消了，${SleepRules.BYPASS_MINUTES} 分鐘內可以使用手機", Toast.LENGTH_SHORT).show()
     }
 
     private fun closeApp() {
@@ -318,6 +355,13 @@ class AppBlockerService : AccessibilityService() {
             return
         }
         if (isTransientSystemWindow(pkg)) return
+
+        // Sleep mode first: during the sleep hours every app (except phone, clock, home, settings) is shielded.
+        val sleep = SleepStore(this)
+        if (SleepMode.shouldBlock(this, sleep, pkg)) {
+            overlay.showSleep(pkg)
+            return
+        }
 
         val state = store.read()
         val now = time.now()

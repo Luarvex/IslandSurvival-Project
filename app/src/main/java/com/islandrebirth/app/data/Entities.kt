@@ -38,6 +38,8 @@ data class PlayerEntity(
     val mineDate: String? = null,
     @ColumnInfo(defaultValue = "0") val mineMinutes: Int = 0,
     @ColumnInfo(defaultValue = "0") val coinBoosts: Int = 0,
+    // v6: buff items
+    @ColumnInfo(defaultValue = "") val buffs: String = "",
 )
 
 @Entity(tableName = "focus_session", indices = [Index("status")])

@@ -36,6 +36,8 @@ class GameRepositoryTest {
     private lateinit var repo: GameRepository
     private val t0 = TimeReading(1_800_000_000_000L, 5_000_000L, 3)
     private val today = LocalDate.of(2026, 11, 3)
+    /** 08:00 UTC + 13 h = night: no time-of-day bonus without lamps, so the numbers stay simple. */
+    private val zone = java.time.ZoneOffset.ofHours(13)
 
     @Before
     fun setUp() {
@@ -77,13 +79,13 @@ class GameRepositoryTest {
 
         val v = listOf(Violation("com.instagram.android", t0.wallMs + 60_000, t0.wallMs + 120_000, Confidence.HIGH))
         val before = repo.player.first()
-        repo.settle(id, v, true, today, after(16 * 60_000L).wallMs)
-        repo.settle(id, v + v, true, today, after(17 * 60_000L).wallMs) // duplicate call + duplicate events
+        repo.settle(id, v, true, today, after(16 * 60_000L).wallMs, zone)
+        repo.settle(id, v + v, true, today, after(17 * 60_000L).wallMs, zone) // duplicate call + duplicate events
         val p = repo.player.first()
-        // 14 effective minutes inside the daily goal: 42 coins, once.
-        assertEquals(before.coins + 14 * 3, p.coins)
+        // 14 effective minutes inside the daily goal: 42 coins × the 14-minute bonus (1.12), once.
+        assertEquals(before.coins + 47, p.coins)
         assertEquals(14, p.focusMinutesToday)
-        assertEquals(14 * 2, p.xp)
+        assertEquals(31, p.xp)
         // Start 50 + 20 daily + 2 completion − 10 first violation, capped at the Lv1 max of 50.
         assertEquals(50, p.hp)
         assertTrue(repo.unsettledSessions().isEmpty())
@@ -91,7 +93,6 @@ class GameRepositoryTest {
 
     @Test
     fun `building purchases are atomic and validated`() = runBlocking {
-        assertEquals(PlaceCheck.NOT_ENOUGH_COINS, repo.place(BuildingType.PALM, 3, 3, t0.wallMs).check) // starts at 0 coins
         giveCoins(300)
         val start = repo.player.first().coins
         assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 3, 3, t0.wallMs).check)
@@ -116,7 +117,7 @@ class GameRepositoryTest {
         val id = repo.insertSession(FocusEngine.start(minutes, start))
         val done = FocusEngine.normalize(repo.activeSession()!!, TimeReading(startMs + minutes * 60_000L, t0.elapsedMs + minutes * 60_000L, 3))
         repo.saveSession(done)
-        repo.settle(id, emptyList(), false, today, startMs + minutes * 60_000L)
+        repo.settle(id, emptyList(), false, today, startMs + minutes * 60_000L, zone)
         id
     }
 

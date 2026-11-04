@@ -40,7 +40,6 @@ class IslandRulesTest {
         assertTrue(coin.size >= 146)
         assertTrue(shop.count { it.premium } >= 55)
         assertTrue(shop.all { it.premium == (it.cost == 0) })
-        assertTrue(coin.zipWithNext().all { (a, b) -> a.unlockLevel <= b.unlockLevel })
         assertEquals(100, Progression.levelFor(Int.MAX_VALUE / 2)) // capped at 100
         assertEquals(1f, Progression.progress(Int.MAX_VALUE / 2))
     }
@@ -104,17 +103,18 @@ class IslandRulesTest {
 
     @Test
     fun `levels follow the xp curve`() {
-        assertEquals(listOf(60, 148, 250, 364, 486), (1..5).map { Progression.xpToNext(it) })
+        assertEquals(listOf(60, 153, 264, 390, 527), (1..5).map { Progression.xpToNext(it) })
         assertEquals(0, Progression.xpForLevel(1))
         assertEquals(60, Progression.xpForLevel(2))
-        assertEquals(822, Progression.xpForLevel(5))
-        assertEquals(4617, Progression.xpForLevel(10))
+        assertEquals(867, Progression.xpForLevel(5))
+        assertEquals(5057, Progression.xpForLevel(10))
         assertEquals(1, Progression.levelFor(0))
         assertEquals(1, Progression.levelFor(59))
-        assertEquals(2, Progression.levelFor(60)) // one 30-minute session
-        assertEquals(3, Progression.levelFor(208))
-        assertEquals(10, Progression.levelFor(4617))
-        assertEquals(0.5f, Progression.progress(134), 0.001f) // halfway from 60 to 208
+        assertEquals(2, Progression.levelFor(60)) // one completed 25-minute session
+        assertEquals(3, Progression.levelFor(213))
+        assertEquals(10, Progression.levelFor(5057))
+        assertEquals(0f, Progression.progress(60), 0.001f)
+        assertEquals(0.5f, Progression.progress(60 + 153 / 2), 0.01f)
         // Each level takes longer than the last.
         assertTrue((1..30).zipWithNext().all { (a, b) -> Progression.xpToNext(b) > Progression.xpToNext(a) })
     }

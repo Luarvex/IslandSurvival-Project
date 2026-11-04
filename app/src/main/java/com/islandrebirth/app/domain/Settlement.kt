@@ -5,8 +5,7 @@ import kotlin.random.Random
 
 /** Tunable starting values. All of them are guesses to be adjusted through playtesting. */
 object EconomyRules {
-    /** New islands start with no coins: the first focus session pays for the first building. */
-    const val START_COINS = 0
+    const val START_COINS = 50
     /** Diamonds come only from the Monday mine (and purchases), not from levelling up. */
     const val START_DIAMONDS = 0
     // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).
@@ -43,10 +42,8 @@ object Wildfire {
 object HpRules {
     /** +1 HP per this many focused minutes, before the comeback bonus. */
     const val MINUTES_PER_HP = 5
-    const val HEAL_BASE_MAX = 12
+    const val HEAL_BASE_MAX = 30
     const val VIOLATION_STEP = 10
-    const val ABANDON_MIN = 5
-    const val ABANDON_MAX = 15
 
     /** Max HP for a level: 50 at Lv1, +1 per level. */
     fun max(level: Int): Int =
@@ -59,8 +56,12 @@ object HpRules {
     fun comebackMultiplier(hp: Int, max: Int = EconomyRules.HP_MAX_START): Double =
         1.0 + (max - hp).coerceIn(0, max) / max.toDouble()
 
+    /**
+     * +1 HP per 5 focused minutes, times the session-length bonus (longer sessions heal more
+     * than linearly; capped at +30), times the comeback bonus when HP is low.
+     */
     fun completionHeal(focusedMinutes: Int, hp: Int, max: Int = EconomyRules.HP_MAX_START): Int {
-        val base = (focusedMinutes / MINUTES_PER_HP).coerceIn(0, HEAL_BASE_MAX)
+        val base = FocusRewards.boosted(focusedMinutes / MINUTES_PER_HP, focusedMinutes).coerceIn(0, HEAL_BASE_MAX)
         return Math.round(base * comebackMultiplier(hp, max)).toInt()
     }
 
@@ -70,11 +71,6 @@ object HpRules {
     /** Total HP lost for [count] violations in one session: −10, −30, ... */
     fun violationPenalty(count: Int): Int = -(1..count).sumOf { violationCost(it) }
 
-    /** −15 when giving up right away, down to −5 just before the end. */
-    fun abandonPenalty(activeMs: Long, targetMs: Long): Int {
-        val done = if (targetMs <= 0) 0.0 else (activeMs.toDouble() / targetMs).coerceIn(0.0, 1.0)
-        return -Math.round(ABANDON_MAX - (ABANDON_MAX - ABANDON_MIN) * done).toInt()
-    }
 }
 
 data class PlayerState(
@@ -106,7 +102,11 @@ data class PlayerState(
     val mineMinutes: Int = 0,
     /** Charges from 雙倍金幣券: the next completed sessions pay double coins. */
     val coinBoosts: Int = 0,
+    /** Active buff items (time-limited or charge-based). */
+    val buffs: Map<BuffType, BuffState> = emptyMap(),
 ) {
+    fun buff(type: BuffType, nowMs: Long): Boolean = Buffs.active(buffs, type, nowMs)
+
     fun subscribed(nowMs: Long): Boolean = Subscription.active(subscriptionUntilMs, nowMs)
 
     fun mineMinutesOn(day: LocalDate): Int = if (mineDate == day) mineMinutes else 0
@@ -165,6 +165,7 @@ data class SettlementResult(
     /** A fire charm saved the island from the wildfire (the caller removes one from the bag). */
     val charmUsed: Boolean = false,
     val mineLayers: Int = 0,
+    val phase: DayPhase = DayPhase.DAY,
 )
 
 object Settlement {
@@ -180,6 +181,9 @@ object Settlement {
         intactTiles: List<Tile>,
         random: Random,
         hasFireCharm: Boolean = false,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        /** Light buildings on the island (the night bonus). */
+        lights: Int = 0,
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -188,6 +192,8 @@ object Settlement {
         val subscribed = p.subscribed(nowMs)
         val levelBefore = Progression.levelFor(p.xp)
         val maxHp = HpRules.max(levelBefore)
+        val phase = DayPhase.at(session.wallStartMs, zone)
+        val completed = session.status == FocusStatus.COMPLETED
 
         // The usage window is in wall time: unusable if the clock was changed mid-session.
         val windowReliable = monitoringAvailable && !session.clockChanged
@@ -209,7 +215,10 @@ object Settlement {
         if (hungerState.updatedAtMs < sessionEnd) hungerState = hungerState.copy(updatedAtMs = sessionEnd)
         val fed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
         val hungerBeforeFeed = hungerState.hunger
-        if (fed) hungerState = HungerRules.feed(hungerState, effectiveMinutes)
+        if (fed) {
+            val feedMinutes = if (phase == DayPhase.DAY) effectiveMinutes * 3 / 2 else effectiveMinutes
+            hungerState = HungerRules.feed(hungerState, feedMinutes)
+        }
         val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed)
         p = p.copy(hunger = afterSession.state)
         val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
@@ -231,8 +240,9 @@ object Settlement {
             val before = p.focusMinutesToday
             val goal = p.dailyGoalMinutes
             val r = DailyRules.focusReward(before, minutes, goal)
-            xp += r.xp
-            coins += r.coins
+            // Completed sessions earn the length bonus: the longer the session, the more per minute.
+            xp += if (completed) FocusRewards.boosted(r.xp, minutes) else r.xp
+            coins += if (completed) FocusRewards.boosted(r.coins, minutes) else r.coins
             if (r.farOver) {
                 notes += "今天已專注超過目標兩倍：不再給金幣、XP 減半。好好休息，明天再來收成！"
             } else if (r.overGoal) {
@@ -258,8 +268,18 @@ object Settlement {
                     p = p.copy(lastDailyBonusDate = today)
                     notes += "今日首次完成：HP +$bonus（HP 上限 $maxHp）"
                 }
-                val heal = HpRules.completionHeal(effectiveMinutes, p.hp, maxHp)
+                var heal = HpRules.completionHeal(effectiveMinutes, p.hp, maxHp)
+                if (phase == DayPhase.LATE_NIGHT && heal > 0) {
+                    heal = heal * 3 / 2
+                    notes += "${phase.effect}"
+                }
+                if (heal > 0 && p.buff(BuffType.VITALITY_DEW, nowMs)) {
+                    heal *= 2
+                    p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.VITALITY_DEW))
+                    notes += "回春露：HP 回復 ×2"
+                }
                 hp += heal
+                if (effectiveMinutes >= 45) notes += "長時間專注加成：獎勵 ×${Math.round(FocusRewards.lengthMultiplier(effectiveMinutes) * 100) / 100.0}"
                 val boost = HpRules.comebackMultiplier(p.hp, maxHp)
                 if (heal > 0 && boost >= 1.3) {
                     notes += "HP 偏低，專注回復加成 ×${Math.round(boost * 10) / 10.0}"
@@ -267,7 +287,9 @@ object Settlement {
                 if (trustworthy) {
                     penalized = violations.filter { it.confidence == Confidence.HIGH }
                         .take(R.MAX_PENALIZED_VIOLATIONS)
-                    hp += HpRules.violationPenalty(penalized.size)
+                    val shielded = p.buff(BuffType.GUARD_SHIELD, nowMs)
+                    hp += HpRules.violationPenalty(penalized.size).let { if (shielded) it / 2 else it }
+                    if (shielded && penalized.isNotEmpty()) notes += "守護盾：違規扣血減半"
                     if (penalized.size >= 2) notes += "同一場違規越多扣越重：第 2 次扣 ${HpRules.violationCost(2)}"
                 }
                 damagedTiles.firstOrNull()?.let {
@@ -283,9 +305,14 @@ object Settlement {
 
             FocusStatus.ABANDONED -> {
                 xp = effectiveMinutes
-                val cost = HpRules.abandonPenalty(activeMs, session.targetMs)
-                hp += cost
-                notes += "主動放棄：已專注的時間給一半 XP，不給金幣，HP $cost（越接近完成扣越少）"
+                val remaining = FocusRewards.remainingMinutes(activeMs, session.targetMs)
+                val grit = p.buff(BuffType.GRIT_BADGE, nowMs)
+                val hpCost = FocusRewards.abandonHp(remaining).let { if (grit) it / 2 else it }
+                val coinCost = FocusRewards.abandonCoins(remaining).let { if (grit) it / 2 else it }.coerceAtMost(p.coins)
+                hp -= hpCost
+                coins -= coinCost
+                notes += "主動放棄（還剩 $remaining 分鐘）：已專注的時間給一半 XP，HP −$hpCost、金幣 −$coinCost。剩越多扣越多"
+                if (grit) notes += "堅毅徽章：放棄扣分減半"
             }
 
             FocusStatus.EMERGENCY -> {
@@ -296,6 +323,35 @@ object Settlement {
             FocusStatus.RUNNING, FocusStatus.PAUSED -> error("unreachable")
         }
 
+        // Time of day and buff items.
+        if (fed && (xp > 0 || coins > 0)) {
+            when (phase) {
+                DayPhase.DAWN -> { xp = xp * 6 / 5; notes += phase.effect }
+                DayPhase.DUSK -> { coins = coins * 11 / 10; notes += phase.effect }
+                DayPhase.NIGHT -> {
+                    val bonus = DayPhase.lightBonusPercent(lights)
+                    if (bonus > 0) {
+                        coins = coins * (100 + bonus) / 100
+                        notes += "燈火通明：$lights 座燈飾，金幣 +$bonus%"
+                    }
+                }
+                else -> Unit
+            }
+            if (p.buff(BuffType.XP_BOOK, nowMs)) {
+                xp *= 2
+                p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.XP_BOOK))
+                notes += "經驗之書：XP ×2"
+            }
+            if (p.buff(BuffType.FOCUS_TEA, nowMs)) {
+                xp = xp * 3 / 2
+                p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.FOCUS_TEA))
+                notes += "專注之茶：XP +50%"
+            }
+            if (p.buff(BuffType.COIN_MAGNET, nowMs)) {
+                coins = coins * 3 / 2
+                notes += "金幣磁鐵：金幣 +50%"
+            }
+        }
         if (fed && subscribed && (xp > 0 || coins > 0)) {
             xp += xp * Subscription.FOCUS_BONUS_PERCENT / 100
             coins += coins * Subscription.FOCUS_BONUS_PERCENT / 100
@@ -312,9 +368,15 @@ object Settlement {
         var mineLayers = 0
         if (fed && MineRules.isOpen(today) && effectiveMinutes > 0) {
             val dig = MineRules.dig(p.mineMinutesOn(today), effectiveMinutes, subscribed)
-            p = p.copy(mineDate = today, mineMinutes = dig.minutesToday, diamonds = p.diamonds + dig.diamonds)
+            var found = dig.diamonds
+            if (found > 0 && p.buff(BuffType.MINER_LAMP, nowMs)) {
+                found = found * 3 / 2
+                p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.MINER_LAMP))
+                notes += "礦工頭燈：鑽石 ×1.5"
+            }
+            p = p.copy(mineDate = today, mineMinutes = dig.minutesToday, diamonds = p.diamonds + found)
             coins += dig.coins
-            mineDiamonds = dig.diamonds
+            mineDiamonds = found
             mineLayers = dig.newLayers
             if (dig.newLayers > 0) {
                 notes += "星期一礦坑挖到第 ${MineRules.layers(dig.minutesToday)} 層：鑽石 +${dig.diamonds}、金幣 +${dig.coins}"
@@ -352,7 +414,7 @@ object Settlement {
             }
         }
         val hpDelta = newHp - p.hp
-        p = p.copy(xp = p.xp + xp, coins = p.coins + coins, hp = newHp)
+        p = p.copy(xp = p.xp + xp, coins = (p.coins + coins).coerceAtLeast(0), hp = newHp, buffs = Buffs.prune(p.buffs, nowMs))
 
         val levelAfter = Progression.levelFor(p.xp)
         if (levelAfter > levelBefore) {
@@ -388,6 +450,7 @@ object Settlement {
             hungerHpLoss = hungerHpLoss,
             charmUsed = charmUsed,
             mineLayers = mineLayers,
+            phase = phase,
         )
     }
 }

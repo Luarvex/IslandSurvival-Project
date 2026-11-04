@@ -126,6 +126,8 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 )
                 if (vm.sleepEnabled && !vm.blockerEnabled) {
                     HelpText("封鎖模式還沒開啟，睡眠模式擋不了 App。請到下方開啟。", color = error)
+                } else if (vm.sleepEnabled && !vm.blockerPlan.accessibilityReady) {
+                    HelpText("懸浮窗守護只在專注時執行；睡眠模式要靠無障礙服務才擋得住 App。", color = error)
                 }
             }
         }
@@ -161,29 +163,21 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         item(key = "blocking") {
             AppCard {
                 SectionTitle("封鎖與監測")
-                ListRow(
-                    title = "封鎖模式（無障礙）",
-                    supporting = if (vm.blockerEnabled) "已開啟" else "未開啟：封印的 App 仍打得開",
-                    glyph = Glyph.SHIELD,
-                    glyphTint = if (vm.blockerEnabled) success else error,
-                    trailing = {
-                        TextButton(onClick = { context.startActivity(vm.blockerSettingsIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
-                            Text(if (vm.blockerEnabled) "管理" else "開啟")
-                        }
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ListRow(
-                    title = "使用情況存取",
-                    supporting = if (vm.hasUsageAccess) "已授權：沒開封鎖時用來檢查違規" else "未授權：不偵測、不扣 HP",
-                    glyph = Glyph.EYE,
-                    glyphTint = if (vm.hasUsageAccess) success else MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailing = {
-                        TextButton(onClick = { context.startActivity(vm.usageSettingsIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
-                            Text(if (vm.hasUsageAccess) "管理" else "開啟")
-                        }
-                    },
-                )
+                BlockerSetupContent(vm)
+                if (vm.blockerPlan.steps.none { it.first == com.islandrebirth.app.domain.BlockerStep.USAGE_ACCESS }) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ListRow(
+                        title = "使用情況存取",
+                        supporting = if (vm.hasUsageAccess) "已授權：沒開封鎖時用來檢查違規" else "未授權：不偵測、不扣 HP",
+                        glyph = Glyph.EYE,
+                        glyphTint = if (vm.hasUsageAccess) success else MaterialTheme.colorScheme.onSurfaceVariant,
+                        trailing = {
+                            TextButton(onClick = { context.startActivity(vm.usageSettingsIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
+                                Text(if (vm.hasUsageAccess) "管理" else "開啟")
+                            }
+                        },
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ListRow(
                     title = "完成提醒通知",

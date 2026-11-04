@@ -10,6 +10,13 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Overlay guard (for skins such as ColorOS that stop accessibility services): draws the
+         shield over a sealed app and runs as a foreground service only during focus sessions. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Only launcher apps are visible, so we don't need QUERY_ALL_PACKAGES. -->
     <queries>
         <intent>
@@ -40,6 +47,16 @@
         <receiver
             android:name=".platform.FocusAlarmReceiver"
             android:exported="false" />
+
+        <!-- Fallback blocker: watches the foreground app (usage access) during a focus session. -->
+        <service
+            android:name=".platform.FocusGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Blocks apps the user sealed while a focus session they started is running" />
+        </service>
 
         <!-- Optional blocker. Reads only which app comes to the foreground; never window content. -->
         <service

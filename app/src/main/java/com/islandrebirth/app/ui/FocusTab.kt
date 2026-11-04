@@ -119,16 +119,19 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 AppCard {
                     ListRow(
                         title = if (vm.blockerEnabled) "封鎖模式：已開啟" else "封鎖模式：未開啟",
-                        supporting = if (vm.blockerEnabled) "專注中打開封印的 App 會看到封印畫面"
+                        supporting = if (vm.blockerEnabled) "${vm.blockerPlan.summary}：專注中打開封印的 App 會看到封印畫面"
+                        else if (!vm.blockerPlan.rom.accessibilityReliable) "${vm.blockerPlan.rom.label} 可能會攔截無障礙服務，請設定懸浮窗守護"
                         else "沒開啟時封印的 App 仍打得開，只會在結束時檢查",
                         glyph = Glyph.SHIELD,
                         glyphTint = if (vm.blockerEnabled) LocalGameTokens.current.success else MaterialTheme.colorScheme.error,
                     )
                     if (!vm.blockerEnabled) {
+                        // Skins that stop accessibility services need the overlay guard: set it up in settings.
+                        val guardFirst = !vm.blockerPlan.rom.accessibilityReliable || vm.blockerPlan.mode == com.islandrebirth.app.domain.BlockerMode.OVERLAY
                         Button(
-                            onClick = { showBlockerInfo = true },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
-                        ) { Text("開啟封鎖模式") }
+                            onClick = { if (guardFirst) vm.selectTab(Tab.SETTINGS) else showBlockerInfo = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("btn-blocker-setup"),
+                        ) { Text(if (guardFirst) "設定封鎖方式" else "開啟封鎖模式") }
                     }
                     if (!vm.canNotify) {
                         ListRow(

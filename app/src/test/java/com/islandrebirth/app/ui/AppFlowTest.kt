@@ -133,6 +133,19 @@ class AppFlowTest : FlowTestBase("") {
         waitText("外觀與音效")
         shot("9_settings")
 
+        // Blocking method: switching to the overlay guard lists what it needs.
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-setup"))
+        waitText("這支手機：")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-mode-OVERLAY"))
+        rule.onNodeWithTag("blocker-mode-OVERLAY").performClick()
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-step-OVERLAY"))
+        waitText("顯示在其他應用程式上層（懸浮窗）")
+        waitText("尚未設定完成")
+        shot("9f_settings_blocker_overlay")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-mode-AUTO"))
+        rule.onNodeWithTag("blocker-mode-AUTO").performClick()
+        waitTag("blocker-step-ACCESSIBILITY")
+
         // Test tools: type a level and apply it.
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("apply-level"))
         rule.onNodeWithTag("level-value").performTextReplacement("12")

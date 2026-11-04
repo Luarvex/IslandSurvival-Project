@@ -95,7 +95,9 @@ object FocusSync {
         } else {
             FocusNotifications.cancelCompletion(context)
         }
-        BlockStateStore(context).write(BlockState.from(session, blocked, now))
+        val state = BlockState.from(session, blocked, now)
+        BlockStateStore(context).write(state)
+        FocusGuard.sync(context, state != null)
     }
 
     /** Pause requested from the shield. Returns false when no pause is left. */
@@ -154,10 +156,25 @@ private class OverlayOwner : SavedStateRegistryOwner {
 }
 
 /**
- * Full-screen shield drawn over a sealed app (TYPE_ACCESSIBILITY_OVERLAY: no extra
- * "display over other apps" permission needed). It never closes the app by itself.
+ * Full-screen shield drawn over a sealed app. It never closes the app by itself.
+ *
+ * The accessibility service draws it as TYPE_ACCESSIBILITY_OVERLAY (no extra permission); the
+ * overlay guard ([FocusGuardService]) draws it as TYPE_APPLICATION_OVERLAY, which needs the
+ * "display over other apps" permission. [goHome] leaves the sealed app the way each one can.
  */
-class ShieldOverlay(private val service: AccessibilityService, private val scope: CoroutineScope) {
+class ShieldOverlay(
+    private val service: Context,
+    private val scope: CoroutineScope,
+    private val windowType: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    private val goHome: () -> Unit,
+) {
+    companion object {
+        private val showing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<ShieldOverlay, Boolean>())
+
+        /** Some other shield (the accessibility one, or the guard's) is on screen right now. */
+        fun othersShowing(me: ShieldOverlay): Boolean = showing.any { it !== me }
+    }
+
     private val wm = service.getSystemService(WindowManager::class.java)
     private var root: FrameLayout? = null
     private var owner: OverlayOwner? = null
@@ -196,6 +213,7 @@ class ShieldOverlay(private val service: AccessibilityService, private val scope
         root = null
         owner = null
         shownFor = null
+        showing.remove(this)
     }
 
     private fun baseState(pkg: String): ShieldUiState {
@@ -278,7 +296,7 @@ class ShieldOverlay(private val service: AccessibilityService, private val scope
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            windowType,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -293,6 +311,7 @@ class ShieldOverlay(private val service: AccessibilityService, private val scope
             wm.addView(frame, params)
             root = frame
             owner = o
+            showing.add(this)
         } catch (_: RuntimeException) {
             o.stop()
         }
@@ -306,7 +325,7 @@ class ShieldOverlay(private val service: AccessibilityService, private val scope
 
     private fun closeApp() {
         hide()
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        goHome()
     }
 
     private fun openIsland() {
@@ -341,7 +360,18 @@ class AppBlockerService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { BlockStateStore(this) }
     private val time by lazy { AndroidTimeSource(this) }
-    internal val overlay by lazy { ShieldOverlay(this, scope) }
+    internal val overlay by lazy { ShieldOverlay(this, scope) { performGlobalAction(GLOBAL_ACTION_HOME) } }
+
+    companion object {
+        /** The system has this service bound right now (ColorOS and others may silently unbind it). */
+        @Volatile var connected = false
+            private set
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        connected = true
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -381,11 +411,30 @@ class AppBlockerService : AccessibilityService() {
         return ime != null && ime.substringBefore('/') == pkg
     }
 
-    private fun logBlocked(sessionId: Long, pkg: String, atMs: Long) {
-        val ctx = applicationContext
+    private fun logBlocked(sessionId: Long, pkg: String, atMs: Long) = BlockLog.blocked(applicationContext, scope, sessionId, pkg, atMs)
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        connected = false
+        overlay.hide()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        connected = false
+        overlay.hide()
+        scope.cancel()
+        super.onDestroy()
+    }
+}
+
+/** Records "the shield stopped a sealed app" for the session report (both shields use it). */
+object BlockLog {
+    fun blocked(context: Context, scope: CoroutineScope, sessionId: Long, pkg: String, atMs: Long) {
         scope.launch(Dispatchers.IO) {
             runCatching {
-                GameDatabase.get(ctx).dao().insertEvent(
+                GameDatabase.get(context).dao().insertEvent(
                     FocusEventEntity(
                         sessionId = sessionId, type = "BLOCKED", packageName = pkg,
                         startMs = atMs, endMs = atMs, confidence = "HIGH",
@@ -393,18 +442,5 @@ class AppBlockerService : AccessibilityService() {
                 )
             }
         }
-    }
-
-    override fun onInterrupt() = Unit
-
-    override fun onUnbind(intent: Intent?): Boolean {
-        overlay.hide()
-        return super.onUnbind(intent)
-    }
-
-    override fun onDestroy() {
-        overlay.hide()
-        scope.cancel()
-        super.onDestroy()
     }
 }

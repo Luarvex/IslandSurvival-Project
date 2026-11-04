@@ -119,15 +119,25 @@ fun OnboardingScreen(vm: GameViewModel) {
                 ) { context.startActivity(vm.usageSettingsIntent()) }
             }
             item(key = "blocker") {
+                // Skins such as ColorOS stop accessibility services: start with the overlay guard there.
+                val plan = vm.blockerPlan
+                val guardFirst = !plan.rom.accessibilityReliable
                 PermissionCard(
                     step = 3,
                     glyph = Glyph.SHIELD,
-                    title = "封鎖模式（無障礙）",
-                    body = "專注中打開封印的 App，會先看到封印畫面，由你決定要關掉還是暫停來用。",
+                    title = if (guardFirst) "封鎖模式（懸浮窗守護）" else "封鎖模式（無障礙）",
+                    body = if (guardFirst) {
+                        "${plan.rom.label} 會攔截無障礙服務，所以改用懸浮窗守護：開啟「顯示在其他應用程式上層」，" +
+                            "加上上一步的使用情況存取。之後可以在設定頁完成背景執行等其他設定。"
+                    } else {
+                        "專注中打開封印的 App，會先看到封印畫面，由你決定要關掉還是暫停來用。"
+                    },
                     granted = vm.blockerEnabled,
-                    action = "了解並開啟",
+                    action = if (guardFirst) "前往設定" else "了解並開啟",
                     tag = "perm-blocker",
-                ) { showBlockerInfo = true }
+                ) {
+                    if (guardFirst) vm.openBlockerStep(com.islandrebirth.app.domain.BlockerStep.OVERLAY) else showBlockerInfo = true
+                }
             }
             item(key = "privacy") {
                 Row(

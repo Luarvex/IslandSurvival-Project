@@ -12,6 +12,12 @@ import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.data.GameRepository
 import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.BlockPolicy
+import com.islandrebirth.app.domain.BlockerGrants
+import com.islandrebirth.app.domain.BlockerMode
+import com.islandrebirth.app.domain.BlockerPlan
+import com.islandrebirth.app.domain.BlockerPlanner
+import com.islandrebirth.app.domain.BlockerStep
 import com.islandrebirth.app.domain.Bundle
 import com.islandrebirth.app.domain.BundleShop
 import com.islandrebirth.app.domain.ClaimCheck
@@ -47,6 +53,11 @@ import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.platform.AndroidTimeSource
 import com.islandrebirth.app.platform.BillingGateway
 import com.islandrebirth.app.platform.MockBilling
+import com.islandrebirth.app.platform.BlockStateStore
+import com.islandrebirth.app.platform.BlockerPrefs
+import com.islandrebirth.app.platform.FocusGuard
+import com.islandrebirth.app.platform.BlockerSetup
+import com.islandrebirth.app.platform.DeviceInfo
 import com.islandrebirth.app.platform.Sfx
 import com.islandrebirth.app.platform.Sounds
 import com.islandrebirth.app.platform.UiPrefs
@@ -206,7 +217,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var active by mutableStateOf<FocusSession?>(null); private set
     var hasUsageAccess by mutableStateOf(false); private set
     var canNotify by mutableStateOf(false); private set
+    /** Sealing works: the accessibility service or the overlay guard has what it needs. */
     var blockerEnabled by mutableStateOf(false); private set
+
+    /** How sealing works on this phone (method, skin, what is still missing). */
+    var blockerPlan by mutableStateOf(BlockerPlanner.plan(BlockerMode.AUTO, DeviceInfo.rom, BlockerGrants())); private set
     var shortSessions by mutableStateOf(dev.shortSessions); private set
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var soundOn by mutableStateOf(uiPrefs.sound); private set
@@ -535,8 +550,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshPermissions() {
         hasUsageAccess = usage.hasAccess()
         canNotify = FocusNotifications.canNotify(getApplication())
-        blockerEnabled = BlockerStatus.isEnabled(getApplication())
+        blockerPlan = BlockerSetup.plan(getApplication())
+        blockerEnabled = blockerPlan.ready
+        // A permission granted mid-session can switch the overlay guard on right away. Only the
+        // guard is touched here: the stored block state is left to the session itself.
+        val stored = BlockStateStore(getApplication()).read()
+        FocusGuard.sync(getApplication(), BlockPolicy.remainingMs(stored, time.now()) > 0)
     }
+
+    fun setBlockerMode(mode: BlockerMode) {
+        BlockerPrefs(getApplication()).mode = mode
+        refreshPermissions()
+    }
+
+    fun openBlockerStep(step: BlockerStep) = BlockerSetup.open(getApplication(), step)
 
     fun updateSound(v: Boolean) {
         uiPrefs.sound = v

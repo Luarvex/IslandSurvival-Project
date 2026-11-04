@@ -186,7 +186,7 @@ object Subscription {
         "飢餓上升速度減半",
         "星期一礦坑的鑽石上限 ${MineRules.MAX_DIAMONDS} → ${MineRules.MAX_DIAMONDS * 2}，金幣也加倍",
         "商店道具打 ${(100 - ITEM_DISCOUNT_PERCENT) / 10} 折",
-        "修復燒焦土地半價",
+        "用鑽石修復燒焦土地半價",
         "每日首次完成專注 HP 再 +$EXTRA_DAILY_HP",
         "每日廣告獎勵免看廣告，獎勵加倍",
         "會員限定建築：會員神殿、會員花園",

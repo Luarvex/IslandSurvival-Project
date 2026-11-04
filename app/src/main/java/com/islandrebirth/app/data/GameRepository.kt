@@ -299,12 +299,19 @@ class GameRepository(private val db: GameDatabase) {
         BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs)))
     }
 
+    /** Diamonds it takes to repair ([x], [y]), by the building standing on it. */
+    suspend fun repairCost(x: Int, y: Int, nowMs: Long): Int {
+        val p = dao.player()!!.toDomain()
+        val on = dao.buildings().mapNotNull { it.toDomain() }.firstOrNull { it.x == x && it.y == y }
+        return IslandRules.repairDiamonds(on?.type, p.subscribed(nowMs))
+    }
+
     suspend fun repair(x: Int, y: Int, nowMs: Long): PlaceCheck = db.withTransaction {
-        val (p, _, d) = islandState()
-        val cost = repairCost(p, nowMs)
-        val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, cost)
+        val (p, b, d) = islandState()
+        val cost = IslandRules.repairDiamonds(b.firstOrNull { it.x == x && it.y == y }?.type, p.subscribed(nowMs))
+        val check = IslandRules.checkRepair(Tile(x, y), d, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
-            spend(p, cost, "REPAIR", nowMs)
+            spendDiamonds(p, cost, "REPAIR", nowMs)
             dao.setTileDamaged(x, y, false)
         }
         check
@@ -448,9 +455,6 @@ class GameRepository(private val db: GameDatabase) {
 
     // ---- Bag and item shop -----------------------------------------------------------------
 
-    fun repairCost(p: PlayerState, nowMs: Long): Int =
-        if (p.subscribed(nowMs)) IslandRules.REPAIR_COST / 2 else IslandRules.REPAIR_COST
-
     private suspend fun itemCount(item: ShopItem): Int = dao.inventory(item.key)?.count ?: 0
 
     private suspend fun addItem(item: ShopItem, delta: Int) {
@@ -494,8 +498,8 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun useItem(item: ShopItem, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): ItemCheck = db.withTransaction {
         val p = dao.player()!!.toDomain()
         if (item.kind == ItemKind.REST) {
-            if (p.streak.restTickets <= 0) return@withTransaction ItemCheck.NONE_OWNED
             if (p.restUntilMs > nowMs) return@withTransaction ItemCheck.ALREADY_RESTING
+            if (p.streak.restTickets <= 0) return@withTransaction ItemCheck.NONE_OWNED
             // Hunger up to now first, so the pause starts now.
             val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs))
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()

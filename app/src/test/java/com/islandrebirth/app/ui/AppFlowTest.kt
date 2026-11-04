@@ -9,7 +9,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.islandrebirth.app.MainActivity
@@ -145,18 +147,19 @@ class AppFlowTest : FlowTestBase("") {
         val dao = com.islandrebirth.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
         org.junit.Assert.assertEquals(60, kotlinx.coroutines.runBlocking { dao.player()!!.diamonds })
 
-        rule.onNodeWithTag("shop-tab-MEMBERSHIP").performClick()
+        rule.onNodeWithTag("shop-tab-MEMBERSHIP").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-membership")
-        rule.onNodeWithTag("buy-membership").performScrollTo().performClick()
+        // Semantic click: the purchase toast may cover the bottom of the screen.
+        rule.onNodeWithTag("buy-membership").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         waitTag("confirm-purchase")
-        rule.onNodeWithTag("confirm-purchase").performClick()
+        rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
         waitText("月卡開通了")
         shot("12_membership")
         org.junit.Assert.assertTrue(kotlinx.coroutines.runBlocking { dao.player()!!.subscriptionUntilMs } > System.currentTimeMillis())
 
-        rule.onNodeWithTag("shop-tab-ITEMS").performClick()
+        rule.onNodeWithTag("shop-tab-ITEMS").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-POTION_SMALL")
-        rule.onNodeWithTag("buy-POTION_SMALL").performClick()
+        rule.onNodeWithTag("buy-POTION_SMALL").performSemanticsAction(SemanticsActions.OnClick)
         waitText("買了小傷藥")
     }
 

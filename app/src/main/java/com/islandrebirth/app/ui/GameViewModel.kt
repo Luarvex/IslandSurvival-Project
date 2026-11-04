@@ -604,7 +604,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         report(check, if (refund > 0) "已移除，退回 $refund 金幣" else "已移除")
                     }
                 }
-                BuildTool.REPAIR -> report(repo.repair(x, y, nowMs), "土地修復完成！")
+                BuildTool.REPAIR -> {
+                    val cost = repo.repairCost(x, y, nowMs)
+                    val check = repo.repair(x, y, nowMs)
+                    message = if (check == PlaceCheck.OK) "土地修復完成！花了 $cost 鑽石" else if (check == PlaceCheck.NOT_ENOUGH_DIAMONDS) "鑽石不足：修這塊要 $cost 鑽石" else check.message
+                }
             }
         }
     }

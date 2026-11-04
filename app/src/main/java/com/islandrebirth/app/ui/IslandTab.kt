@@ -176,8 +176,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0}", "連續天數", container = game.mapScrim, content = Color.White)
             }
             when {
-                p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
-                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
+                p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或用土地營養劑、在建造模式花鑽石修復")
+                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或用土地營養劑、在建造模式花 ${IslandRules.REPAIR_MIN_DIAMONDS}～${IslandRules.REPAIR_MAX_DIAMONDS} 鑽石修復")
                 starving -> MapNotice("島嶼餓壞了！每 10 分鐘 HP −${HungerRules.STARVE_HP}，完成專注就能餵飽它")
                 p.hp < EconomyRules.HP_FIRE_BELOW -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
                 p.hp < EconomyRules.HP_SMOKE_BELOW -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
@@ -328,7 +328,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                 BuildTool.PLACE -> "選一個建築，再點地圖上的空地"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
                 BuildTool.REMOVE -> "點建築移除：商店建築退回一半金幣，收藏品和鑽石建築放回收藏"
-                BuildTool.REPAIR -> "點燒焦的土地修復（${IslandRules.REPAIR_COST} 金幣）"
+                BuildTool.REPAIR -> "點燒焦的土地修復：空地 ${IslandRules.REPAIR_MIN_DIAMONDS} 鑽石，上面有建築會依建築等級增加，最多 ${IslandRules.REPAIR_MAX_DIAMONDS} 鑽石"
             },
         )
         if (vm.buildTool == BuildTool.PLACE) {

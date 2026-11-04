@@ -334,6 +334,15 @@ class GameRepository(private val db: GameDatabase) {
         PlaceCheck.OK
     }
 
+    /** Takes a building that was placed from the bag back into the bag (undo of that placement). */
+    suspend fun returnToBag(id: Long): PlaceCheck = db.withTransaction {
+        val (_, b, _) = islandState()
+        val building = b.firstOrNull { it.id == id } ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
+        dao.deleteBuilding(id)
+        addInventory(building.type, +1, countAsObtained = false)
+        PlaceCheck.OK
+    }
+
     /** Puts a removed building back (undo of remove), charging back the refund it gave. */
     suspend fun restore(type: BuildingType, x: Int, y: Int, chargeBack: Int, nowMs: Long): BuildResult = db.withTransaction {
         val (p, b, d) = islandState()

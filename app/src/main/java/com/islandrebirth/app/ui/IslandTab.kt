@@ -440,21 +440,33 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedButton(
                 onClick = vm::undo,
                 enabled = vm.canUndo,
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget),
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-undo"),
             ) {
                 GlyphIcon(Glyph.UNDO, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
-                Text("復原")
+                Text("上一步", maxLines = 1)
             }
-            Button(
-                onClick = vm::exitBuildMode,
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-done"),
-            ) { Text("完成") }
+            OutlinedButton(
+                onClick = vm::redo,
+                enabled = vm.canRedo,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-redo"),
+            ) {
+                Text("下一步", maxLines = 1)
+                Spacer(Modifier.width(Spacing.sm))
+                GlyphIcon(Glyph.REDO, contentDescription = null, size = IconSize.md)
+            }
         }
+        Button(
+            onClick = vm::exitBuildMode,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("build-done"),
+        ) { Text("完成") }
     }
 }
 

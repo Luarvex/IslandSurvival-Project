@@ -140,10 +140,13 @@ data class DailyUi(
     val reachedToday: Boolean get() = StreakRules.reachedToday(streak, today)
 }
 
-private sealed interface UndoAction {
-    data class Placed(val id: Long, val cost: Int) : UndoAction
-    data class Moved(val id: Long, val fromX: Int, val fromY: Int) : UndoAction
-    data class Removed(val type: BuildingType, val x: Int, val y: Int, val refund: Int) : UndoAction
+/** One build-mode step, with what it takes to undo (上一步) and redo (下一步) it. */
+private sealed interface BuildStep {
+    /** [fromBag]: it came out of the bag (or the collection), so undo puts it back there. */
+    data class Placed(val id: Long, val type: BuildingType, val x: Int, val y: Int, val cost: Int, val fromBag: Boolean) : BuildStep
+    data class Moved(val id: Long, val fromX: Int, val fromY: Int, val toX: Int, val toY: Int) : BuildStep
+    /** [id] is the building restored by undo, which redo removes again. */
+    data class Removed(val type: BuildingType, val x: Int, val y: Int, val refund: Int, val id: Long = 0) : BuildStep
 }
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
@@ -278,8 +281,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Repair tool: the scorched tile picked and its price, waiting for confirmation. */
     var repairTarget by mutableStateOf<Tile?>(null); private set
     var repairQuote by mutableStateOf<IslandRules.RepairCost?>(null); private set
-    private val undoStack = ArrayDeque<UndoAction>()
+    private val undoStack = ArrayDeque<BuildStep>()
+    private val redoStack = ArrayDeque<BuildStep>()
     var canUndo by mutableStateOf(false); private set
+    var canRedo by mutableStateOf(false); private set
 
     // Territory
     var expandMode by mutableStateOf(false); private set
@@ -771,7 +776,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         movingId = null
         cancelRepair()
         undoStack.clear()
-        canUndo = false
+        redoStack.clear()
+        syncBuildHistory()
     }
 
     fun selectBuilding(type: BuildingType, fromBag: Boolean) {
@@ -785,10 +791,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cancelRepair()
     }
 
-    private fun push(a: UndoAction) {
+    private fun syncBuildHistory() {
+        canUndo = undoStack.isNotEmpty()
+        canRedo = redoStack.isNotEmpty()
+    }
+
+    /** A new step: remembered for 上一步, and it ends whatever 下一步 had. */
+    private fun push(a: BuildStep) {
         undoStack.addLast(a)
-        if (undoStack.size > 20) undoStack.removeFirst()
-        canUndo = true
+        if (undoStack.size > 30) undoStack.removeFirst()
+        redoStack.clear()
+        syncBuildHistory()
     }
 
     private fun report(check: PlaceCheck, ok: String? = null) {
@@ -819,7 +832,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     val type = selectedType
                     val fromBag = type.collectible || (selectedFromBag && (inventory.value[type] ?: 0) > 0)
                     val r = if (fromBag) repo.placeCollected(type, x, y, nowMs) else repo.place(type, x, y, nowMs)
-                    if (r.check == PlaceCheck.OK && r.buildingId != null) push(UndoAction.Placed(r.buildingId, type.cost))
+                    if (r.check == PlaceCheck.OK && r.buildingId != null) push(BuildStep.Placed(r.buildingId, type, x, y, type.cost, fromBag))
                     report(r.check)
                     if (r.check == PlaceCheck.OK) refreshDaily()
                 }
@@ -838,7 +851,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         val from = buildings.value.firstOrNull { it.id == moving }
                         val check = repo.move(moving, x, y)
-                        if (check == PlaceCheck.OK && from != null) push(UndoAction.Moved(moving, from.x, from.y))
+                        if (check == PlaceCheck.OK && from != null) push(BuildStep.Moved(moving, from.x, from.y, x, y))
                         if (check == PlaceCheck.OK) movingId = null
                         report(check)
                     }
@@ -849,7 +862,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         val check = repo.remove(at.id, nowMs)
                         val refund = IslandRules.removeRefund(at.type)
-                        if (check == PlaceCheck.OK) push(UndoAction.Removed(at.type, x, y, refund))
+                        if (check == PlaceCheck.OK) push(BuildStep.Removed(at.type, x, y, refund))
                         report(check, if (refund > 0) "已移除，退回 $refund 金幣" else "已移除")
                     }
                 }
@@ -887,17 +900,61 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (check == PlaceCheck.OK || check == PlaceCheck.NOT_DAMAGED) cancelRepair()
     }
 
+    /** 上一步: reverses the last build step; it can then be redone with [redo]. */
     fun undo() {
         val a = undoStack.removeLastOrNull() ?: return
-        canUndo = undoStack.isNotEmpty()
         val nowMs = System.currentTimeMillis()
         viewModelScope.launch {
+            var redoAs: BuildStep? = null
             val check = when (a) {
-                is UndoAction.Placed -> repo.remove(a.id, nowMs, refund = a.cost)
-                is UndoAction.Moved -> repo.move(a.id, a.fromX, a.fromY)
-                is UndoAction.Removed -> repo.restore(a.type, a.x, a.y, a.refund, nowMs).check
+                is BuildStep.Placed -> {
+                    val c = when {
+                        a.type.returnsToCollection -> repo.remove(a.id, nowMs)
+                        a.fromBag -> repo.returnToBag(a.id)
+                        else -> repo.remove(a.id, nowMs, refund = a.cost)
+                    }
+                    if (c == PlaceCheck.OK) redoAs = a
+                    c
+                }
+                is BuildStep.Moved -> repo.move(a.id, a.fromX, a.fromY).also { if (it == PlaceCheck.OK) redoAs = a }
+                is BuildStep.Removed -> {
+                    val r = repo.restore(a.type, a.x, a.y, a.refund, nowMs)
+                    if (r.check == PlaceCheck.OK && r.buildingId != null) redoAs = a.copy(id = r.buildingId)
+                    r.check
+                }
             }
-            report(check, "已復原")
+            redoAs?.let { redoStack.addLast(it) }
+            syncBuildHistory()
+            report(check, "上一步：已復原")
+            if (check == PlaceCheck.OK) refreshDaily()
+        }
+    }
+
+    /** 下一步: does again the step that [undo] just reversed. */
+    fun redo() {
+        val a = redoStack.removeLastOrNull() ?: return
+        val nowMs = System.currentTimeMillis()
+        viewModelScope.launch {
+            var again: BuildStep? = null
+            val check = when (a) {
+                is BuildStep.Placed -> {
+                    // Undo put it in the bag or the collection, so it comes back out of there.
+                    val fromBag = a.fromBag || a.type.returnsToCollection
+                    val r = if (fromBag) repo.placeCollected(a.type, a.x, a.y, nowMs) else repo.place(a.type, a.x, a.y, nowMs)
+                    if (r.check == PlaceCheck.OK && r.buildingId != null) again = a.copy(id = r.buildingId, fromBag = fromBag)
+                    r.check
+                }
+                is BuildStep.Moved -> repo.move(a.id, a.toX, a.toY).also { if (it == PlaceCheck.OK) again = a }
+                is BuildStep.Removed -> repo.remove(a.id, nowMs).also { if (it == PlaceCheck.OK) again = a.copy(id = 0) }
+            }
+            if (again != null) {
+                undoStack.addLast(again!!)
+            } else {
+                redoStack.clear() // the island changed under it; the rest can't be replayed either
+            }
+            syncBuildHistory()
+            report(check, "下一步：已重做")
+            if (check == PlaceCheck.OK) refreshDaily()
         }
     }
 

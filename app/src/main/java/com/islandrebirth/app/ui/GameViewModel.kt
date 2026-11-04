@@ -29,7 +29,11 @@ import com.islandrebirth.app.domain.Tile
 import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.domain.Violation
 import com.islandrebirth.app.domain.ViolationJudge
+import com.islandrebirth.app.domain.DiamondPack
 import com.islandrebirth.app.platform.AndroidTimeSource
+import com.islandrebirth.app.platform.BillingGateway
+import com.islandrebirth.app.platform.NoBilling
+import com.islandrebirth.app.platform.PurchaseOutcome
 import com.islandrebirth.app.platform.FocusSync
 import com.islandrebirth.app.platform.BlockerStatus
 import com.islandrebirth.app.platform.DevPrefs
@@ -38,6 +42,7 @@ import com.islandrebirth.app.platform.InstalledApp
 import com.islandrebirth.app.platform.InstalledApps
 import com.islandrebirth.app.platform.UsageAccess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +67,7 @@ sealed interface Route {
     data object Tabs : Route
     data class AppPicker(val from: Tab) : Route
     data class Result(val sessionId: Long) : Route
+    data object DiamondShop : Route
 }
 
 enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOVE("移除"), REPAIR("修復") }
@@ -123,6 +129,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun back(): Boolean = when {
         route is Route.AppPicker -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
+        route is Route.DiamondShop -> { route = Route.Tabs; true }
         buildMode -> { exitBuildMode(); true }
         expandMode -> { exitExpandMode(); true }
         tab != Tab.ISLAND -> { tab = Tab.ISLAND; true }
@@ -162,6 +169,40 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             ready = true
             refresh()
             refreshDaily()
+            // Hunger keeps rising while the app is open; check it every minute.
+            while (true) {
+                applyHunger()
+                delay(60_000)
+            }
+        }
+    }
+
+    /** Hunger up to now (paused while a focus session runs: the session's settlement handles it). */
+    private suspend fun applyHunger() {
+        if (active != null) return
+        val r = repo.applyHunger(System.currentTimeMillis())
+        if (r.burned.isNotEmpty()) pendingFire = r.burned.toSet()
+        if (r.hpLoss > 0) message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"
+    }
+
+    // ---- Diamond shop ---------------------------------------------------------------------
+
+    private val billing: BillingGateway = NoBilling
+
+    fun openDiamondShop() {
+        buildMode = false
+        expandMode = false
+        route = Route.DiamondShop
+    }
+
+    fun buyPack(pack: DiamondPack) = viewModelScope.launch {
+        when (val r = billing.purchase(pack)) {
+            is PurchaseOutcome.Success -> {
+                repo.grantDiamonds(pack.total, r.token, System.currentTimeMillis())
+                message = "已取得 ${pack.total} 鑽石"
+            }
+            PurchaseOutcome.Cancelled -> Unit
+            is PurchaseOutcome.Unavailable -> message = r.reason
         }
     }
 
@@ -173,6 +214,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (ready) {
             refresh()
             refreshDaily()
+            viewModelScope.launch { applyHunger() }
         }
     }
 

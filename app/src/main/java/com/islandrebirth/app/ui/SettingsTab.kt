@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,6 +53,17 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         item { ScreenHeader("設定") }
+
+        item(key = "diamonds") {
+            AppCard {
+                SectionTitle("鑽石商店") { StatPill(Badge.DIAMOND, "${vm.player.value?.diamonds ?: 0}", "鑽石") }
+                HelpText("購買鑽石方案，或用鑽石換稀有建築。測試版不會扣款。")
+                Button(
+                    onClick = vm::openDiamondShop,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("open-diamond-shop"),
+                ) { Text("前往鑽石商店") }
+            }
+        }
 
         item(key = "goal") {
             AppCard {

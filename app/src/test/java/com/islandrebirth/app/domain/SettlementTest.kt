@@ -11,7 +11,8 @@ class SettlementTest {
     private val min = 60_000L
     private val today = LocalDate.of(2026, 11, 3)
     private val now = 1_800_000_000_000L
-    private val oldPlayer = PlayerState.new(now - 30L * 24 * 3_600_000).copy(lastDailyBonusDate = today)
+    // Hunger not started yet (as in an upgraded save), so it doesn't affect the other tests.
+    private val oldPlayer = PlayerState.new(now - 30L * 24 * 3_600_000).copy(lastDailyBonusDate = today, hunger = HungerState())
 
     private fun session(status: FocusStatus, target: Int = 25, activeMin: Int = target, clockChanged: Boolean = false, reboot: Boolean = false) =
         FocusSession(
@@ -237,6 +238,37 @@ class SettlementTest {
     fun `completion repairs one damaged tile`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), damaged = listOf(Tile(1, 1), Tile(2, 2)))
         assertEquals(listOf(Tile(1, 1)), r.repaired)
+    }
+
+    @Test
+    fun `levelling up pays diamonds`() {
+        val p = oldPlayer.copy(xp = 40, diamonds = 0) // 60 XP reaches Lv2
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
+        assertEquals(2, r.levelUp)
+        assertEquals(EconomyRules.DIAMONDS_PER_LEVEL, r.diamonds)
+        assertEquals(EconomyRules.DIAMONDS_PER_LEVEL, r.newPlayer.diamonds)
+        assertEquals(5 * 4 + 20, levelUpDiamonds(1, 5)) // Lv5 adds the bonus
+        assertEquals(null, settle(session(FocusStatus.COMPLETED, 25)).levelUp)
+    }
+
+    @Test
+    fun `hunger pauses during focus and the session feeds the island`() {
+        val start = now - 25 * min
+        val p = oldPlayer.copy(hp = 80, hunger = HungerState(60, start - 2 * 3_600_000)) // +10 before the session
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
+        assertEquals(70 - 50, r.newPlayer.hunger.hunger)
+        assertTrue(r.notes.any { "餵飽" in it })
+    }
+
+    @Test
+    fun `a starving island loses hp at settlement and can burn`() {
+        // Full hunger for an hour before an abandoned session: 6 ticks = −60 HP.
+        val start = now - 25 * min
+        val p = oldPlayer.copy(hp = 70, hunger = HungerState(100, start - 3_600_000))
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)
+        assertEquals(60, r.hungerHpLoss)
+        assertEquals(0, r.newPlayer.hp) // −60 hunger, −15 abandon
+        assertTrue(r.disaster)
     }
 
     @Test(expected = IllegalArgumentException::class)

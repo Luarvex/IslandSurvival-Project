@@ -166,6 +166,14 @@ enum class Badge(rows: List<String>) {
         "............", "..WWWWWWWW..", ".WwwwwwwwwW.", "WwwwwwwwwwwW", "WWWWWYYWWWWW", "WwwwwYYwwwwW",
         "WwwwwwwwwwwW", "WWWWWWWWWWWW", "WwwwwwwwwwwW", "WwwwwwwwwwwW", "WWWWWWWWWWWW", "............",
     )),
+    DIAMOND(listOf(
+        "............", "...NNNNNN...", "..NccCcCcN..", ".NcCCcCCcCN.", "NNNNNNNNNNNN", ".NCCcCCcCCN.",
+        "..NCcCCcCN..", "...NCcCcN...", "....NCCN....", ".....NN.....", "............", "............",
+    )),
+    FOOD(listOf(
+        "............", "......WWW...", ".....WwwwW..", "....WwwwwwW.", "....WwwwwwW.", "....WwwwwW..",
+        "...VWwwwW...", "..VVVWWW....", ".VV.V.......", "VV..........", ".V..........", "............",
+    )),
     ;
 
     val grid: List<String> = rows.map { it.padEnd(12, '.').take(12) }
@@ -176,6 +184,7 @@ enum class Badge(rows: List<String>) {
             'F' to Color(0xFFF4511E), 'f' to Color(0xFFFFA726),
             'R' to Color(0xFFE53935), 'r' to Color(0xFFFFCDD2), 'K' to Color(0xFF5D4037),
             'W' to Color(0xFF8D5A2B), 'w' to Color(0xFFB07A44),
+            'N' to Color(0xFF1565C0), 'C' to Color(0xFF4FC3F7), 'c' to Color(0xFFE1F5FE), 'V' to Color(0xFFFAFAFA),
         )
     }
 }

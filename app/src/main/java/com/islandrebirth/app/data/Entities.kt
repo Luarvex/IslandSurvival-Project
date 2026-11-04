@@ -27,6 +27,11 @@ data class PlayerEntity(
     val streakDate: String? = null,
     // v3: territory
     @ColumnInfo(defaultValue = "3") val expansionFlags: Int = 3,
+    // v4: diamonds and hunger
+    @ColumnInfo(defaultValue = "0") val diamonds: Int = 0,
+    @ColumnInfo(defaultValue = "0") val hunger: Int = 0,
+    @ColumnInfo(defaultValue = "0") val hungerAtMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val starveCarryMs: Long = 0,
 )
 
 @Entity(tableName = "focus_session", indices = [Index("status")])
@@ -99,7 +104,7 @@ data class TileEntity(
     val y: Int,
     val terrain: String = "GRASS",
     val damaged: Boolean = false,
-    // v3: tiles outside the territory exist too, unowned
+    // v3: tiles outside the territory existed too, unowned. v4 stores owned tiles only.
     @ColumnInfo(defaultValue = "1") val owned: Boolean = true,
 )
 

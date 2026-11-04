@@ -54,7 +54,7 @@ class IsoCameraState {
 
     fun reset() {
         if (viewport.width == 0) return
-        val w = viewport.width / World.SIZE.toFloat()
+        val w = viewport.width / VIEW_TILES
         scale = DEFAULT_SCALE
         val c = IslandRules.START_MIN + IslandRules.START_MAX // x + y of the starting island's centre
         val focus = Offset(0f, c * w / 4f - w * 0.22f)
@@ -72,7 +72,9 @@ class IsoCameraState {
     val canZoomOut get() = scale > MIN_SCALE
 
     companion object {
-        const val MIN_SCALE = 0.8f
+        /** Tile width is the viewport width over this many tiles (at scale 1). The world itself has no edge. */
+        const val VIEW_TILES = 16f
+        const val MIN_SCALE = 0.5f
         const val MAX_SCALE = 4.5f
         const val DEFAULT_SCALE = 1.9f
     }
@@ -149,7 +151,7 @@ fun IsoIslandView(
     val ownedSet = remember(world) { world.filter { it.owned }.map { it.tile }.toSet() }
     val currentOwned by rememberUpdatedState(ownedSet)
 
-    val geo = remember(size) { IsoGeometry(if (size.width == 0) 1f else size.width / World.SIZE.toFloat()) }
+    val geo = remember(size) { IsoGeometry(if (size.width == 0) 1f else size.width / IsoCameraState.VIEW_TILES) }
 
     if (camera.scale == 0f && size.width > 0) camera.reset()
     val scale = camera.scale
@@ -175,7 +177,15 @@ fun IsoIslandView(
     val fireP = if (fire != null && animate) fireProgress.value else 1f
     val ignite = remember(fire) { fire?.let(::fireSchedule).orEmpty() }
 
-    val sorted = remember(world) { world.sortedWith(compareBy({ it.x + it.y }, { it.x })) }
+    // Only the territory is drawn; the ring of claimable land appears in expand mode only.
+    val sorted = remember(world, frontier, mode) {
+        val ring = if (mode == IsoMode.EXPAND) {
+            frontier.map { WorldTile(it.x, it.y, World.terrainAt(it.x, it.y), owned = false, damaged = false) }
+        } else {
+            emptyList()
+        }
+        (world.filter { it.owned } + ring).sortedWith(compareBy({ it.x + it.y }, { it.x }))
+    }
     val byTile = remember(buildings) { buildings.associateBy { Tile(it.x, it.y) } }
 
     Canvas(
@@ -229,15 +239,13 @@ fun IsoIslandView(
                     }
                     if (local != null) drawWildfire(geo, tile, local, t)
                 } else {
+                    // A claimable tile next to the territory (expand mode only).
                     val c = geo.center(tile.x, tile.y, 0f)
-                    val claimable = mode == IsoMode.EXPAND && tile.tile in frontier
-                    drawDiamond(c, geo.w, IsoColors.top(tile.terrain, odd).copy(alpha = if (claimable) 0.78f else 0.45f))
+                    drawDiamond(c, geo.w, IsoColors.top(tile.terrain, odd).copy(alpha = 0.78f))
                     drawDiamond(c, geo.w, Color.White.copy(alpha = 0.08f), stroke = 1f / scale)
-                    if (claimable) {
-                        val pulse = 0.45f + 0.55f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
-                        drawDiamond(c, geo.w, IslandColors.Sand.copy(alpha = pulse), stroke = 3f / scale)
-                        drawFlag(c, geo.w)
-                    }
+                    val pulse = 0.45f + 0.55f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
+                    drawDiamond(c, geo.w, IslandColors.Sand.copy(alpha = pulse), stroke = 3f / scale)
+                    drawFlag(c, geo.w)
                 }
             }
             drawHpEffects(geo, buildings, sorted, hp, t)

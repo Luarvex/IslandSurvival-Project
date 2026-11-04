@@ -4,6 +4,7 @@ import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.Confidence
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.HungerState
 import com.islandrebirth.app.domain.PauseInterval
 import com.islandrebirth.app.domain.PlacedBuilding
 import com.islandrebirth.app.domain.PlayerState
@@ -30,6 +31,8 @@ fun PlayerEntity.toDomain() = PlayerState(
     focusMinutesToday = focusMinutesToday,
     streak = Streak(count = streakCount, best = bestStreak, restTickets = restTickets, lastDate = streakDate.toDate()),
     flags = expansionFlags,
+    diamonds = diamonds,
+    hunger = HungerState(hunger, hungerAtMs, starveCarryMs),
 )
 
 fun PlayerState.toEntity() = PlayerEntity(
@@ -50,6 +53,10 @@ fun PlayerState.toEntity() = PlayerEntity(
     restTickets = streak.restTickets,
     streakDate = streak.lastDate?.toString(),
     expansionFlags = flags,
+    diamonds = diamonds,
+    hunger = hunger.hunger,
+    hungerAtMs = hunger.updatedAtMs,
+    starveCarryMs = hunger.starveCarryMs,
 )
 
 private fun encodePauses(p: List<PauseInterval>) = p.joinToString(";") { "${it.startWallMs}-${it.endWallMs}" }

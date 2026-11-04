@@ -166,6 +166,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             HelpText("完成：今日目標內每分鐘 ${DailyRules.COINS_IN_GOAL} 金幣、超過目標 ${DailyRules.COINS_OVER_GOAL}、超過兩倍不再給金幣；每專注 ${HpRules.MINUTES_PER_HP} 分鐘 HP +1（最多 +${HpRules.HEAL_BASE_MAX}），HP 越低回復越多（最多 ×2）")
                             HelpText("每天第一次完成：HP +${EconomyRules.HP_DAILY_FIRST_COMPLETION}；達成今日目標可開寶箱、延續連續天數")
+                            HelpText("飢餓：沒在專注時每小時 +${HungerRules.PER_HOUR}，每專注 1 分鐘 −${HungerRules.FEED_PER_MINUTE}；到達上限（Lv1 是 ${HungerRules.max(1)}，每升一級 +10）後每 10 分鐘 HP −${HungerRules.STARVE_HP}")
                             HelpText("暫停：每場最多 ${FocusRules.MAX_PAUSES} 次、合計 ${FocusRules.PAUSE_BUDGET_MS / 60_000} 分鐘，超過自動繼續")
                             HelpText("沒開封鎖模式時，封印 App 連續使用超過 ${ViolationJudge.GRACE_MS / 1000} 秒算違規：第 1 次 HP −${HpRules.violationCost(1)}、第 2 次 −${HpRules.violationCost(2)}（每場最多計 ${EconomyRules.MAX_PENALIZED_VIOLATIONS} 次）")
                             HelpText("放棄：HP −${HpRules.ABANDON_MIN}～−${HpRules.ABANDON_MAX}（越接近完成扣越少），已專注時間給一半 XP；緊急退出：不扣 HP、不給獎勵，每天 ${EconomyRules.EMERGENCY_PER_DAY} 次")

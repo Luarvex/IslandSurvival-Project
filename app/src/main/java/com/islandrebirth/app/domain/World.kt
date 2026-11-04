@@ -20,33 +20,25 @@ data class WorldTile(
 }
 
 /**
- * A 16×16 world spanning −4..11. New players start on a 3×3 island in the middle (3..5).
- * Older saves started on an 8×8 island at 0..7; those tiles stay owned.
+ * An unbounded world. New players start on a 5×5 island at 2..6; the territory grows one
+ * claimed tile at a time in any direction. Only owned tiles are stored; the terrain of
+ * any other tile is derived from its coordinates. Older saves keep the land they own.
  */
 object World {
-    const val MIN = -4
-    const val MAX = 11
-    val SIZE = MAX - MIN + 1
-
-    fun inWorld(x: Int, y: Int): Boolean = x in MIN..MAX && y in MIN..MAX
-
     fun isStart(x: Int, y: Int): Boolean = IslandRules.inBounds(x, y)
 
-    fun allTiles(): List<Tile> = (MIN..MAX).flatMap { y -> (MIN..MAX).map { x -> Tile(x, y) } }
-
-    /** Deterministic terrain: grass at the start, beaches on the rim, clumps of forest and hills. */
+    /** Deterministic terrain: grass at the start, clumps of forest, hills, meadows and sand elsewhere. */
     fun terrainAt(x: Int, y: Int): Terrain {
         if (isStart(x, y)) return Terrain.GRASS
-        val edge = minOf(x - MIN, MAX - x, y - MIN, MAX - y)
-        if (edge == 0) return Terrain.SAND
         val coarse = hash(Math.floorDiv(x, 3), Math.floorDiv(y, 3))
         val fine = hash(x * 7 + 3, y * 13 + 5)
         val n = (coarse * 6 + fine * 4) / 10
         return when {
-            n < 30 -> Terrain.FOREST
-            n < 42 -> Terrain.HILL
-            n < 58 -> Terrain.MEADOW
-            else -> Terrain.GRASS
+            n < 28 -> Terrain.FOREST
+            n < 40 -> Terrain.HILL
+            n < 56 -> Terrain.MEADOW
+            n < 86 -> Terrain.GRASS
+            else -> Terrain.SAND
         }
     }
 
@@ -59,7 +51,6 @@ object World {
 
 enum class ClaimCheck(val message: String) {
     OK("OK"),
-    OUT_OF_WORLD("超出世界邊界"),
     ALREADY_OWNED("這裡已經是你的領土"),
     NOT_ADJACENT("只能開拓和領土相鄰的土地"),
     NO_FLAGS("開拓旗不夠：完成每日任務可以獲得"),
@@ -74,14 +65,13 @@ object Territory {
     fun neighbors(t: Tile): List<Tile> =
         listOf(Tile(t.x + 1, t.y), Tile(t.x - 1, t.y), Tile(t.x, t.y + 1), Tile(t.x, t.y - 1))
 
-    /** Unowned world tiles that touch the territory (4-neighbourhood). */
+    /** Unowned tiles that touch the territory (4-neighbourhood). The world has no edge. */
     fun frontier(owned: Set<Tile>): Set<Tile> =
         owned.asSequence().flatMap { neighbors(it) }
-            .filter { World.inWorld(it.x, it.y) && it !in owned }
+            .filter { it !in owned }
             .toSet()
 
     fun checkClaim(t: Tile, owned: Set<Tile>, flags: Int): ClaimCheck = when {
-        !World.inWorld(t.x, t.y) -> ClaimCheck.OUT_OF_WORLD
         t in owned -> ClaimCheck.ALREADY_OWNED
         neighbors(t).none { it in owned } -> ClaimCheck.NOT_ADJACENT
         flags <= 0 -> ClaimCheck.NO_FLAGS

@@ -157,26 +157,71 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `the world surrounds the island and grows one flag at a time`() = runBlocking {
+    fun `the territory grows one flag at a time with no world edge`() = runBlocking {
         val world = repo.world.first()
-        assertEquals(256, world.size)
-        assertEquals(9, world.count { it.owned })
+        assertEquals(25, world.size) // only owned land is stored
+        assertTrue(world.all { it.owned })
         assertEquals(Territory.START_FLAGS, repo.player.first().flags)
 
-        assertEquals(ClaimCheck.NOT_ADJACENT, repo.claimTile(1, 4, t0.wallMs).check)
-        val r = repo.claimTile(2, 4, t0.wallMs)
+        assertEquals(ClaimCheck.NOT_ADJACENT, repo.claimTile(0, 4, t0.wallMs).check)
+        val r = repo.claimTile(1, 4, t0.wallMs)
         assertEquals(ClaimCheck.OK, r.check)
-        assertEquals(ClaimCheck.ALREADY_OWNED, repo.claimTile(2, 4, t0.wallMs).check)
+        assertEquals(ClaimCheck.ALREADY_OWNED, repo.claimTile(1, 4, t0.wallMs).check)
         assertEquals(Territory.START_FLAGS - 1, repo.player.first().flags)
-        assertTrue(repo.world.first().single { it.x == 2 && it.y == 4 }.owned)
+        assertTrue(repo.world.first().single { it.x == 1 && it.y == 4 }.owned)
 
         // New land can be built on; the land beyond it still can't.
-        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 2, 4, t0.wallMs).check)
-        assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.PALM, 1, 4, t0.wallMs).check)
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 1, 4, t0.wallMs).check)
+        assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.PALM, 0, 4, t0.wallMs).check)
 
-        repo.claimTile(1, 4, t0.wallMs)
         repo.claimTile(0, 4, t0.wallMs)
-        assertEquals(ClaimCheck.NO_FLAGS, repo.claimTile(-1, 4, t0.wallMs).check)
+        repo.claimTile(-1, 4, t0.wallMs) // beyond where the old 16×16 world had its rim
+        assertEquals(28, repo.world.first().size)
+        assertEquals(ClaimCheck.NO_FLAGS, repo.claimTile(-2, 4, t0.wallMs).check)
+    }
+
+    @Test
+    fun `premium buildings cost diamonds and return to the collection`() = runBlocking {
+        assertEquals(EconomyRules.START_DIAMONDS, repo.player.first().diamonds)
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(xp = 3_000, diamonds = 100)) // Lv8
+        val coins = repo.player.first().coins
+        val r = repo.place(BuildingType.UNICORN, 3, 3, t0.wallMs)
+        assertEquals(PlaceCheck.OK, r.check)
+        assertEquals(70, repo.player.first().diamonds)
+        assertEquals(coins, repo.player.first().coins)
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.GOLD_STATUE, 5, 5, t0.wallMs).check)
+        assertEquals(20, repo.player.first().diamonds)
+        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, repo.place(BuildingType.AURORA_LAMP, 2, 2, t0.wallMs).check)
+        repo.remove(r.buildingId!!, t0.wallMs)
+        assertEquals(1, repo.inventory.first()[BuildingType.UNICORN])
+        assertEquals(20, repo.player.first().diamonds) // no refund: it went back to the collection
+        assertEquals(PlaceCheck.OK, repo.placeCollected(BuildingType.UNICORN, 3, 4, t0.wallMs).check)
+        assertEquals(20, repo.player.first().diamonds) // placing it again is free
+    }
+
+    @Test
+    fun `purchased diamonds are granted once per purchase token`() = runBlocking {
+        val before = repo.player.first().diamonds
+        assertTrue(repo.grantDiamonds(330, "token-1", t0.wallMs))
+        assertFalse(repo.grantDiamonds(330, "token-1", t0.wallMs))
+        assertEquals(before + 330, repo.player.first().diamonds)
+    }
+
+    @Test
+    fun `starving long enough burns the island`() = runBlocking {
+        val hour = 3_600_000L
+        // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
+        val r1 = repo.applyHunger(t0.wallMs + 20 * hour + 20 * 60_000L)
+        assertEquals(20, r1.hpLoss)
+        assertEquals(30, repo.player.first().hp)
+        assertTrue(r1.burned.isEmpty())
+        val r2 = repo.applyHunger(t0.wallMs + 21 * hour)
+        assertEquals(30, r2.hpLoss)
+        assertEquals(0, repo.player.first().hp)
+        assertEquals(25, r2.burned.size)
+        assertEquals(25, repo.damagedTiles.first().size)
+        assertEquals(0, repo.applyHunger(t0.wallMs + 21 * hour).hpLoss) // nothing new
     }
 
     @Test

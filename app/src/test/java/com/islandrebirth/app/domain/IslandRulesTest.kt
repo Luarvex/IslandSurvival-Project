@@ -13,13 +13,32 @@ class IslandRulesTest {
     fun `placement checks bounds, overlap, damage and coins`() {
         val damaged = setOf(Tile(5, 5))
         assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.PALM, 3, 4, buildings, damaged, 100))
-        assertEquals(PlaceCheck.OUT_OF_BOUNDS, IslandRules.checkPlace(BuildingType.PALM, 6, 4, buildings, damaged, 100))
-        assertEquals(PlaceCheck.OUT_OF_BOUNDS, IslandRules.checkPlace(BuildingType.PALM, 2, 4, buildings, damaged, 100))
+        assertEquals(PlaceCheck.OUT_OF_BOUNDS, IslandRules.checkPlace(BuildingType.PALM, 7, 4, buildings, damaged, 100))
+        assertEquals(PlaceCheck.OUT_OF_BOUNDS, IslandRules.checkPlace(BuildingType.PALM, 1, 4, buildings, damaged, 100))
         assertEquals(PlaceCheck.OUT_OF_BOUNDS, IslandRules.checkPlace(BuildingType.PALM, 0, 0, buildings, damaged, 100))
         assertEquals(PlaceCheck.OCCUPIED, IslandRules.checkPlace(BuildingType.PALM, 4, 4, buildings, damaged, 100))
         assertEquals(PlaceCheck.DAMAGED_TILE, IslandRules.checkPlace(BuildingType.PALM, 5, 5, buildings, damaged, 100))
         assertEquals(PlaceCheck.NOT_ENOUGH_COINS, IslandRules.checkPlace(BuildingType.WELL, 3, 4, buildings, damaged, 100))
         assertEquals(PlaceCheck.NOT_PURCHASABLE, IslandRules.checkPlace(BuildingType.HUT, 3, 4, buildings, damaged, 100))
+    }
+
+    @Test
+    fun `premium items cost diamonds and go back to the collection`() {
+        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, IslandRules.checkPlace(BuildingType.UNICORN, 3, 4, buildings, emptySet(), 999, level = 5, diamonds = 29))
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.UNICORN, 3, 4, buildings, emptySet(), 0, level = 5, diamonds = 30))
+        assertEquals(PlaceCheck.LOCKED, IslandRules.checkPlace(BuildingType.UNICORN, 3, 4, buildings, emptySet(), 0, level = 2, diamonds = 999))
+        assertTrue(BuildingType.UNICORN.returnsToCollection)
+        assertEquals(0, IslandRules.removeRefund(BuildingType.UNICORN))
+    }
+
+    @Test
+    fun `about fifty buildings unlock gradually up to level 20`() {
+        val shop = BuildingType.entries.filter { it.purchasable }
+        assertTrue(shop.size in 45..60)
+        assertEquals((1..20).toSet(), shop.map { it.unlockLevel }.toSet()) // something new at every level
+        assertTrue(shop.all { it.premium == (it.cost == 0) })
+        val coinItems = shop.filter { !it.premium }
+        assertTrue(coinItems.zipWithNext().all { (a, b) -> a.unlockLevel <= b.unlockLevel })
     }
 
     @Test

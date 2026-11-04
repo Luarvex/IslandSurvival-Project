@@ -1,0 +1,65 @@
+package com.islandrebirth.app.domain
+
+/**
+ * Hunger rises while the player is not focusing and focus feeds the island again.
+ * When it reaches the cap (which grows with level), the island starves: −10 HP every
+ * 10 minutes until the player focuses. HP reaching 0 this way starts the wildfire too.
+ *
+ * Time is consumed exactly: [HungerState.updatedAtMs] only advances by the time that was
+ * turned into hunger points or starvation ticks, so applying it often or rarely gives the
+ * same result.
+ */
+data class HungerState(
+    val hunger: Int = 0,
+    /** Wall time up to which hunger has been applied. 0 = not started (older saves). */
+    val updatedAtMs: Long = 0,
+    /** Time already spent starving that has not yet cost a full tick of HP. */
+    val starveCarryMs: Long = 0,
+)
+
+data class HungerTick(val state: HungerState, val hpLoss: Int)
+
+object HungerRules {
+    /** Hunger points gained per hour without focus. */
+    const val PER_HOUR = 5
+    private const val MS_PER_POINT = 3_600_000L / PER_HOUR
+    /** Hunger removed per focused minute. */
+    const val FEED_PER_MINUTE = 2
+    const val STARVE_INTERVAL_MS = 10 * 60_000L
+    const val STARVE_HP = 10
+
+    /** Cap rises with level: Lv1 100 (20 h without focus), Lv10 190, Lv20 290. */
+    fun max(level: Int): Int = 100 + 10 * (level.coerceAtLeast(1) - 1)
+
+    fun hoursToFull(level: Int): Int = max(level) / PER_HOUR
+
+    /** Brings hunger up to [nowMs]. Never moves time backwards (a clock set back just pauses it). */
+    fun advance(s: HungerState, nowMs: Long, level: Int): HungerTick {
+        if (s.updatedAtMs <= 0L) return HungerTick(s.copy(updatedAtMs = nowMs), 0)
+        val elapsed = nowMs - s.updatedAtMs
+        if (elapsed <= 0L) return HungerTick(s, 0)
+        val cap = max(level)
+        val hunger = s.hunger.coerceAtMost(cap)
+        val msToFull = (cap - hunger) * MS_PER_POINT
+        if (elapsed < msToFull) {
+            val gained = (elapsed / MS_PER_POINT).toInt()
+            return HungerTick(
+                HungerState(hunger + gained, s.updatedAtMs + gained * MS_PER_POINT, 0),
+                0,
+            )
+        }
+        val starving = s.starveCarryMs + (elapsed - msToFull)
+        val ticks = starving / STARVE_INTERVAL_MS
+        return HungerTick(
+            HungerState(cap, nowMs, starving % STARVE_INTERVAL_MS),
+            (ticks * STARVE_HP).toInt(),
+        )
+    }
+
+    /** Focus feeds the island: hunger drops and starvation stops. */
+    fun feed(s: HungerState, focusedMinutes: Int): HungerState =
+        if (focusedMinutes <= 0) s
+        else s.copy(hunger = (s.hunger - focusedMinutes * FEED_PER_MINUTE).coerceAtLeast(0), starveCarryMs = 0)
+
+    fun starving(s: HungerState, level: Int): Boolean = s.hunger >= max(level)
+}

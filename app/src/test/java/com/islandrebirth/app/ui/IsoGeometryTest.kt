@@ -2,7 +2,6 @@ package com.islandrebirth.app.ui
 
 import androidx.compose.ui.geometry.Offset
 import com.islandrebirth.app.domain.Tile
-import com.islandrebirth.app.domain.World
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -11,7 +10,7 @@ class IsoGeometryTest {
 
     @Test
     fun `tapping a tile centre maps back to that tile on both layers`() {
-        for (t in World.allTiles()) {
+        for (t in (-30..30).flatMap { x -> (-30..30).map { y -> Tile(x, y) } }) {
             assertEquals(t, geo.tileAt(geo.center(t.x, t.y, geo.ownedElev), geo.ownedElev))
             assertEquals(t, geo.tileAt(geo.center(t.x, t.y, 0f), 0f))
         }

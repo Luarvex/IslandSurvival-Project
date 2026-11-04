@@ -6,6 +6,10 @@ import kotlin.random.Random
 /** Tunable starting values. All of them are guesses to be adjusted through playtesting. */
 object EconomyRules {
     const val START_COINS = 100
+    const val START_DIAMONDS = 20
+    /** Diamonds for every level gained, plus a bonus on every 5th level. */
+    const val DIAMONDS_PER_LEVEL = 5
+    const val DIAMONDS_EVERY_5_LEVELS = 20
     // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).
 
     const val HP_MAX = 100
@@ -29,6 +33,15 @@ object EconomyRules {
  * - Violations escalate within a session: the k-th one costs 10·k.
  * - Giving up costs less the closer the session was to done.
  */
+/** Diamonds earned by levelling from [from] up to [to]. */
+fun levelUpDiamonds(from: Int, to: Int): Int =
+    (from + 1..to).sumOf { EconomyRules.DIAMONDS_PER_LEVEL + if (it % 5 == 0) EconomyRules.DIAMONDS_EVERY_5_LEVELS else 0 }
+
+/** HP 0 sends a wildfire over the whole territory: every intact tile burns. */
+object Wildfire {
+    fun burn(intact: List<Tile>, spared: List<Tile> = emptyList()): List<Tile> = intact.filter { it !in spared }
+}
+
 object HpRules {
     /** +1 HP per this many focused minutes, before the comeback bonus. */
     const val MINUTES_PER_HP = 5
@@ -76,6 +89,9 @@ data class PlayerState(
     val streak: Streak = Streak(),
     /** Spent to claim land next to the territory; earned from daily quests. */
     val flags: Int = Territory.START_FLAGS,
+    /** Premium currency: earned by levelling up, later also bought in the diamond shop. */
+    val diamonds: Int = 0,
+    val hunger: HungerState = HungerState(),
 ) {
     fun emergencyLeft(today: LocalDate): Int =
         EconomyRules.EMERGENCY_PER_DAY - if (emergencyDate == today) emergencyCountToday else 0
@@ -98,6 +114,8 @@ data class PlayerState(
             hp = EconomyRules.HP_START,
             coins = EconomyRules.START_COINS,
             createdAtMs = nowMs,
+            diamonds = EconomyRules.START_DIAMONDS,
+            hunger = HungerState(updatedAtMs = nowMs),
         )
     }
 }
@@ -122,6 +140,10 @@ data class SettlementResult(
     val goalReachedNow: Boolean = false,
     /** Streak milestone building earned by this session, if any. */
     val milestone: Pair<Int, BuildingType>? = null,
+    val diamonds: Int = 0,
+    /** The new level, when this session levelled up. */
+    val levelUp: Int? = null,
+    val hungerHpLoss: Int = 0,
 )
 
 object Settlement {
@@ -141,6 +163,7 @@ object Settlement {
         val R = EconomyRules
         var p = player.rolledTo(today)
         val notes = mutableListOf<String>()
+        val levelBefore = Progression.levelFor(p.xp)
 
         // The usage window is in wall time: unusable if the clock was changed mid-session.
         val windowReliable = monitoringAvailable && !session.clockChanged
@@ -154,9 +177,24 @@ object Settlement {
         }
         val effectiveMinutes = ((activeMs - violationMs).coerceAtLeast(0) / 60_000L).toInt()
 
+        // Hunger: it rises until the session starts, pauses while focusing, the session feeds
+        // the island (completed or unverified), then it rises again from the session's end.
+        val sessionEnd = (session.endWallMs ?: nowMs).coerceIn(session.wallStartMs, maxOf(session.wallStartMs, nowMs))
+        val beforeSession = HungerRules.advance(p.hunger, session.wallStartMs, levelBefore)
+        var hungerState = beforeSession.state
+        if (hungerState.updatedAtMs < sessionEnd) hungerState = hungerState.copy(updatedAtMs = sessionEnd)
+        val fed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
+        val hungerBeforeFeed = hungerState.hunger
+        if (fed) hungerState = HungerRules.feed(hungerState, effectiveMinutes)
+        val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore)
+        p = p.copy(hunger = afterSession.state)
+        val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
+        if (hungerHpLoss > 0) notes += "太久沒專注，島嶼餓壞了：HP −$hungerHpLoss"
+        if (fed && hungerBeforeFeed > hungerState.hunger) notes += "專注餵飽了島嶼：飢餓 −${hungerBeforeFeed - hungerState.hunger}"
+
         var xp = 0
         var coins = 0
-        var hp = 0
+        var hp = -hungerHpLoss
         var penalized = emptyList<Violation>()
         val repaired = mutableListOf<Tile>()
 
@@ -248,7 +286,7 @@ object Settlement {
         var disaster = false
         var scorched = emptyList<Tile>()
         if (newHp == 0) {
-            scorched = intactTiles.filter { it !in repaired }
+            scorched = Wildfire.burn(intactTiles, spared = repaired)
             if (scorched.isNotEmpty()) {
                 disaster = true
                 p = p.copy(lastDisasterAtMs = nowMs)
@@ -260,7 +298,15 @@ object Settlement {
         val hpDelta = newHp - p.hp
         p = p.copy(xp = p.xp + xp, coins = p.coins + coins, hp = newHp)
 
+        val levelAfter = Progression.levelFor(p.xp)
+        val diamonds = levelUpDiamonds(levelBefore, levelAfter)
+        if (levelAfter > levelBefore) {
+            p = p.copy(diamonds = p.diamonds + diamonds)
+            notes += "升到 Lv $levelAfter！鑽石 +$diamonds，飢餓上限提高到 ${HungerRules.max(levelAfter)}"
+        }
+
         val ledger = buildList {
+            if (diamonds != 0) add(LedgerDelta("DIAMONDS", diamonds, "LEVEL_$levelAfter"))
             if (xp != 0) add(LedgerDelta("XP", xp, session.status.name))
             if (coins != 0) add(LedgerDelta("COINS", coins, session.status.name))
             if (hpDelta != 0) add(LedgerDelta("HP", hpDelta, session.status.name))
@@ -282,6 +328,9 @@ object Settlement {
             goalMinutesAdded = goalAdded,
             goalReachedNow = goalReachedNow,
             milestone = milestone,
+            diamonds = diamonds,
+            levelUp = levelAfter.takeIf { it > levelBefore },
+            hungerHpLoss = hungerHpLoss,
         )
     }
 }

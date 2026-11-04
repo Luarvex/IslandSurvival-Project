@@ -60,6 +60,39 @@ class MigrationTest {
     }
 
     @Test
+    fun `v3 to v4 adds diamonds and hunger and keeps only owned land`() {
+        helper.createDatabase("mig4.db", 3).apply {
+            execSQL(
+                "INSERT INTO player (id, xp, hp, coins, createdAtMs, lastDailyBonusDate, focusCoinsDate, focusCoinsToday, " +
+                    "emergencyDate, emergencyCountToday, lastDisasterAtMs) VALUES (1, 500, 70, 120, 0, NULL, NULL, 0, NULL, 0, NULL)",
+            )
+            execSQL("INSERT INTO tile (x, y, terrain, damaged, owned) VALUES (3, 3, 'GRASS', 0, 1)")
+            execSQL("INSERT INTO tile (x, y, terrain, damaged, owned) VALUES (-4, -4, 'SAND', 0, 0)")
+            execSQL("INSERT INTO building (type, x, y, createdAtMs) VALUES ('HUT', 3, 3, 0)")
+            close()
+        }
+        // Opening through Room runs the migration and validates the schema against the entities.
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.databaseBuilder(ctx, GameDatabase::class.java, "mig4.db")
+            .addMigrations(GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3, GameDatabase.MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+        kotlinx.coroutines.runBlocking {
+            val p = db.dao().player()!!
+            assertEquals(0, p.diamonds)
+            assertEquals(0, p.hunger)
+            assertEquals(0L, p.hungerAtMs)
+            assertEquals(120, p.coins)
+            assertEquals(70, p.hp)
+            val tiles = db.dao().tiles()
+            assertEquals(1, tiles.size)
+            assertTrue(tiles.single().owned)
+            assertEquals(1, db.dao().buildings().size)
+        }
+        db.close()
+    }
+
+    @Test
     fun `v1 upgrades straight to v3`() {
         helper.createDatabase("mig13.db", 1).close()
         helper.runMigrationsAndValidate("mig13.db", 3, true, GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3).close()

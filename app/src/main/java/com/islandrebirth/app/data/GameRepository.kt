@@ -12,6 +12,8 @@ import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.DayDigest
 import com.islandrebirth.app.domain.DriftLoot
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.HungerRules
+import com.islandrebirth.app.domain.Wildfire
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.QuestType
 import com.islandrebirth.app.domain.SessionDigest
@@ -38,7 +40,8 @@ class GameRepository(private val db: GameDatabase) {
     val player: Flow<PlayerState> = dao.observePlayer().filterNotNull().map { it.toDomain() }
     val buildings: Flow<List<PlacedBuilding>> = dao.observeBuildings().map { list -> list.mapNotNull { it.toDomain() } }
     val damagedTiles: Flow<Set<Tile>> = dao.observeTiles().map { t -> t.filter { it.damaged && it.owned }.map { Tile(it.x, it.y) }.toSet() }
-    val world: Flow<List<WorldTile>> = dao.observeTiles().map { list -> list.map { it.toWorldTile() } }
+    /** The territory (owned tiles only; the rest of the world is derived from coordinates). */
+    val world: Flow<List<WorldTile>> = dao.observeTiles().map { list -> list.filter { it.owned }.map { it.toWorldTile() } }
     val blockedApps: Flow<List<BlockedAppEntity>> = dao.observeBlockedApps()
     val inventory: Flow<Map<BuildingType, Int>> = dao.observeInventory().map { list ->
         list.mapNotNull { e -> runCatching { BuildingType.valueOf(e.type) }.getOrNull()?.let { it to e.count } }.toMap()
@@ -56,12 +59,6 @@ class GameRepository(private val db: GameDatabase) {
             dao.insertBuilding(BuildingEntity(type = BuildingType.PALM.name, x = 3, y = 5, createdAtMs = nowMs))
             dao.insertBuilding(BuildingEntity(type = BuildingType.FLOWERS.name, x = 5, y = 3, createdAtMs = nowMs))
         }
-        // The unexplored world around the island (idempotent; also fills in upgraded saves).
-        dao.insertTiles(
-            World.allTiles().filter { !World.isStart(it.x, it.y) }.map {
-                TileEntity(it.x, it.y, terrain = World.terrainAt(it.x, it.y).name, damaged = false, owned = false)
-            },
-        )
     }
 
     suspend fun currentPlayer(): PlayerState? = dao.player()?.toDomain()
@@ -177,13 +174,61 @@ class GameRepository(private val db: GameDatabase) {
         dao.updatePlayer(p.copy(coins = p.coins - amount).toEntity())
     }
 
+    private suspend fun spendDiamonds(p: PlayerState, amount: Int, reason: String, nowMs: Long) {
+        dao.insertLedger(
+            LedgerEntity(currency = "DIAMONDS", delta = -amount, reason = reason, sessionId = null,
+                idempotencyKey = "diamond:${UUID.randomUUID()}", createdAtMs = nowMs),
+        )
+        dao.updatePlayer(p.copy(diamonds = p.diamonds - amount).toEntity())
+    }
+
+    /** Adds purchased diamonds once per purchase token (for the future payment integration). */
+    suspend fun grantDiamonds(amount: Int, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "DIAMONDS", delta = amount, reason = "PURCHASE", sessionId = null,
+                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
+        )
+        if (id == -1L) return@withTransaction false
+        val p = dao.player()!!.toDomain()
+        dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
+        true
+    }
+
+    data class HungerResult(val hpLoss: Int, val burned: List<Tile>)
+
+    /**
+     * Applies hunger up to [nowMs]: starving costs HP, and HP reaching 0 sends the wildfire.
+     * Safe to call often (on resume, every minute); time is only consumed once.
+     */
+    suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {
+        val p = dao.player()?.toDomain() ?: return@withTransaction HungerResult(0, emptyList())
+        val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp))
+        if (tick.state == p.hunger) return@withTransaction HungerResult(0, emptyList())
+        val newHp = (p.hp - tick.hpLoss).coerceAtLeast(0)
+        var burned = emptyList<Tile>()
+        var next = p.copy(hunger = tick.state, hp = newHp)
+        if (tick.hpLoss > 0) {
+            dao.insertLedger(
+                LedgerEntity(currency = "HP", delta = newHp - p.hp, reason = "HUNGER", sessionId = null,
+                    idempotencyKey = "hunger:${UUID.randomUUID()}", createdAtMs = nowMs),
+            )
+            if (newHp == 0 && p.hp > 0) {
+                burned = Wildfire.burn(dao.tiles().filter { it.owned && !it.damaged }.map { Tile(it.x, it.y) })
+                burned.forEach { dao.setTileDamaged(it.x, it.y, true) }
+                if (burned.isNotEmpty()) next = next.copy(lastDisasterAtMs = nowMs)
+            }
+        }
+        dao.updatePlayer(next.toEntity())
+        HungerResult(p.hp - newHp, burned)
+    }
+
     data class BuildResult(val check: PlaceCheck, val buildingId: Long? = null)
 
     suspend fun place(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = db.withTransaction {
         val (p, b, d) = islandState()
-        val check = IslandRules.checkPlace(type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand())
+        val check = IslandRules.checkPlace(type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand(), p.diamonds)
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
-        spend(p, type.cost, "BUY_${type.name}", nowMs)
+        if (type.premium) spendDiamonds(p, type.diamondCost, "BUY_${type.name}", nowMs) else spend(p, type.cost, "BUY_${type.name}", nowMs)
         val id = dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs))
         BuildResult(PlaceCheck.OK, id)
     }
@@ -206,7 +251,7 @@ class GameRepository(private val db: GameDatabase) {
         val check = IslandRules.checkRemove(building)
         if (check != PlaceCheck.OK) return@withTransaction check
         dao.deleteBuilding(id)
-        if (building.type.collectible) {
+        if (building.type.returnsToCollection) {
             addInventory(building.type, +1, countAsObtained = false)
         } else {
             spend(p, -(refund ?: IslandRules.removeRefund(building.type)), "REMOVE_${building.type.name}", nowMs)
@@ -222,12 +267,12 @@ class GameRepository(private val db: GameDatabase) {
             Tile(x, y) !in ownedLand() -> PlaceCheck.OUT_OF_BOUNDS
             b.any { it.x == x && it.y == y } -> PlaceCheck.OCCUPIED
             Tile(x, y) in d -> PlaceCheck.DAMAGED_TILE
-            type.collectible && owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
-            !type.collectible && p.coins < chargeBack -> PlaceCheck.NOT_ENOUGH_COINS
+            type.returnsToCollection && owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
+            !type.returnsToCollection && p.coins < chargeBack -> PlaceCheck.NOT_ENOUGH_COINS
             else -> PlaceCheck.OK
         }
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
-        if (type.collectible) addInventory(type, -1, countAsObtained = false) else spend(p, chargeBack, "UNDO_REMOVE_${type.name}", nowMs)
+        if (type.returnsToCollection) addInventory(type, -1, countAsObtained = false) else spend(p, chargeBack, "UNDO_REMOVE_${type.name}", nowMs)
         BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs)))
     }
 
@@ -360,7 +405,9 @@ class GameRepository(private val db: GameDatabase) {
             LedgerEntity(currency = "FLAG", delta = -1, reason = "CLAIM_${x}_$y", sessionId = null,
                 idempotencyKey = "claim:$x:$y", createdAtMs = nowMs),
         )
-        dao.setTileOwned(x, y)
+        val terrain = World.terrainAt(x, y)
+        dao.insertTiles(listOf(TileEntity(x, y, terrain = terrain.name, damaged = false, owned = true)))
+        dao.setTileOwned(x, y) // a leftover unowned row from an older save
         dao.updatePlayer(p.copy(flags = p.flags - 1).toEntity())
         ClaimResult(ClaimCheck.OK, World.terrainAt(x, y))
     }

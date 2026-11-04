@@ -33,7 +33,6 @@ import com.islandrebirth.app.domain.DriftLoot
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.StreakRules
 import com.islandrebirth.app.domain.Terrain
-import com.islandrebirth.app.domain.World
 
 private data class Entry(val type: BuildingType, val owned: Boolean, val caption: String, val count: Int)
 
@@ -52,8 +51,11 @@ fun CollectionTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
     val drift = DriftLoot.TABLE.map { (t, _) -> Entry(t, have(t) > 0, "掉落 ${DriftLoot.percent(t)}%", have(t)) }
     val milestones = StreakRules.MILESTONES.map { (days, t) -> Entry(t, have(t) > 0, "連續 $days 天", have(t)) }
-    val shop = BuildingType.entries.filter { it.purchasable }.map { t ->
+    val shop = BuildingType.entries.filter { it.purchasable && !it.premium }.map { t ->
         Entry(t, level >= t.unlockLevel, if (level >= t.unlockLevel) "${t.cost} 金幣" else "Lv${t.unlockLevel} 解鎖", placed[t] ?: 0)
+    }
+    val premium = BuildingType.entries.filter { it.premium }.map { t ->
+        Entry(t, level >= t.unlockLevel, if (level >= t.unlockLevel) "${t.diamondCost} 鑽石" else "Lv${t.unlockLevel} 解鎖", have(t))
     }
 
     LazyVerticalGrid(
@@ -67,9 +69,9 @@ fun CollectionTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             AppCard {
                 SectionTitle("領土") {
-                    Text("${ownedTiles.size} / ${World.SIZE * World.SIZE} 格", style = MaterialTheme.typography.labelLarge)
+                    Text("${ownedTiles.size} 格", style = MaterialTheme.typography.labelLarge)
                 }
-                LinearMeter(ownedTiles.size / (World.SIZE * World.SIZE).toFloat(), MaterialTheme.colorScheme.secondary)
+                HelpText("土地沒有上限：用開拓旗往任何方向擴張")
                 val byTerrain = ownedTiles.groupingBy { it.terrain }.eachCount()
                 HelpText(Terrain.entries.filter { (byTerrain[it] ?: 0) > 0 }.joinToString("　") { "${it.label} ${byTerrain[it]}" })
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -79,7 +81,8 @@ fun CollectionTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
         section("漂流物", "每日寶箱隨機掉落", drift)
         section("連續里程碑", "只能靠連續達成每日目標取得", milestones)
-        section("商店建築", "目前 Lv$level", shop)
+        section("商店建築", "目前 Lv$level・共 ${shop.size} 款，一路解鎖到 Lv20", shop)
+        section("鑽石建築", "用鑽石購買；移除後會放回收藏，可以免費再放", premium)
     }
 }
 

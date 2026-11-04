@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.EconomyRules
+import com.islandrebirth.app.domain.HungerRules
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.Territory
@@ -68,6 +69,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val frontier = remember(owned) { Territory.frontier(owned) }
     val game = LocalGameTokens.current
     val level = Progression.levelFor(p.xp)
+    val hungerMax = HungerRules.max(level)
+    val starving = HungerRules.starving(p.hunger, level)
     val camera = rememberIsoCamera()
     val reduced = LocalReducedMotion.current
     val sheetIn = if (reduced) EnterTransition.None else slideInVertically { it } + fadeIn()
@@ -138,18 +141,41 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                             height = 6.dp,
                         )
                     }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BadgeIcon(Badge.FOOD, contentDescription = null, size = IconSize.sm)
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("飢餓 ${p.hunger.hunger}/$hungerMax", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                        }
+                        LinearMeter(
+                            p.hunger.hunger / hungerMax.toFloat(),
+                            when {
+                                starving -> IslandColors.Hp
+                                p.hunger.hunger * 10 >= hungerMax * 8 -> IslandColors.Warn
+                                else -> IslandColors.HpOk
+                            },
+                            height = 6.dp,
+                        )
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 StatPill(Badge.COIN, "${p.coins}", "金幣", container = game.mapScrim, content = Color.White)
+                StatPill(
+                    Badge.DIAMOND, "${p.diamonds}", "鑽石，點一下開啟鑽石商店",
+                    modifier = Modifier.clickable(onClick = vm::openDiamondShop).testTag("pill-diamonds"),
+                    container = game.mapScrim, content = Color.White,
+                )
                 StatPill(Badge.FLAG, "${p.flags}", "開拓旗", container = game.mapScrim, content = Color.White)
-                StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0} 天", "連續天數", container = game.mapScrim, content = Color.White)
+                StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0}", "連續天數", container = game.mapScrim, content = Color.White)
             }
             when {
                 p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
                 damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
+                starving -> MapNotice("島嶼餓壞了！每 10 分鐘 HP −${HungerRules.STARVE_HP}，完成專注就能餵飽它")
                 p.hp < EconomyRules.HP_FIRE_BELOW -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
                 p.hp < EconomyRules.HP_SMOKE_BELOW -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
+                p.hunger.hunger * 10 >= hungerMax * 8 -> MapNotice("島嶼肚子餓了，飢餓到 $hungerMax 會開始扣 HP。去專注一下吧")
             }
         }
 
@@ -187,7 +213,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) { BuildSheet(vm, p.coins, level) }
+            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) { BuildSheet(vm, p.coins, p.diamonds, level) }
             AnimatedVisibility(visible = vm.expandMode, enter = sheetIn, exit = sheetOut) { ExpandSheet(vm, p.flags, frontier.size) }
         }
     }
@@ -256,10 +282,15 @@ private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int) {
 }
 
 @Composable
-private fun BuildSheet(vm: GameViewModel, coins: Int, level: Int) {
+private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int) {
     val inventory by vm.inventory.collectAsStateWithLifecycle()
     BottomSheetCard {
-        SectionTitle("建造") { StatPill(Badge.COIN, "$coins", "金幣") }
+        SectionTitle("建造") {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                StatPill(Badge.COIN, "$coins", "金幣")
+                StatPill(Badge.DIAMOND, "$diamonds", "鑽石")
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             BuildTool.entries.forEach { tool ->
                 FilterChip(
@@ -274,12 +305,12 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, level: Int) {
             when (vm.buildTool) {
                 BuildTool.PLACE -> "選一個建築，再點地圖上的空地"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
-                BuildTool.REMOVE -> "點建築移除：商店建築退回一半金幣，收藏品放回收藏"
+                BuildTool.REMOVE -> "點建築移除：商店建築退回一半金幣，收藏品和鑽石建築放回收藏"
                 BuildTool.REPAIR -> "點燒焦的土地修復（${IslandRules.REPAIR_COST} 金幣）"
             },
         )
         if (vm.buildTool == BuildTool.PLACE) {
-            val collected = BuildingType.entries.filter { it.collectible && (inventory[it] ?: 0) > 0 }
+            val collected = BuildingType.entries.filter { it.returnsToCollection && (inventory[it] ?: 0) > 0 }
             val shop = BuildingType.entries.filter { it.purchasable }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(collected, key = { "c-${it.name}" }) { type ->
@@ -291,9 +322,10 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, level: Int) {
                         type, vm.selectedType == type, locked,
                         when {
                             locked -> "Lv${type.unlockLevel} 解鎖"
+                            type.premium -> "${type.diamondCost} 鑽石"
                             else -> "${type.cost} 金幣"
                         },
-                        warn = !locked && coins < type.cost,
+                        warn = !locked && (coins < type.cost || diamonds < type.diamondCost),
                     ) { vm.selectedType = type }
                 }
             }

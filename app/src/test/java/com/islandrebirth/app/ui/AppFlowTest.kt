@@ -131,6 +131,22 @@ class AppFlowTest : FlowTestBase("") {
     }
 
     @Test
+    fun d_diamondShopOpensAndBuyingDoesNotCharge() {
+        waitTag("island-map")
+        waitTag("pill-diamonds")
+        rule.onNodeWithTag("pill-diamonds").performClick()
+        waitTag("diamond-shop")
+        waitText("鑽石商店")
+        shot("10_diamond_shop")
+        rule.onNodeWithTag("buy-diamonds_60").performClick()
+        waitText("不會扣款")
+        val p = kotlinx.coroutines.runBlocking {
+            com.islandrebirth.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao().player()!!
+        }
+        org.junit.Assert.assertEquals(com.islandrebirth.app.domain.EconomyRules.START_DIAMONDS, p.diamonds)
+    }
+
+    @Test
     fun c_hpZeroSendsAWildfireAcrossTheIsland() {
         waitTag("island-map")
         // Bring the island to the brink: HP 5, then give up a session (−14).
@@ -154,7 +170,7 @@ class AppFlowTest : FlowTestBase("") {
         shot("fire_2_burning")
         rule.mainClock.advanceTimeBy(4_000)
         rule.mainClock.autoAdvance = true
-        waitText("9 塊土地燒焦") // the whole 3×3 start burned
+        waitText("25 塊土地燒焦") // the whole 5×5 start burned
         shot("fire_3_scorched")
         val p = kotlinx.coroutines.runBlocking { dao.player()!! }
         org.junit.Assert.assertEquals(0, p.hp)

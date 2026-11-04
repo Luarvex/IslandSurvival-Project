@@ -19,6 +19,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.FenceArm
+import com.islandrebirth.app.domain.FencePiece
+import com.islandrebirth.app.domain.Fences
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.PlacedBuilding
@@ -360,21 +363,17 @@ object Sprites {
     ) + ExtraSprites.sprites
 
     /**
-     * [iso]: drawn standing along one edge of its tile, the way the island shows it: each pixel
-     * column shifts down by half its distance to the right (the isometric slope), so the base runs
-     * along the tile edge while upright lines stay upright. [flipped] = turned 90°: it stands along
-     * the other edge (the whole drawing mirrored, ╲ ↔ ╱). Shop icons draw it straight on.
+     * Draws a building straight on. Fence pieces ([Fences]) are the exception: they borrow their
+     * fence's art and draw each arm along a tile edge (every pixel column shifted by the isometric
+     * slope), so straight runs and corners on neighbouring tiles join up.
      */
-    fun DrawScope.drawSprite(
-        type: BuildingType,
-        topLeft: Offset,
-        size: Float,
-        alpha: Float = 1f,
-        flipped: Boolean = false,
-        iso: Boolean = false,
-    ) {
+    fun DrawScope.drawSprite(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f) {
         if (FloorTextures.has(type)) {
-            with(FloorTextures) { drawFloorIcon(type, topLeft, size, alpha, flipped) }
+            with(FloorTextures) { drawFloorIcon(type, topLeft, size, alpha) }
+            return
+        }
+        Fences.of(type)?.let { piece ->
+            drawFence(piece, topLeft, size, alpha)
             return
         }
         val rows = sprites[type] ?: return
@@ -382,15 +381,45 @@ object Sprites {
         rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
                 val color = palette[c] ?: return@forEachIndexed
-                val col = if (flipped) row.length - 1 - x else x
-                val slope = if (!iso) 0f else if (flipped) -ISO_SLOPE else ISO_SLOPE
-                val dy = (col + 0.5f - row.length / 2f) * px * slope
                 drawRect(
                     color = color,
-                    topLeft = Offset(topLeft.x + col * px, topLeft.y + y * px + dy),
+                    topLeft = Offset(topLeft.x + x * px, topLeft.y + y * px),
                     size = Size(px + 0.6f, px + 0.6f),
                     alpha = alpha,
                 )
+            }
+        }
+    }
+
+    /**
+     * One fence piece: each arm is half of the fence's 12-px art, from the tile centre out to one
+     * edge. Arms along x slope down to the right (╲); arms along y slope down to the left (╱) and
+     * use the art mirrored. Back arms (towards the top of the screen) are drawn first.
+     */
+    private fun DrawScope.drawFence(piece: FencePiece, topLeft: Offset, size: Float, alpha: Float) {
+        val rows = sprites[piece.art] ?: return
+        val px = size / 12f
+        for (arm in FenceArm.entries) {
+            if (arm !in piece.shape.arms) continue
+            val alongX = arm == FenceArm.MINUS_X || arm == FenceArm.PLUS_X
+            // Screen columns this arm covers: the left or the right half.
+            val cols = when (arm) {
+                FenceArm.MINUS_X, FenceArm.PLUS_Y -> 0 until 6
+                FenceArm.PLUS_X, FenceArm.MINUS_Y -> 6 until 12
+            }
+            val slope = if (alongX) ISO_SLOPE else -ISO_SLOPE
+            rows.forEachIndexed { y, row ->
+                for (col in cols) {
+                    val src = if (alongX) col else row.length - 1 - col
+                    val color = palette[row[src]] ?: continue
+                    val dy = (col + 0.5f - row.length / 2f) * px * slope
+                    drawRect(
+                        color = color,
+                        topLeft = Offset(topLeft.x + col * px, topLeft.y + y * px + dy),
+                        size = Size(px + 0.6f, px + 0.6f),
+                        alpha = alpha,
+                    )
+                }
             }
         }
     }
@@ -398,11 +427,11 @@ object Sprites {
 
 /** Single sprite preview for the build palette. */
 @Composable
-fun SpriteIcon(type: BuildingType, modifier: Modifier = Modifier, flipped: Boolean = false, iso: Boolean = false) {
+fun SpriteIcon(type: BuildingType, modifier: Modifier = Modifier) {
     Canvas(modifier.aspectRatio(1f)) {
-        // Room for the slanted base when drawn the island way.
-        val s = if (iso) size.width * 0.8f else size.width
-        with(Sprites) { drawSprite(type, Offset((size.width - s) / 2f, (size.width - s) / 2f), s, flipped = flipped, iso = iso) }
+        // Fence pieces slant along tile edges: leave room for that.
+        val s = if (Fences.of(type) != null) size.width * 0.8f else size.width
+        with(Sprites) { drawSprite(type, Offset((size.width - s) / 2f, (size.width - s) / 2f), s) }
     }
 }
 

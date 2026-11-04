@@ -22,7 +22,12 @@ enum class BuildingType(
     PATH("石板路", 5),
     SAND_PATH("沙土小徑", 6),
     WOOD_FLOOR("木地板", 10),
-    FENCE("木柵欄", 8),
+    FENCE("木柵欄（╲）", 8),
+    FENCE_Y("木柵欄（╱）", 8),
+    FENCE_CORNER_TOP("木柵欄轉角（上）", 10),
+    FENCE_CORNER_BOTTOM("木柵欄轉角（下）", 10),
+    FENCE_CORNER_LEFT("木柵欄轉角（左）", 10),
+    FENCE_CORNER_RIGHT("木柵欄轉角（右）", 10),
     ROCK("岩石", 10),
     MUSHROOM("蘑菇", 12),
     FLOWERS("花圃", 15),
@@ -446,7 +451,12 @@ enum class BuildingType(
     CROWN_STATUE("皇冠雕像", 2650, unlockLevel = 100, subscriberOnly = true),
     // Winter-limited (冬季限定): sold only while Season.WINTER is open
     WINTER_SNOWBALLS("雪球堆", 15, unlockLevel = 1, season = Season.WINTER),
-    WINTER_ICICLE_FENCE("冰柱圍籬", 40, unlockLevel = 2, season = Season.WINTER),
+    WINTER_ICICLE_FENCE("冰柱圍籬（╲）", 40, unlockLevel = 2, season = Season.WINTER),
+    WINTER_ICICLE_FENCE_Y("冰柱圍籬（╱）", 40, unlockLevel = 2, season = Season.WINTER),
+    WINTER_ICICLE_FENCE_CORNER_TOP("冰柱圍籬轉角（上）", 45, unlockLevel = 2, season = Season.WINTER),
+    WINTER_ICICLE_FENCE_CORNER_BOTTOM("冰柱圍籬轉角（下）", 45, unlockLevel = 2, season = Season.WINTER),
+    WINTER_ICICLE_FENCE_CORNER_LEFT("冰柱圍籬轉角（左）", 45, unlockLevel = 2, season = Season.WINTER),
+    WINTER_ICICLE_FENCE_CORNER_RIGHT("冰柱圍籬轉角（右）", 45, unlockLevel = 2, season = Season.WINTER),
     WINTER_MITTEN_LINE("手套曬衣繩", 60, unlockLevel = 3, season = Season.WINTER),
     WINTER_COCOA_STALL("熱可可小舖", 150, unlockLevel = 5, season = Season.WINTER),
     WINTER_SNOW_LANTERN("雪燈籠", 300, unlockLevel = 8, season = Season.WINTER),
@@ -519,7 +529,7 @@ enum class BuildingType(
     val returnsToCollection: Boolean get() = collectible || premium
 }
 
-/** [flipped]: drawn mirrored left-right (any building can face either way). */
+/** [flipped]: left from the 0.21 turning feature (removed in 0.23.0); kept in storage, not drawn. */
 data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int, val flipped: Boolean = false)
 
 enum class PlaceCheck(val message: String) {
@@ -527,7 +537,6 @@ enum class PlaceCheck(val message: String) {
     OUT_OF_BOUNDS("這裡還不是你的領土"),
     OCCUPIED("這格已經有建築"),
     OUT_OF_SEASON("季節限定建築，現在不是販售季節"),
-    CANNOT_TURN("房屋不用轉向"),
     DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
     NOT_ENOUGH_DIAMONDS("鑽石不足"),

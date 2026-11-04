@@ -22,7 +22,6 @@ import com.islandrebirth.app.domain.BuffType
 import com.islandrebirth.app.domain.Buffs
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.StreakRules
-import com.islandrebirth.app.domain.canTurn
 import com.islandrebirth.app.domain.Subscription
 import com.islandrebirth.app.domain.AdReward
 import com.islandrebirth.app.domain.NewbieRewards
@@ -307,15 +306,6 @@ class GameRepository(private val db: GameDatabase) {
         BuildResult(PlaceCheck.OK, id)
     }
 
-    /** Turns a building to face the other way (left ↔ right). Free, and keeps everything else. */
-    suspend fun flip(id: Long): PlaceCheck = db.withTransaction {
-        val e = dao.buildings().firstOrNull { it.id == id } ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
-        val type = e.toDomain()?.type ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
-        if (!type.canTurn) return@withTransaction PlaceCheck.CANNOT_TURN
-        dao.updateBuilding(e.copy(flipped = !e.flipped))
-        PlaceCheck.OK
-    }
-
     suspend fun move(id: Long, x: Int, y: Int): PlaceCheck = db.withTransaction {
         val (_, b, d) = islandState()
         val building = b.firstOrNull { it.id == id } ?: return@withTransaction PlaceCheck.OUT_OF_BOUNDS
@@ -348,8 +338,7 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Puts a removed building back from the bag (undo of remove). */
-    suspend fun restore(type: BuildingType, x: Int, y: Int, nowMs: Long, flipped: Boolean = false): BuildResult =
-        placeCollected(type, x, y, nowMs, flipped)
+    suspend fun restore(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = placeCollected(type, x, y, nowMs)
 
     /** What it takes to repair ([x], [y]), by the building standing on it. */
     suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
@@ -372,7 +361,7 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Places one collected item (no coins). */
-    suspend fun placeCollected(type: BuildingType, x: Int, y: Int, nowMs: Long, flipped: Boolean = false): BuildResult = db.withTransaction {
+    suspend fun placeCollected(type: BuildingType, x: Int, y: Int, nowMs: Long): BuildResult = db.withTransaction {
         val (_, b, d) = islandState()
         val owned = dao.inventory(type.name)?.count ?: 0
         val check = IslandRules.checkPlaceCollected(type, x, y, b, d, owned, ownedLand())
@@ -382,7 +371,7 @@ class GameRepository(private val db: GameDatabase) {
             LedgerEntity(currency = "ITEM", delta = -1, reason = "PLACE_${type.name}", sessionId = null,
                 idempotencyKey = "place:${UUID.randomUUID()}", createdAtMs = nowMs),
         )
-        BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs, flipped = flipped && type.canTurn)))
+        BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs)))
     }
 
     private suspend fun addInventory(type: BuildingType, delta: Int, countAsObtained: Boolean) {

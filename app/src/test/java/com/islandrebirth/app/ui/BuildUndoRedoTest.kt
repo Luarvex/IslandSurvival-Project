@@ -188,35 +188,4 @@ class BuildUndoRedoTest {
         assertFalse(vm.canUndo)
         assertFalse(vm.canRedo)
     }
-
-    @Test
-    fun `turning a building left or right can be undone and redone`() {
-        buy(BuildingType.PALM, 2)
-        val (x, y) = freeTiles().first()
-        vm.enterBuildMode()
-        vm.selectBuilding(BuildingType.PALM)
-        vm.togglePlaceFlipped() // place the first one already turned
-        vm.onTileTap(x, y)
-        until { at(x, y) != null && vm.canUndo }
-        assertTrue(at(x, y)!!.flipped)
-
-        vm.selectTool(BuildTool.FLIP)
-        vm.onTileTap(x, y)
-        until { at(x, y)?.flipped == false }
-        vm.undo()
-        until { at(x, y)?.flipped == true && vm.canRedo }
-        vm.redo()
-        until { at(x, y)?.flipped == false && !vm.canRedo }
-
-        // Removing and undoing keeps the direction it had.
-        vm.selectTool(BuildTool.FLIP)
-        vm.onTileTap(x, y)
-        until { at(x, y)?.flipped == true }
-        vm.selectTool(BuildTool.REMOVE)
-        vm.onTileTap(x, y)
-        until { at(x, y) == null }
-        vm.undo()
-        until { at(x, y) != null }
-        assertTrue(at(x, y)!!.flipped)
-    }
 }

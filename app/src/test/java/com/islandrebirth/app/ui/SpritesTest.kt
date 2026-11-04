@@ -2,6 +2,7 @@ package com.islandrebirth.app.ui
 
 import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.Fences
 import com.islandrebirth.app.domain.Season
 import com.islandrebirth.app.domain.isFloor
 import org.junit.Assert.assertEquals
@@ -13,6 +14,7 @@ class SpritesTest {
     fun `every standing building has a 12 by 12 sprite drawn only with palette colours`() {
         for (type in BuildingType.entries) {
             if (type.isFloor && FloorTextures.has(type)) continue
+            if (Fences.isExtraShape(type)) continue // borrows its fence's art
             val rows = Sprites.sprites[type]
             assertTrue("missing sprite for $type", rows != null)
             assertEquals("$type rows", 12, rows!!.size)
@@ -49,11 +51,14 @@ class SpritesTest {
 
     @Test
     fun `winter has 50 limited buildings, each with its own art`() {
-        val winter = BuildingType.entries.filter { it.season == Season.WINTER }
+        // The extra fence shapes are the same fence turned, not new buildings.
+        val winter = BuildingType.entries.filter { it.season == Season.WINTER && !Fences.isExtraShape(it) }
         assertEquals(50, winter.size)
         assertEquals(15, winter.count { it.premium })
         assertEquals(5, winter.count { it.subscriberOnly })
         assertEquals(30, winter.count { !it.premium && !it.subscriberOnly })
         for (t in winter) assertTrue("$t has no art", t in Sprites.sprites || FloorTextures.has(t))
+        // Every fence piece draws from art that exists.
+        for (t in BuildingType.entries) Fences.of(t)?.let { assertTrue("$t", it.art in Sprites.sprites) }
     }
 }

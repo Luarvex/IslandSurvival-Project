@@ -127,13 +127,20 @@ class IslandRulesTest {
     }
 
     @Test
-    fun `houses face the viewer, everything else can turn`() {
-        assertFalse(BuildingType.HUT.canTurn)
-        assertFalse(BuildingType.WINTER_IGLOO.canTurn)
-        assertTrue(BuildingType.PALM.canTurn)
-        assertTrue(BuildingType.BENCH.canTurn)
-        assertTrue(BuildingType.WOOD_FLOOR.canTurn)
-        assertTrue(BuildingType.entries.count { !it.canTurn } == BuildingType.entries.count { BuildingCategory.of(it) == BuildingCategory.HOUSE })
+    fun `fences come in six shapes that join up along tile edges`() {
+        val wood = BuildingType.entries.filter { Fences.of(it)?.art == BuildingType.FENCE }
+        val ice = BuildingType.entries.filter { Fences.of(it)?.art == BuildingType.WINTER_ICICLE_FENCE }
+        assertEquals(6, wood.size)
+        assertEquals(6, ice.size)
+        assertEquals(FenceShape.entries.toSet(), wood.map { Fences.of(it)!!.shape }.toSet())
+        assertTrue((wood + ice).all { BuildingCategory.of(it) == BuildingCategory.FENCE })
+        assertTrue(ice.all { it.season == Season.WINTER })
+        // Straight runs cover both halves of one axis; corners one half of each.
+        assertEquals(setOf(FenceArm.MINUS_X, FenceArm.PLUS_X), FenceShape.ALONG_X.arms)
+        FenceShape.entries.forEach { assertEquals(2, it.arms.size) }
+        assertTrue(Fences.isExtraShape(BuildingType.FENCE_Y))
+        assertFalse(Fences.isExtraShape(BuildingType.FENCE))
+        assertEquals(null, Fences.of(BuildingType.PALM))
     }
 
     @Test

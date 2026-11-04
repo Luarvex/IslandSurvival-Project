@@ -70,7 +70,6 @@ import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.Territory
-import com.islandrebirth.app.domain.canTurn
 
 /** Island tab: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -348,7 +347,6 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
             when (vm.buildTool) {
                 BuildTool.PLACE -> "選背包裡的建築，再點空地"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地"
-                BuildTool.FLIP -> "點建築轉 90 度（房屋除外）"
                 BuildTool.REMOVE -> "點建築收回背包"
                 BuildTool.REPAIR -> "點焦土看價格"
                 BuildTool.EXPAND -> if (flags > 0) "點閃爍的土地開拓（目前 $frontier 格）" else "開拓旗用完了，做每日任務可以拿"
@@ -453,17 +451,10 @@ private fun CollapsedPlaceBar(vm: GameViewModel, left: Int) {
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SpriteIcon(type, Modifier.size(44.dp), flipped = vm.placeFlipped && type.canTurn, iso = type.canTurn)
+            SpriteIcon(type, Modifier.size(44.dp))
             Column(Modifier.weight(1f)) {
                 Text(type.label, style = MaterialTheme.typography.titleSmall)
                 HelpText("背包 ×$left")
-            }
-            if (type.canTurn) {
-                OutlinedButton(
-                    onClick = vm::togglePlaceFlipped,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("place-flip"),
-                ) { Text("轉向", maxLines = 1) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

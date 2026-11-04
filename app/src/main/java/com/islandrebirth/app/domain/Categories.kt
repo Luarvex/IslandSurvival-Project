@@ -4,6 +4,7 @@ package com.islandrebirth.app.domain
 enum class BuildingCategory(val label: String) {
     PLANT("植物"),
     FURNITURE("家具"),
+    FENCE("柵欄"),
     FLOOR("地板"),
     HOUSE("房屋"),
     DECOR("裝飾"),
@@ -23,7 +24,12 @@ enum class BuildingCategory(val label: String) {
         private val BY_TYPE: Map<BuildingType, BuildingCategory> = mapOf(
         BuildingType.HUT to BuildingCategory.HOUSE,
         BuildingType.PATH to BuildingCategory.FLOOR,
-        BuildingType.FENCE to BuildingCategory.DECOR,
+        BuildingType.FENCE to BuildingCategory.FENCE,
+        BuildingType.FENCE_Y to BuildingCategory.FENCE,
+        BuildingType.FENCE_CORNER_TOP to BuildingCategory.FENCE,
+        BuildingType.FENCE_CORNER_BOTTOM to BuildingCategory.FENCE,
+        BuildingType.FENCE_CORNER_LEFT to BuildingCategory.FENCE,
+        BuildingType.FENCE_CORNER_RIGHT to BuildingCategory.FENCE,
         BuildingType.ROCK to BuildingCategory.DECOR,
         BuildingType.MUSHROOM to BuildingCategory.PLANT,
         BuildingType.FLOWERS to BuildingCategory.PLANT,
@@ -445,7 +451,12 @@ enum class BuildingCategory(val label: String) {
         BuildingType.NEBULA_TREE to BuildingCategory.PLANT,
         BuildingType.CROWN_STATUE to BuildingCategory.STATUE,
         BuildingType.WINTER_SNOWBALLS to BuildingCategory.DECOR,
-        BuildingType.WINTER_ICICLE_FENCE to BuildingCategory.DECOR,
+        BuildingType.WINTER_ICICLE_FENCE to BuildingCategory.FENCE,
+        BuildingType.WINTER_ICICLE_FENCE_Y to BuildingCategory.FENCE,
+        BuildingType.WINTER_ICICLE_FENCE_CORNER_TOP to BuildingCategory.FENCE,
+        BuildingType.WINTER_ICICLE_FENCE_CORNER_BOTTOM to BuildingCategory.FENCE,
+        BuildingType.WINTER_ICICLE_FENCE_CORNER_LEFT to BuildingCategory.FENCE,
+        BuildingType.WINTER_ICICLE_FENCE_CORNER_RIGHT to BuildingCategory.FENCE,
         BuildingType.WINTER_MITTEN_LINE to BuildingCategory.DECOR,
         BuildingType.WINTER_COCOA_STALL to BuildingCategory.STALL,
         BuildingType.WINTER_SNOW_LANTERN to BuildingCategory.LIGHT,
@@ -506,8 +517,3 @@ enum class BuildingCategory(val label: String) {
  */
 val BuildingType.isFloor: Boolean get() = BuildingCategory.of(this) == BuildingCategory.FLOOR
 
-/**
- * Houses (the 房屋 category, the island hut included) always face the viewer and can't be
- * turned; everything else can stand along either edge of its tile (0.21.2).
- */
-val BuildingType.canTurn: Boolean get() = BuildingCategory.of(this) != BuildingCategory.HOUSE

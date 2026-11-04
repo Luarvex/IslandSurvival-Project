@@ -129,6 +129,36 @@ class AppFlowTest : FlowTestBase("") {
         waitText("已放棄")
         waitText("HP -14") // 3 of 25 minutes done: 15 − 10 × 0.12 → 14
     }
+
+    @Test
+    fun c_hpZeroSendsAWildfireAcrossTheIsland() {
+        waitTag("island-map")
+        // Bring the island to the brink: HP 5, then give up a session (−14).
+        val dao = com.islandrebirth.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(hp = 5)) }
+        tab("focus")
+        waitTag("btn-start")
+        rule.onNodeWithTag("btn-start").performClick()
+        waitText("專注中")
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(3))
+        rule.onNodeWithTag("btn-abandon").performClick()
+        waitText("確定要放棄嗎")
+        rule.onNodeWithTag("confirm-abandon").performClick()
+        waitText("大火燒過了整座島")
+        shot("fire_1_result")
+
+        rule.onNodeWithTag("btn-back-island").performClick()
+        waitTag("island-map")
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(1_800) // mid-sweep
+        shot("fire_2_burning")
+        rule.mainClock.advanceTimeBy(4_000)
+        rule.mainClock.autoAdvance = true
+        waitText("9 塊土地燒焦") // the whole 3×3 start burned
+        shot("fire_3_scorched")
+        val p = kotlinx.coroutines.runBlocking { dao.player()!! }
+        org.junit.Assert.assertEquals(0, p.hp)
+    }
 }
 
 /** Same screens in dark theme, checked separately (never inferred from light). */

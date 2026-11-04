@@ -289,9 +289,9 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             if (s.disaster) {
                 item(key = "disaster") {
                     AppCard(color = MaterialTheme.colorScheme.errorContainer) {
-                        Text("島上發生火災", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("大火燒過了整座島", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                         Text(
-                            "HP 歸零引發了一場火災，部分土地變焦黑。建築和收藏都還在，完成專注或花金幣就能修復。",
+                            "HP 歸零，大火燒過整座島，所有土地都燒焦了。建築和收藏都還在；回到島上看看，完成專注或花金幣就能修復。",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }

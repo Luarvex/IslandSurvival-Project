@@ -136,6 +136,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var installedApps by mutableStateOf<List<InstalledApp>?>(null); private set
     var message by mutableStateOf<String?>(null)
 
+    /** Tiles a wildfire just burned; the island map plays the fire over them once, then clears it. */
+    var pendingFire by mutableStateOf<Set<Tile>?>(null)
+
     // Build mode
     var buildMode by mutableStateOf(false); private set
     var buildTool by mutableStateOf(BuildTool.PLACE)
@@ -259,7 +262,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 violations = ViolationJudge.judge(samples, blocked, s.wallStartMs, end, s.pauses)
             }
         }
-        repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
+        val damagedBefore = repo.damagedTiles.first()
+        val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
+        if (settled.disaster) {
+            val burned = repo.damagedTiles.first() - damagedBefore
+            if (burned.isNotEmpty()) pendingFire = burned
+        }
         FocusNotifications.cancelCompletion(getApplication())
         publish(null)
         loadDaily() // before showing the result, so "today's progress" is already up to date

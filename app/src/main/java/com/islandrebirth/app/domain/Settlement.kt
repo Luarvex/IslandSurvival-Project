@@ -19,9 +19,8 @@ object EconomyRules {
 
     const val HP_SMOKE_BELOW = 40
     const val HP_FIRE_BELOW = 20
-    const val HP_AFTER_DISASTER = 50
-    const val DISASTER_COOLDOWN_MS = 72 * 3_600_000L
-    const val NEWBIE_PROTECTION_MS = 3 * 24 * 3_600_000L
+    // HP 0 means a wildfire: every intact tile of the territory burns, and HP stays at 0
+    // until focus brings it back. No newbie protection or cooldown.
 }
 
 /**
@@ -244,30 +243,18 @@ object Settlement {
             notes += "同一場最多計 ${R.MAX_PENALIZED_VIOLATIONS} 次違規扣血"
         }
 
-        // HP + disaster
-        var newHp = (p.hp + hp).coerceIn(0, R.HP_MAX)
+        // HP + wildfire: at 0 HP the fire sweeps over the whole territory.
+        val newHp = (p.hp + hp).coerceIn(0, R.HP_MAX)
         var disaster = false
         var scorched = emptyList<Tile>()
-        if (newHp <= 0) {
-            val newbie = nowMs - p.createdAtMs < R.NEWBIE_PROTECTION_MS
-            val cooling = p.lastDisasterAtMs?.let { nowMs - it < R.DISASTER_COOLDOWN_MS } ?: false
-            when {
-                newbie -> {
-                    newHp = 1
-                    notes += "新手保護期：HP 保留 1，不會發生災害"
-                }
-                cooling -> {
-                    newHp = 1
-                    notes += "災害冷卻中：HP 保留 1"
-                }
-                else -> {
-                    disaster = true
-                    val candidates = intactTiles.filter { it !in repaired }
-                    scorched = candidates.shuffled(random).take(1 + random.nextInt(3))
-                    newHp = R.HP_AFTER_DISASTER
-                    p = p.copy(lastDisasterAtMs = nowMs)
-                    notes += "HP 歸零，島上發生火災！${scorched.size} 塊地變焦黑（建築都還在，可以修復）"
-                }
+        if (newHp == 0) {
+            scorched = intactTiles.filter { it !in repaired }
+            if (scorched.isNotEmpty()) {
+                disaster = true
+                p = p.copy(lastDisasterAtMs = nowMs)
+                notes += "HP 歸零，大火燒過整座島！${scorched.size} 塊土地燒焦了（建築都還在，可以修復）"
+            } else {
+                notes += "HP 歸零，島上的土地都已經燒焦。完成專注回復 HP、修復土地"
             }
         }
         val hpDelta = newHp - p.hp

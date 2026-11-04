@@ -48,7 +48,7 @@ enum class PlaceCheck(val message: String) {
     OK("OK"),
     OUT_OF_BOUNDS("這裡還不是你的領土"),
     OCCUPIED("這格已經有建築"),
-    DAMAGED_TILE("這塊地焦黑了，先修復才能建造"),
+    DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
     NOT_PURCHASABLE("這個建築不能購買"),
     NOT_REMOVABLE("島主小屋不能移除"),

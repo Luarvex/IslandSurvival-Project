@@ -88,6 +88,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             onTileTap = if (vm.buildMode || vm.expandMode) vm::onTileTap else null,
             animate = !reduced,
             camera = camera,
+            fire = vm.pendingFire,
+            onFireDone = { vm.pendingFire = null },
             modifier = Modifier.fillMaxSize().testTag("island-map"),
         )
 
@@ -144,8 +146,9 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0} 天", "連續天數", container = game.mapScrim, content = Color.White)
             }
             when {
-                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊焦黑土地：完成一次專注修 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
-                p.hp < EconomyRules.HP_FIRE_BELOW -> MapNotice("島上起火了！HP 歸零會發生災害，完成專注可以回復 HP")
+                p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
+                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或在建造模式花 ${IslandRules.REPAIR_COST} 金幣修復")
+                p.hp < EconomyRules.HP_FIRE_BELOW -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
                 p.hp < EconomyRules.HP_SMOKE_BELOW -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
             }
         }
@@ -272,7 +275,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, level: Int) {
                 BuildTool.PLACE -> "選一個建築，再點地圖上的空地"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
                 BuildTool.REMOVE -> "點建築移除：商店建築退回一半金幣，收藏品放回收藏"
-                BuildTool.REPAIR -> "點焦黑土地修復（${IslandRules.REPAIR_COST} 金幣）"
+                BuildTool.REPAIR -> "點燒焦的土地修復（${IslandRules.REPAIR_COST} 金幣）"
             },
         )
         if (vm.buildTool == BuildTool.PLACE) {

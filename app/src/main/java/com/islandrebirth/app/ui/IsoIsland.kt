@@ -1,5 +1,6 @@
 package com.islandrebirth.app.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -102,8 +105,17 @@ private object IsoColors {
     val dirtR = Color(0xFF6D4C41)
     val sandL = Color(0xFFD4A84B)
     val sandR = Color(0xFFB98F3A)
-    val burnt = Color(0xFF3E2723)
+    // Scorched land: brown earth with dark char specks.
+    val burntTop = Color(0xFF8D5B3A)
+    val burntTopOdd = Color(0xFF7E4F31)
+    val burntL = Color(0xFF5D3A24)
+    val burntR = Color(0xFF4A2D1B)
+    val char = Color(0xFF3E2723)
     val ember = Color(0xFFFF7043)
+    val flameOuter = Color(0xFFE64A19)
+    val flameMid = Color(0xFFFF9800)
+    val flameCore = Color(0xFFFFEB3B)
+    val smoke = Color(0xFF757575)
 
     fun top(t: Terrain, odd: Boolean): Color = when (t) {
         Terrain.GRASS -> if (odd) Color(0xFF7CB342) else Color(0xFF8BC34A)
@@ -126,6 +138,9 @@ fun IsoIslandView(
     onTileTap: ((Int, Int) -> Unit)? = null,
     animate: Boolean = true,
     camera: IsoCameraState = rememberIsoCamera(),
+    /** Tiles a wildfire just burned: the fire sweeps across them once, then [onFireDone]. */
+    fire: Set<Tile>? = null,
+    onFireDone: () -> Unit = {},
 ) {
     val size = camera.viewport
     val tapHandler by rememberUpdatedState(onTileTap)
@@ -144,6 +159,21 @@ fun IsoIslandView(
         0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "t",
     )
     val t = if (animate) tLive else 0.25f // reduced motion: a still frame
+
+    // Wildfire: a front sweeps diagonally across the burned tiles; each one catches fire,
+    // flares up, turns brown and smokes. Reduced motion skips straight to the result.
+    val fireProgress = remember { Animatable(0f) }
+    val fireDone by rememberUpdatedState(onFireDone)
+    LaunchedEffect(fire) {
+        if (fire == null) return@LaunchedEffect
+        if (animate) {
+            fireProgress.snapTo(0f)
+            fireProgress.animateTo(1f, tween(FIRE_MS, easing = LinearEasing))
+        }
+        fireDone()
+    }
+    val fireP = if (fire != null && animate) fireProgress.value else 1f
+    val ignite = remember(fire) { fire?.let(::fireSchedule).orEmpty() }
 
     val sorted = remember(world) { world.sortedWith(compareBy({ it.x + it.y }, { it.x })) }
     val byTile = remember(buildings) { buildings.associateBy { Tile(it.x, it.y) } }
@@ -184,7 +214,10 @@ fun IsoIslandView(
             for (tile in sorted) {
                 val odd = (tile.x + tile.y) % 2 != 0
                 if (tile.owned) {
-                    drawBlock(geo, tile, odd, t)
+                    // 0 = still burning toward it, 0..1 = on fire, ≥1 = burned out.
+                    val local = ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN }
+                    val burn = if (tile.damaged) (local ?: 1f).coerceIn(0f, 1f) else 0f
+                    drawBlock(geo, tile, odd, t, burn)
                     if (mode == IsoMode.BUILD) {
                         drawDiamond(geo.center(tile.x, tile.y, geo.ownedElev), geo.w, Color.White.copy(alpha = 0.22f), stroke = 1.2f / scale)
                     }
@@ -194,6 +227,7 @@ fun IsoIslandView(
                         val s = geo.w * 0.95f
                         with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
                     }
+                    if (local != null) drawWildfire(geo, tile, local, t)
                 } else {
                     val c = geo.center(tile.x, tile.y, 0f)
                     val claimable = mode == IsoMode.EXPAND && tile.tile in frontier
@@ -207,6 +241,58 @@ fun IsoIslandView(
                 }
             }
             drawHpEffects(geo, buildings, sorted, hp, t)
+        }
+        if (fire != null && fireP < 1f) {
+            // The whole view glows orange while the island burns.
+            val glow = kotlin.math.sin(fireP * Math.PI).toFloat()
+            drawRect(IsoColors.flameOuter, alpha = 0.22f * glow)
+        }
+    }
+}
+
+private const val FIRE_MS = 4200
+/** Share of the animation the front takes to cross the island; the rest is each tile's burn time. */
+private const val FIRE_SPREAD = 0.7f
+private const val FIRE_BURN = 1f - FIRE_SPREAD
+
+/** When each tile catches fire (0..FIRE_SPREAD): a diagonal front from the top corner, slightly ragged. */
+private fun fireSchedule(tiles: Set<Tile>): Map<Tile, Float> {
+    if (tiles.isEmpty()) return emptyMap()
+    val lo = tiles.minOf { it.x + it.y }
+    val hi = tiles.maxOf { it.x + it.y }
+    val span = (hi - lo).coerceAtLeast(1)
+    return tiles.associateWith {
+        val jitter = ((it.x * 7 + it.y * 13) % 5) / 5f * 0.08f
+        ((it.x + it.y - lo).toFloat() / span * (FIRE_SPREAD - 0.08f) + jitter).coerceIn(0f, FIRE_SPREAD)
+    }
+}
+
+/** Flames while a tile burns (local 0..1), then smoke drifting up as it cools (1..1.8). */
+private fun DrawScope.drawWildfire(geo: IsoGeometry, tile: WorldTile, local: Float, t: Float) {
+    if (local < 0f || local > 1.8f) return
+    val w = geo.w
+    val c = geo.center(tile.x, tile.y, geo.ownedElev)
+    if (local <= 1f) {
+        val power = kotlin.math.sin(local * Math.PI).toFloat()
+        for (k in 0 until 3) {
+            val flick = if (((t * 6 + k * 0.37f + tile.x * 0.13f) % 1f) > 0.5f) 1f else 0.82f
+            val ox = (k - 1) * w * 0.16f
+            val h = w * (0.34f + 0.22f * ((tile.x + tile.y + k) % 3) / 2f) * power * flick
+            val bw = w * 0.16f
+            drawRect(IsoColors.flameOuter, Offset(c.x + ox - bw / 2f, c.y - h), Size(bw, h))
+            drawRect(IsoColors.flameMid, Offset(c.x + ox - bw * 0.32f, c.y - h * 0.72f), Size(bw * 0.64f, h * 0.72f))
+            drawRect(IsoColors.flameCore, Offset(c.x + ox - bw * 0.16f, c.y - h * 0.4f), Size(bw * 0.32f, h * 0.4f))
+        }
+        // sparks
+        for (k in 0 until 2) {
+            val ph = (t * 3 + k * 0.5f + tile.y * 0.21f) % 1f
+            drawRect(IsoColors.flameCore, Offset(c.x + (k * 2 - 1) * w * 0.1f, c.y - w * (0.4f + ph * 0.5f) * power), Size(w / 20f, w / 20f), alpha = 1f - ph)
+        }
+    } else {
+        val cool = (local - 1f) / 0.8f
+        for (k in 0 until 2) {
+            val s = w * (0.1f + cool * 0.14f)
+            drawRect(IsoColors.smoke, Offset(c.x + (k - 0.5f) * w * 0.2f - s / 2f, c.y - w * (0.3f + cool * 0.7f) - s), Size(s, s), alpha = (1f - cool) * 0.6f)
         }
     }
 }
@@ -230,13 +316,13 @@ private fun diamond(c: Offset, w: Float): Path = Path().apply {
     close()
 }
 
-private fun DrawScope.drawDiamond(c: Offset, w: Float, color: Color, stroke: Float? = null) {
+private fun DrawScope.drawDiamond(c: Offset, w: Float, color: Color, stroke: Float? = null, alpha: Float = 1f) {
     val p = diamond(c, w)
-    if (stroke == null) drawPath(p, color) else drawPath(p, color, style = Stroke(width = stroke))
+    if (stroke == null) drawPath(p, color, alpha = alpha) else drawPath(p, color, alpha = alpha, style = Stroke(width = stroke))
 }
 
 /** A raised land block: top diamond plus two side faces. */
-private fun DrawScope.drawBlock(geo: IsoGeometry, tile: WorldTile, odd: Boolean, t: Float) {
+private fun DrawScope.drawBlock(geo: IsoGeometry, tile: WorldTile, odd: Boolean, t: Float, burn: Float = 0f) {
     val w = geo.w
     val e = geo.ownedElev
     val c = geo.center(tile.x, tile.y, e)
@@ -247,30 +333,46 @@ private fun DrawScope.drawBlock(geo: IsoGeometry, tile: WorldTile, odd: Boolean,
     val right = Path().apply {
         moveTo(c.x, c.y + w / 4f); lineTo(c.x + w / 2f, c.y); lineTo(c.x + w / 2f, c.y + e); lineTo(c.x, c.y + w / 4f + e); close()
     }
-    drawPath(left, if (sand) IsoColors.sandL else IsoColors.dirtL)
-    drawPath(right, if (sand) IsoColors.sandR else IsoColors.dirtR)
-    // a strip of grass over the dirt sides
-    if (!sand) {
+    drawPath(left, lerp(if (sand) IsoColors.sandL else IsoColors.dirtL, IsoColors.burntL, burn))
+    drawPath(right, lerp(if (sand) IsoColors.sandR else IsoColors.dirtR, IsoColors.burntR, burn))
+    // a strip of grass over the dirt sides (burned away by fire)
+    if (!sand && burn < 1f) {
         val lip = e * 0.28f
         drawPath(Path().apply {
             moveTo(c.x - w / 2f, c.y); lineTo(c.x, c.y + w / 4f); lineTo(c.x, c.y + w / 4f + lip); lineTo(c.x - w / 2f, c.y + lip); close()
-        }, IsoColors.top(tile.terrain, true).copy(alpha = 0.9f))
+        }, IsoColors.top(tile.terrain, true).copy(alpha = 0.9f * (1f - burn)))
         drawPath(Path().apply {
             moveTo(c.x, c.y + w / 4f); lineTo(c.x + w / 2f, c.y); lineTo(c.x + w / 2f, c.y + lip); lineTo(c.x, c.y + w / 4f + lip); close()
-        }, IsoColors.top(tile.terrain, false).copy(alpha = 0.75f))
+        }, IsoColors.top(tile.terrain, false).copy(alpha = 0.75f * (1f - burn)))
     }
 
-    if (tile.damaged) {
-        drawDiamond(c, w, IsoColors.burnt)
-        for (k in 0 until 3) {
-            val glow = if (((t * 3 + k * 0.33f) % 1f) > 0.5f) 1f else 0.4f
-            val ox = ((tile.x * 5 + tile.y * 3 + k * 4) % 7 - 3) * w / 14f
-            val oy = ((tile.x * 7 + tile.y * 11 + k * 3) % 5 - 2) * w / 22f
-            drawRect(IsoColors.ember, Offset(c.x + ox, c.y + oy), Size(w / 16f, w / 16f), alpha = glow)
-        }
+    if (burn >= 1f) {
+        drawBurntTop(c, w, tile, odd, t)
         return
     }
     drawDiamond(c, w, IsoColors.top(tile.terrain, odd))
+    if (burn > 0f) {
+        // Catching fire: decorations stay visible under a browning top.
+        drawTerrainDetail(c, w, tile)
+        drawDiamond(c, w, if (odd) IsoColors.burntTopOdd else IsoColors.burntTop, alpha = burn)
+        return
+    }
+    drawTerrainDetail(c, w, tile)
+}
+
+/** Scorched land: brown earth, char specks and one faint ember. */
+private fun DrawScope.drawBurntTop(c: Offset, w: Float, tile: WorldTile, odd: Boolean, t: Float) {
+    drawDiamond(c, w, if (odd) IsoColors.burntTopOdd else IsoColors.burntTop)
+    for (k in 0 until 4) {
+        val ox = ((tile.x * 5 + tile.y * 3 + k * 4) % 7 - 3) * w / 14f
+        val oy = ((tile.x * 7 + tile.y * 11 + k * 3) % 5 - 2) * w / 24f
+        drawRect(IsoColors.char, Offset(c.x + ox, c.y + oy), Size(w / 14f, w / 22f), alpha = 0.7f)
+    }
+    val glow = if (((t * 2 + tile.x * 0.3f + tile.y * 0.17f) % 1f) > 0.7f) 0.9f else 0.25f
+    drawRect(IsoColors.ember, Offset(c.x + ((tile.x * 3 + tile.y) % 5 - 2) * w / 16f, c.y), Size(w / 20f, w / 20f), alpha = glow)
+}
+
+private fun DrawScope.drawTerrainDetail(c: Offset, w: Float, tile: WorldTile) {
     when (tile.terrain) {
         Terrain.FOREST -> {
             drawPine(Offset(c.x - w * 0.16f, c.y + w * 0.02f), w * 0.22f)

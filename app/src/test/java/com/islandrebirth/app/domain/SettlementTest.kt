@@ -194,28 +194,43 @@ class SettlementTest {
     }
 
     @Test
-    fun `hp reaching zero triggers a disaster that scorches 1 to 3 tiles`() {
+    fun `hp reaching zero burns the whole territory and stays at zero`() {
         val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 5))
         assertTrue(r.disaster)
-        assertTrue(r.scorched.size in 1..3)
-        assertEquals(EconomyRules.HP_AFTER_DISASTER, r.newPlayer.hp)
+        assertEquals(IslandRules.allTiles().toSet(), r.scorched.toSet())
+        assertEquals(0, r.newPlayer.hp)
         assertEquals(now, r.newPlayer.lastDisasterAtMs)
     }
 
     @Test
-    fun `newbie protection prevents disasters`() {
+    fun `new players are not protected from the fire`() {
         val p = PlayerState.new(now - 3_600_000).copy(hp = 5)
         val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)
-        assertFalse(r.disaster)
-        assertEquals(1, r.newPlayer.hp)
+        assertTrue(r.disaster)
+        assertEquals(0, r.newPlayer.hp)
     }
 
     @Test
-    fun `disaster cooldown prevents back to back disasters`() {
-        val p = oldPlayer.copy(hp = 5, lastDisasterAtMs = now - 3_600_000)
-        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)
+    fun `fire burns only the land that is still intact`() {
+        val damaged = IslandRules.allTiles().take(4)
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 5), damaged = damaged)
+        assertEquals(IslandRules.allTiles().drop(4).toSet(), r.scorched.toSet())
+    }
+
+    @Test
+    fun `an island that is already burned has nothing left to burn`() {
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 0), damaged = IslandRules.allTiles())
         assertFalse(r.disaster)
-        assertEquals(1, r.newPlayer.hp)
+        assertTrue(r.scorched.isEmpty())
+        assertEquals(0, r.newPlayer.hp)
+    }
+
+    @Test
+    fun `focus brings hp back up from zero`() {
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 0), damaged = IslandRules.allTiles())
+        assertEquals(10, r.newPlayer.hp) // 5 × 2.0 comeback bonus
+        assertEquals(1, r.repaired.size)
+        assertFalse(r.disaster)
     }
 
     @Test

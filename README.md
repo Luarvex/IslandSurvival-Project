@@ -3,7 +3,7 @@
 把「少滑手機、多專注」變成一座像素小島的建造遊戲。Android 版，完全離線，沒有網路權限。
 
 - 計畫書：[`docs/PLAN.md`](docs/PLAN.md)（v3.2 完整版）
-- 版本：`0.12.0`（音效、首次開啟的權限設定、重新設計的模擬付款頁；Material Design 3 介面與 Material You 動態配色；最高 Lv100、413 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
+- 版本：`0.13.0`（Material 3 Expressive 介面：波浪進度、浮動工具列、會變形的按鈕；音效、首次開啟的權限設定、模擬付款頁；Material You 動態配色；最高 Lv100、413 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
 - 設計系統：[`docs/DESIGN.md`](docs/DESIGN.md)
 - 下載：[Releases](https://github.com/fyi100630/game/releases)（測試版 APK）
 
@@ -57,7 +57,7 @@
   </tr>
 </table>
 
-介面採用 Material Design 3：Android 12 以上預設使用 Material You 動態配色，跟著桌布變色，可以在「設定 → 外觀」關掉，換回琥珀色系。截圖由自動化 UI 測試（Robolectric）產生，用的是測試環境預設的桌布配色；測試環境沒有安裝 Instagram，所以封印畫面中間顯示的是替代字母，實機上會是 App 的圖示。
+介面採用 Material 3 Expressive（`material3` 1.5.0-alpha18）：Android 12 以上預設使用 Material You 動態配色，跟著桌布變色，可以在「設定 → 外觀」關掉，換回琥珀色系。截圖由自動化 UI 測試（Robolectric）產生，用的是測試環境預設的桌布配色；測試環境沒有安裝 Instagram，所以封印畫面中間顯示的是替代字母，實機上會是 App 的圖示。
 
 ## 玩法
 

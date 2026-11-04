@@ -16,10 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -94,7 +95,7 @@ private fun AppRoot(vm: GameViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
 
     if (!vm.ready) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }
         return
     }
 
@@ -127,9 +128,9 @@ private fun TabsScaffold(vm: GameViewModel) {
     val reduced = LocalReducedMotion.current
     Scaffold(
         bottomBar = {
-            NavigationBar(modifier = Modifier.testTag("tab-bar")) {
+            ShortNavigationBar(modifier = Modifier.testTag("tab-bar")) {
                 Tab.entries.forEach { t ->
-                    NavigationBarItem(
+                    ShortNavigationBarItem(
                         selected = vm.tab == t,
                         onClick = { vm.selectTab(t) },
                         icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },

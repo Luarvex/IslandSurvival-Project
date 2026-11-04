@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButtonDefaults
@@ -223,34 +228,15 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.padding(bottom = Spacing.sm),
                     )
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    // Expressive floating toolbar: the island's three actions in one pill.
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                        modifier = Modifier.testTag("island-toolbar"),
                     ) {
-                        ExtendedFloatingActionButton(
-                            onClick = vm::enterBuildMode,
-                            icon = { GlyphIcon(Glyph.HAMMER, contentDescription = null) },
-                            text = { Text("建造") },
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.testTag("btn-build"),
-                        )
-                        ExtendedFloatingActionButton(
-                            onClick = { vm.bagOpen = true },
-                            icon = { BadgeIcon(Badge.POTION, contentDescription = null, size = IconSize.md) },
-                            text = { Text("背包") },
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.testTag("btn-bag"),
-                        )
-                        ExtendedFloatingActionButton(
-                            onClick = vm::enterExpandMode,
-                            icon = { GlyphIcon(Glyph.FLAG, contentDescription = null) },
-                            text = { Text("開拓（${p.flags}）") },
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.testTag("btn-expand"),
-                        )
+                        ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
+                        ToolbarAction("背包", { BadgeIcon(Badge.POTION, contentDescription = null, size = IconSize.md) }, "btn-bag") { vm.bagOpen = true }
+                        ToolbarAction("開拓（${p.flags}）", { GlyphIcon(Glyph.FLAG, contentDescription = null) }, "btn-expand", vm::enterExpandMode)
                     }
                 }
             }
@@ -262,6 +248,22 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 if (fert != null) BottomSheetCard { FertilizeSheetContent(vm, fert) }
             }
         }
+    }
+}
+
+/** One labelled action inside the island's floating toolbar (shape morphs when pressed). */
+@Composable
+private fun ToolbarAction(label: String, icon: @Composable () -> Unit, tag: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
+        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+        contentPadding = PaddingValues(horizontal = Spacing.md),
+        modifier = Modifier.heightIn(min = TouchTarget).testTag(tag),
+    ) {
+        icon()
+        Spacer(Modifier.width(Spacing.sm))
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 

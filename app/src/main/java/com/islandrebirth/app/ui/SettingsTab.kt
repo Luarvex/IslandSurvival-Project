@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
@@ -120,12 +120,11 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 val goal = vm.daily?.goal ?: DailyRules.DEFAULT_GOAL
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     DailyRules.GOAL_OPTIONS.forEach { m ->
-                        FilterChip(
-                            selected = goal == m,
-                            onClick = { vm.setDailyGoal(m) },
-                            label = { Text("$m 分") },
+                        ToggleButton(
+                            checked = goal == m,
+                            onCheckedChange = { vm.setDailyGoal(m) },
                             modifier = Modifier.heightIn(min = TouchTarget),
-                        )
+                        ) { Text("$m 分") }
                     }
                 }
                 HelpText("超過目標後收益會變少，分散到每天比一次刷很久划算。")

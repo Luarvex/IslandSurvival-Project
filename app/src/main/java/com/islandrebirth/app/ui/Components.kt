@@ -19,11 +19,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.TopAppBar
@@ -37,7 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.islandrebirth.app.domain.FocusStatus
 
-/** Content block used by every tab: a Material 3 elevated card. */
+/** Content block used by every tab: an elevated card (extra-large expressive corners). */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -53,6 +56,7 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ElevatedCard(
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.elevatedCardColors(containerColor = color),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -147,7 +151,10 @@ fun StatPill(
     }
 }
 
-/** Material 3 linear progress indicator, full width unless [modifier] sets a width. */
+/**
+ * Progress bar, full width unless [modifier] sets a width. Regular bars use the expressive wavy
+ * indicator; thin ones (the map HUD, under 8dp) stay flat so they read at a glance.
+ */
 @Composable
 fun LinearMeter(
     fraction: Float,
@@ -156,13 +163,28 @@ fun LinearMeter(
     height: Dp = 8.dp,
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
-    LinearProgressIndicator(
-        progress = { fraction.coerceIn(0f, 1f) },
-        color = color,
-        trackColor = track,
-        strokeCap = StrokeCap.Round,
-        modifier = modifier.fillMaxWidth().height(height),
-    )
+    val progress = fraction.coerceIn(0f, 1f)
+    if (height >= 8.dp) {
+        val px = with(LocalDensity.current) { (height / 2).toPx() }
+        LinearWavyProgressIndicator(
+            progress = { progress },
+            color = color,
+            trackColor = track,
+            stroke = Stroke(width = px, cap = StrokeCap.Round),
+            trackStroke = Stroke(width = px, cap = StrokeCap.Round),
+            // Keep it calm: a gentle wave while filling, flat when empty or full.
+            amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else 0.6f },
+            modifier = modifier.fillMaxWidth().height(height + 6.dp),
+        )
+    } else {
+        LinearProgressIndicator(
+            progress = { progress },
+            color = color,
+            trackColor = track,
+            strokeCap = StrokeCap.Round,
+            modifier = modifier.fillMaxWidth().height(height),
+        )
+    }
 }
 
 @Composable
@@ -174,13 +196,16 @@ fun ProgressRing(
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     content: @Composable () -> Unit = {},
 ) {
+    val px = with(LocalDensity.current) { stroke.toPx() }
     Box(modifier, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
+        // Expressive wavy ring: the filled arc ripples, the track stays smooth.
+        CircularWavyProgressIndicator(
             progress = { fraction.coerceIn(0f, 1f) },
             color = color,
-            strokeWidth = stroke,
             trackColor = track,
-            strokeCap = StrokeCap.Round,
+            stroke = Stroke(width = px, cap = StrokeCap.Round),
+            trackStroke = Stroke(width = px, cap = StrokeCap.Round),
+            amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else 1f },
             modifier = Modifier.fillMaxSize(),
         )
         content()

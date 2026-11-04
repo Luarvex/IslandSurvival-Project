@@ -33,7 +33,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -76,7 +76,7 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val level = Progression.levelFor(p.xp)
     Column(modifier.fillMaxSize()) {
         ShopHeader(p, level, vm.subscribed())
-        TabRow(selectedTabIndex = vm.shopSection.ordinal, modifier = Modifier.testTag("shop-sections")) {
+        PrimaryTabRow(selectedTabIndex = vm.shopSection.ordinal, modifier = Modifier.testTag("shop-sections")) {
             ShopSection.entries.forEach { s ->
                 M3Tab(
                     selected = vm.shopSection == s,

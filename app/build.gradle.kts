@@ -13,8 +13,8 @@ android {
         applicationId = "com.islandrebirth.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.12.0"
+        versionCode = 20
+        versionName = "0.13.0"
     }
 
     // Test builds (debug and release) share one key committed to the repo, so every new test
@@ -43,9 +43,18 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        freeCompilerArgs += listOf(
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+        )
     }
     buildFeatures {
         compose = true
+    }
+    lint {
+        // The LiveData check shipped with newer lifecycle libraries (pulled in by material3
+        // 1.5 alpha) crashes AGP 8.7's lint; the app uses no LiveData.
+        disable += "NullSafeMutableLiveData"
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -75,7 +84,10 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
+    // Material 3 Expressive (MaterialExpressiveTheme, MotionScheme, wavy progress, loading
+    // indicator, floating toolbar, toggle buttons). alpha18 is the last 1.5 build that still
+    // supports compileSdk 35 / AGP 8.x; it brings Compose 1.11 (beta) with it.
+    implementation("androidx.compose.material3:material3:1.5.0-alpha18")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 

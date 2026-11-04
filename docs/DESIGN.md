@@ -1,6 +1,6 @@
 # 孤島重生｜UI 設計系統
 
-> 0.11.0 起介面全面改用 **Material Design 3**：Material You 動態配色、M3 字級與圓角、M3 元件與 Material 圖示。0.6.0 起的介面規範。以 [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) skill 產生方向，再依產品調整。程式碼位置：`app/src/main/java/com/islandrebirth/app/ui/Theme.kt`、`MaterialSymbols.kt`、`PixelIcons.kt`、`Components.kt`。
+> 0.13.0 起介面改用 **Material 3 Expressive**（`MaterialExpressiveTheme`、`MotionScheme.expressive()`；`material3` 1.5.0-alpha18）。0.11.0 起為 Material Design 3：Material You 動態配色、M3 字級與圓角、M3 元件與 Material 圖示。0.6.0 起的介面規範。以 [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) skill 產生方向，再依產品調整。程式碼位置：`app/src/main/java/com/islandrebirth/app/ui/Theme.kt`、`MaterialSymbols.kt`、`PixelIcons.kt`、`Components.kt`。
 
 ## 方向
 
@@ -40,7 +40,8 @@ Android 12 以上預設用 Material You 動態配色（`dynamicLightColorScheme`
 
 - 介面圖示（`Glyph`）用 Material 圖示（實心款、24dp 格線，路徑資料放在 `MaterialSymbols.kt`，不引入 material-icons-extended），跟隨主題著色。
 - 遊戲數值（金幣、HP、鑽石…）用自繪 12×12 像素徽章 `Badge`；地圖與建築也維持像素風。不用 emoji。
-- 元件：卡片 `ElevatedCard`、清單 `ListItem`、頁首 `TopAppBar`、分頁 `NavigationBar`、進度 `LinearProgressIndicator`／`CircularProgressIndicator`、提示 `Snackbar`。
+- 元件：卡片 `ElevatedCard`（extraLarge 圓角）、清單 `ListItem`、頁首 `TopAppBar`、分頁 `ShortNavigationBar`、商店分頁 `PrimaryTabRow`、提示 `Snackbar`。
+- Expressive 元件：進度用 `LinearWavyProgressIndicator`／`CircularWavyProgressIndicator`（地圖 HUD 小於 8dp 的進度條維持平的）；島嶼動作用 `HorizontalFloatingToolbar`；單選時長與目標用 `ToggleButton`；主要按鈕用 `ButtonDefaults.shapes()` 按下變形；載入用 `LoadingIndicator`／`ContainedLoadingIndicator`；重點標題用 `*Emphasized` 字級。
 - 與文字並列的裝飾圖示不給無障礙說明；單獨表達意思的圖示一定要有 `contentDescription`。
 
 ## 導覽

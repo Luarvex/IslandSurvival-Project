@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -73,7 +74,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                     ) { GlyphIcon(Glyph.ISLAND, contentDescription = null, size = 48.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(
                         "歡迎來到孤島重生",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -152,6 +153,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                 )
                 Button(
                     onClick = vm::finishOnboarding,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("onboarding-done"),
                 ) { Text(if (granted == 3) "開始專注" else "先這樣，進入小島", style = MaterialTheme.typography.titleMedium) }
             }

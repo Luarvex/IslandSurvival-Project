@@ -30,7 +30,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -199,6 +201,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
                 }
                 Button(
                     onClick = onPay,
+                    shapes = ButtonDefaults.shapes(),
                     contentPadding = PaddingValues(horizontal = Spacing.xl),
                     modifier = Modifier.heightIn(min = 56.dp).testTag("confirm-purchase"),
                 ) {
@@ -344,10 +347,7 @@ private fun CheckoutProcessing(price: Int, step: Int) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(96.dp), strokeWidth = 6.dp)
-            GlyphIcon(Glyph.LOCK, contentDescription = null, size = 36.dp, tint = MaterialTheme.colorScheme.primary)
-        }
+        ContainedLoadingIndicator(Modifier.size(96.dp))
         Spacer(Modifier.height(Spacing.xl))
         Text("付款處理中", style = MaterialTheme.typography.headlineSmall)
         Text("NT\$$price", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -401,7 +401,7 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
                     contentAlignment = Alignment.Center,
                 ) { GlyphIcon(Glyph.CHECK, contentDescription = null, size = 56.dp, tint = Color.White) }
                 Spacer(Modifier.height(Spacing.lg))
-                Text("付款成功", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("付款成功", style = MaterialTheme.typography.headlineMediumEmphasized)
                 Text(
                     "商品已經放進你的小島",
                     style = MaterialTheme.typography.bodyLarge,
@@ -437,7 +437,7 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
             }
         }
         item(key = "done") {
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("checkout-done")) {
+            Button(onClick = onDone, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("checkout-done")) {
                 Text("回到商店", style = MaterialTheme.typography.titleMedium)
             }
         }

@@ -46,11 +46,14 @@ class IslandRulesTest {
     }
 
     @Test
-    fun `only the next level's buildings are revealed`() {
-        assertTrue(BuildingType.PINE.revealedAt(1)) // Lv2
-        assertFalse(BuildingType.LAMP.revealedAt(1)) // Lv3 shows as ？
-        assertTrue(BuildingType.LAMP.revealedAt(2))
-        assertTrue(BuildingType.SHELL.revealedAt(1)) // not a shop item
+    fun `every building has a category and every category has buildings`() {
+        val byCategory = BuildingType.entries.groupBy { BuildingCategory.of(it) }
+        assertTrue(BuildingCategory.entries.all { (byCategory[it]?.size ?: 0) > 0 })
+        assertEquals(BuildingCategory.PLANT, BuildingCategory.of(BuildingType.APPLE_TREE))
+        assertEquals(BuildingCategory.WATER, BuildingCategory.of(BuildingType.UNICORN_SPRING))
+        assertEquals(BuildingCategory.TOWER, BuildingCategory.of(BuildingType.ARCHMAGE_TOWER))
+        assertEquals(BuildingCategory.COLLECTIBLE, BuildingCategory.of(BuildingType.SHELL))
+        assertTrue(BuildingType.entries.filter { it.purchasable }.none { BuildingCategory.of(it) == BuildingCategory.COLLECTIBLE })
     }
 
     @Test

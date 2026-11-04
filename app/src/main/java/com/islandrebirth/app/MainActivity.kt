@@ -39,8 +39,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.islandrebirth.app.platform.FocusNotifications
 import com.islandrebirth.app.ui.AppPickerScreen
-import com.islandrebirth.app.ui.CollectionTab
-import com.islandrebirth.app.ui.ShopScreen
+import com.islandrebirth.app.ui.CheckoutScreen
+import com.islandrebirth.app.ui.ShopTab
 import com.islandrebirth.app.ui.StoreDialogs
 import com.islandrebirth.app.ui.FocusTab
 import com.islandrebirth.app.ui.GameViewModel
@@ -106,7 +106,7 @@ private fun AppRoot(vm: GameViewModel) {
             active != null -> Box(Modifier.safeDrawingPadding()) { RunningScreen(vm, active) }
             route is Route.Result -> Box(Modifier.safeDrawingPadding()) { ResultScreen(vm, route.sessionId) }
             route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { AppPickerScreen(vm) }
-            route is Route.DiamondShop -> Box(Modifier.safeDrawingPadding()) { ShopScreen(vm) }
+            route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { CheckoutScreen(vm) }
             else -> TabsScaffold(vm)
         }
         StoreDialogs(vm)
@@ -143,7 +143,7 @@ private fun TabsScaffold(vm: GameViewModel) {
                 Tab.ISLAND -> IslandTab(vm)
                 Tab.TODAY -> TodayTab(vm)
                 Tab.FOCUS -> FocusTab(vm)
-                Tab.COLLECTION -> CollectionTab(vm)
+                Tab.SHOP -> ShopTab(vm)
                 Tab.SETTINGS -> SettingsTab(vm)
             }
         }

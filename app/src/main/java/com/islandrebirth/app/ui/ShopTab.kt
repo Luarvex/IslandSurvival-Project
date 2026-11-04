@@ -1,0 +1,482 @@
+package com.islandrebirth.app.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.islandrebirth.app.domain.BuildingCategory
+import com.islandrebirth.app.domain.BuildingType
+import com.islandrebirth.app.domain.DiamondPack
+import com.islandrebirth.app.domain.DiamondShop
+import com.islandrebirth.app.domain.DriftLoot
+import com.islandrebirth.app.domain.ItemKind
+import com.islandrebirth.app.domain.ItemRules
+import com.islandrebirth.app.domain.MineRules
+import com.islandrebirth.app.domain.PlayerState
+import com.islandrebirth.app.domain.Progression
+import com.islandrebirth.app.domain.ShopItem
+import com.islandrebirth.app.domain.StreakRules
+import com.islandrebirth.app.domain.Subscription
+import androidx.compose.material3.Tab as M3Tab
+
+/** The shop tab: buildings by category, items, diamond packs and the membership. */
+@Composable
+fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
+    val player by vm.player.collectAsStateWithLifecycle()
+    val p = player ?: return
+    val level = Progression.levelFor(p.xp)
+    Column(modifier.fillMaxSize()) {
+        ShopHeader(p, level, vm.subscribed())
+        TabRow(selectedTabIndex = vm.shopSection.ordinal, modifier = Modifier.testTag("shop-sections")) {
+            ShopSection.entries.forEach { s ->
+                M3Tab(
+                    selected = vm.shopSection == s,
+                    onClick = { vm.shopSection = s },
+                    text = { Text(s.label, maxLines = 1) },
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("shop-tab-${s.name}"),
+                )
+            }
+        }
+        when (vm.shopSection) {
+            ShopSection.BUILDINGS -> BuildingsSection(vm, p, level)
+            ShopSection.ITEMS -> ItemsSection(vm, p, level)
+            ShopSection.DIAMONDS -> DiamondsSection(vm)
+            ShopSection.MEMBERSHIP -> MembershipSection(vm, p)
+        }
+    }
+    vm.detailBuilding?.let { BuildingDetailSheet(vm, it, p, level) }
+}
+
+@Composable
+private fun ShopHeader(p: PlayerState, level: Int, member: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.lg, bottom = Spacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("商店", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (member) {
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(50)) {
+                    Row(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                        BadgeIcon(Badge.CROWN, contentDescription = null, size = IconSize.sm)
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text("會員", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    }
+                }
+                Spacer(Modifier.width(Spacing.sm))
+            }
+            Text("Lv $level", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.size(Spacing.sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            StatPill(Badge.COIN, "${p.coins}", "金幣")
+            StatPill(Badge.DIAMOND, "${p.diamonds}", "鑽石")
+            StatPill(Badge.FLAG, "${p.flags}", "開拓旗")
+        }
+    }
+}
+
+// ---- Buildings ---------------------------------------------------------------------------
+
+private fun sortKey(t: BuildingType, level: Int): Int = when {
+    t.collectible -> 100_000 + t.ordinal
+    level >= t.unlockLevel -> t.unlockLevel * 100
+    else -> 10_000 + t.unlockLevel * 100
+}
+
+private fun canAfford(t: BuildingType, p: PlayerState) = p.coins >= t.cost && p.diamonds >= t.diamondCost
+
+@Composable
+private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
+    val inventory by vm.inventory.collectAsStateWithLifecycle()
+    val buildings by vm.buildings.collectAsStateWithLifecycle()
+    val placed = remember(buildings) { buildings.groupingBy { it.type }.eachCount() }
+    val filter = vm.buildingFilter
+    val list = remember(filter, vm.onlyAffordable, level, p.coins, p.diamonds) {
+        BuildingType.entries
+            .filter { it != BuildingType.HUT && filter.matches(it) }
+            .filter { !vm.onlyAffordable || (it.purchasable && level >= it.unlockLevel && canAfford(it, p)) }
+            .sortedBy { sortKey(it, level) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            items(BuildingFilter.ALL, key = { it.label }) { f ->
+                FilterChip(
+                    selected = filter == f,
+                    onClick = { vm.buildingFilter = f },
+                    label = { Text(f.label) },
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("filter-${f.label}"),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
+            Text("共 ${list.size} 款", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text("只看買得起", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.width(Spacing.sm))
+            Switch(checked = vm.onlyAffordable, onCheckedChange = { vm.onlyAffordable = it })
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 104.dp),
+            modifier = Modifier.weight(1f).testTag("shop-grid"),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm, bottom = Spacing.xl),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            if (list.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { HelpText("這個分類目前沒有買得起的建築。") }
+            }
+            items(list, key = { it.name }) { t ->
+                BuildingCard(t, level, p, owned = (inventory[t] ?: 0) + (placed[t] ?: 0)) { vm.detailBuilding = t }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PriceTag(t: BuildingType) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        when {
+            t.collectible -> Text(
+                if (t in StreakRules.MILESTONES.values) "連續里程碑" else "每日寶箱",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            t.premium -> {
+                BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.sm)
+                Spacer(Modifier.width(Spacing.xs))
+                Text("${t.diamondCost}", style = MaterialTheme.typography.labelLarge)
+            }
+            else -> {
+                BadgeIcon(Badge.COIN, contentDescription = null, size = IconSize.sm)
+                Spacer(Modifier.width(Spacing.xs))
+                Text("${t.cost}", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int, onClick: () -> Unit) {
+    val locked = t.purchasable && level < t.unlockLevel
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer,
+        border = if (owned > 0) BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.5f)) else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("card-${t.name}")
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${t.label}，" + when {
+                    t.collectible -> "收藏品"
+                    locked -> "Lv${t.unlockLevel} 解鎖"
+                    t.premium -> "${t.diamondCost} 鑽石"
+                    else -> "${t.cost} 金幣"
+                }
+            },
+    ) {
+        Column(Modifier.padding(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                SpriteIcon(t, Modifier.size(60.dp).alpha(if (locked) 0.45f else 1f))
+                if (locked) {
+                    Surface(
+                        color = colors.inverseSurface.copy(alpha = 0.85f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xs),
+                    ) {
+                        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GlyphIcon(Glyph.LOCK, contentDescription = null, size = 12.dp, tint = colors.inverseOnSurface)
+                            Spacer(Modifier.width(2.dp))
+                            Text("Lv${t.unlockLevel}", style = MaterialTheme.typography.labelSmall, color = colors.inverseOnSurface)
+                        }
+                    }
+                }
+                if (owned > 0) {
+                    Surface(color = colors.primary, shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.xs)) {
+                        Text("×$owned", style = MaterialTheme.typography.labelSmall, color = colors.onPrimary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                }
+                if (t.subscriberOnly) {
+                    BadgeIcon(Badge.CROWN, contentDescription = null, size = 16.dp, modifier = Modifier.align(Alignment.TopStart).padding(Spacing.xs))
+                }
+            }
+            Spacer(Modifier.size(Spacing.xs))
+            Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            PriceTag(t)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerState, level: Int) {
+    val inventory by vm.inventory.collectAsStateWithLifecycle()
+    val buildings by vm.buildings.collectAsStateWithLifecycle()
+    val inBag = inventory[t] ?: 0
+    val onIsland = buildings.count { it.type == t }
+    val member = vm.subscribed()
+    ModalBottomSheet(
+        onDismissRequest = { vm.detailBuilding = null },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl).testTag("building-detail"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            Box(
+                Modifier.size(140.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) { SpriteIcon(t, Modifier.size(112.dp)) }
+            Text(t.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                InfoChip(BuildingCategory.of(t).label)
+                if (t.purchasable) InfoChip("Lv${t.unlockLevel} 解鎖")
+                if (t.premium) InfoChip("鑽石限定")
+                if (t.subscriberOnly) InfoChip("會員限定")
+            }
+            Text("背包 $inBag・島上 $onIsland", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (t.collectible) {
+                val how = StreakRules.MILESTONES.entries.firstOrNull { it.value == t }?.let { "連續達成每日目標 ${it.key} 天取得" }
+                    ?: "達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得"
+                HelpText(how)
+            } else {
+                val reason = when {
+                    t.subscriberOnly && !member -> "會員限定：開通月卡才能購買"
+                    level < t.unlockLevel -> "升到 Lv${t.unlockLevel} 才能購買（目前 Lv$level）"
+                    !canAfford(t, p) -> if (t.premium) "鑽石不足（還差 ${t.diamondCost - p.diamonds}）" else "金幣不足（還差 ${t.cost - p.coins}）"
+                    else -> null
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("價格", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.width(Spacing.sm))
+                    PriceTag(t)
+                }
+                reason?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
+                Button(
+                    onClick = { vm.buyBuilding(t) },
+                    enabled = reason == null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-building"),
+                ) { Text("購買（放進背包）") }
+            }
+            if (inBag > 0) {
+                OutlinedButton(
+                    onClick = { vm.placeFromBag(t) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("place-from-bag"),
+                ) { Text("去島上放置（背包 $inBag）") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoChip(text: String) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(50)) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+        )
+    }
+}
+
+// ---- Items -------------------------------------------------------------------------------
+
+@Composable
+private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
+    val items by vm.items.collectAsStateWithLifecycle()
+    val member = vm.subscribed()
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 160.dp),
+        modifier = Modifier.fillMaxSize().testTag("shop-items"),
+        contentPadding = PaddingValues(Spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            HelpText("道具用金幣購買，買了放進背包（島嶼畫面的「背包」按鈕）。" + if (member) "會員價 8 折。" else "")
+        }
+        items(ShopItem.entries, key = { it.name }) { item ->
+            val locked = level < item.unlockLevel
+            val owned = when (item.kind) {
+                ItemKind.FLAG -> "目前 ${p.flags} 面"
+                ItemKind.REST -> "目前 ${p.streak.restTickets}/${StreakRules.MAX_TICKETS} 張"
+                else -> "背包 ×${items[item] ?: 0}"
+            }
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(Spacing.md).alpha(if (locked) 0.6f else 1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) { BadgeIcon(itemBadge(item), contentDescription = null, size = 32.dp) }
+                        Spacer(Modifier.width(Spacing.sm))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(owned, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text(item.description, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 3)
+                    FilledTonalButton(
+                        onClick = { vm.buyItem(item) },
+                        enabled = !locked,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${item.name}"),
+                    ) {
+                        if (locked) {
+                            GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.sm)
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("Lv${item.unlockLevel} 解鎖")
+                        } else {
+                            BadgeIcon(Badge.COIN, contentDescription = null, size = IconSize.sm)
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("${ItemRules.price(item, member)}")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- Diamonds ----------------------------------------------------------------------------
+
+@Composable
+private fun DiamondsSection(vm: GameViewModel) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize().testTag("shop-diamonds"),
+        contentPadding = PaddingValues(Spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
+                Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                    BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 32.dp)
+                    Spacer(Modifier.width(Spacing.md))
+                    Text(
+                        "免費鑽石：每週一完成專注挖礦坑，每次最多 ${MineRules.MAX_DIAMONDS} 顆（會員 ${MineRules.MAX_DIAMONDS * 2} 顆）。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        }
+        items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack) { vm.requestPurchase(Purchase.Pack(pack)) } }
+    }
+}
+
+@Composable
+private fun PackCard(pack: DiamondPack, onBuy: () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+                pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
+            }
+            BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 48.dp)
+            Text("${pack.total}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(if (pack.bonus > 0) "${pack.diamonds} + 加贈 ${pack.bonus}" else "鑽石", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
+                Text("NT\$${pack.priceTwd}")
+            }
+        }
+    }
+}
+
+// ---- Membership --------------------------------------------------------------------------
+
+@Composable
+private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
+    val active = p.subscribed(System.currentTimeMillis())
+    LazyColumn(
+        Modifier.fillMaxSize().testTag("shop-membership"),
+        contentPadding = PaddingValues(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        item(key = "hero") {
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+                Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    BadgeIcon(Badge.CROWN, contentDescription = null, size = 56.dp)
+                    Text("島主月卡", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("NT\$${Subscription.PRICE_TWD} / 30 天", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (active) {
+                        Text("會員有效至 ${formatDate(p.subscriptionUntilMs)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Button(
+                        onClick = { vm.requestPurchase(Purchase.Membership) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-membership"),
+                    ) { Text(if (active) "續訂一個月" else "立即開通") }
+                    if (active) {
+                        OutlinedButton(
+                            onClick = vm::claimMemberDaily,
+                            enabled = !vm.memberDailyClaimed,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("member-daily"),
+                        ) { Text(if (vm.memberDailyClaimed) "今日會員禮包已領取" else "領取今日會員禮包") }
+                    }
+                }
+            }
+        }
+        item(key = "perks-title") { SectionTitle("${Subscription.PERKS.size} 項會員福利") }
+        items(Subscription.PERKS, key = { it }) { perk ->
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
+                Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                    GlyphIcon(Glyph.CHECK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(Spacing.md))
+                    Text(perk, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}

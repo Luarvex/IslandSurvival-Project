@@ -248,9 +248,6 @@ enum class BuildingType(
 
     /** Removing it puts it back in the collection (drift items, milestones, premium items). */
     val returnsToCollection: Boolean get() = collectible || premium
-
-    /** Shown by name only up to the next level; anything further is a "？" until then. */
-    fun revealedAt(level: Int): Boolean = !purchasable || unlockLevel <= level + 1
 }
 
 data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int)

@@ -10,6 +10,7 @@ import com.islandrebirth.app.data.BlockedAppEntity
 import com.islandrebirth.app.data.FocusSessionEntity
 import com.islandrebirth.app.data.GameDatabase
 import com.islandrebirth.app.data.GameRepository
+import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.ClaimCheck
 import com.islandrebirth.app.domain.WorldTile
@@ -64,7 +65,7 @@ enum class Tab(val label: String, val glyph: Glyph) {
     ISLAND("島嶼", Glyph.ISLAND),
     TODAY("今日", Glyph.CALENDAR),
     FOCUS("專注", Glyph.HOURGLASS),
-    COLLECTION("收藏", Glyph.CHEST),
+    SHOP("商店", Glyph.BAG),
     SETTINGS("設定", Glyph.GEAR),
 }
 
@@ -73,11 +74,32 @@ sealed interface Route {
     data object Tabs : Route
     data class AppPicker(val from: Tab) : Route
     data class Result(val sessionId: Long) : Route
-    data object DiamondShop : Route
+    /** Simulated payment page for a paid product. */
+    data object Checkout : Route
 }
 
-enum class ShopTab(val label: String) {
-    ITEMS("道具"), BUILDINGS("建築"), DIAMOND_BUILDINGS("鑽石建築"), DIAMONDS("鑽石"), MEMBERSHIP("月卡"),
+enum class ShopSection(val label: String) {
+    BUILDINGS("建築"), ITEMS("道具"), DIAMONDS("鑽石"), MEMBERSHIP("月卡"),
+}
+
+/** The chip row above the building grid. */
+sealed interface BuildingFilter {
+    val label: String
+    data object All : BuildingFilter { override val label = "全部" }
+    data object Diamond : BuildingFilter { override val label = "鑽石限定" }
+    data object Member : BuildingFilter { override val label = "會員限定" }
+    data class Category(val category: BuildingCategory) : BuildingFilter { override val label = category.label }
+
+    fun matches(t: BuildingType): Boolean = when (this) {
+        All -> t.purchasable || t.collectible
+        Diamond -> t.premium
+        Member -> t.subscriberOnly
+        is Category -> BuildingCategory.of(t) == category && (t.purchasable || t.collectible)
+    }
+
+    companion object {
+        val ALL: List<BuildingFilter> = listOf(All, Diamond, Member) + BuildingCategory.entries.map { Category(it) }
+    }
 }
 
 /** A paid product waiting for the (simulated) payment confirmation. */
@@ -147,7 +169,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun back(): Boolean = when {
         route is Route.AppPicker -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
-        route is Route.DiamondShop -> { route = Route.Tabs; true }
+        route is Route.Checkout -> { finishCheckout(); true }
+        detailBuilding != null -> { detailBuilding = null; true }
         fertilizing != null -> { fertilizing = null; true }
         bagOpen -> { bagOpen = false; true }
         buildMode -> { exitBuildMode(); true }
@@ -167,7 +190,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var pendingFire by mutableStateOf<Set<Tile>?>(null)
 
     // Store, bag, quests
-    var shopTab by mutableStateOf(ShopTab.ITEMS)
+    var shopSection by mutableStateOf(ShopSection.BUILDINGS)
+    var buildingFilter by mutableStateOf<BuildingFilter>(BuildingFilter.All)
+    var onlyAffordable by mutableStateOf(false)
+    var detailBuilding by mutableStateOf<BuildingType?>(null)
+    var paletteFilter by mutableStateOf<BuildingFilter>(BuildingFilter.All)
+    /** Summary of what the simulated payment granted (shown on the success page). */
+    var checkoutResult by mutableStateOf<List<String>?>(null); private set
     var bagOpen by mutableStateOf(false)
     var fertilizing by mutableStateOf<ShopItem?>(null); private set
     var pendingPurchase by mutableStateOf<Purchase?>(null)
@@ -225,14 +254,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private val billing: BillingGateway = MockBilling
 
-    fun openDiamondShop() = openShop(ShopTab.DIAMONDS)
+    fun openDiamondShop() = openShop(ShopSection.DIAMONDS)
 
-    fun openShop(tab: ShopTab = ShopTab.ITEMS) {
+    fun openShop(section: ShopSection = ShopSection.BUILDINGS) {
         buildMode = false
         expandMode = false
         bagOpen = false
-        shopTab = tab
-        route = Route.DiamondShop
+        shopSection = section
+        route = Route.Tabs
+        tab = Tab.SHOP
+    }
+
+    /** After buying a building into the bag: go place it. */
+    fun placeFromBag(type: BuildingType) {
+        detailBuilding = null
+        route = Route.Tabs
+        tab = Tab.ISLAND
+        enterBuildMode()
+        selectBuilding(type, fromBag = true)
     }
 
     fun buyItem(item: ShopItem) = viewModelScope.launch {
@@ -285,14 +324,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         fertilizing = null
     }
 
+    /** Opens the simulated payment page for [p]. */
     fun requestPurchase(p: Purchase) {
         pendingPurchase = p
+        checkoutResult = null
+        route = Route.Checkout
+    }
+
+    fun finishCheckout() {
+        pendingPurchase = null
+        checkoutResult = null
+        route = Route.Tabs
+        tab = Tab.SHOP
     }
 
     /** The simulated payment was confirmed: grant the product right away (no charge in the test build). */
     fun confirmPurchase() = viewModelScope.launch {
         val p = pendingPurchase ?: return@launch
-        pendingPurchase = null
         val (id, price) = when (p) {
             is Purchase.Pack -> p.pack.id to p.pack.priceTwd
             Purchase.Membership -> "membership_monthly" to Subscription.PRICE_TWD
@@ -300,14 +348,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
                 val now = System.currentTimeMillis()
-                message = when (p) {
+                checkoutResult = when (p) {
                     is Purchase.Pack -> {
                         repo.grantDiamonds(p.pack.total, r.token, now)
-                        "已取得 ${p.pack.total} 鑽石"
+                        listOf("鑽石 ×${p.pack.total}")
                     }
                     Purchase.Membership -> {
                         repo.subscribe(r.token, now)
-                        "月卡開通了！開通禮已放進背包"
+                        listOf(
+                            "島主月卡 30 天",
+                            "休息券 ×${Subscription.WELCOME_REST_TICKETS}",
+                            "開拓旗 ×${Subscription.WELCOME_FLAGS}",
+                        ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" }
                     }
                 }
                 loadDaily()

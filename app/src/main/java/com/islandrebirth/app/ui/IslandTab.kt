@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.HungerRules
@@ -359,10 +360,21 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
             }
         }
         if (vm.buildTool == BuildTool.PLACE) {
-            val collected = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
-            // Only up to the next level is revealed; one "？" hints that more is coming.
-            val shop = BuildingType.entries.filter { it.purchasable && it.revealedAt(level) }
-            val hiddenCount = BuildingType.entries.count { it.purchasable && !it.revealedAt(level) }
+            // Bag first (free to place), then the shop filtered by category; unlocked before locked.
+            val filter = vm.paletteFilter
+            val collected = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 && filter.matches(it) }
+            val shop = BuildingType.entries
+                .filter { it.purchasable && filter.matches(it) }
+                .sortedBy { if (level >= it.unlockLevel) it.unlockLevel else 1_000 + it.unlockLevel }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                items(BuildingFilter.ALL.filter { it != BuildingFilter.Category(BuildingCategory.COLLECTIBLE) }, key = { "f-${it.label}" }) { f ->
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { vm.paletteFilter = f },
+                        label = { Text(f.label) },
+                    )
+                }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(collected, key = { "c-${it.name}" }) { type ->
                     PaletteTile(type, vm.selectedType == type && vm.selectedFromBag, false, "背包 ×${inventory[type] ?: 0}") {
@@ -381,17 +393,6 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                         },
                         warn = !locked && (coins < type.cost || diamonds < type.diamondCost),
                     ) { vm.selectBuilding(type, fromBag = false) }
-                }
-                if (hiddenCount > 0) {
-                    item(key = "hidden") {
-                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(84.dp)) {
-                            Column(Modifier.padding(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-                                MysteryIcon(Modifier.size(48.dp))
-                                Text("？？？", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                                Text("還有 $hiddenCount 款", style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                            }
-                        }
-                    }
                 }
             }
         }

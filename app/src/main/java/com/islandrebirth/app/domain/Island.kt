@@ -141,12 +141,25 @@ object IslandRules {
 }
 
 object Progression {
-    /** Total XP needed to reach [level]: L1=0, L2=100, L3=300, L4=600, L5=1000 ... */
-    fun xpForLevel(level: Int): Int = 50 * (level - 1) * level
+    const val XP_BASE = 60
+    const val XP_EXPONENT = 1.3
+
+    /**
+     * XP from [level] to the next: 60·L^1.3 → 60, 148, 250, 364, 486 ...
+     * The first level comes after one 30-minute session; later ones grow a little faster than linear.
+     */
+    fun xpToNext(level: Int): Int = Math.round(XP_BASE * Math.pow(level.toDouble(), XP_EXPONENT)).toInt()
+
+    /** Total XP needed to reach [level]: L1=0, L2=60, L3=208, L4=458, L5=822, L10=4617 ... */
+    fun xpForLevel(level: Int): Int = (1 until level).sumOf { xpToNext(it) }
 
     fun levelFor(xp: Int): Int {
         var level = 1
-        while (xpForLevel(level + 1) <= xp) level++
+        var total = 0
+        while (total + xpToNext(level) <= xp) {
+            total += xpToNext(level)
+            level++
+        }
         return level
     }
 

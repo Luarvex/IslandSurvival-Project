@@ -36,11 +36,11 @@ class SettlementTest {
 
     @Test
     fun `completion pays xp coins and hp`() {
-        val r = settle(session(FocusStatus.COMPLETED, 25))
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 100))
         assertEquals(25, r.effectiveMinutes)
         assertEquals(50, r.xp)
         assertEquals(75, r.coins)
-        assertEquals(0, r.hpDelta) // already at 100
+        assertEquals(0, r.hpDelta) // already at the cap
         assertEquals(oldPlayer.coins + 75, r.newPlayer.coins)
     }
 
@@ -49,21 +49,30 @@ class SettlementTest {
         val p = oldPlayer.copy(lastDailyBonusDate = today.minusDays(1), hp = 50)
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
         assertEquals(75, r.coins) // the daily coin bonus moved to the daily chest
-        assertEquals(20 + 5, r.hpDelta)
+        assertEquals(20 + 8, r.hpDelta) // 25 min → 5 HP, ×1.5 at HP 50
         assertEquals(today, r.newPlayer.lastDailyBonusDate)
     }
 
     @Test
     fun `long sessions heal more`() {
         val r = settle(session(FocusStatus.COMPLETED, 45), player = oldPlayer.copy(hp = 50))
-        assertEquals(10, r.hpDelta)
+        assertEquals(14, r.hpDelta) // 9 × 1.5
+    }
+
+    @Test
+    fun `low hp recovers faster`() {
+        val high = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 90))
+        val low = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 10))
+        assertEquals(6, high.hpDelta) // 5 × 1.1
+        assertEquals(10, low.hpDelta) // 5 × 1.9
+        assertTrue(low.notes.any { "加成" in it })
     }
 
     @Test
     fun `violations cost hp and effective minutes`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120)), player = oldPlayer.copy(hp = 80))
         assertEquals(23, r.effectiveMinutes)
-        assertEquals(5 - 15, r.hpDelta)
+        assertEquals(5 - 10, r.hpDelta) // heal 4 × 1.2, first violation −10
         assertEquals(1, r.penalized.size)
     }
 
@@ -72,36 +81,44 @@ class SettlementTest {
         val v = (0 until 4).map { violation(30, at = it * 60_000L) }
         val r = settle(session(FocusStatus.COMPLETED, 25), v, player = oldPlayer.copy(hp = 80))
         assertEquals(2, r.penalized.size)
-        assertEquals(5 - 30, r.hpDelta)
+        assertEquals(5 - 10 - 20, r.hpDelta) // the second violation costs double
     }
 
     @Test
     fun `low confidence violations never cost hp`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120, Confidence.LOW)), player = oldPlayer.copy(hp = 80))
-        assertEquals(5, r.hpDelta)
+        assertEquals(6, r.hpDelta)
         assertEquals(25, r.effectiveMinutes)
     }
 
     @Test
     fun `no monitoring means no penalty`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120)), player = oldPlayer.copy(hp = 80), monitoring = false)
-        assertEquals(5, r.hpDelta)
+        assertEquals(6, r.hpDelta)
         assertTrue(r.penalized.isEmpty())
     }
 
     @Test
     fun `clock change disables penalties but keeps rewards`() {
         val r = settle(session(FocusStatus.COMPLETED, 25, clockChanged = true), listOf(violation(120)), player = oldPlayer.copy(hp = 80))
-        assertEquals(5, r.hpDelta)
+        assertEquals(6, r.hpDelta)
         assertEquals(50, r.xp)
     }
 
     @Test
     fun `abandon costs hp and gives half xp, no coins`() {
         val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 10))
-        assertEquals(-10, r.hpDelta)
+        assertEquals(-11, r.hpDelta) // 40% done: 15 − 10 × 0.4
         assertEquals(10, r.xp)
         assertEquals(0, r.coins)
+    }
+
+    @Test
+    fun `giving up later costs less`() {
+        val early = settle(session(FocusStatus.ABANDONED, 25, activeMin = 0))
+        val late = settle(session(FocusStatus.ABANDONED, 25, activeMin = 24))
+        assertEquals(-15, early.hpDelta)
+        assertEquals(-5, late.hpDelta) // 96% done rounds to −5
     }
 
     @Test

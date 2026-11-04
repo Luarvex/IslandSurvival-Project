@@ -9,20 +9,55 @@ object EconomyRules {
     // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).
 
     const val HP_MAX = 100
+    /** New islands start half healthy, so the first sessions visibly bring it back to life. */
+    const val HP_START = 50
     const val HP_DAILY_FIRST_COMPLETION = 20
-    const val HP_COMPLETE_SHORT = 5 // 15..44 min
-    const val HP_COMPLETE_LONG = 10 // 45+ min
-    const val HP_VIOLATION = -15
     const val MAX_PENALIZED_VIOLATIONS = 2
-    const val HP_ABANDON = -10
+    // Healing, violation and abandon amounts: see HpRules.
 
     const val EMERGENCY_PER_DAY = 2
 
-    const val HP_SMOKE_BELOW = 60
+    const val HP_SMOKE_BELOW = 40
     const val HP_FIRE_BELOW = 20
     const val HP_AFTER_DISASTER = 50
     const val DISASTER_COOLDOWN_MS = 72 * 3_600_000L
     const val NEWBIE_PROTECTION_MS = 3 * 24 * 3_600_000L
+}
+
+/**
+ * HP curves instead of flat amounts:
+ * - Healing grows with focused minutes and is boosted when HP is low (a comeback bonus).
+ * - Violations escalate within a session: the k-th one costs 10·k.
+ * - Giving up costs less the closer the session was to done.
+ */
+object HpRules {
+    /** +1 HP per this many focused minutes, before the comeback bonus. */
+    const val MINUTES_PER_HP = 5
+    const val HEAL_BASE_MAX = 12
+    const val VIOLATION_STEP = 10
+    const val ABANDON_MIN = 5
+    const val ABANDON_MAX = 15
+
+    /** 1.0 at full HP up to 2.0 at zero: the lower the HP, the faster it recovers. */
+    fun comebackMultiplier(hp: Int): Double =
+        1.0 + (EconomyRules.HP_MAX - hp).coerceIn(0, EconomyRules.HP_MAX) / EconomyRules.HP_MAX.toDouble()
+
+    fun completionHeal(focusedMinutes: Int, hp: Int): Int {
+        val base = (focusedMinutes / MINUTES_PER_HP).coerceIn(0, HEAL_BASE_MAX)
+        return Math.round(base * comebackMultiplier(hp)).toInt()
+    }
+
+    /** Cost of the [k]-th violation in one session (1-based). */
+    fun violationCost(k: Int): Int = VIOLATION_STEP * k
+
+    /** Total HP lost for [count] violations in one session: −10, −30, ... */
+    fun violationPenalty(count: Int): Int = -(1..count).sumOf { violationCost(it) }
+
+    /** −15 when giving up right away, down to −5 just before the end. */
+    fun abandonPenalty(activeMs: Long, targetMs: Long): Int {
+        val done = if (targetMs <= 0) 0.0 else (activeMs.toDouble() / targetMs).coerceIn(0.0, 1.0)
+        return -Math.round(ABANDON_MAX - (ABANDON_MAX - ABANDON_MIN) * done).toInt()
+    }
 }
 
 data class PlayerState(
@@ -61,7 +96,7 @@ data class PlayerState(
     companion object {
         fun new(nowMs: Long) = PlayerState(
             xp = 0,
-            hp = EconomyRules.HP_MAX,
+            hp = EconomyRules.HP_START,
             coins = EconomyRules.START_COINS,
             createdAtMs = nowMs,
         )
@@ -161,15 +196,17 @@ object Settlement {
                     p = p.copy(lastDailyBonusDate = today)
                     notes += "今日首次完成：HP +${R.HP_DAILY_FIRST_COMPLETION}（HP 上限 ${R.HP_MAX}）"
                 }
-                hp += when {
-                    session.targetMinutes >= 45 -> R.HP_COMPLETE_LONG
-                    session.targetMinutes >= 15 -> R.HP_COMPLETE_SHORT
-                    else -> 0
+                val heal = HpRules.completionHeal(effectiveMinutes, p.hp)
+                hp += heal
+                val boost = HpRules.comebackMultiplier(p.hp)
+                if (heal > 0 && boost >= 1.3) {
+                    notes += "HP 偏低，專注回復加成 ×${Math.round(boost * 10) / 10.0}"
                 }
                 if (trustworthy) {
                     penalized = violations.filter { it.confidence == Confidence.HIGH }
                         .take(R.MAX_PENALIZED_VIOLATIONS)
-                    hp += penalized.size * R.HP_VIOLATION
+                    hp += HpRules.violationPenalty(penalized.size)
+                    if (penalized.size >= 2) notes += "同一場違規越多扣越重：第 2 次扣 ${HpRules.violationCost(2)}"
                 }
                 damagedTiles.firstOrNull()?.let {
                     repaired += it
@@ -184,8 +221,9 @@ object Settlement {
 
             FocusStatus.ABANDONED -> {
                 xp = effectiveMinutes
-                hp += R.HP_ABANDON
-                notes += "主動放棄：已專注的時間給一半 XP，不給金幣，HP ${R.HP_ABANDON}"
+                val cost = HpRules.abandonPenalty(activeMs, session.targetMs)
+                hp += cost
+                notes += "主動放棄：已專注的時間給一半 XP，不給金幣，HP $cost（越接近完成扣越少）"
             }
 
             FocusStatus.EMERGENCY -> {

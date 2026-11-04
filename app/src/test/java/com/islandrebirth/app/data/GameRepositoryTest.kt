@@ -53,7 +53,7 @@ class GameRepositoryTest {
     fun `new player starts with island, hut and starter coins`() = runBlocking {
         val p = repo.player.first()
         assertEquals(EconomyRules.START_COINS, p.coins)
-        assertEquals(100, p.hp)
+        assertEquals(EconomyRules.HP_START, p.hp)
         assertTrue(repo.buildings.first().any { it.type == BuildingType.HUT })
         repo.ensureInitialized(t0.wallMs + 1) // idempotent
         assertEquals(1, repo.buildings.first().count { it.type == BuildingType.HUT })
@@ -79,8 +79,8 @@ class GameRepositoryTest {
         assertEquals(before.coins + 14 * 3, p.coins)
         assertEquals(14, p.focusMinutesToday)
         assertEquals(14 * 2, p.xp)
-        // 100 + 20 daily + 5 completion - 15 violation, capped at 100 → 100 - 15 + ... clamp
-        assertEquals((100 + 20 + 5 - 15).coerceAtMost(100), p.hp)
+        // Start 50 + 20 daily + 3 completion (14 min → 2, ×1.5 at HP 50) − 10 first violation.
+        assertEquals(50 + 20 + 3 - 10, p.hp)
         assertTrue(repo.unsettledSessions().isEmpty())
     }
 

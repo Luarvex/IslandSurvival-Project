@@ -1,6 +1,7 @@
 package com.islandrebirth.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IslandRulesTest {
@@ -45,10 +46,18 @@ class IslandRulesTest {
 
     @Test
     fun `levels follow the xp curve`() {
+        assertEquals(listOf(60, 148, 250, 364, 486), (1..5).map { Progression.xpToNext(it) })
+        assertEquals(0, Progression.xpForLevel(1))
+        assertEquals(60, Progression.xpForLevel(2))
+        assertEquals(822, Progression.xpForLevel(5))
+        assertEquals(4617, Progression.xpForLevel(10))
         assertEquals(1, Progression.levelFor(0))
-        assertEquals(1, Progression.levelFor(99))
-        assertEquals(2, Progression.levelFor(100))
-        assertEquals(3, Progression.levelFor(300))
-        assertEquals(0.5f, Progression.progress(200), 0.001f)
+        assertEquals(1, Progression.levelFor(59))
+        assertEquals(2, Progression.levelFor(60)) // one 30-minute session
+        assertEquals(3, Progression.levelFor(208))
+        assertEquals(10, Progression.levelFor(4617))
+        assertEquals(0.5f, Progression.progress(134), 0.001f) // halfway from 60 to 208
+        // Each level takes longer than the last.
+        assertTrue((1..30).zipWithNext().all { (a, b) -> Progression.xpToNext(b) > Progression.xpToNext(a) })
     }
 }

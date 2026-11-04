@@ -127,7 +127,7 @@ class AppFlowTest : FlowTestBase("") {
         waitText("確定要放棄嗎")
         rule.onNodeWithTag("confirm-abandon").performClick()
         waitText("已放棄")
-        waitText("HP -10")
+        waitText("HP -14") // 3 of 25 minutes done: 15 − 10 × 0.12 → 14
     }
 }
 

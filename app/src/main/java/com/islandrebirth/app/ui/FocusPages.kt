@@ -56,6 +56,7 @@ import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusRules
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.HpRules
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -172,7 +173,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         AlertDialog(
             onDismissRequest = { confirmAbandon = false },
             title = { Text("確定要放棄嗎？") },
-            text = { Text("放棄會 HP ${EconomyRules.HP_ABANDON}，已專注的時間只給一半 XP、不給金幣。\n\n如果是真的有急事，請改用「緊急退出」，不會扣 HP。") },
+            text = { Text("放棄會扣 HP ${HpRules.ABANDON_MIN}～${HpRules.ABANDON_MAX}（越接近完成扣越少），已專注的時間只給一半 XP、不給金幣。\n\n如果是真的有急事，請改用「緊急退出」，不會扣 HP。") },
             confirmButton = {
                 TextButton(onClick = { confirmAbandon = false; vm.abandon() }, modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-abandon")) {
                     Text("放棄", color = MaterialTheme.colorScheme.error)
@@ -314,11 +315,13 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                         s.monitoringAvailable != true -> HelpText("本場未監測")
                         violations.isEmpty() -> Text("沒有使用封印的 App，太棒了！", style = MaterialTheme.typography.bodyLarge)
                         else -> violations.forEach { e ->
+                            // Penalties escalate: the k-th penalised violation costs 10·k.
+                            val k = violations.takeWhile { it !== e }.count { it.penalized } + 1
                             ListRow(
                                 title = "${vm.labelFor(e.packageName)}　${formatMs(e.endMs - e.startMs)}",
                                 supporting = timeFormat.format(Date(e.startMs)) + "・" +
                                     (if (e.confidence == Confidence.HIGH.name) "已確認" else "不確定（不扣血）") +
-                                    (if (e.penalized) "・HP ${EconomyRules.HP_VIOLATION}" else ""),
+                                    (if (e.penalized) "・HP −${HpRules.violationCost(k)}" else ""),
                                 glyph = Glyph.EYE,
                                 glyphTint = if (e.penalized) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             )

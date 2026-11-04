@@ -60,7 +60,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `v3 upgrades to the latest: diamonds, hunger, membership, only owned land`() {
+    fun `v3 upgrades to the latest with diamonds, hunger, membership and only owned land`() {
         helper.createDatabase("mig4.db", 3).apply {
             execSQL(
                 "INSERT INTO player (id, xp, hp, coins, createdAtMs, lastDailyBonusDate, focusCoinsDate, focusCoinsToday, " +

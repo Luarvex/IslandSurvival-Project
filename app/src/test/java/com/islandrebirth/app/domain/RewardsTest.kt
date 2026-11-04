@@ -61,10 +61,34 @@ class RewardsTest {
     }
 
     @Test
-    fun `coins are cheaper than diamonds`() {
-        assertTrue(CoinShop.PACKS.first().priceTwd < DiamondShop.PACKS.first().priceTwd)
+    fun `bigger coin packs give more coins per NT dollar`() {
+        assertEquals(50, CoinShop.PACKS.first().priceTwd) // 1,000 coins
         assertTrue(CoinShop.PACKS.zipWithNext().all { (a, b) -> b.total.toDouble() / b.priceTwd >= a.total.toDouble() / a.priceTwd })
         assertEquals(50, EconomyRules.START_COINS)
+    }
+
+    @Test
+    fun `bundles cost 80 percent of what their contents cost through the top-up shop`() {
+        for (b in BundleShop.BUNDLES) {
+            val expected = BundlePricing.fullValue(b) * 0.8
+            assertTrue("${b.id}: ${b.priceTwd} vs $expected", kotlin.math.abs(b.priceTwd - expected) <= 2.5)
+            assertEquals(0, b.priceTwd % 5)
+        }
+        // Starter: 1,500 coins + 3 flags (360) + rest ticket (300) + 2 small potions (120) + 3 rice balls (120)
+        // = 2,400 coins → NT$120, plus 30 diamonds → NT$15; × 0.8 = NT$108 → NT$110.
+        assertEquals(110, BundleShop.byId("bundle_starter")!!.priceTwd)
+    }
+
+    @Test
+    fun `several items can be bought at once within coins and the ticket cap`() {
+        val potion = ShopItem.POTION_SMALL // 60 coins
+        assertEquals(ItemCheck.OK, ItemRules.checkBuy(potion, 1, 180, 0, subscribed = false, quantity = 3))
+        assertEquals(ItemCheck.NOT_ENOUGH_COINS, ItemRules.checkBuy(potion, 1, 179, 0, subscribed = false, quantity = 3))
+        assertEquals(2, ItemRules.maxQuantity(potion, 179, 0, subscribed = false))
+        assertEquals(ItemRules.MAX_PER_PURCHASE, ItemRules.maxQuantity(potion, 1_000_000, 0, subscribed = false))
+        val ticket = ShopItem.REST_TICKET
+        assertEquals(StreakRules.MAX_TICKETS - 1, ItemRules.maxQuantity(ticket, 100_000, 1, subscribed = false))
+        assertEquals(ItemCheck.TICKETS_FULL, ItemRules.checkBuy(ticket, 1, 100_000, 1, subscribed = false, quantity = StreakRules.MAX_TICKETS))
     }
 
     @Test

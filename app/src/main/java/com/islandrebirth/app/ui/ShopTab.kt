@@ -1,5 +1,10 @@
 package com.islandrebirth.app.ui
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.carousel.HorizontalUncontainedCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.foundation.layout.widthIn
@@ -310,11 +315,29 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                     PriceTag(t)
                 }
                 reason?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
+                val maxQty = when {
+                    reason != null -> 1
+                    t.premium -> p.diamonds / t.diamondCost.coerceAtLeast(1)
+                    else -> p.coins / t.cost.coerceAtLeast(1)
+                }.coerceIn(1, ItemRules.MAX_PER_PURCHASE)
+                var qty by remember(t) { mutableIntStateOf(1) }
+                if (reason == null) {
+                    QuantityStepper(qty, { qty = it }, 1..maxQty, tag = "building-qty")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("合計", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.width(Spacing.sm))
+                        PriceChip(
+                            if (t.premium) t.diamondCost * qty else t.cost * qty,
+                            if (t.premium) Currency.DIAMONDS else Currency.COINS,
+                        )
+                    }
+                }
                 Button(
-                    onClick = { vm.buyBuilding(t) },
+                    onClick = { vm.buyBuilding(t, qty) },
                     enabled = reason == null,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-building"),
-                ) { Text("購買（放進背包）") }
+                ) { Text(if (qty > 1) "購買 ×$qty（放進背包）" else "購買（放進背包）") }
             }
             if (inBag > 0) {
                 OutlinedButton(
@@ -324,6 +347,74 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             }
         }
     }
+}
+
+/** "Unlocks at Lv N", on one line, in place of a buy button. */
+@Composable
+private fun LockedPill(level: Int, modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "Lv$level 解鎖" },
+    ) {
+        Row(
+            Modifier.heightIn(min = 40.dp).padding(horizontal = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.sm, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(Spacing.xs))
+            Text(
+                "Lv$level",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/** Buy several of an item: quantity picker, total price, confirm. */
+@Composable
+private fun BuyItemDialog(item: ShopItem, p: PlayerState, member: Boolean, onDismiss: () -> Unit, onBuy: (Int) -> Unit) {
+    val price = ItemRules.price(item, member)
+    val maxQty = ItemRules.maxQuantity(item, p.coins, p.streak.restTickets, member)
+    var qty by remember(item) { mutableIntStateOf(1) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { BadgeIcon(itemBadge(item), contentDescription = null, size = 48.dp) },
+        title = { Text("購買${item.label}") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text(item.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (maxQty < 1) {
+                    HelpText(
+                        if (item.kind == ItemKind.REST && p.streak.restTickets >= StreakRules.MAX_TICKETS) "休息券已經存滿了" else "金幣不足",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    QuantityStepper(qty, { qty = it }, 1..maxQty, tag = "item-qty")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("合計", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.width(Spacing.sm))
+                        PriceChip(price * qty, Currency.COINS)
+                    }
+                    HelpText("最多可買 $maxQty 個")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onBuy(qty) },
+                enabled = maxQty >= 1,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-buy"),
+            ) { Text(if (qty > 1) "購買 ×$qty" else "購買") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+        },
+    )
 }
 
 @Composable
@@ -344,6 +435,13 @@ private fun InfoChip(text: String) {
 private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     val items by vm.items.collectAsStateWithLifecycle()
     val member = vm.subscribed()
+    var buying by remember { mutableStateOf<ShopItem?>(null) }
+    buying?.let { item ->
+        BuyItemDialog(item, p, member, onDismiss = { buying = null }) { n ->
+            buying = null
+            vm.buyItem(item, n)
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 160.dp),
         modifier = Modifier.fillMaxSize().testTag("shop-items"),
@@ -382,18 +480,15 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                             dim = locked || p.coins < ItemRules.price(item, member),
                         )
                         Spacer(Modifier.weight(1f))
-                        FilledTonalButton(
-                            onClick = { vm.buyItem(item) },
-                            enabled = !locked,
-                            modifier = Modifier.heightIn(min = TouchTarget).testTag("buy-${item.name}"),
-                        ) {
-                            if (locked) {
-                                GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.sm)
-                                Spacer(Modifier.width(Spacing.xs))
-                                Text("Lv${item.unlockLevel}")
-                            } else {
-                                Text("購買")
-                            }
+                        if (locked) {
+                            LockedPill(item.unlockLevel, Modifier.testTag("buy-${item.name}"))
+                        } else {
+                            FilledTonalButton(
+                                onClick = { buying = item },
+                                shapes = ButtonDefaults.shapes(),
+                                contentPadding = PaddingValues(horizontal = Spacing.lg),
+                                modifier = Modifier.heightIn(min = TouchTarget).testTag("buy-${item.name}"),
+                            ) { Text("購買", maxLines = 1, softWrap = false) }
                         }
                     }
                 }

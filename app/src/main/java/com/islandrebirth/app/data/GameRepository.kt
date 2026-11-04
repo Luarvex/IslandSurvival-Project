@@ -535,18 +535,19 @@ class GameRepository(private val db: GameDatabase) {
         }
     }
 
-    suspend fun buyItem(item: ShopItem, nowMs: Long): ItemCheck = db.withTransaction {
+    /** Buys [quantity] of [item] in one go: all of them or none. */
+    suspend fun buyItem(item: ShopItem, nowMs: Long, quantity: Int = 1): ItemCheck = db.withTransaction {
         val p = dao.player()!!.toDomain()
         val subscribed = p.subscribed(nowMs)
-        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, subscribed)
+        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, subscribed, quantity)
         if (check != ItemCheck.OK) return@withTransaction check
-        val price = ItemRules.price(item, subscribed)
+        val total = ItemRules.price(item, subscribed) * quantity
         dao.insertLedger(
-            LedgerEntity(currency = "COINS", delta = -price, reason = "ITEM_BUY_${item.name}", sessionId = null,
+            LedgerEntity(currency = "COINS", delta = -total, reason = "ITEM_BUY_${item.name}", sessionId = null,
                 idempotencyKey = "item:${UUID.randomUUID()}", createdAtMs = nowMs),
         )
-        dao.updatePlayer(p.copy(coins = p.coins - price).toEntity())
-        giveItem(item, 1)
+        dao.updatePlayer(p.copy(coins = p.coins - total).toEntity())
+        giveItem(item, quantity)
         ItemCheck.OK
     }
 
@@ -618,21 +619,30 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Buys a building into the bag (collection) to place later for free. */
-    suspend fun buyBuilding(type: BuildingType, nowMs: Long): PlaceCheck = db.withTransaction {
+    /** Buys [quantity] of a building into the bag in one go: all of them or none. */
+    suspend fun buyBuilding(type: BuildingType, nowMs: Long, quantity: Int = 1): PlaceCheck = db.withTransaction {
         val p = dao.player()!!.toDomain()
         val level = Progression.levelFor(p.xp)
+        val n = quantity.coerceAtLeast(1)
         val check = when {
             !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
             type.subscriberOnly && !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
             level < type.unlockLevel -> PlaceCheck.LOCKED
-            p.coins < type.cost -> PlaceCheck.NOT_ENOUGH_COINS
-            p.diamonds < type.diamondCost -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+            p.coins < type.cost * n -> PlaceCheck.NOT_ENOUGH_COINS
+            p.diamonds < type.diamondCost * n -> PlaceCheck.NOT_ENOUGH_DIAMONDS
             else -> PlaceCheck.OK
         }
         if (check != PlaceCheck.OK) return@withTransaction check
-        if (type.premium) spendDiamonds(p, type.diamondCost, "BUY_${type.name}", nowMs) else spend(p, type.cost, "BUY_${type.name}", nowMs)
-        addInventory(type, +1, countAsObtained = true)
+        if (type.premium) spendDiamonds(p, type.diamondCost * n, "BUY_${type.name}", nowMs) else spend(p, type.cost * n, "BUY_${type.name}", nowMs)
+        addInventory(type, +n, countAsObtained = true)
         PlaceCheck.OK
+    }
+
+    /** Test tool: jumps to [level] (XP at the start of it); HP is kept within the new maximum. */
+    suspend fun setLevel(level: Int) = db.withTransaction {
+        val p = dao.player()!!.toDomain()
+        val target = level.coerceIn(1, Progression.MAX_LEVEL)
+        dao.updatePlayer(p.copy(xp = Progression.xpForLevel(target), hp = p.hp.coerceAtMost(HpRules.max(target))).toEntity())
     }
 
     // ---- Newbie quests, ads, membership ---------------------------------------------------

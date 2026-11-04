@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.islandrebirth.app.MainActivity
 import org.junit.Rule
@@ -126,6 +127,15 @@ class AppFlowTest : FlowTestBase("") {
         waitText("外觀與音效")
         shot("9_settings")
 
+        // Test tools: type a level and apply it.
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("apply-level"))
+        rule.onNodeWithTag("level-value").performTextReplacement("12")
+        rule.onNodeWithTag("level-plus").performClick() // commits the typed 12, then 13
+        rule.onNodeWithTag("apply-level").performClick()
+        waitText("等級設為 Lv13")
+        shot("9e_settings_level")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasText("外觀與音效"))
+
         // Picking a colour theme switches dynamic colour off and is remembered.
         rule.onNodeWithTag("palette-OCEAN").performClick()
         val ui = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -198,8 +208,12 @@ class AppFlowTest : FlowTestBase("") {
         kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 100)) } // new islands start at 0 coins
         rule.onNodeWithTag("shop-tab-ITEMS").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-POTION_SMALL")
+        shot("12a_shop_items")
         rule.onNodeWithTag("buy-POTION_SMALL").performSemanticsAction(SemanticsActions.OnClick)
-        waitText("買了小傷藥")
+        waitTag("item-qty-value")
+        rule.onNodeWithTag("item-qty-plus").performClick() // 100 coins at the member price: up to 2
+        rule.onNodeWithTag("confirm-buy").performClick()
+        waitText("買了小傷藥 ×2")
 
         // Bundles: the starter pack grants its contents and then shows as bought.
         rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)

@@ -1,5 +1,21 @@
 package com.islandrebirth.app.ui
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -304,5 +320,58 @@ fun PriceChip(amount: Int, currency: Currency, modifier: Modifier = Modifier, or
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (dim) 0.6f else 1f),
             )
         }
+    }
+}
+
+/**
+ * Quantity picker: − on the left, + on the right, the number in the middle. Tapping the number
+ * lets the player type one; it is kept within [range] when they finish.
+ */
+@Composable
+fun QuantityStepper(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    range: IntRange,
+    modifier: Modifier = Modifier,
+    tag: String = "qty",
+) {
+    var text by remember(value) { mutableStateOf(value.toString()) }
+    val focus = LocalFocusManager.current
+    fun commit() {
+        val v = (text.toIntOrNull() ?: value).coerceIn(range)
+        text = v.toString()
+        if (v != value) onValueChange(v)
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        FilledTonalIconButton(
+            onClick = { onValueChange((value - 1).coerceIn(range)) },
+            enabled = value > range.first,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(TouchTarget).testTag("$tag-minus"),
+        ) { GlyphIcon(Glyph.MINUS, contentDescription = "減少") }
+        OutlinedTextField(
+            value = text,
+            onValueChange = { t ->
+                text = t.filter(Char::isDigit).take(3)
+                // Typed numbers apply right away when they are in range; others are clamped on done.
+                text.toIntOrNull()?.takeIf { it in range && it != value }?.let(onValueChange)
+            },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commit(); focus.clearFocus() }),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .width(96.dp)
+                .onFocusChanged { if (!it.isFocused) commit() }
+                .semantics { contentDescription = "數量" }
+                .testTag("$tag-value"),
+        )
+        FilledTonalIconButton(
+            onClick = { onValueChange((value + 1).coerceIn(range)) },
+            enabled = value < range.last,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(TouchTarget).testTag("$tag-plus"),
+        ) { GlyphIcon(Glyph.PLUS, contentDescription = "增加") }
     }
 }

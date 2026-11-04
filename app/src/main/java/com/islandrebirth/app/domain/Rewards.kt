@@ -166,10 +166,10 @@ data class CoinPack(val id: String, val coins: Int, val bonus: Int, val priceTwd
 
 object CoinShop {
     val PACKS = listOf(
-        CoinPack("coins_1000", 1_000, 0, 25),
-        CoinPack("coins_2200", 2_000, 200, 50),
-        CoinPack("coins_6000", 5_000, 1_000, 120, tag = "熱門"),
-        CoinPack("coins_13000", 10_000, 3_000, 240),
-        CoinPack("coins_28000", 20_000, 8_000, 490, tag = "最划算"),
+        CoinPack("coins_1000", 1_000, 0, 50),
+        CoinPack("coins_2200", 2_000, 200, 100),
+        CoinPack("coins_6000", 5_000, 1_000, 240, tag = "熱門"),
+        CoinPack("coins_13000", 10_000, 3_000, 480),
+        CoinPack("coins_28000", 20_000, 8_000, 980, tag = "最划算"),
     )
 }

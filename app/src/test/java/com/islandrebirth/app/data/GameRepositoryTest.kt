@@ -319,6 +319,34 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `buying several items or buildings at once charges for all of them`() = runBlocking {
+        db.dao().let { dao -> dao.updatePlayer(dao.player()!!.copy(coins = 1_000)) }
+        assertEquals(com.islandrebirth.app.domain.ItemCheck.OK, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs, quantity = 3))
+        assertEquals(3, repo.items.first()[ShopItem.POTION_SMALL])
+        assertEquals(1_000 - 3 * ShopItem.POTION_SMALL.coinCost, repo.player.first().coins)
+        // Not enough for all of them: nothing is bought.
+        assertEquals(com.islandrebirth.app.domain.ItemCheck.NOT_ENOUGH_COINS, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs, quantity = 99))
+        assertEquals(3, repo.items.first()[ShopItem.POTION_SMALL])
+
+        val coins = repo.player.first().coins
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.ROCK, t0.wallMs, quantity = 4))
+        assertEquals(coins - 4 * BuildingType.ROCK.cost, repo.player.first().coins)
+        assertEquals(4, repo.inventory.first()[BuildingType.ROCK])
+    }
+
+    @Test
+    fun `the level can be set directly from the test tools`() = runBlocking {
+        repo.setLevel(12)
+        assertEquals(12, com.islandrebirth.app.domain.Progression.levelFor(repo.player.first().xp))
+        repo.setLevel(500)
+        assertEquals(com.islandrebirth.app.domain.Progression.MAX_LEVEL, com.islandrebirth.app.domain.Progression.levelFor(repo.player.first().xp))
+        repo.setLevel(1)
+        val p = repo.player.first()
+        assertEquals(1, com.islandrebirth.app.domain.Progression.levelFor(p.xp))
+        assertTrue(p.hp <= com.islandrebirth.app.domain.HpRules.max(1))
+    }
+
+    @Test
     fun `a bundle grants everything once per token and respects its purchase limit`() = runBlocking {
         val starter = com.islandrebirth.app.domain.BundleShop.byId("bundle_starter")!!
         val before = repo.player.first()

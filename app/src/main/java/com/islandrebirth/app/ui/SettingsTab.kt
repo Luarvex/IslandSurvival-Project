@@ -1,5 +1,8 @@
 package com.islandrebirth.app.ui
 
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -58,6 +61,7 @@ import com.islandrebirth.app.domain.DailyRules
 fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val blocked by vm.blockedApps.collectAsStateWithLifecycle()
+    val player by vm.player.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     val success = LocalGameTokens.current.success
     val error = MaterialTheme.colorScheme.error
@@ -128,7 +132,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         item(key = "diamonds") {
             AppCard {
-                SectionTitle("商店") { StatPill(Badge.DIAMOND, "${vm.player.value?.diamonds ?: 0}", "鑽石") }
+                SectionTitle("商店") { StatPill(Badge.DIAMOND, "${player?.diamonds ?: 0}", "鑽石") }
                 HelpText("道具、建築、鑽石建築、鑽石方案和島主月卡。測試版付款用確認視窗代替，不會扣款。")
                 Button(
                     onClick = { vm.openShop() },
@@ -234,6 +238,21 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     ),
                     trailing = { Switch(checked = vm.shortSessions, onCheckedChange = null) },
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val current = player?.let { com.islandrebirth.app.domain.Progression.levelFor(it.xp) } ?: 1
+                var level by remember(current) { mutableIntStateOf(current) }
+                Text("自由設定等級", style = MaterialTheme.typography.bodyLarge)
+                HelpText("直接跳到指定等級（目前 Lv$current），方便試玩高等級的建築和道具。")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    QuantityStepper(level, { level = it }, 1..com.islandrebirth.app.domain.Progression.MAX_LEVEL, tag = "level")
+                    Spacer(Modifier.weight(1f))
+                    FilledTonalButton(
+                        onClick = { vm.setLevel(level) },
+                        enabled = level != current,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("apply-level"),
+                    ) { Text("套用") }
+                }
             }
         }
 

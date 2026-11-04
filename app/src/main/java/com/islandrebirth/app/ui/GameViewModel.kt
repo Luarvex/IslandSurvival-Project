@@ -336,17 +336,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         selectBuilding(type, fromBag = true)
     }
 
-    fun buyItem(item: ShopItem) = viewModelScope.launch {
-        val c = repo.buyItem(item, System.currentTimeMillis())
+    fun buyItem(item: ShopItem, quantity: Int = 1) = viewModelScope.launch {
+        val c = repo.buyItem(item, System.currentTimeMillis(), quantity)
         Sounds.play(if (c == ItemCheck.OK) Sfx.COIN else Sfx.ERROR)
-        message = if (c == ItemCheck.OK) "買了${item.label}" else c.message
+        message = if (c == ItemCheck.OK) "買了${item.label}" + (if (quantity > 1) " ×$quantity" else "") else c.message
         loadDaily()
     }
 
-    fun buyBuilding(type: BuildingType) = viewModelScope.launch {
-        val c = repo.buyBuilding(type, System.currentTimeMillis())
+    fun buyBuilding(type: BuildingType, quantity: Int = 1) = viewModelScope.launch {
+        val c = repo.buyBuilding(type, System.currentTimeMillis(), quantity)
         Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
-        message = if (c == PlaceCheck.OK) "${type.label}放進背包了，到建造模式放到島上" else c.message
+        message = if (c == PlaceCheck.OK) {
+            "${type.label}" + (if (quantity > 1) " ×$quantity " else "") + "放進背包了，到建造模式放到島上"
+        } else {
+            c.message
+        }
         loadDaily()
     }
 
@@ -524,6 +528,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun updateDynamicColor(v: Boolean) {
         uiPrefs.dynamicColor = v
         dynamicColor = v
+    }
+
+    /** Test tool: set the island's level directly. */
+    fun setLevel(level: Int) = viewModelScope.launch {
+        repo.setLevel(level)
+        message = "等級設為 Lv${level.coerceIn(1, Progression.MAX_LEVEL)}"
+        loadDaily()
     }
 
     fun updateShortSessions(v: Boolean) {

@@ -109,12 +109,23 @@ object ItemRules {
     fun price(item: ShopItem, subscribed: Boolean): Int =
         if (subscribed) item.coinCost * (100 - Subscription.ITEM_DISCOUNT_PERCENT) / 100 else item.coinCost
 
-    fun checkBuy(item: ShopItem, level: Int, coins: Int, restTickets: Int, subscribed: Boolean): ItemCheck = when {
+    fun checkBuy(item: ShopItem, level: Int, coins: Int, restTickets: Int, subscribed: Boolean, quantity: Int = 1): ItemCheck = when {
+        quantity < 1 -> ItemCheck.NOT_USABLE
         level < item.unlockLevel -> ItemCheck.LOCKED
-        coins < price(item, subscribed) -> ItemCheck.NOT_ENOUGH_COINS
-        item.kind == ItemKind.REST && restTickets >= StreakRules.MAX_TICKETS -> ItemCheck.TICKETS_FULL
+        coins < price(item, subscribed) * quantity -> ItemCheck.NOT_ENOUGH_COINS
+        item.kind == ItemKind.REST && restTickets + quantity > StreakRules.MAX_TICKETS -> ItemCheck.TICKETS_FULL
         else -> ItemCheck.OK
     }
+
+    /** The most of [item] one purchase can buy now (0 when none). */
+    fun maxQuantity(item: ShopItem, coins: Int, restTickets: Int, subscribed: Boolean): Int {
+        val byCoins = coins / price(item, subscribed).coerceAtLeast(1)
+        val cap = if (item.kind == ItemKind.REST) StreakRules.MAX_TICKETS - restTickets else MAX_PER_PURCHASE
+        return minOf(byCoins, cap, MAX_PER_PURCHASE).coerceAtLeast(0)
+    }
+
+    /** Upper bound for the quantity picker. */
+    const val MAX_PER_PURCHASE = 99
 
     /** Damaged tiles a fertilizer restores when used on [center]. */
     fun fertilized(item: ShopItem, center: Tile, damaged: Set<Tile>): Set<Tile> =

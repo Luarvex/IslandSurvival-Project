@@ -121,8 +121,8 @@ class GameRepositoryTest {
         assertEquals(0, repo.inventory.first()[BuildingType.PALM])
 
         // Houses don't turn.
-        val hut = repo.buildings.first().first { it.type == BuildingType.HUT }
-        assertEquals(PlaceCheck.CANNOT_TURN, repo.flip(hut.id))
+        val islandHut = repo.buildings.first().first { it.type == BuildingType.HUT }
+        assertEquals(PlaceCheck.CANNOT_TURN, repo.flip(islandHut.id))
         // Any other building can be turned to face the other way, and back.
         val placedPalm = repo.buildings.first().first { it.type == BuildingType.PALM }
         assertFalse(placedPalm.flipped)

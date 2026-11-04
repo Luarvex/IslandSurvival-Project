@@ -130,7 +130,7 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("confirm-abandon").performClick()
         waitText("已放棄")
         // About 22 minutes left (the test clock lands on 22 or 23): HP −16 or −17.
-        waitText("HP -1")
+        waitText("HP −1") // the settlement note, written with a real minus sign
     }
 
     @Test

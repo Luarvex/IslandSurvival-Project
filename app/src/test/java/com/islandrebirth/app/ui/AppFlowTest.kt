@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.islandrebirth.app.MainActivity
@@ -113,6 +114,9 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("btn-expand").performClick()
         waitText("開拓領土")
         shot("6_expand")
+        // Nothing claimed yet in this session: both steps are disabled.
+        rule.onNodeWithTag("expand-undo").assertIsNotEnabled()
+        rule.onNodeWithTag("expand-redo").assertIsNotEnabled()
         rule.onNodeWithTag("expand-done").performClick()
         rule.onNodeWithTag("btn-build").performClick()
         waitTag("build-done")

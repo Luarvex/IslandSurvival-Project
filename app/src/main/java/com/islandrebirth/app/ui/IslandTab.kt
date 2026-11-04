@@ -322,8 +322,31 @@ private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int) {
             else "開拓旗用完了。完成每日任務可以拿到更多開拓旗。",
             color = if (flags > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OutlinedButton(
+                onClick = { vm.undoExpand() },
+                enabled = vm.canUndoExpand,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("expand-undo"),
+            ) {
+                GlyphIcon(Glyph.UNDO, contentDescription = null, size = IconSize.md)
+                Spacer(Modifier.width(Spacing.sm))
+                Text("上一步", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { vm.redoExpand() },
+                enabled = vm.canRedoExpand,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("expand-redo"),
+            ) {
+                Text("下一步", maxLines = 1)
+                Spacer(Modifier.width(Spacing.sm))
+                GlyphIcon(Glyph.REDO, contentDescription = null, size = IconSize.md)
+            }
+        }
         Button(
             onClick = vm::exitExpandMode,
+            shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("expand-done"),
         ) { Text("完成") }
     }

@@ -698,11 +698,63 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exitExpandMode() {
         expandMode = false
+        expandUndo.clear()
+        expandRedo.clear()
+        syncExpandHistory()
+    }
+
+    // Undo / redo while expanding: claims made in this expand session, newest last.
+    private val expandUndo = ArrayDeque<Tile>()
+    private val expandRedo = ArrayDeque<Tile>()
+    var canUndoExpand by mutableStateOf(false); private set
+    var canRedoExpand by mutableStateOf(false); private set
+
+    private fun syncExpandHistory() {
+        canUndoExpand = expandUndo.isNotEmpty()
+        canRedoExpand = expandRedo.isNotEmpty()
+    }
+
+    /** 上一步: gives back the last claimed tile and its flag. */
+    fun undoExpand() = viewModelScope.launch {
+        val t = expandUndo.removeLastOrNull() ?: return@launch
+        if (repo.unclaimTile(t.x, t.y, System.currentTimeMillis())) {
+            expandRedo.addLast(t)
+            Sounds.play(Sfx.TAP)
+            message = "上一步：收回這塊地，退回 1 面開拓旗"
+            loadDaily()
+        } else {
+            Sounds.play(Sfx.ERROR)
+            message = "這塊地已經不能收回了"
+        }
+        syncExpandHistory()
+    }
+
+    /** 下一步: claims the tile that was just undone again. */
+    fun redoExpand() = viewModelScope.launch {
+        val t = expandRedo.removeLastOrNull() ?: return@launch
+        val r = repo.claimTile(t.x, t.y, System.currentTimeMillis())
+        if (r.check == ClaimCheck.OK) {
+            expandUndo.addLast(t)
+            Sounds.play(Sfx.EXPAND)
+            message = "下一步：重新開拓這塊地"
+            loadDaily()
+        } else {
+            Sounds.play(Sfx.ERROR)
+            message = r.check.message
+            expandRedo.clear()
+        }
+        syncExpandHistory()
     }
 
     private fun claim(x: Int, y: Int) = viewModelScope.launch {
         val r = repo.claimTile(x, y, System.currentTimeMillis())
         Sounds.play(if (r.check == ClaimCheck.OK) Sfx.EXPAND else Sfx.ERROR)
+        if (r.check == ClaimCheck.OK) {
+            expandUndo.addLast(Tile(x, y))
+            if (expandUndo.size > 50) expandUndo.removeFirst()
+            expandRedo.clear() // a new claim starts a new branch
+            syncExpandHistory()
+        }
         message = if (r.check == ClaimCheck.OK) "開拓了一塊${r.terrain?.label ?: "土地"}！" else r.check.message
         if (r.check == ClaimCheck.OK) loadDaily()
     }

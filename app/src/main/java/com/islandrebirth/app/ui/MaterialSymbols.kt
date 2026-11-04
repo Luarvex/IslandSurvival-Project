@@ -89,6 +89,12 @@ object MaterialSymbols {
             "7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8z",
         autoMirror = true,
     )
+    val Redo = icon(
+        "Redo",
+        "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 4.05,-5.5 7.6,-5.5 " +
+            "1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6z",
+        autoMirror = true,
+    )
     val Add = icon("Add", "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
     val Remove = icon("Remove", "M19,13H5v-2h14v2z")
     val Storefront = icon(
@@ -157,6 +163,7 @@ enum class Glyph(val symbol: ImageVector) {
     EYE(MaterialSymbols.Visibility),
     TRASH(MaterialSymbols.Delete),
     UNDO(MaterialSymbols.Undo),
+    REDO(MaterialSymbols.Redo),
     PLUS(MaterialSymbols.Add),
     MINUS(MaterialSymbols.Remove),
     BAG(MaterialSymbols.Storefront),

@@ -131,6 +131,9 @@ interface GameDao {
     @Query("UPDATE tile SET owned = 1 WHERE x = :x AND y = :y")
     suspend fun setTileOwned(x: Int, y: Int)
 
+    @Query("UPDATE tile SET owned = 0 WHERE x = :x AND y = :y")
+    suspend fun setTileUnowned(x: Int, y: Int)
+
     @Query("SELECT COUNT(*) FROM focus_session WHERE settled = 1 AND status IN ('COMPLETED', 'UNVERIFIED')")
     suspend fun countCompletedSessions(): Int
 

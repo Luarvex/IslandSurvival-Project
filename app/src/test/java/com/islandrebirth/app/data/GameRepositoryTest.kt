@@ -165,6 +165,29 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a claim can be undone for its flag and redone`() = runBlocking {
+        val flags = repo.player.first().flags
+        assertEquals(ClaimCheck.OK, repo.claimTile(1, 4, t0.wallMs).check)
+        assertEquals(flags - 1, repo.player.first().flags)
+
+        // 上一步: the land goes back and the flag is refunded.
+        assertTrue(repo.unclaimTile(1, 4, t0.wallMs))
+        assertEquals(flags, repo.player.first().flags)
+        assertFalse(repo.world.first().any { it.x == 1 && it.y == 4 && it.owned })
+        assertFalse(repo.unclaimTile(1, 4, t0.wallMs)) // not owned any more
+
+        // 下一步: claiming it again works.
+        assertEquals(ClaimCheck.OK, repo.claimTile(1, 4, t0.wallMs).check)
+        assertEquals(flags - 1, repo.player.first().flags)
+        assertTrue(repo.world.first().any { it.x == 1 && it.y == 4 && it.owned })
+
+        // Land with a building on it can't be taken back.
+        giveCoins(100)
+        assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 1, 4, t0.wallMs).check)
+        assertFalse(repo.unclaimTile(1, 4, t0.wallMs))
+    }
+
+    @Test
     fun `the territory grows one flag at a time with no world edge`() = runBlocking {
         val world = repo.world.first()
         assertEquals(25, world.size) // only owned land is stored

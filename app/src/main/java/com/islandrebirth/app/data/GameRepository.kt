@@ -498,6 +498,24 @@ class GameRepository(private val db: GameDatabase) {
         ClaimResult(ClaimCheck.OK, World.terrainAt(x, y))
     }
 
+    /**
+     * Undoes a claim: the tile goes back to unclaimed land and its flag is refunded. Refused when
+     * the tile is not owned or has a building on it. Only meant for a claim made in the current
+     * expand session (the expand screen's undo), so the territory stays connected.
+     */
+    suspend fun unclaimTile(x: Int, y: Int, nowMs: Long): Boolean = db.withTransaction {
+        if (Tile(x, y) !in ownedLand()) return@withTransaction false
+        if (dao.buildings().any { it.x == x && it.y == y }) return@withTransaction false
+        dao.insertLedger(
+            LedgerEntity(currency = "FLAG", delta = 1, reason = "UNCLAIM_${x}_$y", sessionId = null,
+                idempotencyKey = "unclaim:$x:$y:${UUID.randomUUID()}", createdAtMs = nowMs),
+        )
+        dao.setTileUnowned(x, y)
+        val p = dao.player()!!.toDomain()
+        dao.updatePlayer(p.copy(flags = p.flags + 1).toEntity())
+        true
+    }
+
     /** Opens today's chest once the daily goal is reached. Returns the item found, or null. */
     suspend fun openChest(today: LocalDate, nowMs: Long, random: Random = Random(nowMs)): BuildingType? = db.withTransaction {
         val p = dao.player()!!.toDomain().rolledTo(today)

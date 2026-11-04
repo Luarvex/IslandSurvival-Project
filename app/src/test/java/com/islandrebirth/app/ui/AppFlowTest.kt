@@ -169,8 +169,14 @@ class AppFlowTest : FlowTestBase("") {
     @Test
     fun e_shopShowsEveryBuildingByCategoryAndBuysIntoTheBag() {
         waitTag("island-map")
+        val dao = com.islandrebirth.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 200)) } // new islands start at 0
         tab("shop")
         waitTag("shop-grid")
+        rule.onNodeWithTag("filter-家具").performSemanticsAction(SemanticsActions.OnClick)
+        waitText("野餐桌")
+        rule.onNodeWithTag("filter-地板").performSemanticsAction(SemanticsActions.OnClick)
+        waitText("木地板")
         rule.onNodeWithTag("filter-植物").performSemanticsAction(SemanticsActions.OnClick)
         // A Lv100 building is shown (not hidden), just locked.
         rule.onNodeWithTag("shop-grid").performScrollToNode(hasTestTag("card-ETERNAL_TREE"))

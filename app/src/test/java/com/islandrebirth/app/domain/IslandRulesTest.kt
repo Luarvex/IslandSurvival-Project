@@ -53,6 +53,9 @@ class IslandRulesTest {
         assertEquals(BuildingCategory.WATER, BuildingCategory.of(BuildingType.UNICORN_SPRING))
         assertEquals(BuildingCategory.TOWER, BuildingCategory.of(BuildingType.ARCHMAGE_TOWER))
         assertEquals(BuildingCategory.COLLECTIBLE, BuildingCategory.of(BuildingType.SHELL))
+        assertEquals(BuildingCategory.FURNITURE, BuildingCategory.of(BuildingType.BENCH))
+        assertEquals(BuildingCategory.FLOOR, BuildingCategory.of(BuildingType.WOOD_FLOOR))
+        assertTrue((byCategory[BuildingCategory.FLOOR]?.size ?: 0) >= 6 && (byCategory[BuildingCategory.FURNITURE]?.size ?: 0) >= 6)
         assertTrue(BuildingType.entries.filter { it.purchasable }.none { BuildingCategory.of(it) == BuildingCategory.COLLECTIBLE })
     }
 

@@ -768,5 +768,56 @@ object ExtraSprites {
             ".GG.GG.GG...", "A.A.A.A.A.A.", "AAAAAAAAAAAA", "A.A.A.A.A.A.",
             "GGGGGGGGGGGG", "DDDDDDDDDDDD", "dddddddddddd", "............",
         ),
+        // Floors and furniture (0.9.1).
+        BuildingType.WOOD_FLOOR to listOf(
+            "............", "............", "............", "............",
+            "............", ".....WW.....", "...wwWWww...", ".WWwwWWwwWW.",
+            "wwWWwwWWwwWW", ".WWwwWWwwWW.", "...wwWWww...", ".....WW.....",
+        ),
+        BuildingType.SAND_PATH to listOf(
+            "............", "............", "............", "............",
+            "............", ".....eE.....", "...EEEeEE...", ".EEEEEEeEEE.",
+            "EEeEEEEEEeEE", ".EEEEEeEEEE.", "...EeEEEE...", ".....EE.....",
+        ),
+        BuildingType.GRASS_MAT to listOf(
+            "............", "............", "............", "............",
+            "............", ".....hZ.....", "...ZZzZZz...", ".ZhZZzZZzZZ.",
+            "zZZzZZzhZzZZ", ".ZZhZZzZZzZ.", "...ZzZZzZ...", ".....zZ.....",
+        ),
+        BuildingType.STONE_TILE to listOf(
+            "............", "............", "............", "............",
+            "............", ".....ll.....", "...SSllSS...", ".llSSllSSll.",
+            "SSllSSllSSll", ".llSSllSSll.", "...SSllSS...", ".....ll.....",
+        ),
+        BuildingType.BRICK_FLOOR to listOf(
+            "............", "............", "............", "............",
+            "............", ".....rX.....", "...XXrXXX...", ".rXXXrXXXrX.",
+            "XXrXXXrXXXrX", ".rXXXrXXXrX.", "...XXrXXX...", ".....rX.....",
+        ),
+        BuildingType.MOSAIC_FLOOR to listOf(
+            "............", "............", "............", "............",
+            "............", ".....BY.....", "...YRVBYR...", ".RVBYRVBYRV.",
+            "VBYRVBYRVBYR", ".BYRVBYRVBY.", "...YRVBYR...", ".....RV.....",
+        ),
+        BuildingType.PICNIC_TABLE to listOf(
+            "............", "............", "............", "............",
+            "WWWWWWWWWWWW", "WwwwwwwwwwwW", ".w.w....w.w.", "WWWWw..wWWWW",
+            ".w.w....w.w.", ".w.w....w.w.", "............", "............",
+        ),
+        BuildingType.PARASOL to listOf(
+            ".....RR.....", "...RRVVRR...", ".RRVVRRVVRR.", "RVVRRVVRRVVR",
+            ".....K......", ".....K......", ".....K......", ".....K......",
+            ".....K......", ".....K......", "....KKK.....", "...SSSSS....",
+        ),
+        BuildingType.HAMMOCK to listOf(
+            "............", "............", "T..........T", "T..........T",
+            "TK........KT", "T.K......K.T", "T..HHHHHH..T", "T..eHHHHe..T",
+            "T...eeee...T", "T..........T", "T..........T", "tt........tt",
+        ),
+        BuildingType.ROCKING_CHAIR to listOf(
+            "............", "...WWWW.....", "...WwwW.....", "...WwwW.....",
+            "...WwwW.....", "...WwwW.....", "...WWWWWWW..", "...WwwwwwW..",
+            "...W.....W..", "...W.....W..", ".WWWWWWWWWWW", "..W.......W.",
+        ),
     )
 }

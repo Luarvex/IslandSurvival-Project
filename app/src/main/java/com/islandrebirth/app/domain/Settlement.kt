@@ -5,7 +5,8 @@ import kotlin.random.Random
 
 /** Tunable starting values. All of them are guesses to be adjusted through playtesting. */
 object EconomyRules {
-    const val START_COINS = 100
+    /** New islands start with no coins: the first focus session pays for the first building. */
+    const val START_COINS = 0
     /** Diamonds come only from the Monday mine (and purchases), not from levelling up. */
     const val START_DIAMONDS = 0
     // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).

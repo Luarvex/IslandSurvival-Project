@@ -51,6 +51,9 @@ class GameRepositoryTest {
 
     private fun after(ms: Long) = TimeReading(t0.wallMs + ms, t0.elapsedMs + ms, 3)
 
+    /** New islands start with 0 coins; tests that shop first get some. */
+    private fun giveCoins(n: Int) = runBlocking { db.dao().updatePlayer(db.dao().player()!!.copy(coins = n)) }
+
     @Test
     fun `new player starts with island, hut and starter coins`() = runBlocking {
         val p = repo.player.first()
@@ -88,6 +91,8 @@ class GameRepositoryTest {
 
     @Test
     fun `building purchases are atomic and validated`() = runBlocking {
+        assertEquals(PlaceCheck.NOT_ENOUGH_COINS, repo.place(BuildingType.PALM, 3, 3, t0.wallMs).check) // starts at 0 coins
+        giveCoins(300)
         val start = repo.player.first().coins
         assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 3, 3, t0.wallMs).check)
         assertEquals(start - BuildingType.PALM.cost, repo.player.first().coins)
@@ -173,6 +178,7 @@ class GameRepositoryTest {
         assertTrue(repo.world.first().single { it.x == 1 && it.y == 4 }.owned)
 
         // New land can be built on; the land beyond it still can't.
+        giveCoins(100)
         assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 1, 4, t0.wallMs).check)
         assertEquals(PlaceCheck.OUT_OF_BOUNDS, repo.place(BuildingType.PALM, 0, 4, t0.wallMs).check)
 
@@ -252,6 +258,7 @@ class GameRepositoryTest {
 
     @Test
     fun `buildings bought in the shop go to the bag and are placed for free`() = runBlocking {
+        giveCoins(100)
         val coins = repo.player.first().coins
         assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs))
         assertEquals(coins - BuildingType.PALM.cost, repo.player.first().coins)

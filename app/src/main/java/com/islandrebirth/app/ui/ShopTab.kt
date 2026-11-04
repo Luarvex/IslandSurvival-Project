@@ -340,13 +340,13 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            HelpText("道具用金幣購買，買了放進背包（島嶼畫面的「背包」按鈕）。" + if (member) "會員價 8 折。" else "")
+            HelpText("道具用金幣購買，買了放進背包（島嶼畫面的「背包」按鈕）。" + if (member) "會員享折扣。" else "")
         }
         items(ShopItem.entries, key = { it.name }) { item ->
             val locked = level < item.unlockLevel
             val owned = when (item.kind) {
                 ItemKind.FLAG -> "目前 ${p.flags} 面"
-                ItemKind.REST -> "目前 ${p.streak.restTickets}/${StreakRules.MAX_TICKETS} 張"
+                ItemKind.REST -> "目前 ${p.streak.restTickets} 張"
                 else -> "背包 ×${items[item] ?: 0}"
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -407,7 +407,7 @@ private fun DiamondsSection(vm: GameViewModel) {
                     BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 32.dp)
                     Spacer(Modifier.width(Spacing.md))
                     Text(
-                        "免費鑽石：每週一完成專注挖礦坑，每次最多 ${MineRules.MAX_DIAMONDS} 顆（會員 ${MineRules.MAX_DIAMONDS * 2} 顆）。",
+                        "免費鑽石：每週一完成專注挖礦坑，就有機會挖到。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )

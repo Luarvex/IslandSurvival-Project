@@ -59,16 +59,28 @@ enum class ShopItem(
 
     val description: String
         get() = when (kind) {
-            ItemKind.FLAG -> if (power > 1) "開拓旗 ×$power" else "開拓 1 塊相鄰土地"
-            ItemKind.REST -> "今天剩下的時間不會飢餓（最多存 ${StreakRules.MAX_TICKETS} 張）"
-            ItemKind.HEAL -> "HP +$power"
-            ItemKind.FERTILIZE -> "點一塊地，周圍 $areaSide×$areaSide 的焦土全部恢復"
-            ItemKind.FOOD -> "飢餓 −$power"
-            ItemKind.CHARM -> "HP 歸零時自動使用：HP 留 1，不會起火"
-            ItemKind.BOOST -> "下一場完成的專注金幣 ×2"
+            ItemKind.FLAG -> if (power > 1) "一整盒開拓旗" else "開拓一塊相鄰的土地"
+            ItemKind.REST -> "今天剩下的時間不會飢餓"
+            ItemKind.HEAL -> when {
+                power <= 20 -> "回復少量 HP"
+                power <= 50 -> "回復不少 HP"
+                else -> "回復大量 HP"
+            }
+            ItemKind.FERTILIZE -> when (power) {
+                1 -> "點一塊地，恢復周圍一小片焦土"
+                2 -> "點一塊地，恢復周圍一片焦土"
+                else -> "點一塊地，恢復周圍一大片焦土"
+            }
+            ItemKind.FOOD -> when {
+                power <= 30 -> "消除一些飢餓"
+                power <= 80 -> "消除不少飢餓"
+                else -> "消除大量飢餓"
+            }
+            ItemKind.CHARM -> "HP 歸零時自動使用，擋下一次大火"
+            ItemKind.BOOST -> "下一場專注的金幣翻倍"
             ItemKind.BUFF -> buff?.description.orEmpty()
-            ItemKind.FULL -> "$power 小時內不會飢餓"
-            ItemKind.ELIXIR -> "HP +$power、飢餓 −$power"
+            ItemKind.FULL -> "一段時間內不會飢餓"
+            ItemKind.ELIXIR -> "回復 HP，也消除飢餓"
         }
 
     val isBuffItem: Boolean get() = kind == ItemKind.BUFF || kind == ItemKind.FULL
@@ -86,7 +98,7 @@ enum class ItemCheck(val message: String) {
     NONE_OWNED("背包裡沒有這個道具"),
     HP_FULL("HP 已經是滿的"),
     NOT_HUNGRY("現在不餓"),
-    TICKETS_FULL("休息券最多存 ${StreakRules.MAX_TICKETS} 張"),
+    TICKETS_FULL("休息券已經存滿了"),
     NOTHING_TO_RESTORE("這附近沒有焦土"),
     ALREADY_RESTING("今天已經在休息了"),
     NOTHING_TO_DO("HP 已滿，也不餓"),
@@ -201,16 +213,16 @@ object Subscription {
     const val EXTRA_DAILY_HP = 10
 
     val PERKS = listOf(
-        "開通／續訂立即送：休息券 ×$WELCOME_REST_TICKETS、開拓旗 ×$WELCOME_FLAGS、大傷藥 ×1、防火護符 ×1",
-        "每日會員禮包：小傷藥、小土地營養劑、飯糰各 1，開拓旗 ×$DAILY_FLAGS",
-        "專注得到的 XP 與金幣 +$FOCUS_BONUS_PERCENT%",
-        "飢餓上升速度減半",
-        "星期一礦坑的鑽石上限 ${MineRules.MAX_DIAMONDS} → ${MineRules.MAX_DIAMONDS * 2}，金幣也加倍",
-        "商店道具打 ${(100 - ITEM_DISCOUNT_PERCENT) / 10} 折",
-        "修復燒焦土地半價（金幣和鑽石都減半）",
-        "每日首次完成專注 HP 再 +$EXTRA_DAILY_HP",
-        "每日廣告獎勵免看廣告，獎勵加倍",
-        "會員限定建築：會員神殿、會員花園",
+        "開通／續訂立即送多種實用道具",
+        "每天可以領會員禮包",
+        "專注得到的 XP 與金幣提升",
+        "飢餓上升變慢",
+        "星期一礦坑挖得更多",
+        "商店道具享折扣",
+        "修復燒焦土地享折扣",
+        "每天第一次完成專注，額外回復 HP",
+        "廣告獎勵免看廣告，而且更多",
+        "會員限定建築",
         "島嶼畫面顯示會員徽章",
     )
 

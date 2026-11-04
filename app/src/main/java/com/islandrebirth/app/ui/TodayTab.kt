@@ -114,7 +114,7 @@ private fun GoalCard(vm: GameViewModel, d: DailyUi) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                HelpText("目標內每分 ${DailyRules.COINS_IN_GOAL} 金幣，超過後遞減")
+                HelpText("超過目標後收益會變少")
             }
         }
         when {
@@ -172,7 +172,7 @@ private fun StreakCard(d: DailyUi) {
                 }
             }
         }
-        HelpText("休息券：在背包使用後，當天剩下的時間不會飢餓。每連續 ${StreakRules.TICKET_EVERY} 天得 1 張，也可以在商店買（最多存 ${StreakRules.MAX_TICKETS} 張）。沒達成目標的一天會讓連續天數重來。")
+        HelpText("休息券：在背包使用後，當天剩下的時間不會飢餓。連續達成目標或到商店都能拿到。沒達成目標的一天會讓連續天數重來。")
     }
 }
 
@@ -234,7 +234,7 @@ private fun QuestsCard(vm: GameViewModel, d: DailyUi) {
         } else if (d.bonusClaimed) {
             HelpText("今日任務全清，明天會換新任務")
         } else {
-            HelpText("每個任務另給 ${Territory.FLAGS_PER_QUEST} 面開拓旗；全清再加 ${DailyQuests.ALL_DONE_BONUS} 金幣、${Territory.FLAGS_ALL_QUESTS} 面旗")
+            HelpText("完成任務可以拿到金幣和開拓旗，全部完成還有額外獎勵")
         }
     }
 }

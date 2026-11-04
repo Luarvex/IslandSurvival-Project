@@ -132,7 +132,7 @@ fun BagSheetContent(vm: GameViewModel) {
     val p = player ?: return
     val owned = ShopItem.entries.filter { it.stored && (items[it] ?: 0) > 0 }
     SectionTitle("背包") {
-        StatPill(Badge.TICKET, "${p.streak.restTickets}/${StreakRules.MAX_TICKETS}", "休息券")
+        StatPill(Badge.TICKET, "${p.streak.restTickets}", "休息券")
     }
     val nowMs = System.currentTimeMillis()
     if (p.restUntilMs > nowMs) {
@@ -182,7 +182,7 @@ fun BagSheetContent(vm: GameViewModel) {
 @Composable
 fun FertilizeSheetContent(vm: GameViewModel, item: ShopItem) {
     SectionTitle(item.label)
-    HelpText("點地圖上的一塊土地：以它為中心 ${item.areaSide}×${item.areaSide} 範圍內的焦土會全部恢復。")
+    HelpText("點地圖上的一塊土地，周圍的焦土會恢復。越大罐的範圍越大。")
     OutlinedButton(onClick = vm::cancelFertilize, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) { Text("取消") }
 }
 
@@ -206,8 +206,7 @@ fun NewbieCard(vm: GameViewModel) {
             }
         }
         HelpText(
-            "全部完成可領：休息券 ×${NewbieRewards.REST_TICKETS}、鑽石 ×${NewbieRewards.DIAMONDS}、金幣 ×${NewbieRewards.COINS}、" +
-                NewbieRewards.ITEMS.joinToString("、") { (item, count) -> "${item.label} ×$count" },
+            "全部完成可以領取休息券、鑽石、金幣和新手道具",
         )
         Button(
             onClick = vm::claimNewbie,
@@ -227,12 +226,12 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
     AppCard {
         SectionTitle("星期一礦坑") { BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.md) }
         if (open) {
-            Text("今天開放！已挖 $layers / ${MineRules.MAX_LAYERS} 層", style = MaterialTheme.typography.bodyLarge)
+            Text("今天開放！已經挖了 $layers 層", style = MaterialTheme.typography.bodyLarge)
             LinearProgressIndicator(progress = { layers / MineRules.MAX_LAYERS.toFloat() }, modifier = Modifier.fillMaxWidth())
-            HelpText("完成專注就會往下挖，每 ${MineRules.LAYER_MINUTES} 分鐘一層，每層有金幣和鑽石，今天最多 ${MineRules.MAX_DIAMONDS} 顆鑽石。")
+            HelpText("完成專注就會往下挖，專注越久挖得越深，能挖到金幣和鑽石。")
         } else {
             Text("下次開放：${MineRules.nextMonday(today).format(dateFormat)}（星期一）", style = MaterialTheme.typography.bodyLarge)
-            HelpText("鑽石只能在礦坑挖到，每次最多 ${MineRules.MAX_DIAMONDS} 顆。")
+            HelpText("免費的鑽石只能在礦坑挖到。")
         }
     }
 }
@@ -243,8 +242,8 @@ fun AdCard(vm: GameViewModel) {
     AppCard {
         SectionTitle("看廣告領獎勵")
         HelpText(
-            if (member) "會員免看廣告，獎勵加倍：金幣 +${AdReward.COINS * 2}、開拓旗 +${AdReward.FLAGS * 2}"
-            else "每天一次：金幣 +${AdReward.COINS}、開拓旗 +${AdReward.FLAGS}",
+            if (member) "會員免看廣告，獎勵也更多"
+            else "每天一次，可以領金幣和開拓旗",
         )
         FilledTonalButton(
             onClick = vm::watchAd,
@@ -259,7 +258,7 @@ fun MemberDailyCard(vm: GameViewModel) {
     if (!vm.subscribed()) return
     AppCard {
         SectionTitle("會員禮包") { BadgeIcon(Badge.CROWN, contentDescription = null, size = IconSize.md) }
-        HelpText("每天：" + Subscription.DAILY_ITEMS.joinToString("、") { (item, count) -> "${item.label} ×$count" } + "、開拓旗 ×${Subscription.DAILY_FLAGS}")
+        HelpText("每天可以領傷藥、土地營養劑、食物和開拓旗")
         Button(
             onClick = vm::claimMemberDaily,
             enabled = !vm.memberDailyClaimed,
@@ -280,11 +279,11 @@ fun SleepRewardCard(vm: GameViewModel) {
             n.broken -> HelpText("昨晚中途開了 App，這晚沒有睡眠獎勵（不扣分）。今晚再試一次！")
             n.eligible -> {
                 Text("昨晚整晚沒有開 App，太棒了！", style = MaterialTheme.typography.bodyLarge)
-                if (n.streakBefore > 0) HelpText("連續 ${n.streakBefore} 晚，加成 +${SleepRules.streakBonusPercent(n.streakBefore)}%")
+                if (n.streakBefore > 0) HelpText("已經連續 ${n.streakBefore} 晚，獎勵有加成")
                 Button(
                     onClick = { vm.claimSleep() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("claim-sleep"),
-                ) { Text("簽到領 ${formatAmount(n.reward)} 金幣") }
+                ) { Text("簽到領取睡眠獎勵") }
             }
             else -> HelpText("睡眠模式從今晚 ${SleepRules.format(vm.sleepStart)} 開始算，明天起床後回來簽到領金幣。")
         }
@@ -303,6 +302,6 @@ fun DayPhaseCard(vm: GameViewModel) {
     AppCard {
         SectionTitle("現在是${phase.label}")
         Text(phase.effect, style = MaterialTheme.typography.bodyMedium)
-        HelpText("清晨 5–9 點 XP +20%・白天 9–17 點消除飢餓 ×1.5・黃昏 17–20 點金幣 +10%・夜晚 20–24 點燈飾加成・深夜 0–5 點 HP 回復 ×1.5（依專注開始的時間）")
+        HelpText("清晨、白天、黃昏、夜晚、深夜開始專注，各有不同的好處。")
     }
 }

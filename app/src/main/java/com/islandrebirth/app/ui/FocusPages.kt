@@ -177,7 +177,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             text = {
                 val remaining = FocusRewards.remainingMinutes(FocusEngine.activeMs(session, vm.now()), session.targetMs)
                 Text(
-                    "還剩 $remaining 分鐘。現在放棄會扣 HP ${FocusRewards.abandonHp(remaining)}、金幣 ${FocusRewards.abandonCoins(remaining)}（剩越多扣越多），已專注的時間只給一半 XP。\n\n如果是真的有急事，請改用「緊急退出」，不會扣分。",
+                    "還剩 $remaining 分鐘。現在放棄會扣 HP 和金幣，剩下的時間越多扣越多，已專注的時間只給部分 XP。\n\n如果是真的有急事，請改用「緊急退出」，不會扣分。",
                 )
             },
             confirmButton = {

@@ -387,7 +387,7 @@ fun SleepShieldScreen(
             Text("睡眠模式 $window", fontSize = 16.sp, color = Color.White.copy(alpha = 0.8f))
             Spacer(Modifier.height(16.dp))
             Text(
-                "今晚都不打開 App，明天起床簽到可以領 $reward 金幣。",
+                "今晚都不打開 App，明天起床簽到可以領睡眠獎勵。",
                 fontSize = 16.sp, color = Star, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(32.dp))

@@ -244,9 +244,9 @@ object Settlement {
             xp += if (completed) FocusRewards.boosted(r.xp, minutes) else r.xp
             coins += if (completed) FocusRewards.boosted(r.coins, minutes) else r.coins
             if (r.farOver) {
-                notes += "今天已專注超過目標兩倍：不再給金幣、XP 減半。好好休息，明天再來收成！"
+                notes += "今天已經專注很久了，獎勵會變少。好好休息，明天再來收成！"
             } else if (r.overGoal) {
-                notes += "超過今日目標的時間，金幣改為每分鐘 ${DailyRules.COINS_OVER_GOAL}"
+                notes += "超過今日目標的時間，金幣會變少"
             }
             goalAdded = minutes
             p = p.copy(focusMinutesToday = before + minutes)
@@ -276,21 +276,21 @@ object Settlement {
                 if (heal > 0 && p.buff(BuffType.VITALITY_DEW, nowMs)) {
                     heal *= 2
                     p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.VITALITY_DEW))
-                    notes += "回春露：HP 回復 ×2"
+                    notes += "回春露生效：HP 回復更多"
                 }
                 hp += heal
-                if (effectiveMinutes >= 45) notes += "長時間專注加成：獎勵 ×${Math.round(FocusRewards.lengthMultiplier(effectiveMinutes) * 100) / 100.0}"
+                if (effectiveMinutes >= 45) notes += "長時間專注，獎勵更多"
                 val boost = HpRules.comebackMultiplier(p.hp, maxHp)
                 if (heal > 0 && boost >= 1.3) {
-                    notes += "HP 偏低，專注回復加成 ×${Math.round(boost * 10) / 10.0}"
+                    notes += "HP 偏低，專注回復有加成"
                 }
                 if (trustworthy) {
                     penalized = violations.filter { it.confidence == Confidence.HIGH }
                         .take(R.MAX_PENALIZED_VIOLATIONS)
                     val shielded = p.buff(BuffType.GUARD_SHIELD, nowMs)
                     hp += HpRules.violationPenalty(penalized.size).let { if (shielded) it / 2 else it }
-                    if (shielded && penalized.isNotEmpty()) notes += "守護盾：違規扣血減半"
-                    if (penalized.size >= 2) notes += "同一場違規越多扣越重：第 2 次扣 ${HpRules.violationCost(2)}"
+                    if (shielded && penalized.isNotEmpty()) notes += "守護盾生效：違規扣血減少"
+                    if (penalized.size >= 2) notes += "同一場違規越多扣越重"
                 }
                 damagedTiles.firstOrNull()?.let {
                     repaired += it
@@ -311,8 +311,8 @@ object Settlement {
                 val coinCost = FocusRewards.abandonCoins(remaining).let { if (grit) it / 2 else it }.coerceAtMost(p.coins)
                 hp -= hpCost
                 coins -= coinCost
-                notes += "主動放棄（還剩 $remaining 分鐘）：已專注的時間給一半 XP，HP −$hpCost、金幣 −$coinCost。剩越多扣越多"
-                if (grit) notes += "堅毅徽章：放棄扣分減半"
+                notes += "主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多"
+                if (grit) notes += "堅毅徽章生效：放棄扣分減少"
             }
 
             FocusStatus.EMERGENCY -> {
@@ -332,7 +332,7 @@ object Settlement {
                     val bonus = DayPhase.lightBonusPercent(lights)
                     if (bonus > 0) {
                         coins = coins * (100 + bonus) / 100
-                        notes += "燈火通明：$lights 座燈飾，金幣 +$bonus%"
+                        notes += "燈火通明：島上的燈飾讓金幣變多"
                     }
                 }
                 else -> Unit
@@ -340,27 +340,27 @@ object Settlement {
             if (p.buff(BuffType.XP_BOOK, nowMs)) {
                 xp *= 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.XP_BOOK))
-                notes += "經驗之書：XP ×2"
+                notes += "經驗之書生效：XP 翻倍"
             }
             if (p.buff(BuffType.FOCUS_TEA, nowMs)) {
                 xp = xp * 3 / 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.FOCUS_TEA))
-                notes += "專注之茶：XP +50%"
+                notes += "專注之茶生效：XP 提升"
             }
             if (p.buff(BuffType.COIN_MAGNET, nowMs)) {
                 coins = coins * 3 / 2
-                notes += "金幣磁鐵：金幣 +50%"
+                notes += "金幣磁鐵生效：金幣提升"
             }
         }
         if (fed && subscribed && (xp > 0 || coins > 0)) {
             xp += xp * Subscription.FOCUS_BONUS_PERCENT / 100
             coins += coins * Subscription.FOCUS_BONUS_PERCENT / 100
-            notes += "會員加成：XP 與金幣 +${Subscription.FOCUS_BONUS_PERCENT}%"
+            notes += "會員加成：XP 與金幣提升"
         }
         if (session.status == FocusStatus.COMPLETED && coins > 0 && p.coinBoosts > 0) {
             coins *= 2
             p = p.copy(coinBoosts = p.coinBoosts - 1)
-            notes += "雙倍金幣券：金幣 ×2（剩 ${p.coinBoosts} 張）"
+            notes += "雙倍金幣券生效：金幣翻倍"
         }
 
         // Monday mine: focus digs layers that pay coins and the only free diamonds.
@@ -372,14 +372,14 @@ object Settlement {
             if (found > 0 && p.buff(BuffType.MINER_LAMP, nowMs)) {
                 found = found * 3 / 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.MINER_LAMP))
-                notes += "礦工頭燈：鑽石 ×1.5"
+                notes += "礦工頭燈生效：挖到更多鑽石"
             }
             p = p.copy(mineDate = today, mineMinutes = dig.minutesToday, diamonds = p.diamonds + found)
             coins += dig.coins
             mineDiamonds = found
             mineLayers = dig.newLayers
             if (dig.newLayers > 0) {
-                notes += "星期一礦坑挖到第 ${MineRules.layers(dig.minutesToday)} 層：鑽石 +${dig.diamonds}、金幣 +${dig.coins}"
+                notes += "星期一礦坑挖到了寶物：鑽石 +$found、金幣 +${dig.coins}"
             }
         }
 
@@ -390,7 +390,7 @@ object Settlement {
         }
         val unpenalizedHigh = violations.count { it.confidence == Confidence.HIGH } - penalized.size
         if (session.status == FocusStatus.COMPLETED && trustworthy && unpenalizedHigh > 0) {
-            notes += "同一場最多計 ${R.MAX_PENALIZED_VIOLATIONS} 次違規扣血"
+            notes += "同一場的違規扣血有上限"
         }
 
         // HP + wildfire: at 0 HP the fire sweeps over the whole territory.
@@ -401,7 +401,7 @@ object Settlement {
         if (newHp == 0 && p.hp > 0 && hasFireCharm) {
             newHp = 1
             charmUsed = true
-            notes += "防火護符擋下了大火：HP 留 1"
+            notes += "防火護符擋下了大火"
         }
         if (newHp == 0) {
             scorched = Wildfire.burn(intactTiles, spared = repaired)
@@ -418,7 +418,7 @@ object Settlement {
 
         val levelAfter = Progression.levelFor(p.xp)
         if (levelAfter > levelBefore) {
-            notes += "升到 Lv $levelAfter！飢餓上限提高到 ${HungerRules.max(levelAfter)}" +
+            notes += "升到 Lv $levelAfter！島嶼更耐餓了" +
                 if (levelAfter < Progression.MAX_LEVEL) "，看看商店解鎖了什麼" else "，已達最高等級"
         }
 

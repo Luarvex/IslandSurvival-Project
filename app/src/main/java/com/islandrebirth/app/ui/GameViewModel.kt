@@ -217,7 +217,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var sleepNight by mutableStateOf<SleepNight?>(null); private set
     var sleepClaimed by mutableStateOf(true); private set
 
-    fun setSleepEnabled(on: Boolean) {
+    fun toggleSleep(on: Boolean) {
         sleepStore.enabled = on
         sleepEnabled = on
         viewModelScope.launch { loadDaily() }
@@ -341,10 +341,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val c = repo.useItem(item, System.currentTimeMillis())
             message = if (c == ItemCheck.OK) {
                 when (item.kind) {
-                    ItemKind.HEAL -> "${item.label}：HP +${item.power}"
-                    ItemKind.FOOD -> "${item.label}：飢餓 −${item.power}"
-                    ItemKind.BOOST -> "下一場完成的專注金幣 ×2"
-                    ItemKind.REST -> "今天休息：到午夜前都不會飢餓"
+                    ItemKind.HEAL -> "${item.label}：HP 回復了"
+                    ItemKind.FOOD -> "${item.label}：飢餓減少了"
+                    ItemKind.BOOST -> "下一場專注的金幣翻倍"
+                    ItemKind.REST -> "今天休息：今天剩下的時間不會飢餓"
+                    ItemKind.BUFF -> "${item.label}生效了"
+                    ItemKind.FULL -> "${item.label}：一段時間內不會飢餓"
+                    ItemKind.ELIXIR -> "${item.label}：HP 回復、飢餓減少了"
                     else -> null
                 }
             } else {

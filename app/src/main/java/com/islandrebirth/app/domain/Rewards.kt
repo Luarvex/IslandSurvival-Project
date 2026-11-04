@@ -35,11 +35,11 @@ object FocusRewards {
 
 /** Phases of the local day, each with its own bonus for sessions started in it. */
 enum class DayPhase(val label: String, val startHour: Int, val effect: String) {
-    LATE_NIGHT("深夜", 0, "月光療癒：專注回復的 HP ×1.5"),
-    DAWN("清晨", 5, "晨光加成：專注 XP +20%"),
-    DAY("白天", 9, "陽光充足：專注消除的飢餓 ×1.5"),
-    DUSK("黃昏", 17, "黃昏市集：專注金幣 +10%"),
-    NIGHT("夜晚", 20, "燈火通明：島上每座燈飾讓專注金幣 +2%（最多 +20%）"),
+    LATE_NIGHT("深夜", 0, "月光療癒：專注回復的 HP 更多"),
+    DAWN("清晨", 5, "晨光加成：專注 XP 提升"),
+    DAY("白天", 9, "陽光充足：專注更能消除飢餓"),
+    DUSK("黃昏", 17, "黃昏市集：專注金幣提升"),
+    NIGHT("夜晚", 20, "燈火通明：島上的燈飾越多，專注金幣越多"),
     ;
 
     companion object {
@@ -58,15 +58,15 @@ enum class DayPhase(val label: String, val startHour: Int, val effect: String) {
 
 /** Active effects from buff items: either time-limited ([BuffState.untilMs]) or charge-based. */
 enum class BuffType(val label: String, val description: String, val hours: Int = 0, val charges: Int = 0) {
-    FOCUS_TEA("專注之茶", "下 3 場完成的專注 XP +50%", charges = 3),
-    COIN_MAGNET("金幣磁鐵", "24 小時內專注金幣 +50%", hours = 24),
-    XP_BOOK("經驗之書", "下 1 場完成的專注 XP ×2", charges = 1),
-    GUARD_SHIELD("守護盾", "24 小時內違規扣的 HP 減半", hours = 24),
-    LUCKY_CLOVER("幸運草", "今天打開寶箱多得 1 個漂流物", hours = 24),
-    VITALITY_DEW("回春露", "下 3 場完成的專注 HP 回復 ×2", charges = 3),
-    MINER_LAMP("礦工頭燈", "下次星期一礦坑的鑽石 ×1.5", charges = 1),
-    GRIT_BADGE("堅毅徽章", "24 小時內放棄的扣分減半", hours = 24),
-    FLAG_COUPON("雙倍旗幟券", "24 小時內每日任務的開拓旗 ×2", hours = 24),
+    FOCUS_TEA("專注之茶", "接下來幾場專注的 XP 提升", charges = 3),
+    COIN_MAGNET("金幣磁鐵", "一段時間內專注的金幣提升", hours = 24),
+    XP_BOOK("經驗之書", "下一場專注的 XP 翻倍", charges = 1),
+    GUARD_SHIELD("守護盾", "一段時間內違規扣的 HP 減少", hours = 24),
+    LUCKY_CLOVER("幸運草", "打開寶箱時多得漂流物", hours = 24),
+    VITALITY_DEW("回春露", "接下來幾場專注的 HP 回復更多", charges = 3),
+    MINER_LAMP("礦工頭燈", "下次星期一礦坑挖到更多鑽石", charges = 1),
+    GRIT_BADGE("堅毅徽章", "一段時間內放棄的扣分減少", hours = 24),
+    FLAG_COUPON("雙倍旗幟券", "一段時間內每日任務的開拓旗翻倍", hours = 24),
 }
 
 data class BuffState(val untilMs: Long = 0, val charges: Int = 0) {

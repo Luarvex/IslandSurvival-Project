@@ -202,10 +202,10 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             when {
                 p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或用土地營養劑、在建造模式花鑽石修復")
                 damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或用土地營養劑、在建造模式花金幣 + 鑽石修復")
-                starving -> MapNotice("島嶼餓壞了！每 10 分鐘 HP −${HungerRules.STARVE_HP}，完成專注就能餵飽它")
+                starving -> MapNotice("島嶼餓壞了，會一直扣 HP！完成專注就能餵飽它")
                 HpRules.onFire(p.hp, maxHp) -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
                 HpRules.smoking(p.hp, maxHp) -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
-                p.hunger.hunger * 10 >= hungerMax * 8 -> MapNotice("島嶼肚子餓了，飢餓到 $hungerMax 會開始扣 HP。去專注一下吧")
+                p.hunger.hunger * 10 >= hungerMax * 8 -> MapNotice("島嶼肚子很餓了，再不專注就會開始扣 HP。去專注一下吧")
             }
         }
 
@@ -317,7 +317,7 @@ private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int) {
         }
         HelpText(
             if (flags > 0) "點地圖上插旗閃爍的土地開拓，每塊用 1 面旗。只能開拓和領土相鄰的地（目前 $frontier 格可開拓）。"
-            else "開拓旗用完了。每領一個每日任務得 ${Territory.FLAGS_PER_QUEST} 面，3 個全清再得 ${Territory.FLAGS_ALL_QUESTS} 面。",
+            else "開拓旗用完了。完成每日任務可以拿到更多開拓旗。",
             color = if (flags > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
         Button(
@@ -351,8 +351,8 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
             when (vm.buildTool) {
                 BuildTool.PLACE -> "選一個建築，再點地圖上的空地"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
-                BuildTool.REMOVE -> "點建築移除：商店建築退回一半金幣，收藏品和鑽石建築放回收藏"
-                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格（${IslandRules.REPAIR_MIN_COINS}～${IslandRules.REPAIR_MAX_COINS} 金幣 + ${IslandRules.REPAIR_MIN_DIAMONDS}～${IslandRules.REPAIR_MAX_DIAMONDS} 鑽石，上面的建築越高級越貴），再按確認修復"
+                BuildTool.REMOVE -> "點建築移除：商店建築會退回部分金幣，收藏品和鑽石建築放回收藏"
+                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格，再按確認修復。上面的建築越高級，修復越貴"
             },
         )
         val target = vm.repairTarget

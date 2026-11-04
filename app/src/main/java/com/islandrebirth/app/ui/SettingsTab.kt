@@ -60,7 +60,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 SectionTitle("睡眠模式") {
                     androidx.compose.material3.Switch(
                         checked = vm.sleepEnabled,
-                        onCheckedChange = vm::setSleepEnabled,
+                        onCheckedChange = vm::toggleSleep,
                         modifier = Modifier.testTag("sleep-switch"),
                     )
                 }
@@ -69,7 +69,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 SleepTimeRow("起床", vm.sleepEnd, onMinus = { vm.adjustSleep(false, -30) }, onPlus = { vm.adjustSleep(false, 30) })
                 val hours = com.islandrebirth.app.domain.SleepRules.durationMinutes(vm.sleepStart, vm.sleepEnd) / 60.0
                 Text(
-                    "共 ${"%.1f".format(hours)} 小時・整晚不開 App 可領 ${formatAmount(com.islandrebirth.app.domain.SleepRules.baseReward(vm.sleepStart, vm.sleepEnd))} 金幣（連續每晚再 +10%，最多 +50%）",
+                    "共 ${"%.1f".format(hours)} 小時・整晚不開 App 隔天可以領金幣，睡得越久、連續越多晚，獎勵越多",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (vm.sleepEnabled && !vm.blockerEnabled) {
@@ -103,7 +103,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         )
                     }
                 }
-                HelpText("目標內每分鐘 ${DailyRules.COINS_IN_GOAL} 金幣，超過 ${DailyRules.COINS_OVER_GOAL} 金幣，超過兩倍不再給：分散到每天比一次刷很久划算。")
+                HelpText("超過目標後收益會變少，分散到每天比一次刷很久划算。")
             }
         }
 

@@ -21,6 +21,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -135,6 +136,13 @@ private fun TabsScaffold(vm: GameViewModel) {
                         onClick = { vm.selectTab(t) },
                         icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
                         label = { Text(t.label) },
+                        // The theme's main colour marks the current tab (amber in the amber theme),
+                        // rather than the secondary colour, which is green there.
+                        colors = ShortNavigationBarItemDefaults.colors(
+                            selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                        ),
                         modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
                     )
                 }

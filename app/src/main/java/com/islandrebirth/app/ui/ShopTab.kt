@@ -1,5 +1,8 @@
 package com.islandrebirth.app.ui
 
+import androidx.compose.material3.carousel.HorizontalUncontainedCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -411,22 +414,37 @@ private fun DiamondsSection(vm: GameViewModel) {
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.large) {
                 Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
                     BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 32.dp)
                     Spacer(Modifier.width(Spacing.md))
                     Text(
                         "免費鑽石：每週一完成專注挖礦坑，就有機會挖到。",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("組合禮包", Modifier.padding(top = Spacing.sm)) }
-        items(BundleShop.BUNDLES, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { bundle ->
-            val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
-            BundleCard(bundle, soldOut) { vm.requestPurchase(Purchase.Bundled(bundle)) }
+        item(key = "bundles", span = { GridItemSpan(maxLineSpan) }) {
+            val state = rememberCarouselState { BundleShop.BUNDLES.size }
+            // Expressive carousel: one and a bit cards at a time, swipe for the rest.
+            HorizontalUncontainedCarousel(
+                state = state,
+                itemWidth = 288.dp,
+                itemSpacing = Spacing.md,
+                modifier = Modifier.fillMaxWidth().bleed(Spacing.lg).testTag("bundle-carousel"),
+                contentPadding = PaddingValues(horizontal = Spacing.lg),
+            ) { i ->
+                val bundle = BundleShop.BUNDLES[i]
+                val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
+                BundleCard(
+                    bundle,
+                    soldOut,
+                    Modifier.maskClip(MaterialTheme.shapes.extraLarge),
+                ) { vm.requestPurchase(Purchase.Bundled(bundle)) }
+            }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石", Modifier.padding(top = Spacing.md)) }
         items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack) { vm.requestPurchase(Purchase.Pack(pack)) } }
@@ -440,63 +458,85 @@ private fun DiamondsSection(vm: GameViewModel) {
     }
 }
 
-/** A bundle: gift icon, name, what's inside (with icons), price. */
+/** A bundle: icon tile and name, a loot row of what's inside, price and a buy button. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BundleCard(bundle: Bundle, soldOut: Boolean, onBuy: () -> Unit) {
+private fun BundleCard(bundle: Bundle, soldOut: Boolean, modifier: Modifier = Modifier, onBuy: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    ElevatedCard(
+    val lines = bundleLines(bundle)
+    Surface(
+        color = c.surfaceContainerHigh,
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.elevatedCardColors(containerColor = c.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth().testTag("bundle-${bundle.id}"),
+        modifier = modifier.fillMaxWidth().testTag("bundle-${bundle.id}"),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.horizontalGradient(listOf(c.primaryContainer, c.tertiaryContainer)))
-                .padding(Spacing.lg),
-        ) {
+        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
-                    BadgeIcon(Badge.GIFT, contentDescription = null, size = 34.dp)
-                }
+                Box(
+                    Modifier.size(52.dp).clip(MaterialTheme.shapes.large).background(c.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) { BadgeIcon(Badge.GIFT, contentDescription = null, size = 32.dp) }
                 Spacer(Modifier.width(Spacing.md))
                 Column(Modifier.weight(1f)) {
-                    Text(bundle.name, style = MaterialTheme.typography.titleLargeEmphasized, color = c.onPrimaryContainer)
-                    Text(bundle.blurb, style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer.copy(alpha = 0.85f))
+                    Text(bundle.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1)
+                    Text(bundle.blurb, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
                 }
-                bundle.tag?.let { InfoChip(it) }
             }
-        }
-        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                bundleLines(bundle).forEach { (badge, text) ->
-                    Surface(shape = MaterialTheme.shapes.small, color = c.surfaceContainerHighest) {
-                        Row(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                            BadgeIcon(badge, contentDescription = null, size = IconSize.md)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text(text, style = MaterialTheme.typography.labelLarge)
-                        }
+            // Loot row: each thing inside as an icon with its amount.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                lines.forEach { line ->
+                    Column(
+                        Modifier
+                            .widthIn(min = 52.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(c.surfaceContainerHighest)
+                            .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+                            .semantics(mergeDescendants = true) { contentDescription = "${line.name} ${line.amount}" },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        BadgeIcon(line.badge, contentDescription = null, size = 26.dp)
+                        Text(line.amount, style = MaterialTheme.typography.labelMediumEmphasized, maxLines = 1)
                     }
                 }
             }
-            Button(
-                onClick = onBuy,
-                enabled = !soldOut,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${bundle.id}"),
-            ) { Text(if (soldOut) "已購買" else "NT\$${bundle.priceTwd}", style = MaterialTheme.typography.titleMedium) }
+            Text(
+                lines.joinToString("・") { it.name },
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
+                maxLines = 2,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    bundle.tag?.let {
+                        Text(it, style = MaterialTheme.typography.labelMedium, color = c.tertiary)
+                    }
+                    Text(
+                        "NT\$${bundle.priceTwd}",
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        color = if (soldOut) c.onSurfaceVariant else c.onSurface,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onBuy,
+                    enabled = !soldOut,
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = c.primaryContainer, contentColor = c.onPrimaryContainer),
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("buy-${bundle.id}"),
+                ) { Text(if (soldOut) "已購買" else "購買") }
+            }
         }
     }
 }
 
-/** Each line of a bundle with the icon that matches it. */
-fun bundleLines(bundle: Bundle): List<Pair<Badge, String>> = buildList {
-    if (bundle.coins > 0) add(Badge.COIN to "金幣 ×${formatAmount(bundle.coins)}")
-    if (bundle.diamonds > 0) add(Badge.DIAMOND to "鑽石 ×${bundle.diamonds}")
-    if (bundle.flags > 0) add(Badge.FLAG to "開拓旗 ×${bundle.flags}")
-    if (bundle.restTickets > 0) add(Badge.TICKET to "休息券 ×${bundle.restTickets}")
-    bundle.items.forEach { (item, n) -> add(itemBadge(item) to "${item.label} ×$n") }
+/** One thing inside a bundle: its icon, name and amount. */
+data class BundleLine(val badge: Badge, val name: String, val amount: String)
+
+/** Each thing in a bundle with the icon that matches it. */
+fun bundleLines(bundle: Bundle): List<BundleLine> = buildList {
+    if (bundle.coins > 0) add(BundleLine(Badge.COIN, "金幣", "×${formatAmount(bundle.coins)}"))
+    if (bundle.diamonds > 0) add(BundleLine(Badge.DIAMOND, "鑽石", "×${bundle.diamonds}"))
+    if (bundle.flags > 0) add(BundleLine(Badge.FLAG, "開拓旗", "×${bundle.flags}"))
+    if (bundle.restTickets > 0) add(BundleLine(Badge.TICKET, "休息券", "×${bundle.restTickets}"))
+    bundle.items.forEach { (item, n) -> add(BundleLine(itemBadge(item), item.label, "×$n")) }
 }
 
 @Composable

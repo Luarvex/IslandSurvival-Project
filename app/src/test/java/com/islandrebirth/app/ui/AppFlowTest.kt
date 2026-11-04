@@ -138,6 +138,10 @@ class AppFlowTest : FlowTestBase("") {
         tab("today")
         waitText("今日目標")
         shot("9c_today_amber") // the original amber look
+        tab("shop")
+        rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("bundle-carousel")
+        shot("9d_bundles_amber")
     }
 
     @Test

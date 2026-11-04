@@ -513,6 +513,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
 
 @Composable
 private fun DiamondsSection(vm: GameViewModel) {
+    vm.detailBundle?.let { BundleDetailSheet(vm, it) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize().testTag("shop-diamonds"),
@@ -537,7 +538,7 @@ private fun DiamondsSection(vm: GameViewModel) {
         // Laid out like the diamond and coin packs: a grid of cards, cheapest first.
         items(BundleShop.BUNDLES, key = { it.id }) { bundle ->
             val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
-            BundleCard(bundle, soldOut) { vm.requestPurchase(Purchase.Bundled(bundle)) }
+            BundleCard(bundle, soldOut) { vm.detailBundle = bundle }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石", Modifier.padding(top = Spacing.md)) }
         items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack) { vm.requestPurchase(Purchase.Pack(pack)) } }
@@ -594,6 +595,7 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, modifier: Modifier = Mo
                     }
                 }
             }
+            // Opens the contents sheet; paying happens from there.
             Button(
                 onClick = onBuy,
                 enabled = !soldOut,
@@ -603,16 +605,90 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, modifier: Modifier = Mo
     }
 }
 
+/** A bundle's contents, one row each with what it does, then 確認付款 to go on to checkout. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
+    val c = MaterialTheme.colorScheme
+    val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
+    ModalBottomSheet(
+        onDismissRequest = { vm.detailBundle = null },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        LazyColumn(
+            Modifier.fillMaxWidth().testTag("bundle-detail"),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            item(key = "head") {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Box(
+                        Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(c.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) { BadgeIcon(Badge.GIFT, contentDescription = null, size = 64.dp) }
+                    Text(bundle.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(bundle.blurb, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+                    bundle.tag?.let { InfoChip(it) }
+                    Spacer(Modifier.size(Spacing.xs))
+                    Text("禮包內容", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            items(bundleLines(bundle), key = { it.name }) { line ->
+                Surface(color = c.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.padding(Spacing.md).semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    ) {
+                        BadgeIcon(line.badge, contentDescription = null, size = 36.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(line.name, style = MaterialTheme.typography.titleSmall)
+                            if (line.detail.isNotEmpty()) {
+                                Text(line.detail, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                            }
+                        }
+                        Text(line.amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            item(key = "pay") {
+                Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    bundle.limit?.let {
+                        HelpText(if (soldOut) "這個禮包限購 $it 次，你已經買過了" else "這個禮包限購 $it 次")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("價格", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text("NT\$${bundle.priceTwd}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            vm.detailBundle = null
+                            vm.requestPurchase(Purchase.Bundled(bundle))
+                        },
+                        enabled = !soldOut,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("confirm-bundle"),
+                    ) { Text(if (soldOut) "已購買" else "確認付款") }
+                    OutlinedButton(
+                        onClick = { vm.detailBundle = null },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
+                    ) { Text("再看看") }
+                }
+            }
+        }
+    }
+}
+
 /** One thing inside a bundle: its icon, name and amount. */
-data class BundleLine(val badge: Badge, val name: String, val amount: String)
+data class BundleLine(val badge: Badge, val name: String, val amount: String, val detail: String = "")
 
 /** Each thing in a bundle with the icon that matches it. */
 fun bundleLines(bundle: Bundle): List<BundleLine> = buildList {
-    if (bundle.coins > 0) add(BundleLine(Badge.COIN, "金幣", "×${formatAmount(bundle.coins)}"))
-    if (bundle.diamonds > 0) add(BundleLine(Badge.DIAMOND, "鑽石", "×${bundle.diamonds}"))
-    if (bundle.flags > 0) add(BundleLine(Badge.FLAG, "開拓旗", "×${bundle.flags}"))
-    if (bundle.restTickets > 0) add(BundleLine(Badge.TICKET, "休息券", "×${bundle.restTickets}"))
-    bundle.items.forEach { (item, n) -> add(BundleLine(itemBadge(item), item.label, "×$n")) }
+    if (bundle.coins > 0) add(BundleLine(Badge.COIN, "金幣", "×${formatAmount(bundle.coins)}", "買建築、道具，修復焦土"))
+    if (bundle.diamonds > 0) add(BundleLine(Badge.DIAMOND, "鑽石", "×${bundle.diamonds}", "買鑽石限定建築，修復貴重建築下的焦土"))
+    if (bundle.flags > 0) add(BundleLine(Badge.FLAG, "開拓旗", "×${bundle.flags}", ShopItem.FLAG.description))
+    if (bundle.restTickets > 0) add(BundleLine(Badge.TICKET, "休息券", "×${bundle.restTickets}", ShopItem.REST_TICKET.description))
+    bundle.items.forEach { (item, n) -> add(BundleLine(itemBadge(item), item.label, "×$n", item.description)) }
 }
 
 @Composable

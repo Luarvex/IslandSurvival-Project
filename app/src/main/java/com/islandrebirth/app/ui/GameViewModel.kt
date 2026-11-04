@@ -195,6 +195,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route is Route.Result -> { route = Route.Tabs; true }
         route is Route.Checkout -> { finishCheckout(); true }
         detailBuilding != null -> { detailBuilding = null; true }
+        detailBundle != null -> { detailBundle = null; true }
         fertilizing != null -> { fertilizing = null; true }
         bagOpen -> { bagOpen = false; true }
         buildMode -> { exitBuildMode(); true }
@@ -224,6 +225,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var buildingFilter by mutableStateOf<BuildingFilter>(BuildingFilter.All)
     var onlyAffordable by mutableStateOf(false)
     var detailBuilding by mutableStateOf<BuildingType?>(null)
+
+    /** The bundle whose contents sheet is open; its 確認付款 goes on to the checkout page. */
+    var detailBundle by mutableStateOf<Bundle?>(null)
     var paletteFilter by mutableStateOf<BuildingFilter>(BuildingFilter.All)
     /** Summary of what the simulated payment granted (shown on the success page). */
     var checkoutResult by mutableStateOf<List<String>?>(null); private set

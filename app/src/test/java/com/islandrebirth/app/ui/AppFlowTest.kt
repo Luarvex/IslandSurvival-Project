@@ -225,6 +225,12 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-bundle_starter")
         rule.onNodeWithTag("buy-bundle_starter").performSemanticsAction(SemanticsActions.OnClick)
+        // First the contents, each with what it does; 確認付款 goes on to the checkout.
+        waitTag("bundle-detail")
+        waitText("禮包內容")
+        waitText("開拓一塊相鄰的土地")
+        shot("12a_bundle_detail")
+        rule.onNodeWithTag("confirm-bundle").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("confirm-purchase")
         shot("12_checkout_bundle")
         rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)

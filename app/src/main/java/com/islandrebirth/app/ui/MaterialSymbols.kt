@@ -102,6 +102,28 @@ object MaterialSymbols {
             "c4.17,-0.46 7.48,-3.77 7.94,-7.94L23,13v-2h-2.06zM12,19c-3.87,0 -7,-3.13 -7,-7s3.13,-7 7,-7 7,3.13 7,7 -3.13,7 -7,7z",
     )
 
+    val CreditCard = icon(
+        "CreditCard",
+        "M20,4H4c-1.11,0 -1.99,0.89 -1.99,2L2,18c0,1.11 0.89,2 2,2h16c1.11,0 2,-0.89 2,-2V6c0,-1.11 -0.89,-2 -2,-2z" +
+            "M20,18H4v-6h16v6zM20,8H4V6h16v2z",
+    )
+    val Wallet = icon(
+        "Wallet",
+        "M21,18v1c0,1.1 -0.9,2 -2,2H5c-1.11,0 -2,-0.9 -2,-2V5c0,-1.1 0.89,-2 2,-2h14c1.1,0 2,0.9 2,2v1h-9" +
+            "c-1.11,0 -2,0.9 -2,2v8c0,1.1 0.89,2 2,2h9zM12,16h10V8H12v8zM16,13.5c-0.83,0 -1.5,-0.67 -1.5,-1.5" +
+            "s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5z",
+    )
+    val Smartphone = icon(
+        "Smartphone",
+        "M17,1.01L7,1c-1.1,0 -2,0.9 -2,2v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3c0,-1.1 -0.9,-1.99 -2,-1.99z" +
+            "M17,19H7V5h10v14z",
+    )
+    val VerifiedUser = icon(
+        "VerifiedUser",
+        "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zM10,17l-4,-4 1.41,-1.41L10,14.17" +
+            "l6.59,-6.59L18,9l-8,8z",
+    )
+
     private fun icon(name: String, path: String, autoMirror: Boolean = false): ImageVector =
         ImageVector.Builder(
             name = name,
@@ -139,6 +161,10 @@ enum class Glyph(val symbol: ImageVector) {
     MINUS(MaterialSymbols.Remove),
     BAG(MaterialSymbols.Storefront),
     TARGET(MaterialSymbols.MyLocation),
+    CARD(MaterialSymbols.CreditCard),
+    WALLET(MaterialSymbols.Wallet),
+    PHONE(MaterialSymbols.Smartphone),
+    VERIFIED(MaterialSymbols.VerifiedUser),
 }
 
 /** A Material icon. Pass [contentDescription] only when the icon carries meaning on its own. */

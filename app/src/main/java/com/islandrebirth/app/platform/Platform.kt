@@ -289,10 +289,18 @@ class DevPrefs(context: Context) {
     fun clear() = prefs.edit().clear().apply()
 }
 
-/** Appearance settings. Kept apart from [DevPrefs] so "clear all data" does not reset them. */
+/** Appearance, sound and first-launch settings. Kept apart from [DevPrefs] so "clear all data" does not reset them. */
 class UiPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
     var dynamicColor: Boolean
         get() = prefs.getBoolean("dynamic_color", true)
         set(v) = prefs.edit().putBoolean("dynamic_color", v).apply()
+    var sound: Boolean
+        get() = prefs.getBoolean("sound", true)
+        set(v) = prefs.edit().putBoolean("sound", v).apply()
+
+    /** False until the first-launch permission setup has been finished or skipped. */
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(v) = prefs.edit().putBoolean("onboarded", v).apply()
 }

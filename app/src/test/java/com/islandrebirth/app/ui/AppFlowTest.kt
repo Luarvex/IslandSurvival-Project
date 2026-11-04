@@ -26,13 +26,23 @@ import java.time.Duration
 
 /** Shared helpers for the end-to-end flows (light and dark theme). */
 @OptIn(ExperimentalTestApi::class)
-abstract class FlowTestBase(private val prefix: String, private val fontScale: Float = 1f) {
+abstract class FlowTestBase(
+    private val prefix: String,
+    private val fontScale: Float = 1f,
+    private val onboarded: Boolean = true,
+) {
     private val freshInstall = object : org.junit.rules.ExternalResource() {
         override fun before() {
+            // AndroidViewModelFactory keeps a static instance holding the first test's Application;
+            // without this every later test's ViewModel would read that app's database and prefs.
+            androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory::class.java
+                .getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
             val ctx = ApplicationProvider.getApplicationContext<Context>()
             com.islandrebirth.app.data.GameDatabase.resetForTests()
             ctx.deleteDatabase("island.db")
             ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().clear().putBoolean("short_sessions", true).commit()
+            // Most flows start on the island; OnboardingFlowTest covers the first-launch setup.
+            ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).commit()
             org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
         }
     }
@@ -113,7 +123,7 @@ class AppFlowTest : FlowTestBase("") {
         shot("8_shop")
 
         tab("settings")
-        waitText("每日目標")
+        waitText("外觀與音效")
         shot("9_settings")
     }
 
@@ -144,6 +154,11 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("checkout")
         shot("11_checkout")
         rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
+        waitText("付款處理中")
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(500) // second step of the payment sequence
+        shot("11a_checkout_processing")
+        rule.mainClock.autoAdvance = true
         waitTag("checkout-success")
         shot("11b_checkout_success")
         val dao = com.islandrebirth.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
@@ -240,6 +255,7 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
     @Test
     fun tabsRenderInDarkTheme() {
         waitTag("island-map")
+        waitText("HP 50/50") // a fresh island, not one left over from another test
         shot("1_island")
         tab("today")
         waitText("今日目標")
@@ -251,7 +267,7 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
         waitTag("shop-grid")
         shot("8_shop")
         tab("settings")
-        waitText("每日目標")
+        waitText("外觀與音效")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasText("清除所有資料"))
         shot("9_settings")
     }
@@ -273,5 +289,32 @@ class LargeTextScreensTest : FlowTestBase("large_", fontScale = 1.5f) {
         tab("focus")
         waitTag("btn-start")
         shot("2_focus")
+    }
+}
+
+/** First launch: the permission setup comes before the island, once. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
+
+    @Test
+    fun firstLaunchAsksForPermissionsThenOpensTheIsland() {
+        waitTag("onboarding")
+        waitTag("perm-notify")
+        waitTag("perm-usage")
+        waitTag("perm-blocker")
+        waitText("已開啟 ")
+        shot("0_onboarding")
+
+        // The accessibility step explains what it does before sending the player to settings.
+        rule.onNodeWithTag("perm-blocker-action").performScrollTo().performClick()
+        waitText("只知道現在是哪個 App 在前景")
+        rule.onNodeWithText("先不要").performClick()
+
+        rule.onNodeWithTag("onboarding-done").performClick()
+        waitTag("island-map")
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
+        org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))
     }
 }

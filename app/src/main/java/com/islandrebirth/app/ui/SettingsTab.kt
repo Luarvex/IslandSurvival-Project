@@ -55,10 +55,19 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     ) {
         item { ScreenHeader("設定", modifier = Modifier.bleed(Spacing.lg)) }
 
-        if (dynamicColorAvailable) {
-            item(key = "appearance") {
-                AppCard {
-                    SectionTitle("外觀")
+        item(key = "appearance") {
+            AppCard {
+                SectionTitle("外觀與音效")
+                ListRow(
+                    title = "音效",
+                    supporting = if (vm.soundOn) "專注、獎勵、建造時播放音效（跟隨媒體音量）" else "已關閉",
+                    modifier = Modifier
+                        .toggleable(value = vm.soundOn, onValueChange = vm::updateSound, role = Role.Switch)
+                        .testTag("sound-toggle"),
+                    trailing = { Switch(checked = vm.soundOn, onCheckedChange = null) },
+                )
+                if (dynamicColorAvailable) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ListRow(
                         title = "動態配色（Material You）",
                         supporting = if (vm.dynamicColor) "跟隨桌布的顏色" else "使用孤島重生的琥珀色系",

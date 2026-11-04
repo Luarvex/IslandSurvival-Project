@@ -22,6 +22,7 @@ import com.islandrebirth.app.domain.StreakRules
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.PlaceCheck
 import com.islandrebirth.app.domain.PlacedBuilding
@@ -42,6 +43,8 @@ import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.platform.AndroidTimeSource
 import com.islandrebirth.app.platform.BillingGateway
 import com.islandrebirth.app.platform.MockBilling
+import com.islandrebirth.app.platform.Sfx
+import com.islandrebirth.app.platform.Sounds
 import com.islandrebirth.app.platform.UiPrefs
 import com.islandrebirth.app.platform.SleepNight
 import com.islandrebirth.app.platform.SleepMode
@@ -167,6 +170,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             expandMode = false
             movingId = null
         }
+        if (t != tab) Sounds.play(Sfx.TAP)
         tab = t
     }
 
@@ -192,6 +196,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var blockerEnabled by mutableStateOf(false); private set
     var shortSessions by mutableStateOf(dev.shortSessions); private set
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
+    var soundOn by mutableStateOf(uiPrefs.sound); private set
+    var onboarded by mutableStateOf(uiPrefs.onboarded); private set
     var installedApps by mutableStateOf<List<InstalledApp>?>(null); private set
     var message by mutableStateOf<String?>(null)
 
@@ -244,6 +250,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!n.eligible) return@launch
         if (repo.claimSleepReward(n.night, n.reward, System.currentTimeMillis())) {
             sleepStore.recordReward(n.night, n.streakBefore + 1)
+            Sounds.play(Sfx.COIN)
             message = "睡眠獎勵：金幣 +${n.reward}" + if (n.streakBefore > 0) "（連續 ${n.streakBefore + 1} 晚）" else ""
         }
         loadDaily()
@@ -325,12 +332,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun buyItem(item: ShopItem) = viewModelScope.launch {
         val c = repo.buyItem(item, System.currentTimeMillis())
+        Sounds.play(if (c == ItemCheck.OK) Sfx.COIN else Sfx.ERROR)
         message = if (c == ItemCheck.OK) "買了${item.label}" else c.message
         loadDaily()
     }
 
     fun buyBuilding(type: BuildingType) = viewModelScope.launch {
         val c = repo.buyBuilding(type, System.currentTimeMillis())
+        Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
         message = if (c == PlaceCheck.OK) "${type.label}放進背包了，到建造模式放到島上" else c.message
         loadDaily()
     }
@@ -342,6 +351,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val c = repo.useItem(item, System.currentTimeMillis())
+            Sounds.play(if (c == ItemCheck.OK) Sfx.ITEM else Sfx.ERROR)
             message = if (c == ItemCheck.OK) {
                 when (item.kind) {
                     ItemKind.HEAL -> "${item.label}：HP 回復了"
@@ -400,6 +410,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
+                Sounds.play(Sfx.PURCHASE)
                 val now = System.currentTimeMillis()
                 checkoutResult = when (p) {
                     is Purchase.Pack -> {
@@ -428,6 +439,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claimNewbie() = viewModelScope.launch {
         if (repo.claimNewbieReward(System.currentTimeMillis())) {
+            Sounds.play(Sfx.CHEST)
             message = "新手任務完成！休息券、鑽石、金幣和道具都收下了"
         }
         loadDaily()
@@ -446,13 +458,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         showAd = false
         val mult = if (subscribed()) 2 else 1
         if (repo.claimAdReward(LocalDate.now(), System.currentTimeMillis())) {
+            Sounds.play(Sfx.COIN)
             message = "廣告獎勵：金幣 +${AdReward.COINS * mult}、開拓旗 +${AdReward.FLAGS * mult}"
         }
         loadDaily()
     }
 
     fun claimMemberDaily() = viewModelScope.launch {
-        if (repo.claimMemberDaily(LocalDate.now(), System.currentTimeMillis())) message = "會員禮包已放進背包"
+        if (repo.claimMemberDaily(LocalDate.now(), System.currentTimeMillis())) {
+            Sounds.play(Sfx.CHEST)
+            message = "會員禮包已放進背包"
+        }
         loadDaily()
     }
 
@@ -461,6 +477,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         refreshPermissions()
+        onboarded = uiPrefs.onboarded
         if (ready) {
             refresh()
             refreshDaily()
@@ -472,6 +489,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         hasUsageAccess = usage.hasAccess()
         canNotify = FocusNotifications.canNotify(getApplication())
         blockerEnabled = BlockerStatus.isEnabled(getApplication())
+    }
+
+    fun updateSound(v: Boolean) {
+        uiPrefs.sound = v
+        soundOn = v
+        if (v) Sounds.play(Sfx.COIN)
+    }
+
+    /** First-launch permission setup finished (or skipped). */
+    fun finishOnboarding() {
+        uiPrefs.onboarded = true
+        onboarded = true
+        refreshPermissions()
     }
 
     fun updateDynamicColor(v: Boolean) {
@@ -519,6 +549,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val s = FocusEngine.start(minutes, now)
             val id = repo.insertSession(s)
             publish(s.copy(id = id))
+            Sounds.play(Sfx.FOCUS_START)
             buildMode = false
             expandMode = false
             route = Route.Tabs
@@ -560,7 +591,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val damagedBefore = repo.damagedTiles.first()
+        val xpBefore = player.value?.xp
         val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
+        val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
+        val leveledUp = xpBefore != null &&
+            Progression.levelFor(xpBefore + (settled.xpGained ?: 0)) > Progression.levelFor(xpBefore)
+        Sounds.play(
+            when {
+                settled.disaster -> Sfx.FIRE
+                leveledUp -> Sfx.LEVEL_UP
+                status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED -> Sfx.FOCUS_COMPLETE
+                status == FocusStatus.ABANDONED -> Sfx.ABANDON
+                else -> Sfx.TAP
+            },
+        )
         if (settled.disaster) {
             val burned = repo.damagedTiles.first() - damagedBefore
             if (burned.isNotEmpty()) pendingFire = burned
@@ -630,6 +674,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun claim(x: Int, y: Int) = viewModelScope.launch {
         val r = repo.claimTile(x, y, System.currentTimeMillis())
+        Sounds.play(if (r.check == ClaimCheck.OK) Sfx.EXPAND else Sfx.ERROR)
         message = if (r.check == ClaimCheck.OK) "開拓了一塊${r.terrain?.label ?: "土地"}！" else r.check.message
         if (r.check == ClaimCheck.OK) loadDaily()
     }
@@ -667,6 +712,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun report(check: PlaceCheck, ok: String? = null) {
+        Sounds.play(if (check == PlaceCheck.OK) Sfx.PLACE else Sfx.ERROR)
         message = if (check == PlaceCheck.OK) ok else check.message
     }
 
@@ -674,6 +720,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         fertilizing?.let { item ->
             viewModelScope.launch {
                 val r = repo.useFertilizer(item, x, y)
+                Sounds.play(if (r.check == ItemCheck.OK) Sfx.ITEM else Sfx.ERROR)
                 message = if (r.check == ItemCheck.OK) "${item.label}恢復了 ${r.restored.size} 塊土地！" else r.check.message
                 if (r.check == ItemCheck.OK) fertilizing = null
             }
@@ -751,6 +798,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val cost = repo.repairCost(t.x, t.y, now)
         val check = repo.repair(t.x, t.y, now)
+        Sounds.play(if (check == PlaceCheck.OK) Sfx.ITEM else Sfx.ERROR)
         message = when (check) {
             PlaceCheck.OK -> "土地修復完成！花了 $cost"
             PlaceCheck.NOT_ENOUGH_COINS, PlaceCheck.NOT_ENOUGH_DIAMONDS -> "${check.message}：修這塊要 $cost"
@@ -810,19 +858,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claimQuest(type: QuestType) = viewModelScope.launch {
         val d = daily ?: return@launch
-        if (repo.claimQuest(type, d.today, System.currentTimeMillis())) message = "任務完成！+${type.reward} 金幣"
+        if (repo.claimQuest(type, d.today, System.currentTimeMillis())) {
+            Sounds.play(Sfx.COIN)
+            message = "任務完成！+${type.reward} 金幣"
+        }
         refreshDaily()
     }
 
     fun claimQuestBonus() = viewModelScope.launch {
         val d = daily ?: return@launch
-        if (repo.claimQuestBonus(d.today, System.currentTimeMillis())) message = "今日任務全清！+${DailyQuests.ALL_DONE_BONUS} 金幣"
+        if (repo.claimQuestBonus(d.today, System.currentTimeMillis())) {
+            Sounds.play(Sfx.CHEST)
+            message = "今日任務全清！+${DailyQuests.ALL_DONE_BONUS} 金幣"
+        }
         refreshDaily()
     }
 
     fun openChest() = viewModelScope.launch {
         val d = daily ?: return@launch
         chestReward = repo.openChest(d.today, System.currentTimeMillis())
+        if (chestReward != null) Sounds.play(Sfx.CHEST)
         refreshDaily()
     }
 

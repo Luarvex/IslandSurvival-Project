@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.islandrebirth.app.platform.FocusNotifications
+import com.islandrebirth.app.platform.Sounds
 import com.islandrebirth.app.ui.AppPickerScreen
 import com.islandrebirth.app.ui.CheckoutScreen
 import com.islandrebirth.app.ui.ShopTab
@@ -50,6 +51,7 @@ import com.islandrebirth.app.ui.IconSize
 import com.islandrebirth.app.ui.IslandTab
 import com.islandrebirth.app.ui.IslandTheme
 import com.islandrebirth.app.ui.LocalReducedMotion
+import com.islandrebirth.app.ui.OnboardingScreen
 import com.islandrebirth.app.ui.ResultScreen
 import com.islandrebirth.app.ui.Route
 import com.islandrebirth.app.ui.RunningScreen
@@ -62,6 +64,7 @@ class IslandApp : Application() {
     override fun onCreate() {
         super.onCreate()
         FocusNotifications.createChannel(this)
+        Sounds.init(this)
     }
 }
 
@@ -92,6 +95,11 @@ private fun AppRoot(vm: GameViewModel) {
 
     if (!vm.ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+
+    if (!vm.onboarded) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) { OnboardingScreen(vm) }
         return
     }
 

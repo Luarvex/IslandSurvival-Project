@@ -3,7 +3,7 @@
 把「少滑手機、多專注」變成一座像素小島的建造遊戲。Android 版，完全離線，沒有網路權限。
 
 - 計畫書：[`docs/PLAN.md`](docs/PLAN.md)（v3.2 完整版）
-- 版本：`0.11.0`（Material Design 3 介面與 Material You 動態配色；最高 Lv100、413 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
+- 版本：`0.12.0`（音效、首次開啟的權限設定、重新設計的模擬付款頁；Material Design 3 介面與 Material You 動態配色；最高 Lv100、413 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
 - 設計系統：[`docs/DESIGN.md`](docs/DESIGN.md)
 - 下載：[Releases](https://github.com/fyi100630/game/releases)（測試版 APK）
 
@@ -21,6 +21,16 @@
     <td align="center"><img src="docs/screenshots/shop.png" width="180" alt="商店分頁：建築分類與價格"><br>商店</td>
     <td align="center"><img src="docs/screenshots/settings.png" width="180" alt="設定分頁：每日目標、封鎖與權限"><br>設定</td>
     <td align="center"><img src="docs/screenshots/shield.png" width="180" alt="封印畫面：蓋在被封印的 App 上"><br>封印畫面</td>
+  </tr>
+</table>
+
+第一次打開與模擬付款：
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/onboarding.png" width="180" alt="第一次打開：通知、使用情況存取、封鎖模式三個權限"><br>權限設定</td>
+    <td align="center"><img src="docs/screenshots/checkout.png" width="180" alt="模擬付款：商品卡、測試卡與付款方式"><br>結帳</td>
+    <td align="center"><img src="docs/screenshots/checkout-success.png" width="180" alt="付款成功：已取得的商品與收據"><br>付款成功</td>
   </tr>
 </table>
 
@@ -64,6 +74,10 @@
 太久沒專注島嶼會餓：飢餓值每小時上升，到達上限（隨等級提高）後每 10 分鐘扣 10 HP；使用休息券當天不會飢餓。
 
 HP 歸零島上會起火，部分土地變焦黑；建築不會消失，完成專注或花金幣都能修復。
+
+## 音效
+
+所有音效都由 [`tools/generate_sfx.py`](tools/generate_sfx.py) 用程式合成（正弦波、三角波、方波與濾波雜訊），沒有使用任何外部錄音或素材，可自由使用。重新產生：`python3 tools/generate_sfx.py`（需要 numpy 與 ffmpeg）。遊戲內可在「設定 → 外觀與音效」關閉。
 
 ## 建置
 

@@ -169,27 +169,20 @@ object SleepRules {
 // ---- Coins for money ----------------------------------------------------------------------
 
 /**
- * Coin packs: NT$1 buys about 12 coins (a 25-minute focus earns roughly 90), so buying coins
- * skips some grinding without making it pointless. Prices climb gradually (NT$30 → 450) and
- * bigger packs add a growing bonus (0% → 20%).
+ * Coin packs: NT$1 buys about 9–11 coins (a 25-minute focus earns roughly 90), so buying coins
+ * skips some grinding without making it pointless. 0.19.0 kept the coins and raised the prices
+ * about 1.3× (NT$40 → 590); bigger packs add a growing bonus (0% → 20%).
  */
 data class CoinPack(val id: String, val coins: Int, val bonus: Int, val priceTwd: Int, val tag: String? = null) {
     val total: Int get() = coins + bonus
 }
 
 object CoinShop {
-    const val COINS_PER_TWD = 12
-
-    private fun pack(priceTwd: Int, bonusPercent: Int, tag: String? = null): CoinPack {
-        val base = priceTwd * COINS_PER_TWD
-        return CoinPack("coins_$base", base, Math.round(base * bonusPercent / 100.0).toInt(), priceTwd, tag)
-    }
-
     val PACKS = listOf(
-        pack(30, 0),
-        pack(60, 5),
-        pack(120, 10, tag = "熱門"),
-        pack(240, 15),
-        pack(450, 20, tag = "最划算"),
+        CoinPack("coins_360", 360, 0, 40),
+        CoinPack("coins_720", 720, 36, 80),
+        CoinPack("coins_1440", 1_440, 144, 160, tag = "熱門"),
+        CoinPack("coins_2880", 2_880, 432, 320),
+        CoinPack("coins_5400", 5_400, 1_080, 590, tag = "最划算"),
     )
 }

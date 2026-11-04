@@ -76,8 +76,10 @@ class RewardsTest {
             assertTrue(b.priceTwd > a.priceTwd && b.priceTwd <= a.priceTwd * 2)
             assertTrue(b.total.toDouble() / b.priceTwd >= a.total.toDouble() / a.priceTwd)
         }
-        // About 12 coins per NT$, well under 0.15's 20 (and 0.10's 66).
-        assertTrue(CoinShop.PACKS.all { it.total.toDouble() / it.priceTwd in 12.0..15.0 })
+        // About 9–11 coins per NT$ since 0.19.0 (0.16: 12–14, 0.15: 20, 0.10: 66).
+        assertTrue(CoinShop.PACKS.all { it.total.toDouble() / it.priceTwd in 9.0..11.5 })
+        assertEquals(listOf(40, 80, 160, 320, 590), CoinShop.PACKS.map { it.priceTwd })
+        assertEquals(listOf(40, 190, 390, 790, 1990, 3990), DiamondShop.PACKS.map { it.priceTwd })
         assertEquals(50, EconomyRules.START_COINS)
     }
 
@@ -89,19 +91,19 @@ class RewardsTest {
             assertEquals(0, b.priceTwd % 5)
         }
         // Starter: 100 coins + 3 flags (360) + 2 small potions (120) + 3 rice balls (120) = 700 coins
-        // at NT$30 per 360 → NT$58.3, plus 10 diamonds → NT$5; × 0.8 = NT$50.7 → NT$50.
-        assertEquals(50, BundleShop.byId("bundle_starter")!!.priceTwd)
+        // at NT$40 per 360 → NT$77.8, plus 10 diamonds at NT$40 per 60 → NT$6.7; × 0.8 = NT$67.6 → NT$70.
+        assertEquals(70, BundleShop.byId("bundle_starter")!!.priceTwd)
     }
 
     @Test
     fun `ten bundles climb gradually in price`() {
         val prices = BundleShop.BUNDLES.map { it.priceTwd }
         assertEquals(10, prices.size)
-        assertEquals(listOf(30, 50, 80, 120, 190, 270, 330, 500, 620, 930), prices)
+        assertEquals(listOf(40, 70, 110, 160, 250, 355, 435, 665, 830, 1240), prices)
         // Four of them now carry vacation tickets.
         assertEquals(4, BundleShop.BUNDLES.count { b -> b.items.any { it.first == ShopItem.VACATION_TICKET } })
-        // Each step is a gentle rise: never more than 1.7× the one before.
-        prices.zipWithNext().forEach { (a, b) -> assertTrue("$a → $b", b > a && b <= a * 1.7) }
+        // Each step is a gentle rise: never more than 1.8× the one before.
+        prices.zipWithNext().forEach { (a, b) -> assertTrue("$a → $b", b > a && b <= a * 1.8) }
         assertEquals(10, BundleShop.BUNDLES.map { it.id }.toSet().size)
     }
 

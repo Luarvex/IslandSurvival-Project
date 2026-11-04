@@ -57,7 +57,7 @@ object BundlePricing {
 }
 
 /**
- * Ten bundles whose prices climb step by step (each about 1.2–1.7× the one before, NT$30 → 930),
+ * Ten bundles whose prices climb step by step (each about 1.2–1.8× the one before, NT$40 → 1,240),
  * so there is no big jump anywhere along the list. Prices still come from the contents
  * ([BundlePricing]); the contents were chosen to land on that ladder.
  */

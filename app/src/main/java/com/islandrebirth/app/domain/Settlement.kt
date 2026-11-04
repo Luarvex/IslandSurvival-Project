@@ -10,8 +10,10 @@ object EconomyRules {
     const val START_DIAMONDS = 0
     // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).
 
-    const val HP_MAX = 100
-    /** New islands start half healthy, so the first sessions visibly bring it back to life. */
+    /** Max HP starts at 50 and grows by 1 per level (Lv100: 149); see [HpRules.max]. */
+    const val HP_MAX_START = 50
+    const val HP_MAX_PER_LEVEL = 1
+    /** New islands start at full HP (the Lv1 max). */
     const val HP_START = 50
     const val HP_DAILY_FIRST_COMPLETION = 20
     const val MAX_PENALIZED_VIOLATIONS = 2
@@ -19,8 +21,9 @@ object EconomyRules {
 
     const val EMERGENCY_PER_DAY = 2
 
-    const val HP_SMOKE_BELOW = 40
-    const val HP_FIRE_BELOW = 20
+    /** The hut smokes below 40% of max HP, the island catches fire below 20%. */
+    const val HP_SMOKE_PERCENT = 40
+    const val HP_FIRE_PERCENT = 20
     // HP 0 means a wildfire: every intact tile of the territory burns, and HP stays at 0
     // until focus brings it back. No newbie protection or cooldown.
 }
@@ -44,13 +47,20 @@ object HpRules {
     const val ABANDON_MIN = 5
     const val ABANDON_MAX = 15
 
-    /** 1.0 at full HP up to 2.0 at zero: the lower the HP, the faster it recovers. */
-    fun comebackMultiplier(hp: Int): Double =
-        1.0 + (EconomyRules.HP_MAX - hp).coerceIn(0, EconomyRules.HP_MAX) / EconomyRules.HP_MAX.toDouble()
+    /** Max HP for a level: 50 at Lv1, +1 per level. */
+    fun max(level: Int): Int =
+        EconomyRules.HP_MAX_START + EconomyRules.HP_MAX_PER_LEVEL * (level.coerceIn(1, Progression.MAX_LEVEL) - 1)
 
-    fun completionHeal(focusedMinutes: Int, hp: Int): Int {
+    fun smoking(hp: Int, max: Int): Boolean = hp * 100 < max * EconomyRules.HP_SMOKE_PERCENT
+    fun onFire(hp: Int, max: Int): Boolean = hp * 100 < max * EconomyRules.HP_FIRE_PERCENT
+
+    /** 1.0 at full HP up to 2.0 at zero: the lower the HP, the faster it recovers. */
+    fun comebackMultiplier(hp: Int, max: Int = EconomyRules.HP_MAX_START): Double =
+        1.0 + (max - hp).coerceIn(0, max) / max.toDouble()
+
+    fun completionHeal(focusedMinutes: Int, hp: Int, max: Int = EconomyRules.HP_MAX_START): Int {
         val base = (focusedMinutes / MINUTES_PER_HP).coerceIn(0, HEAL_BASE_MAX)
-        return Math.round(base * comebackMultiplier(hp)).toInt()
+        return Math.round(base * comebackMultiplier(hp, max)).toInt()
     }
 
     /** Cost of the [k]-th violation in one session (1-based). */
@@ -176,6 +186,7 @@ object Settlement {
         val notes = mutableListOf<String>()
         val subscribed = p.subscribed(nowMs)
         val levelBefore = Progression.levelFor(p.xp)
+        val maxHp = HpRules.max(levelBefore)
 
         // The usage window is in wall time: unusable if the clock was changed mid-session.
         val windowReliable = monitoringAvailable && !session.clockChanged
@@ -244,11 +255,11 @@ object Settlement {
                     val bonus = R.HP_DAILY_FIRST_COMPLETION + if (subscribed) Subscription.EXTRA_DAILY_HP else 0
                     hp += bonus
                     p = p.copy(lastDailyBonusDate = today)
-                    notes += "今日首次完成：HP +$bonus（HP 上限 ${R.HP_MAX}）"
+                    notes += "今日首次完成：HP +$bonus（HP 上限 $maxHp）"
                 }
-                val heal = HpRules.completionHeal(effectiveMinutes, p.hp)
+                val heal = HpRules.completionHeal(effectiveMinutes, p.hp, maxHp)
                 hp += heal
-                val boost = HpRules.comebackMultiplier(p.hp)
+                val boost = HpRules.comebackMultiplier(p.hp, maxHp)
                 if (heal > 0 && boost >= 1.3) {
                     notes += "HP 偏低，專注回復加成 ×${Math.round(boost * 10) / 10.0}"
                 }
@@ -320,7 +331,7 @@ object Settlement {
         }
 
         // HP + wildfire: at 0 HP the fire sweeps over the whole territory.
-        var newHp = (p.hp + hp).coerceIn(0, R.HP_MAX)
+        var newHp = (p.hp + hp).coerceIn(0, maxHp)
         var disaster = false
         var scorched = emptyList<Tile>()
         var charmUsed = false

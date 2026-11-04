@@ -184,6 +184,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var buildTool by mutableStateOf(BuildTool.PLACE)
     var selectedType by mutableStateOf(BuildingType.PALM)
     var movingId by mutableStateOf<Long?>(null); private set
+    /** Repair tool: the scorched tile picked and its price, waiting for confirmation. */
+    var repairTarget by mutableStateOf<Tile?>(null); private set
+    var repairQuote by mutableStateOf<IslandRules.RepairCost?>(null); private set
     private val undoStack = ArrayDeque<UndoAction>()
     var canUndo by mutableStateOf(false); private set
 
@@ -492,10 +495,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadDaily()
     }
 
+    private val labelCache = mutableMapOf<String, String>()
+
+    /** The app's name for display (never its package name). */
     fun labelFor(pkg: String): String =
-        blockedApps.value.firstOrNull { it.packageName == pkg }?.label
+        blockedApps.value.firstOrNull { it.packageName == pkg }?.label?.takeIf { it.isNotBlank() && it != pkg }
             ?: installedApps?.firstOrNull { it.packageName == pkg }?.label
-            ?: pkg
+            ?: labelCache.getOrPut(pkg) { InstalledApps.labelOf(getApplication(), pkg) }
 
     // ---- Build mode --------------------------------------------------------------------
 
@@ -524,6 +530,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun exitBuildMode() {
         buildMode = false
         movingId = null
+        cancelRepair()
         undoStack.clear()
         canUndo = false
     }
@@ -536,6 +543,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun selectTool(tool: BuildTool) {
         buildTool = tool
         movingId = null
+        cancelRepair()
     }
 
     private fun push(a: UndoAction) {
@@ -605,16 +613,36 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 BuildTool.REPAIR -> {
-                    val cost = repo.repairCost(x, y, nowMs)
-                    val check = repo.repair(x, y, nowMs)
-                    message = when (check) {
-                        PlaceCheck.OK -> "土地修復完成！花了 $cost"
-                        PlaceCheck.NOT_ENOUGH_COINS, PlaceCheck.NOT_ENOUGH_DIAMONDS -> "${check.message}：修這塊要 $cost"
-                        else -> check.message
+                    // Step 1: pick the tile and show its price; repairing waits for confirmRepair().
+                    if (Tile(x, y) !in damaged.value) {
+                        cancelRepair()
+                        message = PlaceCheck.NOT_DAMAGED.message
+                    } else {
+                        repairTarget = Tile(x, y)
+                        repairQuote = repo.repairCost(x, y, nowMs)
                     }
                 }
             }
         }
+    }
+
+    fun cancelRepair() {
+        repairTarget = null
+        repairQuote = null
+    }
+
+    /** Step 2: the player confirmed the price shown for [repairTarget]. */
+    fun confirmRepair() = viewModelScope.launch {
+        val t = repairTarget ?: return@launch
+        val now = System.currentTimeMillis()
+        val cost = repo.repairCost(t.x, t.y, now)
+        val check = repo.repair(t.x, t.y, now)
+        message = when (check) {
+            PlaceCheck.OK -> "土地修復完成！花了 $cost"
+            PlaceCheck.NOT_ENOUGH_COINS, PlaceCheck.NOT_ENOUGH_DIAMONDS -> "${check.message}：修這塊要 $cost"
+            else -> check.message
+        }
+        if (check == PlaceCheck.OK || check == PlaceCheck.NOT_DAMAGED) cancelRepair()
     }
 
     fun undo() {

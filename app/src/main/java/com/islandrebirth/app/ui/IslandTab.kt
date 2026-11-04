@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.HungerRules
+import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.Territory
@@ -72,6 +73,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val game = LocalGameTokens.current
     val level = Progression.levelFor(p.xp)
     val hungerMax = HungerRules.max(level)
+    val maxHp = HpRules.max(level)
     val starving = HungerRules.starving(p.hunger, level)
     val camera = rememberIsoCamera()
     val reduced = LocalReducedMotion.current
@@ -83,6 +85,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             world = world,
             buildings = buildings,
             hp = p.hp,
+            maxHp = maxHp,
+            highlightTile = vm.repairTarget,
             mode = when {
                 vm.expandMode -> IsoMode.EXPAND
                 vm.buildMode || vm.fertilizing != null -> IsoMode.BUILD
@@ -135,13 +139,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BadgeIcon(Badge.HEART, contentDescription = null, size = IconSize.sm)
                             Spacer(Modifier.width(Spacing.xs))
-                            Text("HP ${p.hp}", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Text("HP ${p.hp}/$maxHp", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
                         }
                         LinearMeter(
-                            p.hp / EconomyRules.HP_MAX.toFloat(),
+                            (p.hp / maxHp.toFloat()).coerceIn(0f, 1f),
                             when {
-                                p.hp < EconomyRules.HP_FIRE_BELOW -> IslandColors.Hp
-                                p.hp < EconomyRules.HP_SMOKE_BELOW -> IslandColors.Warn
+                                HpRules.onFire(p.hp, maxHp) -> IslandColors.Hp
+                                HpRules.smoking(p.hp, maxHp) -> IslandColors.Warn
                                 else -> IslandColors.HpOk
                             },
                             height = 6.dp,
@@ -179,8 +183,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或用土地營養劑、在建造模式花鑽石修復")
                 damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或用土地營養劑、在建造模式花金幣 + 鑽石修復")
                 starving -> MapNotice("島嶼餓壞了！每 10 分鐘 HP −${HungerRules.STARVE_HP}，完成專注就能餵飽它")
-                p.hp < EconomyRules.HP_FIRE_BELOW -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
-                p.hp < EconomyRules.HP_SMOKE_BELOW -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
+                HpRules.onFire(p.hp, maxHp) -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
+                HpRules.smoking(p.hp, maxHp) -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
                 p.hunger.hunger * 10 >= hungerMax * 8 -> MapNotice("島嶼肚子餓了，飢餓到 $hungerMax 會開始扣 HP。去專注一下吧")
             }
         }
@@ -328,9 +332,32 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                 BuildTool.PLACE -> "選一個建築，再點地圖上的空地"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
                 BuildTool.REMOVE -> "點建築移除：商店建築退回一半金幣，收藏品和鑽石建築放回收藏"
-                BuildTool.REPAIR -> "點燒焦的土地修復：${IslandRules.REPAIR_MIN_COINS}～${IslandRules.REPAIR_MAX_COINS} 金幣 + ${IslandRules.REPAIR_MIN_DIAMONDS}～${IslandRules.REPAIR_MAX_DIAMONDS} 鑽石，上面的建築越高級越貴"
+                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格（${IslandRules.REPAIR_MIN_COINS}～${IslandRules.REPAIR_MAX_COINS} 金幣 + ${IslandRules.REPAIR_MIN_DIAMONDS}～${IslandRules.REPAIR_MAX_DIAMONDS} 鑽石，上面的建築越高級越貴），再按確認修復"
             },
         )
+        val target = vm.repairTarget
+        val quote = vm.repairQuote
+        if (vm.buildTool == BuildTool.REPAIR && target != null && quote != null) {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text("修復這塊土地", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        StatPill(Badge.COIN, "${quote.coins}", "金幣")
+                        StatPill(Badge.DIAMOND, "${quote.diamonds}", "鑽石")
+                    }
+                    val enough = coins >= quote.coins && diamonds >= quote.diamonds
+                    if (!enough) HelpText("金幣或鑽石不夠", color = MaterialTheme.colorScheme.error)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        OutlinedButton(onClick = vm::cancelRepair, modifier = Modifier.weight(1f).heightIn(min = TouchTarget)) { Text("取消") }
+                        Button(
+                            onClick = { vm.confirmRepair() },
+                            enabled = enough,
+                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("confirm-repair"),
+                        ) { Text("確認修復") }
+                    }
+                }
+            }
+        }
         if (vm.buildTool == BuildTool.PLACE) {
             val collected = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
             // Only up to the next level is revealed; one "？" hints that more is coming.

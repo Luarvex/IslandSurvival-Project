@@ -155,6 +155,42 @@ object InstalledApps {
         "com.pinterest",
     )
 
+    /** Readable names for common apps, used when the app itself can't be looked up. */
+    private val KNOWN_NAMES = mapOf(
+        "com.instagram.android" to "Instagram",
+        "com.instagram.barcelona" to "Threads",
+        "com.facebook.katana" to "Facebook",
+        "com.facebook.orca" to "Messenger",
+        "com.zhiliaoapp.musically" to "TikTok",
+        "com.ss.android.ugc.trill" to "TikTok",
+        "com.google.android.youtube" to "YouTube",
+        "com.twitter.android" to "X",
+        "com.reddit.frontpage" to "Reddit",
+        "com.netflix.mediaclient" to "Netflix",
+        "tv.twitch.android.app" to "Twitch",
+        "com.dcard.freedom" to "Dcard",
+        "com.snapchat.android" to "Snapchat",
+        "com.pinterest" to "Pinterest",
+        "jp.naver.line.android" to "LINE",
+        "com.discord" to "Discord",
+        "com.whatsapp" to "WhatsApp",
+        "com.android.chrome" to "Chrome",
+    )
+
+    /**
+     * The name the user sees for an app, never the package name: the installed app's label,
+     * else a known name, else the last part of the package made readable ("youtube" → "Youtube").
+     */
+    fun labelOf(context: Context, packageName: String): String {
+        val pm = context.packageManager
+        val installed = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() }.getOrNull()
+        if (!installed.isNullOrBlank() && installed != packageName) return installed
+        KNOWN_NAMES[packageName]?.let { return it }
+        val part = packageName.split('.').lastOrNull { it.isNotBlank() && it !in setOf("android", "app", "mobile") }
+            ?: packageName.substringAfterLast('.')
+        return part.replaceFirstChar { it.uppercase() }
+    }
+
     fun load(context: Context): List<InstalledApp> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

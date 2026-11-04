@@ -13,6 +13,7 @@ import com.islandrebirth.app.domain.DayDigest
 import com.islandrebirth.app.domain.DriftLoot
 import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.HungerRules
+import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.Wildfire
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.StreakRules
@@ -517,8 +518,9 @@ class GameRepository(private val db: GameDatabase) {
         if (itemCount(item) <= 0) return@withTransaction ItemCheck.NONE_OWNED
         val next = when (item.kind) {
             ItemKind.HEAL -> {
-                if (p.hp >= EconomyRules.HP_MAX) return@withTransaction ItemCheck.HP_FULL
-                p.copy(hp = (p.hp + item.power).coerceAtMost(EconomyRules.HP_MAX))
+                val max = HpRules.max(Progression.levelFor(p.xp))
+                if (p.hp >= max) return@withTransaction ItemCheck.HP_FULL
+                p.copy(hp = (p.hp + item.power).coerceAtMost(max))
             }
             ItemKind.FOOD -> {
                 if (p.hunger.hunger <= 0) return@withTransaction ItemCheck.NOT_HUNGRY

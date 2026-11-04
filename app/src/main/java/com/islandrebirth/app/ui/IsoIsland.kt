@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.EconomyRules
+import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.PlacedBuilding
 import com.islandrebirth.app.domain.Terrain
@@ -134,6 +135,9 @@ fun IsoIslandView(
     buildings: List<PlacedBuilding>,
     hp: Int,
     mode: IsoMode,
+    maxHp: Int = EconomyRules.HP_MAX_START,
+    /** A tile picked for repair: outlined until it is repaired or cancelled. */
+    highlightTile: Tile? = null,
     frontier: Set<Tile>,
     modifier: Modifier = Modifier,
     highlightId: Long? = null,
@@ -248,7 +252,11 @@ fun IsoIslandView(
                     drawFlag(c, geo.w)
                 }
             }
-            drawHpEffects(geo, buildings, sorted, hp, t)
+            highlightTile?.let { h ->
+                val pulse = 0.55f + 0.45f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
+                drawDiamond(geo.center(h.x, h.y, geo.ownedElev), geo.w, Color(0xFFFFEB3B).copy(alpha = pulse), stroke = 3f / scale)
+            }
+            drawHpEffects(geo, buildings, sorted, hp, maxHp, t)
         }
         if (fire != null && fireP < 1f) {
             // The whole view glows orange while the island burns.
@@ -421,10 +429,10 @@ private fun DrawScope.drawFlag(c: Offset, w: Float) {
     }, Color(0xFFE53935))
 }
 
-private fun DrawScope.drawHpEffects(geo: IsoGeometry, buildings: List<PlacedBuilding>, tiles: List<WorldTile>, hp: Int, t: Float) {
+private fun DrawScope.drawHpEffects(geo: IsoGeometry, buildings: List<PlacedBuilding>, tiles: List<WorldTile>, hp: Int, maxHp: Int, t: Float) {
     val w = geo.w
     val hut = buildings.firstOrNull { it.type == BuildingType.HUT }
-    if (hp < EconomyRules.HP_SMOKE_BELOW && hut != null) {
+    if (HpRules.smoking(hp, maxHp) && hut != null) {
         val c = geo.center(hut.x, hut.y, geo.ownedElev)
         for (k in 0 until 3) {
             val phase = (t + k / 3f) % 1f
@@ -432,7 +440,7 @@ private fun DrawScope.drawHpEffects(geo: IsoGeometry, buildings: List<PlacedBuil
             drawRect(Color(0xFF9E9E9E), Offset(c.x + w * 0.15f + phase * w * 0.1f - s / 2, c.y - w * 0.8f - phase * w), Size(s, s), alpha = (1f - phase) * 0.8f)
         }
     }
-    if (hp < EconomyRules.HP_FIRE_BELOW) {
+    if (HpRules.onFire(hp, maxHp)) {
         tiles.filter { it.owned && !it.damaged }.filterIndexed { i, _ -> i % 17 == 5 }.take(3).forEachIndexed { i, tile ->
             val c = geo.center(tile.x, tile.y, geo.ownedElev)
             val flick = if (((t * 4 + i * 0.3f) % 1f) > 0.5f) 1f else 0f

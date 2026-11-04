@@ -81,8 +81,8 @@ class GameRepositoryTest {
         assertEquals(before.coins + 14 * 3, p.coins)
         assertEquals(14, p.focusMinutesToday)
         assertEquals(14 * 2, p.xp)
-        // Start 50 + 20 daily + 3 completion (14 min → 2, ×1.5 at HP 50) − 10 first violation.
-        assertEquals(50 + 20 + 3 - 10, p.hp)
+        // Start 50 + 20 daily + 2 completion − 10 first violation, capped at the Lv1 max of 50.
+        assertEquals(50, p.hp)
         assertTrue(repo.unsettledSessions().isEmpty())
     }
 
@@ -205,13 +205,13 @@ class GameRepositoryTest {
     @Test
     fun `potions, food and fertilizer are bought with coins and used from the bag`() = runBlocking {
         val dao = db.dao()
-        dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 2_000)) // Lv7
+        dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 2_000, hp = 10)) // Lv7
         assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs))
         assertEquals(1_000 - 60, repo.player.first().coins)
         assertEquals(1, repo.items.first()[ShopItem.POTION_SMALL])
         assertEquals(ItemCheck.LOCKED, repo.buyItem(ShopItem.POTION_LARGE, t0.wallMs))
         assertEquals(ItemCheck.OK, repo.useItem(ShopItem.POTION_SMALL, t0.wallMs))
-        assertEquals(EconomyRules.HP_START + 20, repo.player.first().hp)
+        assertEquals(30, repo.player.first().hp)
         assertEquals(ItemCheck.NONE_OWNED, repo.useItem(ShopItem.POTION_SMALL, t0.wallMs))
 
         // Burn the island, then a small fertilizer restores a 3×3 square.

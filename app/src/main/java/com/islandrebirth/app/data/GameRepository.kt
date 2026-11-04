@@ -299,19 +299,20 @@ class GameRepository(private val db: GameDatabase) {
         BuildResult(PlaceCheck.OK, dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs)))
     }
 
-    /** Diamonds it takes to repair ([x], [y]), by the building standing on it. */
-    suspend fun repairCost(x: Int, y: Int, nowMs: Long): Int {
+    /** What it takes to repair ([x], [y]), by the building standing on it. */
+    suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
         val p = dao.player()!!.toDomain()
         val on = dao.buildings().mapNotNull { it.toDomain() }.firstOrNull { it.x == x && it.y == y }
-        return IslandRules.repairDiamonds(on?.type, p.subscribed(nowMs))
+        return IslandRules.repairCost(on?.type, p.subscribed(nowMs))
     }
 
     suspend fun repair(x: Int, y: Int, nowMs: Long): PlaceCheck = db.withTransaction {
         val (p, b, d) = islandState()
-        val cost = IslandRules.repairDiamonds(b.firstOrNull { it.x == x && it.y == y }?.type, p.subscribed(nowMs))
-        val check = IslandRules.checkRepair(Tile(x, y), d, p.diamonds, cost)
+        val cost = IslandRules.repairCost(b.firstOrNull { it.x == x && it.y == y }?.type, p.subscribed(nowMs))
+        val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
-            spendDiamonds(p, cost, "REPAIR", nowMs)
+            spend(p, cost.coins, "REPAIR", nowMs)
+            spendDiamonds(dao.player()!!.toDomain(), cost.diamonds, "REPAIR", nowMs)
             dao.setTileDamaged(x, y, false)
         }
         check

@@ -76,24 +76,24 @@ class IslandRulesTest {
     @Test
     fun `repair requires a damaged tile and coins`() {
         val d = setOf(Tile(1, 1))
-        assertEquals(PlaceCheck.OK, IslandRules.checkRepair(Tile(1, 1), d, 5, 5))
-        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, IslandRules.checkRepair(Tile(1, 1), d, 4, 5))
-        assertEquals(PlaceCheck.NOT_DAMAGED, IslandRules.checkRepair(Tile(2, 2), d, 500, 5))
+        val bare = IslandRules.repairCost(null)
+        assertEquals(PlaceCheck.OK, IslandRules.checkRepair(Tile(1, 1), d, 10, 5, bare))
+        assertEquals(PlaceCheck.NOT_ENOUGH_COINS, IslandRules.checkRepair(Tile(1, 1), d, 9, 5, bare))
+        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, IslandRules.checkRepair(Tile(1, 1), d, 10, 4, bare))
+        assertEquals(PlaceCheck.NOT_DAMAGED, IslandRules.checkRepair(Tile(2, 2), d, 500, 500, bare))
     }
 
     @Test
-    fun `repair costs 5 to 20 diamonds depending on the building`() {
-        assertEquals(5, IslandRules.repairDiamonds(null))
-        assertEquals(6, IslandRules.repairDiamonds(BuildingType.PATH)) // Lv1
-        assertEquals(20, IslandRules.repairDiamonds(BuildingType.HEART_OF_ISLAND)) // Lv100
-        assertEquals(20, IslandRules.repairDiamonds(BuildingType.UNICORN)) // diamond building
-        assertEquals(10, IslandRules.repairDiamonds(BuildingType.HUT))
-        assertEquals(8, IslandRules.repairDiamonds(BuildingType.SHELL))
-        assertTrue(IslandRules.repairDiamonds(BuildingType.COTTAGE) in 7..19) // Lv10
-        assertEquals(10, IslandRules.repairDiamonds(BuildingType.UNICORN, subscribed = true)) // members half
-        assertEquals(3, IslandRules.repairDiamonds(null, subscribed = true))
-        val all = BuildingType.entries.map { IslandRules.repairDiamonds(it) } + IslandRules.repairDiamonds(null)
-        assertTrue(all.all { it in 5..20 })
+    fun `repair costs 10-50 coins plus 5-10 diamonds depending on the building`() {
+        assertEquals(IslandRules.RepairCost(10, 5), IslandRules.repairCost(null))
+        assertEquals(IslandRules.RepairCost(10, 5), IslandRules.repairCost(BuildingType.PATH)) // Lv1
+        assertEquals(IslandRules.RepairCost(50, 10), IslandRules.repairCost(BuildingType.HEART_OF_ISLAND)) // Lv100
+        assertEquals(IslandRules.RepairCost(50, 10), IslandRules.repairCost(BuildingType.UNICORN)) // diamond building
+        assertEquals(IslandRules.RepairCost(26, 7), IslandRules.repairCost(BuildingType.HUT))
+        assertEquals(IslandRules.RepairCost(25, 5), IslandRules.repairCost(BuildingType.UNICORN, subscribed = true)) // members half
+        val all = BuildingType.entries.map { IslandRules.repairCost(it) } + IslandRules.repairCost(null)
+        assertTrue(all.all { it.coins in 10..50 && it.diamonds in 5..10 })
+        assertTrue(IslandRules.repairCost(BuildingType.WORLD_TREE).coins > IslandRules.repairCost(BuildingType.PALM).coins)
     }
 
     @Test

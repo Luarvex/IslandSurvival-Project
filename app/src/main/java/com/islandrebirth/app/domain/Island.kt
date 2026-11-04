@@ -275,9 +275,11 @@ object IslandRules {
     const val SIZE = 5
     const val START_MIN = 2
     const val START_MAX = START_MIN + SIZE - 1
-    /** Repairing a scorched tile costs diamonds: 5 for bare land, up to 20 with a valuable building on it. */
+    /** Repairing a scorched tile costs coins and diamonds, more with a valuable building on it. */
+    const val REPAIR_MIN_COINS = 10
+    const val REPAIR_MAX_COINS = 50
     const val REPAIR_MIN_DIAMONDS = 5
-    const val REPAIR_MAX_DIAMONDS = 20
+    const val REPAIR_MAX_DIAMONDS = 10
     val HUT_START = Tile(4, 4)
 
     fun inBounds(x: Int, y: Int): Boolean = x in START_MIN..START_MAX && y in START_MIN..START_MAX
@@ -350,25 +352,35 @@ object IslandRules {
     /** Shop items refund half; collected and premium items go back to the collection instead. */
     fun removeRefund(type: BuildingType): Int = if (type.returnsToCollection) 0 else type.cost / 2
 
-    /**
-     * Diamonds to repair a tile, by what stands on it: bare 5; drift items and milestones 8;
-     * the hut 10; shop buildings 6 (Lv1) rising to 20 (Lv100); diamond buildings 20.
-     * Members pay half (rounded up).
-     */
-    fun repairDiamonds(building: BuildingType?, subscribed: Boolean = false): Int {
-        val full = when {
-            building == null -> REPAIR_MIN_DIAMONDS
-            building == BuildingType.HUT -> 10
-            building.premium -> REPAIR_MAX_DIAMONDS
-            !building.purchasable -> 8
-            else -> 6 + Math.round(14f * (building.unlockLevel - 1) / (Progression.MAX_LEVEL - 1))
-        }.coerceIn(REPAIR_MIN_DIAMONDS, REPAIR_MAX_DIAMONDS)
-        return if (subscribed) (full + 1) / 2 else full
+    data class RepairCost(val coins: Int, val diamonds: Int) {
+        override fun toString() = "$coins 金幣 + $diamonds 鑽石"
     }
 
-    fun checkRepair(tile: Tile, damaged: Set<Tile>, diamonds: Int, cost: Int): PlaceCheck = when {
+    /** 0 = bare land … 1 = the most valuable buildings. */
+    private fun repairValue(building: BuildingType?): Float = when {
+        building == null -> 0f
+        building.premium -> 1f
+        building == BuildingType.HUT -> 0.4f
+        !building.purchasable -> 0.2f // drift items, streak milestones
+        else -> (building.unlockLevel - 1f) / (Progression.MAX_LEVEL - 1)
+    }
+
+    /**
+     * Repairing a tile costs 10–50 coins plus 5–10 diamonds, by what stands on it: bare land is
+     * the cheapest (10 + 5), shop buildings rise with their unlock level, diamond buildings cost
+     * the most (50 + 10). Members pay half of each (rounded up).
+     */
+    fun repairCost(building: BuildingType?, subscribed: Boolean = false): RepairCost {
+        val v = repairValue(building).coerceIn(0f, 1f)
+        val coins = REPAIR_MIN_COINS + Math.round((REPAIR_MAX_COINS - REPAIR_MIN_COINS) * v)
+        val diamonds = REPAIR_MIN_DIAMONDS + Math.round((REPAIR_MAX_DIAMONDS - REPAIR_MIN_DIAMONDS) * v)
+        return if (subscribed) RepairCost((coins + 1) / 2, (diamonds + 1) / 2) else RepairCost(coins, diamonds)
+    }
+
+    fun checkRepair(tile: Tile, damaged: Set<Tile>, coins: Int, diamonds: Int, cost: RepairCost): PlaceCheck = when {
         tile !in damaged -> PlaceCheck.NOT_DAMAGED
-        diamonds < cost -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+        coins < cost.coins -> PlaceCheck.NOT_ENOUGH_COINS
+        diamonds < cost.diamonds -> PlaceCheck.NOT_ENOUGH_DIAMONDS
         else -> PlaceCheck.OK
     }
 

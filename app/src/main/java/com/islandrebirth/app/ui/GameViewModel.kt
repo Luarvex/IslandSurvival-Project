@@ -607,7 +607,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 BuildTool.REPAIR -> {
                     val cost = repo.repairCost(x, y, nowMs)
                     val check = repo.repair(x, y, nowMs)
-                    message = if (check == PlaceCheck.OK) "土地修復完成！花了 $cost 鑽石" else if (check == PlaceCheck.NOT_ENOUGH_DIAMONDS) "鑽石不足：修這塊要 $cost 鑽石" else check.message
+                    message = when (check) {
+                        PlaceCheck.OK -> "土地修復完成！花了 $cost"
+                        PlaceCheck.NOT_ENOUGH_COINS, PlaceCheck.NOT_ENOUGH_DIAMONDS -> "${check.message}：修這塊要 $cost"
+                        else -> check.message
+                    }
                 }
             }
         }

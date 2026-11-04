@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Sleep-mode settings and per-night state, readable instantly by the accessibility service. */
+/** Sleep-mode settings and per-night state, readable instantly by the overlay guard. */
 class SleepStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("sleep", Context.MODE_PRIVATE)
 

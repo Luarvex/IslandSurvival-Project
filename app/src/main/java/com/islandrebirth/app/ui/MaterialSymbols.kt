@@ -20,6 +20,11 @@ import androidx.compose.ui.unit.dp
  * multi-megabyte material-icons-extended artifact for a couple of dozen icons.
  */
 object MaterialSymbols {
+    val Backpack = icon(
+        "Backpack",
+        "M20,8v12c0,1.1 -0.9,2 -2,2H6c-1.1,0 -2,-0.9 -2,-2V8c0,-1.86 1.28,-3.41 3,-3.86V2h3v2h4V2h3v2.14" +
+            "C18.72,4.59 20,6.14 20,8zM6,12v2h10v2h2v-4H6z",
+    )
     val Landscape = icon("Landscape", "M14,6l-3.75,5 2.85,3.8 -1.6,1.2C9.81,13.75 7,10 7,10l-6,8h22L14,6z")
     val DateRange = icon(
         "DateRange",
@@ -167,6 +172,7 @@ enum class Glyph(val symbol: ImageVector) {
     PLUS(MaterialSymbols.Add),
     MINUS(MaterialSymbols.Remove),
     BAG(MaterialSymbols.Storefront),
+    BACKPACK(MaterialSymbols.Backpack),
     TARGET(MaterialSymbols.MyLocation),
     CARD(MaterialSymbols.CreditCard),
     WALLET(MaterialSymbols.Wallet),

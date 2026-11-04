@@ -91,7 +91,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                     step = 1,
                     glyph = Glyph.BELL,
                     title = "通知",
-                    body = "專注時間到的時候提醒你。這是孤島求生唯一會發的通知。",
+                    body = "專注時間到時提醒你。",
                     granted = vm.canNotify,
                     action = "允許通知",
                     tag = "perm-notify",
@@ -112,32 +112,22 @@ fun OnboardingScreen(vm: GameViewModel) {
                     step = 2,
                     glyph = Glyph.EYE,
                     title = "使用情況存取",
-                    body = "專注結束時，檢查封印的 App 有沒有被打開過。只看「哪個 App 在前景」和時間，不看內容。",
+                    body = "知道哪個 App 在前景，用來封印和檢查違規。不看內容。",
                     granted = vm.hasUsageAccess,
                     action = "前往設定",
                     tag = "perm-usage",
                 ) { context.startActivity(vm.usageSettingsIntent()) }
             }
             item(key = "blocker") {
-                // Skins such as ColorOS stop accessibility services: start with the overlay guard there.
-                val plan = vm.blockerPlan
-                val guardFirst = !plan.rom.accessibilityReliable
                 PermissionCard(
                     step = 3,
                     glyph = Glyph.SHIELD,
-                    title = if (guardFirst) "封鎖模式（懸浮窗守護）" else "封鎖模式（無障礙）",
-                    body = if (guardFirst) {
-                        "${plan.rom.label} 會攔截無障礙服務，所以改用懸浮窗守護：開啟「顯示在其他應用程式上層」，" +
-                            "加上上一步的使用情況存取。之後可以在設定頁完成背景執行等其他設定。"
-                    } else {
-                        "專注中打開封印的 App，會先看到封印畫面，由你決定要關掉還是暫停來用。"
-                    },
+                    title = "封印守護",
+                    body = "專注和睡覺時，打開封印的 App 會被封印畫面蓋住。",
                     granted = vm.blockerEnabled,
-                    action = if (guardFirst) "前往設定" else "了解並開啟",
+                    action = "開啟",
                     tag = "perm-blocker",
-                ) {
-                    if (guardFirst) vm.openBlockerStep(com.islandrebirth.app.domain.BlockerStep.OVERLAY) else showBlockerInfo = true
-                }
+                ) { showBlockerInfo = true }
             }
             item(key = "privacy") {
                 Row(
@@ -171,29 +161,7 @@ fun OnboardingScreen(vm: GameViewModel) {
     }
 
     if (showBlockerInfo) {
-        AlertDialog(
-            onDismissRequest = { showBlockerInfo = false },
-            title = { Text("開啟封鎖模式") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text("孤島求生會使用 Android 的「無障礙」權限：")
-                    Text("・只知道現在是哪個 App 在前景")
-                    Text("・不讀取螢幕內容、文字、訊息或密碼")
-                    Text("・只在專注進行中，在你選的 App 上蓋一層封印畫面")
-                    Text("・App 沒有網路權限，資料不會離開手機")
-                    HelpText("下一步會打開系統的無障礙設定，找到「孤島求生：專注封鎖」並開啟。若顯示「受限制的設定」，請到 App 資訊 → 右上角選單 → 允許受限制的設定。")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBlockerInfo = false
-                    context.startActivity(vm.blockerSettingsIntent())
-                }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("前往設定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBlockerInfo = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("先不要") }
-            },
-        )
+        GuardSetupDialog(vm) { showBlockerInfo = false }
     }
 }
 

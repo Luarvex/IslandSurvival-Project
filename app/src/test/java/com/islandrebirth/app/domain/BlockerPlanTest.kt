@@ -23,48 +23,23 @@ class BlockerPlanTest {
     }
 
     @Test
-    fun `on ColorOS the overlay guard always runs, even with the accessibility service on`() {
-        val none = BlockerPlanner.plan(BlockerMode.AUTO, RomFamily.COLOROS, BlockerGrants())
-        assertTrue(none.useGuard)
-        assertFalse(none.ready)
+    fun `sealing needs usage access and the overlay permission, nothing else`() {
+        assertFalse(BlockerPlanner.plan(RomFamily.STOCK, BlockerGrants()).ready)
+        assertFalse(BlockerPlanner.plan(RomFamily.STOCK, BlockerGrants(usageAccess = true)).ready)
+        assertFalse(BlockerPlanner.plan(RomFamily.STOCK, BlockerGrants(overlay = true)).ready)
+        assertTrue(BlockerPlanner.plan(RomFamily.COLOROS, BlockerGrants(usageAccess = true, overlay = true)).ready)
+    }
+
+    @Test
+    fun `strict skins also list the background step`() {
+        val coloros = BlockerPlanner.plan(RomFamily.COLOROS, BlockerGrants())
         assertEquals(
-            listOf(BlockerStep.USAGE_ACCESS, BlockerStep.OVERLAY, BlockerStep.BATTERY, BlockerStep.BACKGROUND, BlockerStep.ACCESSIBILITY),
-            none.steps.map { it.first },
+            listOf(BlockerStep.USAGE_ACCESS, BlockerStep.OVERLAY, BlockerStep.BATTERY, BlockerStep.BACKGROUND),
+            coloros.steps.map { it.first },
         )
-        // Accessibility on alone isn't trusted there… but it still counts as a working method.
-        val a11y = BlockerPlanner.plan(BlockerMode.AUTO, RomFamily.COLOROS, BlockerGrants(accessibility = true))
-        assertTrue(a11y.ready)
-        assertEquals(BlockerPlanner.GUARD_GRACE_MS, a11y.guardGraceMs) // the accessibility shield goes first
-        val guard = BlockerPlanner.plan(BlockerMode.AUTO, RomFamily.COLOROS, BlockerGrants(usageAccess = true, overlay = true))
-        assertTrue(guard.guardReady)
-        assertEquals(0L, guard.guardGraceMs)
-        assertEquals("懸浮窗守護", guard.summary)
-        val both = BlockerPlanner.plan(BlockerMode.AUTO, RomFamily.COLOROS, BlockerGrants(true, true, true))
-        assertEquals("無障礙服務＋懸浮窗守護（備援）", both.summary)
-    }
-
-    @Test
-    fun `on stock Android the accessibility service is the method and the guard is only a fallback`() {
-        val a11y = BlockerPlanner.plan(BlockerMode.AUTO, RomFamily.STOCK, BlockerGrants(accessibility = true, usageAccess = true, overlay = true))
-        assertTrue(a11y.ready)
-        assertFalse(a11y.useGuard) // no second shield where the service works
-        val fallback = BlockerPlanner.plan(BlockerMode.AUTO, RomFamily.STOCK, BlockerGrants(usageAccess = true, overlay = true))
-        assertTrue(fallback.useGuard)
-        assertTrue(fallback.ready)
-        assertFalse(BlockerPlanner.plan(BlockerMode.AUTO, RomFamily.STOCK, BlockerGrants(usageAccess = true)).ready)
-    }
-
-    @Test
-    fun `a chosen method is used as chosen`() {
-        val onlyA11y = BlockerPlanner.plan(BlockerMode.ACCESSIBILITY, RomFamily.COLOROS, BlockerGrants(usageAccess = true, overlay = true))
-        assertFalse(onlyA11y.useGuard)
-        assertFalse(onlyA11y.ready)
-        val onlyGuard = BlockerPlanner.plan(BlockerMode.OVERLAY, RomFamily.STOCK, BlockerGrants(accessibility = true))
-        assertFalse(onlyGuard.useAccessibility)
-        assertFalse(onlyGuard.ready) // needs usage access and the overlay permission
-        assertTrue(BlockerPlanner.plan(BlockerMode.OVERLAY, RomFamily.STOCK, BlockerGrants(usageAccess = true, overlay = true)).ready)
-        assertEquals(BlockerMode.AUTO, BlockerMode.fromName(null))
-        assertEquals(BlockerMode.OVERLAY, BlockerMode.fromName("OVERLAY"))
-        assertEquals(BlockerMode.AUTO, BlockerMode.fromName("nonsense"))
+        assertEquals(listOf(true, true, false, false), coloros.steps.map { it.second })
+        val stock = BlockerPlanner.plan(RomFamily.STOCK, BlockerGrants())
+        assertEquals(listOf(BlockerStep.USAGE_ACCESS, BlockerStep.OVERLAY, BlockerStep.BATTERY), stock.steps.map { it.first })
+        assertEquals(null, stock.granted(BlockerStep.BACKGROUND))
     }
 }

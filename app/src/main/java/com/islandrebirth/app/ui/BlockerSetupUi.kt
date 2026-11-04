@@ -2,57 +2,35 @@ package com.islandrebirth.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.islandrebirth.app.domain.BlockerMode
 import com.islandrebirth.app.domain.BlockerStep
 
 private fun glyphFor(step: BlockerStep): Glyph = when (step) {
-    BlockerStep.ACCESSIBILITY -> Glyph.SHIELD
     BlockerStep.USAGE_ACCESS -> Glyph.EYE
-    BlockerStep.OVERLAY -> Glyph.PHONE
+    BlockerStep.OVERLAY -> Glyph.SHIELD
     BlockerStep.BATTERY -> Glyph.HOURGLASS
     BlockerStep.BACKGROUND -> Glyph.GEAR
 }
 
-/**
- * How sealing works on this phone: the detected system, the method (automatic, accessibility
- * service, or overlay guard), what is in use now, and each permission still to switch on.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** What sealing needs on this phone: each permission, its state, and a button to its settings page. */
 @Composable
 fun BlockerSetupContent(vm: GameViewModel) {
     val plan = vm.blockerPlan
     val game = LocalGameTokens.current
     val error = MaterialTheme.colorScheme.error
-    Column(Modifier.fillMaxWidth().testTag("blocker-setup"), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text("這支手機：${plan.rom.label}", style = MaterialTheme.typography.titleSmall)
-        if (!plan.rom.accessibilityReliable) {
-            HelpText("這個系統可能會攔截無障礙服務，讓封印失效。自動模式會同時開啟「懸浮窗守護」當備援，請完成下面的設定。")
-        }
-        Text("封鎖方式", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            BlockerMode.entries.forEach { m ->
-                ToggleButton(
-                    checked = plan.mode == m,
-                    onCheckedChange = { vm.setBlockerMode(m) },
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("blocker-mode-${m.name}"),
-                ) { Text(m.label) }
-            }
-        }
-        HelpText(plan.mode.description)
+    Column(Modifier.fillMaxWidth().testTag("blocker-setup"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         ListRow(
-            title = "目前封印方式：${plan.summary}",
+            title = if (plan.ready) "封印守護：已可使用" else "封印守護：還差前兩項",
+            supporting = plan.rom.label,
             glyph = Glyph.SHIELD,
             glyphTint = if (plan.ready) game.success else error,
             modifier = Modifier.testTag("blocker-summary"),
@@ -65,7 +43,7 @@ fun BlockerSetupContent(vm: GameViewModel) {
                 supporting = when {
                     step == BlockerStep.BACKGROUND -> plan.rom.backgroundTip
                     granted == true -> "已開啟"
-                    else -> "未開啟：${step.why}"
+                    else -> step.why
                 },
                 glyph = glyphFor(step),
                 glyphTint = when (granted) {
@@ -77,9 +55,27 @@ fun BlockerSetupContent(vm: GameViewModel) {
                     TextButton(
                         onClick = { vm.openBlockerStep(step) },
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("blocker-step-${step.name}"),
-                    ) { Text(if (granted == true) "管理" else "前往設定") }
+                    ) { Text(if (granted == true) "管理" else "開啟") }
                 },
             )
         }
     }
+}
+
+/** Explains the guard in a few lines and lists its settings; used by the focus tab and onboarding. */
+@Composable
+fun GuardSetupDialog(vm: GameViewModel, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("開啟封印守護") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                HelpText("專注和睡覺時，打開封印的 App 會被封印畫面蓋住。只知道哪個 App 在前景，不讀內容。")
+                BlockerSetupContent(vm)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget).testTag("guard-dialog-done")) { Text("完成") }
+        },
+    )
 }

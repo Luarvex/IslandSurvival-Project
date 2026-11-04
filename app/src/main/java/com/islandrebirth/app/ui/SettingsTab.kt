@@ -116,18 +116,13 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.testTag("sleep-switch"),
                     )
                 }
-                HelpText("睡眠時間內打開任何 App 都會被擋下（電話、鬧鐘、桌面和設定可以用）。整晚沒開 App，隔天簽到領金幣；中途開了也不扣分。需要開啟「封鎖模式」的無障礙服務。")
+                HelpText("睡眠時間擋下所有 App（電話、鬧鐘、桌面、設定除外）。整晚沒開，隔天領金幣。")
                 SleepTimeRow("睡覺", vm.sleepStart, onMinus = { vm.adjustSleep(true, -30) }, onPlus = { vm.adjustSleep(true, 30) })
                 SleepTimeRow("起床", vm.sleepEnd, onMinus = { vm.adjustSleep(false, -30) }, onPlus = { vm.adjustSleep(false, 30) })
                 val hours = com.islandrebirth.app.domain.SleepRules.durationMinutes(vm.sleepStart, vm.sleepEnd) / 60.0
-                Text(
-                    "共 ${"%.1f".format(hours)} 小時・整晚不開 App 隔天可以領金幣，睡得越久、連續越多晚，獎勵越多",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text("共 ${"%.1f".format(hours)} 小時", style = MaterialTheme.typography.bodyMedium)
                 if (vm.sleepEnabled && !vm.blockerEnabled) {
-                    HelpText("封鎖模式還沒開啟，睡眠模式擋不了 App。請到下方開啟。", color = error)
-                } else if (vm.sleepEnabled && !vm.blockerPlan.accessibilityReady) {
-                    HelpText("懸浮窗守護只在專注時執行；睡眠模式要靠無障礙服務才擋得住 App。", color = error)
+                    HelpText("封印守護還沒設定好，到下方開啟", color = error)
                 }
             }
         }
@@ -135,7 +130,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         item(key = "diamonds") {
             AppCard {
                 SectionTitle("商店") { StatPill(Badge.DIAMOND, "${player?.diamonds ?: 0}", "鑽石") }
-                HelpText("道具、建築、鑽石建築、鑽石方案和島主月卡。測試版付款用確認視窗代替，不會扣款。")
                 Button(
                     onClick = { vm.openShop() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("open-diamond-shop"),
@@ -164,20 +158,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             AppCard {
                 SectionTitle("封鎖與監測")
                 BlockerSetupContent(vm)
-                if (vm.blockerPlan.steps.none { it.first == com.islandrebirth.app.domain.BlockerStep.USAGE_ACCESS }) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ListRow(
-                        title = "使用情況存取",
-                        supporting = if (vm.hasUsageAccess) "已授權：沒開封鎖時用來檢查違規" else "未授權：不偵測、不扣 HP",
-                        glyph = Glyph.EYE,
-                        glyphTint = if (vm.hasUsageAccess) success else MaterialTheme.colorScheme.onSurfaceVariant,
-                        trailing = {
-                            TextButton(onClick = { context.startActivity(vm.usageSettingsIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
-                                Text(if (vm.hasUsageAccess) "管理" else "開啟")
-                            }
-                        },
-                    )
-                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ListRow(
                     title = "完成提醒通知",
@@ -203,19 +183,13 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         TextButton(onClick = { vm.route = Route.AppPicker(Tab.SETTINGS) }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("選擇") }
                     },
                 )
-                HelpText("Android 13 以上若開關按不下去，到 App 資訊 → 右上角選單 → 允許受限制的設定。")
-                TextButton(onClick = { context.startActivity(vm.appInfoIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
-                    Text("打開孤島求生的 App 資訊")
-                }
             }
         }
 
         item(key = "privacy") {
             AppCard {
                 SectionTitle("隱私")
-                HelpText("這個 App 沒有網路權限，所有資料只存在你的手機。")
-                HelpText("封鎖模式與使用情況存取只知道「哪個 App 在前景」與時間，不讀取內容、訊息、密碼或畫面。")
-                HelpText("解除安裝，或使用下方的「清除所有資料」即可刪除全部資料。")
+                HelpText("沒有網路權限，資料只存在手機。封印守護只知道哪個 App 在前景，不讀畫面內容。")
             }
         }
 

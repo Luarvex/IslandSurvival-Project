@@ -16,7 +16,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
@@ -25,7 +24,6 @@ import com.islandrebirth.app.MainActivity
 import com.islandrebirth.app.R
 import com.islandrebirth.app.domain.BlockPolicy
 import com.islandrebirth.app.domain.BlockerGrants
-import com.islandrebirth.app.domain.BlockerMode
 import com.islandrebirth.app.domain.BlockerPlan
 import com.islandrebirth.app.domain.BlockerPlanner
 import com.islandrebirth.app.domain.BlockerStep
@@ -60,14 +58,6 @@ object DeviceInfo {
     }.getOrDefault("")
 }
 
-/** The blocking method chosen in settings. */
-class BlockerPrefs(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("blocker", Context.MODE_PRIVATE)
-    var mode: BlockerMode
-        get() = BlockerMode.fromName(prefs.getString("mode", null))
-        set(v) = prefs.edit().putString("mode", v.name).apply()
-}
-
 object BlockerSetup {
     fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
 
@@ -75,13 +65,15 @@ object BlockerSetup {
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
     fun grants(context: Context) = BlockerGrants(
-        accessibility = BlockerStatus.isEnabled(context),
         usageAccess = UsageAccess(context).hasAccess(),
         overlay = canDrawOverlays(context),
         batteryUnrestricted = batteryUnrestricted(context),
     )
 
-    fun plan(context: Context): BlockerPlan = BlockerPlanner.plan(BlockerPrefs(context).mode, DeviceInfo.rom, grants(context))
+    fun plan(context: Context): BlockerPlan = BlockerPlanner.plan(DeviceInfo.rom, grants(context))
+
+    fun appInfoIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri(context)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun appUri(context: Context) = Uri.fromParts("package", context.packageName, null)
 
@@ -90,7 +82,6 @@ object BlockerSetup {
     fun open(context: Context, step: BlockerStep) {
         val pkg = context.packageName
         val tries: List<Intent> = when (step) {
-            BlockerStep.ACCESSIBILITY -> listOf(BlockerStatus.settingsIntent())
             BlockerStep.USAGE_ACCESS -> listOf(
                 Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, appUri(context)),
                 Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
@@ -105,7 +96,7 @@ object BlockerSetup {
                 Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
             )
             BlockerStep.BACKGROUND -> backgroundPages(pkg)
-        } + BlockerStatus.appInfoIntent(context)
+        } + appInfoIntent(context)
         for (intent in tries) {
             val ok = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
             if (ok) return
@@ -184,15 +175,22 @@ class ForegroundTracker(context: Context) {
     }
 }
 
-/** Starts or stops the overlay guard to match the session and the chosen method. */
+/**
+ * Starts or stops the overlay guard. It runs while a focus session is on, and keeps running on
+ * standby while sleep mode is enabled so it can seal apps at bedtime without being started from
+ * the background (which Android refuses). Called when a session starts or ends, when sleep mode
+ * or a permission changes, and after the phone boots.
+ */
 object FocusGuard {
-    fun shouldRun(context: Context): Boolean = BlockerSetup.plan(context).guardReady
+    fun wanted(context: Context): Boolean {
+        if (!BlockerSetup.plan(context).ready) return false
+        val focus = BlockPolicy.remainingMs(BlockStateStore(context).read(), AndroidTimeSource(context).now()) > 0
+        return focus || SleepStore(context).enabled
+    }
 
-    fun sync(context: Context, sessionActive: Boolean) {
+    fun sync(context: Context) {
         val intent = Intent(context, FocusGuardService::class.java)
-        if (sessionActive && shouldRun(context)) {
-            // Started from the app (in front) when a session begins; a start from the background
-            // can be refused, in which case the accessibility shield is all there is.
+        if (wanted(context)) {
             runCatching { androidx.core.content.ContextCompat.startForegroundService(context, intent) }
         } else {
             runCatching { context.stopService(intent) }
@@ -200,31 +198,39 @@ object FocusGuard {
     }
 }
 
+/** Restarts the guard after a reboot or an app update when sleep mode or a session needs it. */
+class GuardBootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        FocusGuard.sync(context)
+    }
+}
+
 /**
- * The overlay guard: during a focus session, looks at the foreground app twice a second and
- * draws the shield (as a "display over other apps" window) over a sealed one. It is the
- * fallback for skins that stop or intercept accessibility services, such as ColorOS.
+ * The overlay guard: looks at the foreground app twice a second while a focus session or the
+ * sleep hours are on, and draws the shield (a "display over other apps" window) over a sealed
+ * app. Outside those times it waits, checking once every half minute whether bedtime has come.
  */
 class FocusGuardService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { BlockStateStore(this) }
     private val time by lazy { AndroidTimeSource(this) }
     private val tracker by lazy { ForegroundTracker(this) }
-    private val overlay by lazy {
+    internal val overlay by lazy {
         ShieldOverlay(this, scope, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
             runCatching {
                 startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
     }
-    private var pendingPkg: String? = null
-    private var pendingSince = 0L
     private var started = false
+    private var shownState: GuardState? = null
+
+    private enum class GuardState { FOCUS, SLEEP, STANDBY }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startInForeground()
+        startInForeground(currentState())
         if (!started) {
             started = true
             scope.launch { watch() }
@@ -232,74 +238,96 @@ class FocusGuardService : Service() {
         return START_STICKY
     }
 
-    private fun startInForeground() {
+    private fun currentState(): GuardState {
+        val focus = BlockPolicy.remainingMs(store.read(), time.now()) > 0
+        return when {
+            focus -> GuardState.FOCUS
+            SleepMode.asleepNow(SleepStore(this)) -> GuardState.SLEEP
+            else -> GuardState.STANDBY
+        }
+    }
+
+    private fun notification(state: GuardState): Notification {
         createChannel(this)
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val sleep = SleepStore(this)
+        val window = "${com.islandrebirth.app.domain.SleepRules.format(sleep.startMin)}–${com.islandrebirth.app.domain.SleepRules.format(sleep.endMin)}"
+        val (title, text) = when (state) {
+            GuardState.FOCUS -> "專注中：封印守護開啟" to "打開封印的 App 會看到封印畫面"
+            GuardState.SLEEP -> "睡眠時間：封印守護開啟" to "好好休息，明天起床再用手機"
+            GuardState.STANDBY -> "睡眠模式待命中" to "$window 會封鎖 App"
+        }
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("專注中：封印守護開啟")
-            .setContentText("打開封印的 App 會看到封印畫面")
+            .setContentTitle(title)
+            .setContentText(text)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(open)
             .build()
+    }
+
+    private fun startInForeground(state: GuardState) {
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type) }
+        runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(state), type) }
+            .onSuccess { shownState = state }
             .onFailure { stopSelf() }
     }
 
     private suspend fun watch() {
         while (scope.isActive) {
-            val st = store.read()
-            val now = time.now()
-            // Keep running through pauses; stop once the session is over.
-            if (BlockPolicy.remainingMs(st, now) <= 0) break
+            if (!FocusGuard.wanted(this)) break
+            val state = currentState()
+            if (state != shownState) {
+                runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state)) }
+                shownState = state
+            }
+            if (state == GuardState.STANDBY) {
+                overlay.hide()
+                delay(STANDBY_POLL_MS)
+                continue
+            }
             val fg = withContext(Dispatchers.Default) { tracker.poll() }
-            handle(fg, now)
+            onForeground(fg)
             delay(POLL_MS)
         }
         overlay.hide()
         stopSelf()
     }
 
-    private fun handle(fg: String?, now: com.islandrebirth.app.domain.TimeReading) {
-        if (fg == null) return
+    /** Decides the shield for the app now in front (also called directly by tests). */
+    internal fun onForeground(fg: String?) {
+        if (fg == null || isTransient(fg)) return
         if (fg == packageName) {
             overlay.hide()
-            pendingPkg = null
             return
         }
         val st = store.read()
-        val sleep = SleepStore(this)
-        val wantSleep = SleepMode.shouldBlock(this, sleep, fg)
+        val now = time.now()
+        val wantSleep = SleepMode.shouldBlock(this, SleepStore(this), fg)
         val wantFocus = BlockPolicy.shouldBlock(st, fg, null, packageName, now)
         if (!wantSleep && !wantFocus) {
-            pendingPkg = null
             overlay.hide()
             return
         }
         if (overlay.isShowing && overlay.shownFor == fg) return
-        if (ShieldOverlay.othersShowing(overlay)) {
-            pendingPkg = null // the accessibility shield already covers it
-            return
-        }
-        val grace = BlockerSetup.plan(this).guardGraceMs
-        val t = SystemClock.elapsedRealtime()
-        if (pendingPkg != fg) {
-            pendingPkg = fg
-            pendingSince = t
-        }
-        if (t - pendingSince < grace) return
         if (wantSleep) {
             overlay.showSleep(fg)
         } else {
             BlockLog.blocked(applicationContext, scope, st!!.sessionId, fg, now.wallMs)
             overlay.show(fg)
         }
+    }
+
+    /** The notification shade and keyboards don't mean the sealed app has left. */
+    private fun isTransient(pkg: String): Boolean {
+        if (pkg == "com.android.systemui") return true
+        val ime = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        return ime != null && ime.substringBefore('/') == pkg
     }
 
     override fun onDestroy() {
@@ -312,11 +340,12 @@ class FocusGuardService : Service() {
         const val CHANNEL_ID = "guard"
         private const val NOTIFICATION_ID = 1101
         const val POLL_MS = 500L
+        const val STANDBY_POLL_MS = 30_000L
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "封印守護", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "懸浮窗守護執行中（只在專注時出現）"
+                    description = "專注時與睡眠模式開啟時的封印守護"
                     setShowBadge(false)
                 },
             )

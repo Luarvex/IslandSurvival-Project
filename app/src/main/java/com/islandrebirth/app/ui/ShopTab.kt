@@ -190,7 +190,7 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             if (list.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { HelpText("這個分類目前沒有買得起的建築。") }
+                item(span = { GridItemSpan(maxLineSpan) }) { HelpText("沒有買得起的建築") }
             }
             items(list, key = { it.name }) { t ->
                 BuildingCard(t, level, p, owned = (inventory[t] ?: 0) + (placed[t] ?: 0)) { vm.detailBuilding = t }
@@ -462,7 +462,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            HelpText("道具用金幣購買，買了放進背包（島嶼畫面的「背包」按鈕）。" + if (member) "會員享折扣。" else "")
+            if (member) HelpText("會員享折扣")
         }
         items(ShopItem.entries, key = { it.name }) { item ->
             val locked = level < item.unlockLevel
@@ -545,7 +545,6 @@ private fun DiamondsSection(vm: GameViewModel) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = Spacing.md)) {
                 SectionTitle("金幣")
-                HelpText("適合想多蓋一點的時候。")
             }
         }
         items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack) { vm.requestPurchase(Purchase.Coins(pack)) } }

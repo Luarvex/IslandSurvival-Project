@@ -1,17 +1,13 @@
 package com.islandrebirth.app.platform
 
-import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
-import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Persists the [BlockState] so the accessibility service can read it instantly. */
+/** Persists the [BlockState] so the overlay guard can read it instantly. */
 class BlockStateStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("block_state", Context.MODE_PRIVATE)
 
@@ -97,7 +93,7 @@ object FocusSync {
         }
         val state = BlockState.from(session, blocked, now)
         BlockStateStore(context).write(state)
-        FocusGuard.sync(context, state != null)
+        FocusGuard.sync(context)
     }
 
     /** Pause requested from the shield. Returns false when no pause is left. */
@@ -117,23 +113,6 @@ object FocusSync {
         val left = if (FocusEngine.canPause(s)) FocusRules.MAX_PAUSES - s.pauseCount else 0
         left to FocusEngine.pauseBudgetLeftMs(s)
     }
-}
-
-object BlockerStatus {
-    fun isEnabled(context: Context): Boolean {
-        val enabled = Settings.Secure.getString(
-            context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: return false
-        val me = ComponentName(context, AppBlockerService::class.java)
-        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
-    }
-
-    fun settingsIntent(): Intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    /** App info page, where Android 13+ hides "Allow restricted settings" for sideloaded apps. */
-    fun appInfoIntent(context: Context): Intent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
 
 /** Minimal lifecycle so a ComposeView can live in a window owned by a service. */
@@ -156,22 +135,20 @@ private class OverlayOwner : SavedStateRegistryOwner {
 }
 
 /**
- * Full-screen shield drawn over a sealed app. It never closes the app by itself.
- *
- * The accessibility service draws it as TYPE_ACCESSIBILITY_OVERLAY (no extra permission); the
- * overlay guard ([FocusGuardService]) draws it as TYPE_APPLICATION_OVERLAY, which needs the
- * "display over other apps" permission. [goHome] leaves the sealed app the way each one can.
+ * Full-screen shield drawn over a sealed app by the overlay guard ([FocusGuardService]) as a
+ * TYPE_APPLICATION_OVERLAY window ("display over other apps"). It never closes the app by itself;
+ * [goHome] opens the home screen.
  */
 class ShieldOverlay(
     private val service: Context,
     private val scope: CoroutineScope,
-    private val windowType: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    private val windowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
     private val goHome: () -> Unit,
 ) {
     companion object {
         private val showing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<ShieldOverlay, Boolean>())
 
-        /** Some other shield (the accessibility one, or the guard's) is on screen right now. */
+        /** Some other shield is on screen right now. */
         fun othersShowing(me: ShieldOverlay): Boolean = showing.any { it !== me }
     }
 
@@ -347,85 +324,6 @@ class ShieldOverlay(
                 }
             }
         }
-    }
-}
-
-/**
- * Shields sealed apps while a focus session is running.
- *
- * Listens only to TYPE_WINDOW_STATE_CHANGED and reads only the package/class name of the
- * window that came to the front (canRetrieveWindowContent=false): no screen content is read.
- */
-class AppBlockerService : AccessibilityService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val store by lazy { BlockStateStore(this) }
-    private val time by lazy { AndroidTimeSource(this) }
-    internal val overlay by lazy { ShieldOverlay(this, scope) { performGlobalAction(GLOBAL_ACTION_HOME) } }
-
-    companion object {
-        /** The system has this service bound right now (ColorOS and others may silently unbind it). */
-        @Volatile var connected = false
-            private set
-    }
-
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        connected = true
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString() ?: return
-        val cls = event.className?.toString()
-
-        if (pkg == packageName) {
-            // Our own activity came to the front → drop the shield. Events from the
-            // shield's own views (not activities) are ignored.
-            if (cls != null && cls.startsWith("$packageName.")) overlay.hide()
-            return
-        }
-        if (isTransientSystemWindow(pkg)) return
-
-        // Sleep mode first: during the sleep hours every app (except phone, clock, home, settings) is shielded.
-        val sleep = SleepStore(this)
-        if (SleepMode.shouldBlock(this, sleep, pkg)) {
-            overlay.showSleep(pkg)
-            return
-        }
-
-        val state = store.read()
-        val now = time.now()
-        if (BlockPolicy.shouldBlock(state, pkg, cls, packageName, now)) {
-            if (overlay.shownFor != pkg) logBlocked(state!!.sessionId, pkg, now.wallMs)
-            overlay.show(pkg)
-        } else if (cls == null || !cls.contains("Toast")) {
-            // Another (non-sealed) app is in front now.
-            overlay.hide()
-        }
-    }
-
-    /** Notification shade, keyboards and similar don't mean the sealed app has left. */
-    private fun isTransientSystemWindow(pkg: String): Boolean {
-        if (pkg == "com.android.systemui") return true
-        val ime = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-        return ime != null && ime.substringBefore('/') == pkg
-    }
-
-    private fun logBlocked(sessionId: Long, pkg: String, atMs: Long) = BlockLog.blocked(applicationContext, scope, sessionId, pkg, atMs)
-
-    override fun onInterrupt() = Unit
-
-    override fun onUnbind(intent: Intent?): Boolean {
-        connected = false
-        overlay.hide()
-        return super.onUnbind(intent)
-    }
-
-    override fun onDestroy() {
-        connected = false
-        overlay.hide()
-        scope.cancel()
-        super.onDestroy()
     }
 }
 

@@ -104,7 +104,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 AppCard {
                     SectionTitle("封印的 App（${blocked.size}）")
                     HelpText(
-                        if (blocked.isEmpty()) "還沒有選擇。可以只計時，但不會封鎖或偵測。"
+                        if (blocked.isEmpty()) "還沒有選擇"
                         else blocked.joinToString("、") { it.label },
                         color = if (blocked.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
@@ -118,20 +118,16 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             item(key = "block") {
                 AppCard {
                     ListRow(
-                        title = if (vm.blockerEnabled) "封鎖模式：已開啟" else "封鎖模式：未開啟",
-                        supporting = if (vm.blockerEnabled) "${vm.blockerPlan.summary}：專注中打開封印的 App 會看到封印畫面"
-                        else if (!vm.blockerPlan.rom.accessibilityReliable) "${vm.blockerPlan.rom.label} 可能會攔截無障礙服務，請設定懸浮窗守護"
-                        else "沒開啟時封印的 App 仍打得開，只會在結束時檢查",
+                        title = if (vm.blockerEnabled) "封印守護：已開啟" else "封印守護：未開啟",
+                        supporting = if (vm.blockerEnabled) null else "沒開啟時封印的 App 仍打得開",
                         glyph = Glyph.SHIELD,
                         glyphTint = if (vm.blockerEnabled) LocalGameTokens.current.success else MaterialTheme.colorScheme.error,
                     )
                     if (!vm.blockerEnabled) {
-                        // Skins that stop accessibility services need the overlay guard: set it up in settings.
-                        val guardFirst = !vm.blockerPlan.rom.accessibilityReliable || vm.blockerPlan.mode == com.islandrebirth.app.domain.BlockerMode.OVERLAY
                         Button(
-                            onClick = { if (guardFirst) vm.selectTab(Tab.SETTINGS) else showBlockerInfo = true },
+                            onClick = { showBlockerInfo = true },
                             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("btn-blocker-setup"),
-                        ) { Text(if (guardFirst) "設定封鎖方式" else "開啟封鎖模式") }
+                        ) { Text("開啟封印守護") }
                     }
                     if (!vm.canNotify) {
                         ListRow(
@@ -168,12 +164,10 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     }
                     AnimatedVisibility(showRules) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            HelpText("完成專注可以得到 XP 和金幣，也會回復 HP。專注越久獎勵越多，HP 越低回復越多。")
-                            HelpText("每天第一次完成會額外回復 HP；達成今日目標可以開寶箱。完成任一每日任務就能延續連續天數。")
-                            HelpText("飢餓：沒在專注時會慢慢變餓，專注可以餵飽島嶼。太餓會開始扣 HP，等級越高越耐餓。")
-                            HelpText("暫停：每場可以暫停幾次，時間用完會自動繼續。")
-                            HelpText("沒開封鎖模式時，使用封印的 App 太久算違規，會扣 HP，同一場違規越多扣越重。")
-                            HelpText("放棄：剩下的時間越多，扣的 HP 和金幣越多，已專注的時間只給部分 XP。緊急退出不扣分也不給獎勵，每天有次數限制。")
+                            HelpText("完成：得到 XP、金幣，回復 HP；越久越多。")
+                            HelpText("每日任務做完一個，連續天數 +1；達成今日目標開寶箱。")
+                            HelpText("飢餓：不專注會變餓，太餓扣 HP；專注能餵飽。")
+                            HelpText("放棄：剩越多扣越多；緊急退出不扣分也沒獎勵。")
                         }
                     }
                 }
@@ -195,29 +189,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     }
 
     if (showBlockerInfo) {
-        AlertDialog(
-            onDismissRequest = { showBlockerInfo = false },
-            title = { Text("開啟封鎖模式") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text("孤島求生會使用 Android 的「無障礙」權限：")
-                    Text("・只知道現在是哪個 App 在前景")
-                    Text("・不讀取螢幕內容、文字、訊息或密碼")
-                    Text("・只在專注進行中，在你選的 App 上蓋一層封印畫面")
-                    Text("・App 沒有網路權限，資料不會離開手機")
-                    HelpText("下一步會打開系統的無障礙設定，找到「孤島求生：專注封鎖」並開啟。若顯示「受限制的設定」，請到 App 資訊 → 右上角選單 → 允許受限制的設定。")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBlockerInfo = false
-                    context.startActivity(vm.blockerSettingsIntent())
-                }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("前往設定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBlockerInfo = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("先不要") }
-            },
-        )
+        GuardSetupDialog(vm) { showBlockerInfo = false }
     }
 }
 

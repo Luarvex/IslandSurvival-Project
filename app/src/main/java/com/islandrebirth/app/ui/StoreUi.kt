@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandrebirth.app.domain.AdReward
+import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.DiamondPack
 import com.islandrebirth.app.domain.DiamondShop
@@ -147,47 +148,56 @@ fun StoreDialogs(vm: GameViewModel) {
 
 // ---- Bag and fertilizer (island tab) -------------------------------------------------------
 
+/**
+ * The 背包 tab (0.22.0, in the bottom bar where 專注 used to be): items to use, and buildings
+ * waiting to be placed on the island.
+ */
 @Composable
-fun BagSheetContent(vm: GameViewModel) {
+fun BagTab(vm: GameViewModel) {
     val items by vm.items.collectAsStateWithLifecycle()
+    val inventory by vm.inventory.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     val p = player ?: return
     val owned = ShopItem.entries.filter { it.stored && (items[it] ?: 0) > 0 }
-    SectionTitle("背包") {
-        StatPill(Badge.TICKET, "${p.streak.restTickets}", "休息券")
-    }
+    val buildings = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
     val nowMs = System.currentTimeMillis()
-    if (p.restUntilMs > nowMs) {
-        HelpText("不會飢餓：到 ${formatTime(p.restUntilMs)} 為止", color = MaterialTheme.colorScheme.primary)
-    }
     val active = p.buffs.filterValues { it.active(nowMs) }
-    if (active.isNotEmpty()) {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag("active-buffs")) {
-            Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("生效中的 Buff", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                active.forEach { (type, st) ->
-                    val left = if (st.charges > 0) "剩 ${st.charges} 次" else "到 ${formatTime(st.untilMs)}"
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShopItem.entries.firstOrNull { it.buff == type }?.let {
-                            BadgeIcon(itemBadge(it), contentDescription = null, size = IconSize.md)
-                            Spacer(Modifier.width(Spacing.sm))
+    LazyColumn(
+        Modifier.fillMaxSize().testTag("bag-tab"),
+        contentPadding = PaddingValues(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        item(key = "title") {
+            SectionTitle("背包") { StatPill(Badge.TICKET, "${p.streak.restTickets}", "休息券") }
+        }
+        if (p.restUntilMs > nowMs) {
+            item(key = "rest-on") { HelpText("不會飢餓：到 ${formatTime(p.restUntilMs)}", color = MaterialTheme.colorScheme.primary) }
+        }
+        if (active.isNotEmpty()) {
+            item(key = "buffs") {
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag("active-buffs")) {
+                    Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("生效中", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        active.forEach { (type, st) ->
+                            val left = if (st.charges > 0) "剩 ${st.charges} 次" else "到 ${formatTime(st.untilMs)}"
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ShopItem.entries.firstOrNull { it.buff == type }?.let {
+                                    BadgeIcon(itemBadge(it), contentDescription = null, size = IconSize.md)
+                                    Spacer(Modifier.width(Spacing.sm))
+                                }
+                                Text("${type.label}（$left）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            }
                         }
-                        Text(
-                            "${type.label}：${type.description}（$left）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
                     }
                 }
             }
         }
-    }
-    LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        item(key = "items-title") { Text("道具", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.sm)) }
         item(key = "rest") {
             ShopRow(
                 icon = { BadgeIcon(Badge.TICKET, contentDescription = null, size = 36.dp) },
-                title = "休息券",
-                lines = listOf(ShopItem.REST_TICKET.description, "目前 ${p.streak.restTickets} 張"),
+                title = "休息券 ×${p.streak.restTickets}",
+                lines = listOf(ShopItem.REST_TICKET.description),
                 action = "使用",
                 enabled = p.streak.restTickets > 0,
                 tag = "use-REST_TICKET",
@@ -203,18 +213,32 @@ fun BagSheetContent(vm: GameViewModel) {
                 tag = "use-${item.name}",
             ) { vm.useItem(item) }
         }
-        if (owned.isEmpty()) item(key = "empty") { HelpText("背包是空的，到商店買傷藥、營養劑、食物等道具。") }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        OutlinedButton(onClick = { vm.openShop(ShopSection.ITEMS) }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget)) { Text("去商店") }
-        Button(onClick = { vm.bagOpen = false }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("bag-done")) { Text("完成") }
+        if (owned.isEmpty()) item(key = "items-empty") { HelpText("還沒有道具") }
+        item(key = "buildings-title") { Text("建築", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.sm)) }
+        items(buildings, key = { "b-${it.name}" }) { type ->
+            ShopRow(
+                icon = { SpriteIcon(type, Modifier.size(40.dp)) },
+                title = "${type.label} ×${inventory[type] ?: 0}",
+                lines = listOf(BuildingCategory.of(type).label),
+                action = "放到島上",
+                enabled = true,
+                tag = "bag-place-${type.name}",
+            ) { vm.placeFromBag(type) }
+        }
+        if (buildings.isEmpty()) item(key = "buildings-empty") { HelpText("還沒有建築") }
+        item(key = "shop") {
+            OutlinedButton(
+                onClick = { vm.openShop(ShopSection.ITEMS) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(top = Spacing.sm),
+            ) { Text("去商店") }
+        }
     }
 }
 
 @Composable
 fun FertilizeSheetContent(vm: GameViewModel, item: ShopItem) {
     SectionTitle(item.label)
-    HelpText("點地圖上的一塊土地，周圍的焦土會恢復。越大罐的範圍越大。")
+    HelpText("點地圖上的焦土")
     OutlinedButton(onClick = vm::cancelFertilize, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) { Text("取消") }
 }
 
@@ -260,10 +284,9 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
         if (open) {
             Text("今天開放！已經挖了 $layers 層", style = MaterialTheme.typography.bodyLarge)
             LinearProgressIndicator(progress = { layers / MineRules.MAX_LAYERS.toFloat() }, modifier = Modifier.fillMaxWidth())
-            HelpText("完成專注就會往下挖，專注越久挖得越深，能挖到金幣和鑽石。")
+            HelpText("專注越久挖越深，有金幣和鑽石")
         } else {
             Text("下次開放：${MineRules.nextMonday(today).format(dateFormat)}（星期一）", style = MaterialTheme.typography.bodyLarge)
-            HelpText("免費的鑽石只能在礦坑挖到。")
         }
     }
 }
@@ -290,7 +313,7 @@ fun MemberDailyCard(vm: GameViewModel) {
     if (!vm.subscribed()) return
     AppCard {
         SectionTitle("會員禮包") { BadgeIcon(Badge.CROWN, contentDescription = null, size = IconSize.md) }
-        HelpText("每天可以領傷藥、土地營養劑、食物和開拓旗")
+        HelpText("每天一份")
         Button(
             onClick = vm::claimMemberDaily,
             enabled = !vm.memberDailyClaimed,
@@ -307,8 +330,8 @@ fun SleepRewardCard(vm: GameViewModel) {
     AppCard(Modifier.testTag("sleep-card")) {
         SectionTitle("睡眠簽到") { Text("☾", style = MaterialTheme.typography.titleLarge) }
         when {
-            vm.sleepClaimed -> HelpText("${n.night} 的睡眠獎勵已領取。今晚 ${SleepRules.format(vm.sleepStart)} 開始睡眠模式。")
-            n.broken -> HelpText("昨晚中途開了 App，這晚沒有睡眠獎勵（不扣分）。今晚再試一次！")
+            vm.sleepClaimed -> HelpText("已領取")
+            n.broken -> HelpText("昨晚開了 App，沒有獎勵")
             n.eligible -> {
                 Text("昨晚整晚沒有開 App，太棒了！", style = MaterialTheme.typography.bodyLarge)
                 if (n.streakBefore > 0) HelpText("已經連續 ${n.streakBefore} 晚，獎勵有加成")
@@ -317,7 +340,7 @@ fun SleepRewardCard(vm: GameViewModel) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("claim-sleep"),
                 ) { Text("簽到領取睡眠獎勵") }
             }
-            else -> HelpText("睡眠模式從今晚 ${SleepRules.format(vm.sleepStart)} 開始算，明天起床後回來簽到領金幣。")
+            else -> HelpText("明天起床後回來簽到")
         }
     }
 }
@@ -334,6 +357,5 @@ fun DayPhaseCard(vm: GameViewModel) {
     AppCard {
         SectionTitle("現在是${phase.label}（${phase.hours}）")
         Text(phase.effect, style = MaterialTheme.typography.bodyMedium)
-        HelpText("清晨、白天、下午、夜晚、深夜開始專注，各有不同的好處，島嶼的樣子也會跟著變。")
     }
 }

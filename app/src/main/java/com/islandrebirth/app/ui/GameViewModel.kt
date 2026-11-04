@@ -14,7 +14,6 @@ import com.islandrebirth.app.domain.BuildingCategory
 import com.islandrebirth.app.domain.BuildingType
 import com.islandrebirth.app.domain.BlockPolicy
 import com.islandrebirth.app.domain.BlockerGrants
-import com.islandrebirth.app.domain.BlockerMode
 import com.islandrebirth.app.domain.BlockerPlan
 import com.islandrebirth.app.domain.BlockerPlanner
 import com.islandrebirth.app.domain.BlockerStep
@@ -53,8 +52,6 @@ import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.platform.AndroidTimeSource
 import com.islandrebirth.app.platform.BillingGateway
 import com.islandrebirth.app.platform.MockBilling
-import com.islandrebirth.app.platform.BlockStateStore
-import com.islandrebirth.app.platform.BlockerPrefs
 import com.islandrebirth.app.platform.FocusGuard
 import com.islandrebirth.app.platform.BlockerSetup
 import com.islandrebirth.app.platform.DeviceInfo
@@ -66,7 +63,6 @@ import com.islandrebirth.app.platform.SleepMode
 import com.islandrebirth.app.platform.SleepStore
 import com.islandrebirth.app.platform.PurchaseOutcome
 import com.islandrebirth.app.platform.FocusSync
-import com.islandrebirth.app.platform.BlockerStatus
 import com.islandrebirth.app.platform.DevPrefs
 import com.islandrebirth.app.platform.FocusNotifications
 import com.islandrebirth.app.platform.InstalledApp
@@ -85,12 +81,17 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /** Bottom navigation tabs (≤ 5, per the ui-ux-pro-max navigation rules). */
-enum class Tab(val label: String, val glyph: Glyph) {
+/**
+ * Top-level pages. [inBar] = shown in the bottom navigation bar; 專注 is opened from the island's
+ * toolbar instead (0.22.0 swapped it with 背包).
+ */
+enum class Tab(val label: String, val glyph: Glyph, val inBar: Boolean = true) {
     ISLAND("島嶼", Glyph.ISLAND),
     TODAY("今日", Glyph.CALENDAR),
-    FOCUS("專注", Glyph.HOURGLASS),
+    BAG("背包", Glyph.BACKPACK),
     SHOP("商店", Glyph.BAG),
     SETTINGS("設定", Glyph.GEAR),
+    FOCUS("專注", Glyph.HOURGLASS, inBar = false),
 }
 
 /** Full-screen pages shown above the tabs (no tab bar). */
@@ -136,7 +137,7 @@ sealed interface Purchase {
     data object Membership : Purchase
 }
 
-enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), FLIP("轉向"), REMOVE("移除"), REPAIR("修復") }
+enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), FLIP("轉向"), REMOVE("移除"), REPAIR("修復"), EXPAND("開拓") }
 
 /** Everything the "today" card shows. */
 data class QuestUi(val progress: QuestProgress, val claimed: Boolean)
@@ -206,7 +207,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun canHandleBack(): Boolean =
-        route != Route.Tabs || buildMode || expandMode || bagOpen || fertilizing != null || tab != Tab.ISLAND
+        route != Route.Tabs || buildMode || expandMode || fertilizing != null || tab != Tab.ISLAND
 
     /** System back: full-screen page → its tab; any tab → the island; island → leave the app. */
     fun back(): Boolean = when {
@@ -216,7 +217,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         detailBuilding != null -> { detailBuilding = null; true }
         detailBundle != null -> { detailBundle = null; true }
         fertilizing != null -> { fertilizing = null; true }
-        bagOpen -> { bagOpen = false; true }
         buildMode -> { exitBuildMode(); true }
         expandMode -> { exitExpandMode(); true }
         tab != Tab.ISLAND -> { tab = Tab.ISLAND; true }
@@ -225,11 +225,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var active by mutableStateOf<FocusSession?>(null); private set
     var hasUsageAccess by mutableStateOf(false); private set
     var canNotify by mutableStateOf(false); private set
-    /** Sealing works: the accessibility service or the overlay guard has what it needs. */
+    /** Sealing works: the overlay guard has what it needs. */
     var blockerEnabled by mutableStateOf(false); private set
 
     /** How sealing works on this phone (method, skin, what is still missing). */
-    var blockerPlan by mutableStateOf(BlockerPlanner.plan(BlockerMode.AUTO, DeviceInfo.rom, BlockerGrants())); private set
+    var blockerPlan by mutableStateOf(BlockerPlanner.plan(DeviceInfo.rom, BlockerGrants())); private set
     var shortSessions by mutableStateOf(dev.shortSessions); private set
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var soundOn by mutableStateOf(uiPrefs.sound); private set
@@ -254,7 +254,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var paletteFilter by mutableStateOf<BuildingFilter>(BuildingFilter.All)
     /** Summary of what the simulated payment granted (shown on the success page). */
     var checkoutResult by mutableStateOf<List<String>?>(null); private set
-    var bagOpen by mutableStateOf(false)
     var fertilizing by mutableStateOf<ShopItem?>(null); private set
     var pendingPurchase by mutableStateOf<Purchase?>(null)
     var showAd by mutableStateOf(false); private set
@@ -271,6 +270,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleSleep(on: Boolean) {
         sleepStore.enabled = on
         sleepEnabled = on
+        // The guard stays on standby while sleep mode is on, so it can seal apps at bedtime.
+        FocusGuard.sync(getApplication())
         viewModelScope.launch { loadDaily() }
     }
 
@@ -369,7 +370,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun openShop(section: ShopSection = ShopSection.BUILDINGS) {
         buildMode = false
         expandMode = false
-        bagOpen = false
         shopSection = section
         route = Route.Tabs
         tab = Tab.SHOP
@@ -447,7 +447,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             message = ItemCheck.NONE_OWNED.message
             return
         }
-        bagOpen = false
         buildMode = false
         expandMode = false
         route = Route.Tabs
@@ -567,15 +566,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         canNotify = FocusNotifications.canNotify(getApplication())
         blockerPlan = BlockerSetup.plan(getApplication())
         blockerEnabled = blockerPlan.ready
-        // A permission granted mid-session can switch the overlay guard on right away. Only the
-        // guard is touched here: the stored block state is left to the session itself.
-        val stored = BlockStateStore(getApplication()).read()
-        FocusGuard.sync(getApplication(), BlockPolicy.remainingMs(stored, time.now()) > 0)
-    }
-
-    fun setBlockerMode(mode: BlockerMode) {
-        BlockerPrefs(getApplication()).mode = mode
-        refreshPermissions()
+        // A permission granted mid-session (or with sleep mode on) switches the guard on right away.
+        FocusGuard.sync(getApplication())
     }
 
     fun openBlockerStep(step: BlockerStep) = BlockerSetup.open(getApplication(), step)
@@ -731,8 +723,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         FocusSync.apply(getApplication(), active, repo.blockedPackages(), time.now())
     }
 
-    fun blockerSettingsIntent() = BlockerStatus.settingsIntent()
-    fun appInfoIntent() = BlockerStatus.appInfoIntent(getApplication())
+    fun appInfoIntent() = BlockerSetup.appInfoIntent(getApplication())
 
     /** Raw UsageStats view of a session window, to debug detection on a real device. */
     suspend fun diagnose(sessionId: Long): List<String> {
@@ -766,9 +757,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Build mode --------------------------------------------------------------------
 
+    /** 開拓 lives in the build menu (0.22.0): this opens build mode on that tool. */
     fun enterExpandMode() {
-        exitBuildMode()
-        expandMode = true
+        enterBuildMode()
+        selectTool(BuildTool.EXPAND)
     }
 
     fun exitExpandMode() {
@@ -844,6 +836,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun exitBuildMode() {
+        exitExpandMode()
         buildMode = false
         movingId = null
         cancelRepair()
@@ -865,7 +858,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectTool(tool: BuildTool) {
+        if (buildTool == BuildTool.EXPAND && tool != BuildTool.EXPAND) exitExpandMode()
         buildTool = tool
+        expandMode = tool == BuildTool.EXPAND
         movingId = null
         cancelRepair()
         paletteCollapsed = false
@@ -978,6 +973,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         report(check, "${at.type.label}已收回背包")
                     }
                 }
+                BuildTool.EXPAND -> Unit // taps go to claim() above while expanding
                 BuildTool.REPAIR -> {
                     // Step 1: pick the tile and show its price; repairing waits for confirmRepair().
                     if (Tile(x, y) !in damaged.value) {

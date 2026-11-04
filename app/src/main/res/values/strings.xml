@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">孤島求生</string>
-    <string name="blocker_label">孤島求生：專注封鎖</string>
-    <string name="blocker_description">專注進行中時，如果你打開了自己選的「封印 App」，孤島求生會在它上面蓋一層「封印畫面」，由你決定要關掉它，還是暫停專注來用一下。\n\n這個服務只會知道「現在是哪個 App 跑到前景」，不會讀取螢幕內容、文字、訊息或密碼，也不會把任何資料傳出手機（App 沒有網路權限）。沒有專注或暫停時，它什麼都不做。</string>
 </resources>

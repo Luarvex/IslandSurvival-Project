@@ -73,7 +73,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         item(key = "member-daily") { MemberDailyCard(vm) }
         item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }
         if (recent.isEmpty()) {
-            item { HelpText("還沒有紀錄，到「專注」開始第一場吧。") }
+            item { HelpText("還沒有紀錄") }
         }
         items(recent, key = { it.id }) { s ->
             val status = FocusStatus.valueOf(s.status)
@@ -114,7 +114,6 @@ private fun GoalCard(vm: GameViewModel, d: DailyUi) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                HelpText("超過目標後收益會變少")
             }
         }
         when {
@@ -127,7 +126,7 @@ private fun GoalCard(vm: GameViewModel, d: DailyUi) {
                 Text("打開今日寶箱")
             }
             d.chestOpened -> HelpText("今日寶箱已開啟，明天再來")
-            else -> HelpText("達成目標就能打開今日寶箱：金幣＋隨機漂流物")
+            else -> HelpText("達成目標開寶箱")
         }
     }
 }
@@ -176,7 +175,7 @@ private fun StreakCard(d: DailyUi) {
                 }
             }
         }
-        HelpText("每天完成任一每日任務，連續天數就 +1；有一天沒做到，連續天數會重來。那天沒空的話，先在背包使用「休假券」：當天不算進連續，也不會中斷。休息券則是讓當天剩下的時間不會飢餓。")
+        HelpText("每天做完一個每日任務 +1；沒空就用休假券。")
     }
 }
 
@@ -236,9 +235,7 @@ private fun QuestsCard(vm: GameViewModel, d: DailyUi) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
             ) { Text("全部完成！領取 ${DailyQuests.ALL_DONE_BONUS} 金幣＋${Territory.FLAGS_ALL_QUESTS} 面開拓旗") }
         } else if (d.bonusClaimed) {
-            HelpText("今日任務全清，明天會換新任務")
-        } else {
-            HelpText("完成任務可以拿到金幣和開拓旗，全部完成還有額外獎勵")
+            HelpText("今日任務全清")
         }
     }
 }
@@ -262,7 +259,7 @@ fun ChestDialog(name: String, item: com.islandrebirth.app.domain.BuildingType, o
                     Text("+${DailyRules.CHEST_COINS} 金幣", style = MaterialTheme.typography.bodyLarge)
                 }
                 Spacer(Modifier.size(Spacing.sm))
-                HelpText("已放進收藏，到島嶼的建造模式擺上去吧。", Modifier.padding(bottom = Spacing.xs))
+                HelpText("已放進背包", Modifier.padding(bottom = Spacing.xs))
                 Text(
                     "機率：" + DriftLoot.TABLE.joinToString("、") { "${it.first.label} ${DriftLoot.percent(it.first)}%" },
                     style = MaterialTheme.typography.bodySmall,

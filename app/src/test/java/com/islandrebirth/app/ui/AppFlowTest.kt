@@ -72,7 +72,16 @@ abstract class FlowTestBase(
     protected fun waitTag(tag: String, timeoutMs: Long = 10_000) =
         rule.waitUntilAtLeastOneExists(hasTestTag(tag), timeoutMs)
 
-    protected fun tab(name: String) = rule.onNodeWithTag("tab-$name").performClick()
+    /** Opens a tab; 專注 is a button on the island since 0.22.0 (背包 took its place in the bar). */
+    protected fun tab(name: String) {
+        if (name == "focus") {
+            rule.onNodeWithTag("tab-island").performClick()
+            waitTag("btn-focus")
+            rule.onNodeWithTag("btn-focus").performClick()
+        } else {
+            rule.onNodeWithTag("tab-$name").performClick()
+        }
+    }
 }
 
 @OptIn(ExperimentalTestApi::class)
@@ -110,19 +119,23 @@ class AppFlowTest : FlowTestBase("") {
         waitText("今日目標")
         shot("5_today")
 
+        tab("bag")
+        waitTag("bag-tab")
+        waitText("還沒有道具")
+        shot("5b_bag")
+
         tab("island")
-        waitTag("btn-expand")
-        rule.onNodeWithTag("btn-expand").performClick()
-        waitText("開拓領土")
-        shot("6_expand")
-        // Nothing claimed yet in this session: both steps are disabled.
-        rule.onNodeWithTag("expand-undo").assertIsNotEnabled()
-        rule.onNodeWithTag("expand-redo").assertIsNotEnabled()
-        rule.onNodeWithTag("expand-done").performClick()
+        waitTag("btn-build")
         rule.onNodeWithTag("btn-build").performClick()
         waitTag("build-done")
         waitTag("build-go-shop") // a new island has nothing in the bag yet
         shot("7_build")
+        // 開拓 is a tool in the build menu now. Nothing claimed yet: both steps are disabled.
+        rule.onNodeWithTag("tool-EXPAND").performClick()
+        waitTag("expand-undo")
+        rule.onNodeWithTag("expand-undo").assertIsNotEnabled()
+        rule.onNodeWithTag("expand-redo").assertIsNotEnabled()
+        shot("6_expand")
         rule.onNodeWithTag("build-done").performClick()
 
         tab("shop")
@@ -133,18 +146,12 @@ class AppFlowTest : FlowTestBase("") {
         waitText("外觀與音效")
         shot("9_settings")
 
-        // Blocking method: switching to the overlay guard lists what it needs.
+        // The guard lists what it still needs.
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-setup"))
-        waitText("這支手機：")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-mode-OVERLAY"))
-        rule.onNodeWithTag("blocker-mode-OVERLAY").performClick()
+        waitText("封印守護：還差前兩項")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-step-OVERLAY"))
-        waitText("顯示在其他應用程式上層（懸浮窗）")
-        waitText("尚未設定完成")
-        shot("9f_settings_blocker_overlay")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-mode-AUTO"))
-        rule.onNodeWithTag("blocker-mode-AUTO").performClick()
-        waitTag("blocker-step-ACCESSIBILITY")
+        waitText("顯示在其他應用程式上層")
+        shot("9f_settings_blocker")
 
         // Test tools: type a level and apply it.
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("apply-level"))
@@ -389,10 +396,11 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         waitText("已開啟 ")
         shot("0_onboarding")
 
-        // The accessibility step explains what it does before sending the player to settings.
+        // The guard step explains itself and lists its settings.
         rule.onNodeWithTag("perm-blocker-action").performScrollTo().performClick()
-        waitText("只知道現在是哪個 App 在前景")
-        rule.onNodeWithText("先不要").performClick()
+        waitText("開啟封印守護")
+        waitTag("blocker-step-OVERLAY")
+        rule.onNodeWithTag("guard-dialog-done").performClick()
 
         rule.onNodeWithTag("onboarding-done").performClick()
         waitTag("island-map")

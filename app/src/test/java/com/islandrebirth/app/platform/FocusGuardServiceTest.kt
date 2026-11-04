@@ -3,7 +3,6 @@ package com.islandrebirth.app.platform
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Looper
-import android.view.accessibility.AccessibilityEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -29,7 +28,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-class AppBlockerServiceTest {
+class FocusGuardServiceTest {
     private val ig = "com.instagram.android"
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
@@ -43,12 +42,6 @@ class AppBlockerServiceTest {
         BlockStateStore(ctx).write(null)
     }
 
-    private fun event(pkg: String, cls: String = "$pkg.MainActivity") =
-        AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply {
-            packageName = pkg
-            className = cls
-        }
-
     private fun startSession(): Long {
         val now = AndroidTimeSource(ctx).now()
         val s = FocusEngine.start(25, now).copy(id = 7)
@@ -58,8 +51,8 @@ class AppBlockerServiceTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private val services = mutableListOf<AppBlockerService>()
-    private fun newService() = Robolectric.setupService(AppBlockerService::class.java).also { services += it }
+    private val services = mutableListOf<FocusGuardService>()
+    private fun newService() = Robolectric.setupService(FocusGuardService::class.java).also { services += it }
 
     /** Remove shields so their animations don't keep later Compose tests busy. */
     @org.junit.After
@@ -73,8 +66,8 @@ class AppBlockerServiceTest {
         val sessionId = startSession()
         val service = newService()
 
-        service.onAccessibilityEvent(event(ig))
-        service.onAccessibilityEvent(event(ig)) // bursts of window events for one app
+        service.onForeground(ig)
+        service.onForeground(ig) // polls keep seeing the same app
         idle()
         assertTrue(service.overlay.isShowing)
         assertEquals(ig, service.overlay.shownFor)
@@ -88,18 +81,15 @@ class AppBlockerServiceTest {
     }
 
     @Test
-    fun `shield stays for system windows and leaves when another app comes up`() {
+    fun `shield stays for the notification shade and leaves when another app comes up`() {
         startSession()
         val service = newService()
-        service.onAccessibilityEvent(event(ig))
+        service.onForeground(ig)
         idle()
 
-        service.onAccessibilityEvent(event("com.android.systemui", "android.widget.FrameLayout"))
+        service.onForeground("com.android.systemui")
         assertTrue(service.overlay.isShowing)
-        service.onAccessibilityEvent(event(ig, "android.widget.Toast\$TN"))
-        assertTrue(service.overlay.isShowing)
-
-        service.onAccessibilityEvent(event("com.google.android.apps.nexuslauncher", "com.android.launcher3.Launcher"))
+        service.onForeground("com.google.android.apps.nexuslauncher")
         assertFalse(service.overlay.isShowing)
     }
 
@@ -107,19 +97,35 @@ class AppBlockerServiceTest {
     fun `opening our own app removes the shield`() {
         startSession()
         val service = newService()
-        service.onAccessibilityEvent(event(ig))
+        service.onForeground(ig)
         idle()
-        service.onAccessibilityEvent(event(ctx.packageName, "android.widget.FrameLayout")) // shield's own view
-        assertTrue(service.overlay.isShowing)
-        service.onAccessibilityEvent(event(ctx.packageName, "${ctx.packageName}.MainActivity"))
+        service.onForeground(ctx.packageName)
         assertFalse(service.overlay.isShowing)
     }
 
     @Test
-    fun `nothing is shielded without a running session`() {
+    fun `nothing is shielded without a running session or sleep hours`() {
         val service = newService()
-        service.onAccessibilityEvent(event(ig))
+        service.onForeground(ig)
         assertFalse(service.overlay.isShowing)
+    }
+
+    @Test
+    fun `during the sleep hours every app gets the sleep shield`() {
+        val sleep = SleepStore(ctx)
+        sleep.enabled = true
+        val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        sleep.startMin = (nowMin - 60 + 1440) % 1440 // asleep since an hour ago...
+        sleep.endMin = (nowMin + 60) % 1440 // ...until an hour from now
+        try {
+            val service = newService()
+            service.onForeground("com.example.game")
+            idle()
+            assertTrue(service.overlay.isShowing)
+            assertEquals("com.example.game", service.overlay.shownFor)
+        } finally {
+            sleep.enabled = false
+        }
     }
 
     @Test

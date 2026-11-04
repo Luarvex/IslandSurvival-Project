@@ -130,7 +130,7 @@ private fun TabsScaffold(vm: GameViewModel) {
     Scaffold(
         bottomBar = {
             ShortNavigationBar(modifier = Modifier.testTag("tab-bar")) {
-                Tab.entries.forEach { t ->
+                Tab.entries.filter { it.inBar }.forEach { t ->
                     ShortNavigationBarItem(
                         selected = vm.tab == t,
                         onClick = { vm.selectTab(t) },
@@ -160,6 +160,7 @@ private fun TabsScaffold(vm: GameViewModel) {
                 Tab.ISLAND -> IslandTab(vm)
                 Tab.TODAY -> TodayTab(vm)
                 Tab.FOCUS -> FocusTab(vm)
+                Tab.BAG -> BagTab(vm)
                 Tab.SHOP -> ShopTab(vm)
                 Tab.SETTINGS -> SettingsTab(vm)
             }

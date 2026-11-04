@@ -215,44 +215,37 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
             when {
-                p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過了整座島，${damaged.size} 塊土地燒焦。完成專注回復 HP 並修復 1 塊，或用土地營養劑、在建造模式修復。焦土旁邊不能插旗")
-                damaged.isNotEmpty() -> MapNotice("有 ${damaged.size} 塊燒焦的土地：完成一次專注修 1 塊，或用土地營養劑、在建造模式修復。焦土旁邊不能插旗")
-                starving -> MapNotice("島嶼餓壞了，會一直扣 HP！完成專注就能餵飽它")
-                HpRules.onFire(p.hp, maxHp) -> MapNotice("島上起火了！HP 歸零時大火會燒過整座島，完成專注可以回復 HP")
-                HpRules.smoking(p.hp, maxHp) -> MapNotice("小屋冒煙了，完成一次專注讓島嶼恢復元氣")
-                p.hunger.hunger * 10 >= hungerMax * 8 -> MapNotice("島嶼肚子很餓了，再不專注就會開始扣 HP。去專注一下吧")
+                p.hp == 0 && damaged.isNotEmpty() -> MapNotice("大火燒過全島：專注回復 HP，再修復焦土")
+                damaged.isNotEmpty() -> MapNotice("${damaged.size} 塊焦土：專注或用營養劑修復")
+                starving -> MapNotice("島嶼餓壞了，正在扣 HP：去專注")
+                HpRules.onFire(p.hp, maxHp) -> MapNotice("島上起火了：專注回復 HP")
+                HpRules.smoking(p.hp, maxHp) -> MapNotice("小屋冒煙了：專注一下")
+                p.hunger.hunger * 10 >= hungerMax * 8 -> MapNotice("島嶼快餓壞了：去專注")
             }
         }
 
         // Bottom: mode buttons, or the build / expand panel
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             AnimatedVisibility(
-                visible = !vm.buildMode && !vm.expandMode && !vm.bagOpen && vm.fertilizing == null,
+                visible = !vm.buildMode && !vm.expandMode && vm.fertilizing == null,
                 enter = if (reduced) EnterTransition.None else fadeIn(),
                 exit = if (reduced) ExitTransition.None else fadeOut(),
             ) {
                 Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "雙指縮放・拖曳移動・點兩下回到中心",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.padding(bottom = Spacing.sm),
-                    )
-                    // Expressive floating toolbar: the island's three actions in one pill.
+                    // Expressive floating toolbar: build (開拓 is one of its tools) and focus.
                     HorizontalFloatingToolbar(
                         expanded = true,
                         colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
                         modifier = Modifier.testTag("island-toolbar"),
                     ) {
                         ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
-                        ToolbarAction("背包", { BadgeIcon(Badge.POTION, contentDescription = null, size = IconSize.md) }, "btn-bag") { vm.bagOpen = true }
-                        ToolbarAction("開拓（${p.flags}）", { GlyphIcon(Glyph.FLAG, contentDescription = null) }, "btn-expand", vm::enterExpandMode)
+                        ToolbarAction("專注", { GlyphIcon(Glyph.HOURGLASS, contentDescription = null) }, "btn-focus") { vm.selectTab(Tab.FOCUS) }
                     }
                 }
             }
-            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) { BuildSheet(vm, p.coins, p.diamonds, level) }
-            AnimatedVisibility(visible = vm.expandMode, enter = sheetIn, exit = sheetOut) { ExpandSheet(vm, p.flags, frontier.size, blocked) }
-            AnimatedVisibility(visible = vm.bagOpen, enter = sheetIn, exit = sheetOut) { BottomSheetCard { BagSheetContent(vm) } }
+            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) {
+                BuildSheet(vm, p.coins, p.diamonds, level, p.flags, frontier.size, blocked)
+            }
             val fert = vm.fertilizing
             AnimatedVisibility(visible = fert != null, enter = sheetIn, exit = sheetOut) {
                 if (fert != null) BottomSheetCard { FertilizeSheetContent(vm, fert) }
@@ -321,63 +314,24 @@ private fun BottomSheetCard(content: @Composable () -> Unit) {
     }
 }
 
-@Composable
-private fun ExpandSheet(vm: GameViewModel, flags: Int, frontier: Int, blocked: Int) {
-    BottomSheetCard {
-        SectionTitle("開拓領土") {
-            StatPill(Badge.FLAG, "$flags", "開拓旗")
-        }
-        HelpText(
-            if (flags > 0) "點地圖上插旗閃爍的土地開拓，每塊用 1 面旗。只能開拓和領土相鄰的地（目前 $frontier 格可開拓）。"
-            else "開拓旗用完了。完成每日任務可以拿到更多開拓旗。",
-            color = if (flags > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        )
-        if (blocked > 0) {
-            HelpText("有 $blocked 格因為旁邊是燒焦的土地，不能插旗。修好焦土後就能開拓。", color = MaterialTheme.colorScheme.error)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedButton(
-                onClick = { vm.undoExpand() },
-                enabled = vm.canUndoExpand,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("expand-undo"),
-            ) {
-                GlyphIcon(Glyph.UNDO, contentDescription = null, size = IconSize.md)
-                Spacer(Modifier.width(Spacing.sm))
-                Text("上一步", maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = { vm.redoExpand() },
-                enabled = vm.canRedoExpand,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("expand-redo"),
-            ) {
-                Text("下一步", maxLines = 1)
-                Spacer(Modifier.width(Spacing.sm))
-                GlyphIcon(Glyph.REDO, contentDescription = null, size = IconSize.md)
-            }
-        }
-        Button(
-            onClick = vm::exitExpandMode,
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("expand-done"),
-        ) { Text("完成") }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int) {
+private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int, flags: Int, frontier: Int, blocked: Int) {
     val inventory by vm.inventory.collectAsStateWithLifecycle()
     if (vm.buildTool == BuildTool.PLACE && vm.paletteCollapsed && vm.selectedFromBag) {
         CollapsedPlaceBar(vm, inventory[vm.selectedType] ?: 0)
         return
     }
     BottomSheetCard {
+        val expanding = vm.buildTool == BuildTool.EXPAND
         SectionTitle("建造") {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                StatPill(Badge.COIN, "$coins", "金幣")
-                StatPill(Badge.DIAMOND, "$diamonds", "鑽石")
+                if (expanding) {
+                    StatPill(Badge.FLAG, "$flags", "開拓旗")
+                } else {
+                    StatPill(Badge.COIN, "$coins", "金幣")
+                    StatPill(Badge.DIAMOND, "$diamonds", "鑽石")
+                }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -386,19 +340,24 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                     selected = vm.buildTool == tool,
                     onClick = { vm.selectTool(tool) },
                     label = { Text(tool.label) },
-                    modifier = Modifier.heightIn(min = TouchTarget),
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("tool-${tool.name}"),
                 )
             }
         }
         HelpText(
             when (vm.buildTool) {
-                BuildTool.PLACE -> "從背包選一個建築，選好後選單會收起來，直接點地圖上的空地放置。地板可以鋪在建築底下"
-                BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
-                BuildTool.FLIP -> "點一個建築讓它轉 90 度，改沿地格的另一條邊站（| ↔ —）；再點一次轉回來（免費）。房屋不用轉向"
-                BuildTool.REMOVE -> "點建築收回背包，之後隨時可以再放回島上"
-                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格，再按確認修復。上面的建築越高級、島主等級越高，修復越貴，貴重建築還要鑽石"
+                BuildTool.PLACE -> "選背包裡的建築，再點空地"
+                BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地"
+                BuildTool.FLIP -> "點建築轉 90 度（房屋除外）"
+                BuildTool.REMOVE -> "點建築收回背包"
+                BuildTool.REPAIR -> "點焦土看價格"
+                BuildTool.EXPAND -> if (flags > 0) "點閃爍的土地開拓（目前 $frontier 格）" else "開拓旗用完了，做每日任務可以拿"
             },
+            color = if (expanding && flags == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (expanding && blocked > 0) {
+            HelpText("焦土旁的 $blocked 格不能開拓", color = MaterialTheme.colorScheme.error)
+        }
         val target = vm.repairTarget
         val quote = vm.repairQuote
         if (vm.buildTool == BuildTool.REPAIR && target != null && quote != null) {
@@ -428,7 +387,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
             val bag = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
             val shown = bag.filter { filter.matches(it) }
             if (bag.isEmpty()) {
-                HelpText("背包裡還沒有建築。到商店買好，再回來放到島上。", color = MaterialTheme.colorScheme.error)
+                HelpText("背包裡還沒有建築", color = MaterialTheme.colorScheme.error)
                 OutlinedButton(
                     onClick = { vm.openShop(ShopSection.BUILDINGS) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("build-go-shop"),
@@ -453,22 +412,23 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                 }
             }
         }
+        // 上一步／下一步 follow the tool: claims while expanding, build steps otherwise.
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedButton(
-                onClick = vm::undo,
-                enabled = vm.canUndo,
+                onClick = { if (expanding) vm.undoExpand() else vm.undo() },
+                enabled = if (expanding) vm.canUndoExpand else vm.canUndo,
                 shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-undo"),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag(if (expanding) "expand-undo" else "build-undo"),
             ) {
                 GlyphIcon(Glyph.UNDO, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
                 Text("上一步", maxLines = 1)
             }
             OutlinedButton(
-                onClick = vm::redo,
-                enabled = vm.canRedo,
+                onClick = { if (expanding) vm.redoExpand() else vm.redo() },
+                enabled = if (expanding) vm.canRedoExpand else vm.canRedo,
                 shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-redo"),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag(if (expanding) "expand-redo" else "build-redo"),
             ) {
                 Text("下一步", maxLines = 1)
                 Spacer(Modifier.width(Spacing.sm))
@@ -496,7 +456,7 @@ private fun CollapsedPlaceBar(vm: GameViewModel, left: Int) {
             SpriteIcon(type, Modifier.size(44.dp), flipped = vm.placeFlipped && type.canTurn, iso = type.canTurn)
             Column(Modifier.weight(1f)) {
                 Text(type.label, style = MaterialTheme.typography.titleSmall)
-                HelpText("背包 ×$left・點地圖上的空地放置")
+                HelpText("背包 ×$left")
             }
             if (type.canTurn) {
                 OutlinedButton(

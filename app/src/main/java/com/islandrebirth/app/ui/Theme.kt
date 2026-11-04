@@ -1,13 +1,13 @@
 package com.islandrebirth.app.ui
 
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,12 +16,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import com.islandrebirth.app.platform.UiPrefs
 import androidx.compose.ui.unit.dp
 
 /**
- * Design system (generated with the ui-ux-pro-max skill: "Habit Tracker" product profile →
- * vibrant block-based style, streak amber + progress green; pixel-art game layer).
+ * Design system: Material Design 3 (Material You dynamic colour, M3 type scale, shapes and
+ * components). The brand scheme (streak amber + progress green) is the fallback below Android 12
+ * or when dynamic colour is off; the map and game values keep their pixel-art layer.
  *
  * Rules: UI reads colours from [MaterialTheme.colorScheme] and [LocalGameTokens] only;
  * text never relies on accent colours for contrast (≥ 4.5:1 in both themes).
@@ -126,42 +127,42 @@ private val DarkScheme: ColorScheme = darkColorScheme(
     inverseSurface = Color(0xFFF1F5F9), inverseOnSurface = Color(0xFF071C2E),
 )
 
-private val AppTypography = Typography().let { t ->
-    t.copy(
-        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.Bold),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.Bold),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-    )
-}
+/** Material You (wallpaper colours) needs Android 12+. */
+val dynamicColorAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
-)
-
+/**
+ * Material 3 theme. With [dynamicColor] on Android 12+ the colour scheme comes from the wallpaper
+ * (Material You); otherwise the brand scheme (amber, green, sea blue). Type scale and shapes are
+ * the Material 3 defaults.
+ */
 @Composable
-fun IslandTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun IslandTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = rememberDynamicColorPref(),
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
+    val scheme = when {
+        dynamicColor && dynamicColorAvailable -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        dark -> DarkScheme
+        else -> LightScheme
+    }
     val reducedMotion = remember {
         runCatching {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkScheme else LightScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-    ) {
+    MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
             LocalGameTokens provides if (dark) DarkGame else LightGame,
             LocalReducedMotion provides reducedMotion,
             content = content,
         )
     }
+}
+
+@Composable
+private fun rememberDynamicColorPref(): Boolean {
+    val context = LocalContext.current
+    return remember { UiPrefs(context).dynamicColor }
 }

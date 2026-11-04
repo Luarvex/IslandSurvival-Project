@@ -71,7 +71,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            item { ScreenHeader("專注", if (d != null) "今天已專注 ${d.minutes} / ${d.goal} 分鐘" else null) }
+            item { ScreenHeader("專注", if (d != null) "今天已專注 ${d.minutes} / ${d.goal} 分鐘" else null, modifier = Modifier.bleed(Spacing.lg)) }
 
             item(key = "duration") {
                 AppCard {

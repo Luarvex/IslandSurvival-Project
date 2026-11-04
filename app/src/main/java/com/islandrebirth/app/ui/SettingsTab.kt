@@ -53,7 +53,23 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        item { ScreenHeader("設定") }
+        item { ScreenHeader("設定", modifier = Modifier.bleed(Spacing.lg)) }
+
+        if (dynamicColorAvailable) {
+            item(key = "appearance") {
+                AppCard {
+                    SectionTitle("外觀")
+                    ListRow(
+                        title = "動態配色（Material You）",
+                        supporting = if (vm.dynamicColor) "跟隨桌布的顏色" else "使用孤島重生的琥珀色系",
+                        modifier = Modifier
+                            .toggleable(value = vm.dynamicColor, onValueChange = vm::updateDynamicColor, role = Role.Switch)
+                            .testTag("dynamic-color"),
+                        trailing = { Switch(checked = vm.dynamicColor, onCheckedChange = null) },
+                    )
+                }
+            }
+        }
 
         item(key = "sleep") {
             AppCard(Modifier.testTag("sleep-settings")) {

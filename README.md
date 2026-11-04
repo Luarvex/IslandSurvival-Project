@@ -3,7 +3,7 @@
 把「少滑手機、多專注」變成一座像素小島的建造遊戲。Android 版，完全離線，沒有網路權限。
 
 - 計畫書：[`docs/PLAN.md`](docs/PLAN.md)（v3.2 完整版）
-- 版本：`0.10.1`（最高 Lv100、203 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
+- 版本：`0.11.0`（Material Design 3 介面與 Material You 動態配色；最高 Lv100、413 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
 - 設計系統：[`docs/DESIGN.md`](docs/DESIGN.md)
 - 下載：[Releases](https://github.com/fyi100630/game/releases)（測試版 APK）
 
@@ -18,7 +18,7 @@
     <td align="center"><img src="docs/screenshots/focus.png" width="180" alt="專注分頁：選擇時長與封印 App"><br>專注</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/collection.png" width="180" alt="收藏分頁：領土與建築圖鑑"><br>收藏</td>
+    <td align="center"><img src="docs/screenshots/shop.png" width="180" alt="商店分頁：建築分類與價格"><br>商店</td>
     <td align="center"><img src="docs/screenshots/settings.png" width="180" alt="設定分頁：每日目標、封鎖與權限"><br>設定</td>
     <td align="center"><img src="docs/screenshots/shield.png" width="180" alt="封印畫面：蓋在被封印的 App 上"><br>封印畫面</td>
   </tr>
@@ -42,12 +42,12 @@
     <td align="center"><img src="docs/screenshots/dark-island.png" width="150" alt="深色主題：島嶼"><br>島嶼</td>
     <td align="center"><img src="docs/screenshots/dark-today.png" width="150" alt="深色主題：今日"><br>今日</td>
     <td align="center"><img src="docs/screenshots/dark-focus.png" width="150" alt="深色主題：專注"><br>專注</td>
-    <td align="center"><img src="docs/screenshots/dark-collection.png" width="150" alt="深色主題：收藏"><br>收藏</td>
+    <td align="center"><img src="docs/screenshots/dark-shop.png" width="150" alt="深色主題：商店"><br>商店</td>
     <td align="center"><img src="docs/screenshots/dark-settings.png" width="150" alt="深色主題：設定"><br>設定</td>
   </tr>
 </table>
 
-截圖由自動化 UI 測試（Robolectric）產生；測試環境沒有安裝 Instagram，所以封印畫面中間顯示的是替代字母，實機上會是 App 的圖示。
+介面採用 Material Design 3：Android 12 以上預設使用 Material You 動態配色，跟著桌布變色，可以在「設定 → 外觀」關掉，換回琥珀色系。截圖由自動化 UI 測試（Robolectric）產生，用的是測試環境預設的桌布配色；測試環境沒有安裝 Instagram，所以封印畫面中間顯示的是替代字母，實機上會是 App 的圖示。
 
 ## 玩法
 

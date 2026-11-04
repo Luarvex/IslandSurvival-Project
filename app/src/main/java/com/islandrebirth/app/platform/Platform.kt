@@ -288,3 +288,11 @@ class DevPrefs(context: Context) {
 
     fun clear() = prefs.edit().clear().apply()
 }
+
+/** Appearance settings. Kept apart from [DevPrefs] so "clear all data" does not reset them. */
+class UiPrefs(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
+    var dynamicColor: Boolean
+        get() = prefs.getBoolean("dynamic_color", true)
+        set(v) = prefs.edit().putBoolean("dynamic_color", v).apply()
+}

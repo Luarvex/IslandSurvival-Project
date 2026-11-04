@@ -1,6 +1,5 @@
 package com.islandrebirth.app.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,11 +35,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,21 +45,35 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.islandrebirth.app.domain.FocusStatus
 
-/** Rounded content block used by every tab. */
+/** Content block used by every tab: a Material 3 elevated card. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        color = color,
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 0.dp,
+    ElevatedCard(
+        colors = CardDefaults.elevatedCardColors(containerColor = color),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md), content = content)
     }
+}
+
+/**
+ * Lets a child reach [horizontal] past its parent's padding on both sides, e.g. a list item that
+ * spans a card edge to edge while its text stays aligned with the card's other content.
+ */
+fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, constraints ->
+    val extra = horizontal.roundToPx() * 2
+    val widened = if (constraints.hasBoundedWidth) {
+        constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra)
+    } else {
+        constraints
+    }
+    val placeable = measurable.measure(widened)
+    val width = (placeable.width - extra).coerceIn(constraints.minWidth, constraints.maxWidth)
+    layout(width, placeable.height) { placeable.place(-extra / 2, 0) }
 }
 
 @Composable
@@ -67,23 +89,37 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
     }
 }
 
-/** Tab / page header. */
+/**
+ * Tab / page header: a Material 3 top app bar. Tabs put it inside their padded list and pass
+ * `Modifier.bleed(Spacing.lg)` so the title lines up with the cards below.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = if (onBack == null) Spacing.lg else Spacing.xs, end = Spacing.lg, top = Spacing.sm, bottom = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) { GlyphIcon(Glyph.BACK, contentDescription = "返回") }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    TopAppBar(
+        title = {
+            Column {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-    }
+        },
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) { GlyphIcon(Glyph.BACK, contentDescription = "返回") }
+            }
+        },
+        windowInsets = WindowInsets(0),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        modifier = modifier,
+    )
 }
 
 /** Small value chip: coloured badge + value. Used on the map HUD and in cards. */
@@ -111,22 +147,22 @@ fun StatPill(
     }
 }
 
+/** Material 3 linear progress indicator, full width unless [modifier] sets a width. */
 @Composable
-fun LinearMeter(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 8.dp) {
-    Box(
-        modifier
-            .height(height)
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .height(height)
-                .clip(RoundedCornerShape(50))
-                .background(color),
-        )
-    }
+fun LinearMeter(
+    fraction: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 8.dp,
+    track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+    LinearProgressIndicator(
+        progress = { fraction.coerceIn(0f, 1f) },
+        color = color,
+        trackColor = track,
+        strokeCap = StrokeCap.Round,
+        modifier = modifier.fillMaxWidth().height(height),
+    )
 }
 
 @Composable
@@ -135,21 +171,27 @@ fun ProgressRing(
     color: Color,
     modifier: Modifier = Modifier,
     stroke: Dp = 10.dp,
-    track: Color = MaterialTheme.colorScheme.outlineVariant,
+    track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     content: @Composable () -> Unit = {},
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val s = stroke.toPx()
-            val arc = Size(size.width - s, size.height - s)
-            drawArc(track, 0f, 360f, false, Offset(s / 2, s / 2), arc, style = Stroke(s))
-            drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, Offset(s / 2, s / 2), arc, style = Stroke(s, cap = StrokeCap.Round))
-        }
+        CircularProgressIndicator(
+            progress = { fraction.coerceIn(0f, 1f) },
+            color = color,
+            strokeWidth = stroke,
+            trackColor = track,
+            strokeCap = StrokeCap.Round,
+            modifier = Modifier.fillMaxSize(),
+        )
         content()
     }
 }
 
-/** List row with a leading glyph, title, optional supporting text and a trailing slot (≥ 56dp tall). */
+/**
+ * Material 3 list item with a leading icon, title, optional supporting text and a trailing slot.
+ * Meant for card content: it reaches the card edges (so a click ripple fills the row) while its
+ * text stays aligned with the rest of the card.
+ */
 @Composable
 fun ListRow(
     title: String,
@@ -159,25 +201,21 @@ fun ListRow(
     glyphTint: Color = MaterialTheme.colorScheme.primary,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        if (glyph != null) {
-            Box(
-                Modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
-            ) { GlyphIcon(glyph, contentDescription = null, tint = glyphTint, size = IconSize.md) }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ListItem(
+        headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        supportingContent = supporting?.let { { Text(it) } },
+        leadingContent = glyph?.let {
+            {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) { GlyphIcon(it, contentDescription = null, tint = glyphTint, size = IconSize.lg) }
             }
-        }
-        trailing?.invoke()
-    }
+        },
+        trailingContent = trailing?.let { { it() } },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.bleed(Spacing.lg).then(modifier),
+    )
 }
 
 /** Short muted help text. */

@@ -8,11 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,10 +21,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -56,7 +57,6 @@ import com.islandrebirth.app.ui.SettingsTab
 import com.islandrebirth.app.ui.Spacing
 import com.islandrebirth.app.ui.Tab
 import com.islandrebirth.app.ui.TodayTab
-import kotlinx.coroutines.delay
 
 class IslandApp : Application() {
     override fun onCreate() {
@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            IslandTheme {
+            IslandTheme(dynamicColor = vm.dynamicColor) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     AppRoot(vm)
                 }
@@ -150,26 +150,21 @@ private fun TabsScaffold(vm: GameViewModel) {
     }
 }
 
+/** Short messages as a Material 3 snackbar above the navigation bar. */
 @Composable
 private fun Toast(vm: GameViewModel) {
+    val host = remember { SnackbarHostState() }
     val msg = vm.message
     LaunchedEffect(msg) {
         if (msg != null) {
-            delay(2800)
-            vm.message = null
+            // A newer message replaces the one on screen instead of queueing behind it.
+            host.currentSnackbarData?.dismiss()
+            host.showSnackbar(msg, duration = SnackbarDuration.Short)
+            if (vm.message == msg) vm.message = null
         }
     }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
-        AnimatedVisibility(visible = msg != null, enter = fadeIn(), exit = fadeOut()) {
-            Surface(
-                color = MaterialTheme.colorScheme.inverseSurface,
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                Text(msg ?: "", modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 80.dp), contentAlignment = Alignment.BottomCenter) {
+        SnackbarHost(host, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

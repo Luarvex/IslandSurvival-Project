@@ -42,6 +42,7 @@ import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.platform.AndroidTimeSource
 import com.islandrebirth.app.platform.BillingGateway
 import com.islandrebirth.app.platform.MockBilling
+import com.islandrebirth.app.platform.UiPrefs
 import com.islandrebirth.app.platform.SleepNight
 import com.islandrebirth.app.platform.SleepMode
 import com.islandrebirth.app.platform.SleepStore
@@ -144,6 +145,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val time = AndroidTimeSource(app)
     private val usage = UsageAccess(app)
     private val dev = DevPrefs(app)
+    private val uiPrefs = UiPrefs(app)
     private val sessionLock = Mutex()
 
     val player: StateFlow<PlayerState?> = repo.player.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -189,6 +191,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var canNotify by mutableStateOf(false); private set
     var blockerEnabled by mutableStateOf(false); private set
     var shortSessions by mutableStateOf(dev.shortSessions); private set
+    var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var installedApps by mutableStateOf<List<InstalledApp>?>(null); private set
     var message by mutableStateOf<String?>(null)
 
@@ -469,6 +472,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         hasUsageAccess = usage.hasAccess()
         canNotify = FocusNotifications.canNotify(getApplication())
         blockerEnabled = BlockerStatus.isEnabled(getApplication())
+    }
+
+    fun updateDynamicColor(v: Boolean) {
+        uiPrefs.dynamicColor = v
+        dynamicColor = v
     }
 
     fun updateShortSessions(v: Boolean) {

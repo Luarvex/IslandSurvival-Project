@@ -60,7 +60,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        item { ScreenHeader("今日", d?.today?.format(dayTitle)) }
+        item { ScreenHeader("今日", d?.today?.format(dayTitle), modifier = Modifier.bleed(Spacing.lg)) }
         if (d == null) return@LazyColumn
         item(key = "sleep") { SleepRewardCard(vm) }
         item(key = "newbie") { NewbieCard(vm) }

@@ -170,6 +170,26 @@ enum class Badge(rows: List<String>) {
         "............", "...NNNNNN...", "..NccCcCcN..", ".NcCCcCCcCN.", "NNNNNNNNNNNN", ".NCCcCCcCCN.",
         "..NCcCCcCN..", "...NCcCcN...", "....NCCN....", ".....NN.....", "............", "............",
     )),
+    POTION(listOf(
+        "....KKKK....", ".....WW.....", ".....WW.....", "....VVVV....", "...VrRRRV...", "..VRRRRRRV..",
+        "..VRrRRRRV..", "..VRRRRRRV..", "..VRRRRRRV..", "...VRRRRV...", "....VVVV....", "............",
+    )),
+    SPROUT(listOf(
+        ".....g.g....", "....gGgGg...", ".....GG.....", ".....G......", "...WWWWWW...", "..WwwwwwwW..",
+        "..WwGGGGwW..", "..WwGggGwW..", "..WwGGGGwW..", "..WwwwwwwW..", "...WWWWWW...", "............",
+    )),
+    TICKET(listOf(
+        "............", "............", "YYYYYYYYYYYY", "YyyyyYyyyyyY", "YyRRyYyyyyyY", ".yRRyYyKKKy.",
+        ".yyyyYyyyyy.", "YyyyyYyKKKyY", "YyyyyYyyyyyY", "YYYYYYYYYYYY", "............", "............",
+    )),
+    CHARM(listOf(
+        "....KKKK....", "....K..K....", "...PPPPPP...", "...PyyyyP...", "...PyRRyP...", "...PyRRyP...",
+        "...PyyyyP...", "...PyRRyP...", "...PyyyyP...", "...PPPPPP...", "....R..R....", "....R..R....",
+    )),
+    CROWN(listOf(
+        "............", "............", "Y....Y....Y.", "YY..YYY..YY.", "YYYYYYYYYYY.", "YyYYYRYYYyY.",
+        "YYYYYYYYYYY.", "YRYYYYYYYRY.", "YYYYYYYYYYY.", "eeeeeeeeeee.", "............", "............",
+    )),
     FOOD(listOf(
         "............", "......WWW...", ".....WwwwW..", "....WwwwwwW.", "....WwwwwwW.", "....WwwwwW..",
         "...VWwwwW...", "..VVVWWW....", ".VV.V.......", "VV..........", ".V..........", "............",
@@ -185,6 +205,7 @@ enum class Badge(rows: List<String>) {
             'R' to Color(0xFFE53935), 'r' to Color(0xFFFFCDD2), 'K' to Color(0xFF5D4037),
             'W' to Color(0xFF8D5A2B), 'w' to Color(0xFFB07A44),
             'N' to Color(0xFF1565C0), 'C' to Color(0xFF4FC3F7), 'c' to Color(0xFFE1F5FE), 'V' to Color(0xFFFAFAFA),
+            'G' to Color(0xFF2E7D32), 'g' to Color(0xFF81C784), 'P' to Color(0xFF7E57C2),
         )
     }
 }

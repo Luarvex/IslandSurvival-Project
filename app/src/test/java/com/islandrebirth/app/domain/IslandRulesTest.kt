@@ -1,6 +1,7 @@
 package com.islandrebirth.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,13 +33,30 @@ class IslandRulesTest {
     }
 
     @Test
-    fun `about fifty buildings unlock gradually up to level 20`() {
+    fun `buildings unlock at every level up to 100, with a diamond collection`() {
         val shop = BuildingType.entries.filter { it.purchasable }
-        assertTrue(shop.size in 45..60)
-        assertEquals((1..20).toSet(), shop.map { it.unlockLevel }.toSet()) // something new at every level
+        val coin = shop.filter { !it.premium && !it.subscriberOnly }
+        assertEquals((1..100).toSet(), coin.map { it.unlockLevel }.toSet()) // something new at every level
+        assertTrue(coin.size >= 146)
+        assertTrue(shop.count { it.premium } >= 55)
         assertTrue(shop.all { it.premium == (it.cost == 0) })
-        val coinItems = shop.filter { !it.premium }
-        assertTrue(coinItems.zipWithNext().all { (a, b) -> a.unlockLevel <= b.unlockLevel })
+        assertTrue(coin.zipWithNext().all { (a, b) -> a.unlockLevel <= b.unlockLevel })
+        assertEquals(100, Progression.levelFor(Int.MAX_VALUE / 2)) // capped at 100
+        assertEquals(1f, Progression.progress(Int.MAX_VALUE / 2))
+    }
+
+    @Test
+    fun `only the next level's buildings are revealed`() {
+        assertTrue(BuildingType.PINE.revealedAt(1)) // Lv2
+        assertFalse(BuildingType.LAMP.revealedAt(1)) // Lv3 shows as ？
+        assertTrue(BuildingType.LAMP.revealedAt(2))
+        assertTrue(BuildingType.SHELL.revealedAt(1)) // not a shop item
+    }
+
+    @Test
+    fun `members-only buildings need a membership`() {
+        assertEquals(PlaceCheck.MEMBERS_ONLY, IslandRules.checkPlace(BuildingType.MEMBER_TEMPLE, 3, 4, buildings, emptySet(), 999, subscribed = false))
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.MEMBER_TEMPLE, 3, 4, buildings, emptySet(), 999, subscribed = true))
     }
 
     @Test

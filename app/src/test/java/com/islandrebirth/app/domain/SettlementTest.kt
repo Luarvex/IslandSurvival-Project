@@ -241,14 +241,49 @@ class SettlementTest {
     }
 
     @Test
-    fun `levelling up pays diamonds`() {
+    fun `levelling up gives no diamonds`() {
         val p = oldPlayer.copy(xp = 40, diamonds = 0) // 60 XP reaches Lv2
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
         assertEquals(2, r.levelUp)
-        assertEquals(EconomyRules.DIAMONDS_PER_LEVEL, r.diamonds)
-        assertEquals(EconomyRules.DIAMONDS_PER_LEVEL, r.newPlayer.diamonds)
-        assertEquals(5 * 4 + 20, levelUpDiamonds(1, 5)) // Lv5 adds the bonus
+        assertEquals(0, r.diamonds)
+        assertEquals(0, r.newPlayer.diamonds)
         assertEquals(null, settle(session(FocusStatus.COMPLETED, 25)).levelUp)
+    }
+
+    @Test
+    fun `the monday mine pays at most 20 diamonds a day`() {
+        val monday = LocalDate.of(2026, 11, 2)
+        fun dig(p: PlayerState, minutes: Int) = Settlement.compute(
+            session(FocusStatus.COMPLETED, minutes), emptyList(), true, p, monday, now, emptyList(),
+            IslandRules.allTiles(), Random(1),
+        )
+        val r1 = dig(oldPlayer, 45) // 3 layers
+        assertEquals(3, r1.mineLayers)
+        assertEquals(2 + 2 + 3, r1.diamonds)
+        assertEquals(7, r1.newPlayer.diamonds)
+        val r2 = dig(r1.newPlayer, 120) // capped at 8 layers in total
+        assertEquals(5, r2.mineLayers)
+        assertEquals(MineRules.MAX_DIAMONDS, r2.newPlayer.diamonds)
+        assertEquals(0, dig(r2.newPlayer, 60).diamonds) // nothing left today
+        assertEquals(0, settle(session(FocusStatus.COMPLETED, 60)).diamonds) // not a Monday
+    }
+
+    @Test
+    fun `members get bonuses and a fire charm stops the wildfire`() {
+        val member = oldPlayer.copy(subscriptionUntilMs = now + 1, hp = 100)
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = member)
+        assertEquals(50 + 10, r.xp)
+        assertEquals(75 + 15, r.coins)
+        val boosted = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(coinBoosts = 1))
+        assertEquals(150, boosted.coins)
+        assertEquals(0, boosted.newPlayer.coinBoosts)
+        val saved = Settlement.compute(
+            session(FocusStatus.ABANDONED, 25, activeMin = 1), emptyList(), true, oldPlayer.copy(hp = 5), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), hasFireCharm = true,
+        )
+        assertTrue(saved.charmUsed)
+        assertFalse(saved.disaster)
+        assertEquals(1, saved.newPlayer.hp)
     }
 
     @Test

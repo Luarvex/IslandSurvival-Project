@@ -131,19 +131,33 @@ class AppFlowTest : FlowTestBase("") {
     }
 
     @Test
-    fun d_diamondShopOpensAndBuyingDoesNotCharge() {
+    fun d_shopSimulatedPaymentGrantsDiamondsAndMembership() {
         waitTag("island-map")
         waitTag("pill-diamonds")
         rule.onNodeWithTag("pill-diamonds").performClick()
-        waitTag("diamond-shop")
-        waitText("鑽石商店")
-        shot("10_diamond_shop")
+        waitTag("shop-list")
+        shot("10_shop_diamonds")
         rule.onNodeWithTag("buy-diamonds_60").performClick()
-        waitText("不會扣款")
-        val p = kotlinx.coroutines.runBlocking {
-            com.islandrebirth.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao().player()!!
-        }
-        org.junit.Assert.assertEquals(com.islandrebirth.app.domain.EconomyRules.START_DIAMONDS, p.diamonds)
+        waitTag("confirm-purchase")
+        shot("11_purchase_dialog")
+        rule.onNodeWithTag("confirm-purchase").performClick()
+        waitText("已取得 60 鑽石")
+        val dao = com.islandrebirth.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        org.junit.Assert.assertEquals(60, kotlinx.coroutines.runBlocking { dao.player()!!.diamonds })
+
+        rule.onNodeWithTag("shop-tab-MEMBERSHIP").performClick()
+        waitTag("buy-membership")
+        rule.onNodeWithTag("buy-membership").performScrollTo().performClick()
+        waitTag("confirm-purchase")
+        rule.onNodeWithTag("confirm-purchase").performClick()
+        waitText("月卡開通了")
+        shot("12_membership")
+        org.junit.Assert.assertTrue(kotlinx.coroutines.runBlocking { dao.player()!!.subscriptionUntilMs } > System.currentTimeMillis())
+
+        rule.onNodeWithTag("shop-tab-ITEMS").performClick()
+        waitTag("buy-POTION_SMALL")
+        rule.onNodeWithTag("buy-POTION_SMALL").performClick()
+        waitText("買了小傷藥")
     }
 
     @Test

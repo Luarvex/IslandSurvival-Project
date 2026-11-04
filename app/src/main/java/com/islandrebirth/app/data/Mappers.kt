@@ -33,6 +33,11 @@ fun PlayerEntity.toDomain() = PlayerState(
     flags = expansionFlags,
     diamonds = diamonds,
     hunger = HungerState(hunger, hungerAtMs, starveCarryMs),
+    subscriptionUntilMs = subscriptionUntilMs,
+    restUntilMs = restUntilMs,
+    mineDate = mineDate.toDate(),
+    mineMinutes = mineMinutes,
+    coinBoosts = coinBoosts,
 )
 
 fun PlayerState.toEntity() = PlayerEntity(
@@ -57,6 +62,11 @@ fun PlayerState.toEntity() = PlayerEntity(
     hunger = hunger.hunger,
     hungerAtMs = hunger.updatedAtMs,
     starveCarryMs = hunger.starveCarryMs,
+    subscriptionUntilMs = subscriptionUntilMs,
+    restUntilMs = restUntilMs,
+    mineDate = mineDate?.toString(),
+    mineMinutes = mineMinutes,
+    coinBoosts = coinBoosts,
 )
 
 private fun encodePauses(p: List<PauseInterval>) = p.joinToString(";") { "${it.startWallMs}-${it.endWallMs}" }

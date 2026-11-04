@@ -32,6 +32,12 @@ data class PlayerEntity(
     @ColumnInfo(defaultValue = "0") val hunger: Int = 0,
     @ColumnInfo(defaultValue = "0") val hungerAtMs: Long = 0,
     @ColumnInfo(defaultValue = "0") val starveCarryMs: Long = 0,
+    // v5: membership, rest tickets for hunger, Monday mine, coin boosts
+    @ColumnInfo(defaultValue = "0") val subscriptionUntilMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val restUntilMs: Long = 0,
+    val mineDate: String? = null,
+    @ColumnInfo(defaultValue = "0") val mineMinutes: Int = 0,
+    @ColumnInfo(defaultValue = "0") val coinBoosts: Int = 0,
 )
 
 @Entity(tableName = "focus_session", indices = [Index("status")])

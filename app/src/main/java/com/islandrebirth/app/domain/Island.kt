@@ -11,10 +11,12 @@ enum class BuildingType(
     val unlockLevel: Int = 1,
     /** Premium items are bought with diamonds instead of coins. */
     val diamondCost: Int = 0,
+    /** Only members (月卡) can buy it. */
+    val subscriberOnly: Boolean = false,
 ) {
     HUT("島主小屋", 0, removable = false, purchasable = false),
 
-    // Shop, in unlock order (Lv1 → Lv20). Coin prices grow with the level.
+    // Shop, in unlock order (Lv1 → Lv100). Coin prices grow with the level.
     PATH("石板路", 5),
     FENCE("木柵欄", 8),
     ROCK("岩石", 10),
@@ -61,6 +63,107 @@ enum class BuildingType(
     OBSERVATORY("天文台", 1900, unlockLevel = 19),
     PALACE("島嶼宮殿", 2500, unlockLevel = 20),
     WORLD_TREE("世界樹", 3000, unlockLevel = 20),
+    // Lv21 → Lv100: something new at every level (generated from docs/PLAN.md's table).
+    APPLE_TREE("蘋果樹", 3850, unlockLevel = 21),
+    BARN("紅色穀倉", 4130, unlockLevel = 22),
+    LAVENDER("薰衣草田", 4410, unlockLevel = 23),
+    SILO("穀倉塔", 4700, unlockLevel = 24),
+    FARM_FLAG("農場旗", 4700, unlockLevel = 24),
+    GOLDEN_APPLE("金蘋果樹", 5000, unlockLevel = 25),
+    MILL_HOUSE("磨坊小屋", 5300, unlockLevel = 26),
+    TULIP_BED("鬱金香花圃", 5610, unlockLevel = 27),
+    WATER_TOWER("水塔", 5930, unlockLevel = 28),
+    HONEY_STALL("蜂蜜攤", 5930, unlockLevel = 28),
+    FARM_POND("農場水塘", 6250, unlockLevel = 29),
+    HARVEST_STATUE("豐收女神像", 6570, unlockLevel = 30),
+    HARBOR_LAMP("港口燈", 6900, unlockLevel = 31),
+    FISH_HOUSE("漁夫小屋", 7240, unlockLevel = 32),
+    SEA_SHRINE("海神祠", 7580, unlockLevel = 33),
+    FISHING_BOAT("漁船", 7930, unlockLevel = 34),
+    PEARL_FOUNTAIN("珍珠噴泉", 8280, unlockLevel = 35),
+    HARBOR_TOWER("港口塔", 8640, unlockLevel = 36),
+    NAVY_FLAG("航海旗", 9000, unlockLevel = 37),
+    SEAFOOD_STALL("海鮮攤", 9370, unlockLevel = 38),
+    CORAL_REEF("珊瑚礁", 9370, unlockLevel = 38),
+    COCONUT_GROVE("椰林", 9740, unlockLevel = 39),
+    MERMAID_STATUE("美人魚雕像", 10120, unlockLevel = 40),
+    CAPTAIN_HOUSE("船長宅邸", 10120, unlockLevel = 40),
+    STONE_LANTERN("石燈籠", 10500, unlockLevel = 41),
+    TEA_HOUSE("茶屋", 10890, unlockLevel = 42),
+    RED_MAPLE("紅楓", 11280, unlockLevel = 43),
+    ZEN_GARDEN("枯山水", 11670, unlockLevel = 44),
+    KOI_BANNER("鯉魚旗", 11670, unlockLevel = 44),
+    SAKURA_GATE("櫻花鳥居", 12070, unlockLevel = 45),
+    FIVE_STORY("五重塔", 12480, unlockLevel = 46),
+    BONSAI("盆景松", 12890, unlockLevel = 47),
+    IRIS_BED("菖蒲花圃", 13300, unlockLevel = 48),
+    MOON_GATE("月門", 13300, unlockLevel = 48),
+    BELL_TOWER("鐘樓", 13720, unlockLevel = 49),
+    JIZO_STATUE("地藏石像", 14140, unlockLevel = 50),
+    GOLD_PAVILION("金閣", 14140, unlockLevel = 50),
+    MUSHROOM_HOUSE("蘑菇屋", 14570, unlockLevel = 51),
+    ELF_TREE("精靈樹", 15000, unlockLevel = 52),
+    FIREFLY_LAMP("螢火蟲燈", 15430, unlockLevel = 53),
+    MOSS_STONE("苔石", 15870, unlockLevel = 54),
+    FAIRY_RING("精靈花環", 15870, unlockLevel = 54),
+    UNICORN_SPRING("獨角獸泉", 16320, unlockLevel = 55),
+    OWL_TOWER("貓頭鷹塔", 16760, unlockLevel = 56),
+    ANCIENT_OAK("古橡樹", 17210, unlockLevel = 57),
+    VINE_ARCH("藤蔓拱門", 17670, unlockLevel = 58),
+    DRUID_STATUE("德魯伊像", 17670, unlockLevel = 58),
+    SPIRIT_CRYSTAL("森靈水晶", 18130, unlockLevel = 59),
+    TREE_SHRINE("樹靈祠", 18590, unlockLevel = 60),
+    SANDSTONE_HOUSE("砂岩屋", 19060, unlockLevel = 61),
+    DATE_PALM("棗椰樹", 19530, unlockLevel = 62),
+    OBELISK("方尖碑", 20000, unlockLevel = 63),
+    OASIS("綠洲", 20480, unlockLevel = 64),
+    DESERT_TENT("沙漠帳篷", 20480, unlockLevel = 64),
+    SPHINX("獅身人面像", 20960, unlockLevel = 65),
+    MINARET("宣禮塔", 21450, unlockLevel = 66),
+    CACTUS_GARDEN("仙人掌花園", 21940, unlockLevel = 67),
+    SUN_GATE("太陽門", 22430, unlockLevel = 68),
+    SCARAB_BANNER("聖甲蟲旗", 22430, unlockLevel = 68),
+    AMBER_CRYSTAL("琥珀晶", 22930, unlockLevel = 69),
+    PHARAOH_SHRINE("法老神殿", 23430, unlockLevel = 70),
+    CARAVAN_LAMP("商隊燈", 23430, unlockLevel = 70),
+    SNOW_CABIN("雪屋", 23930, unlockLevel = 71),
+    SNOW_PINE("雪松", 24440, unlockLevel = 72),
+    ICE_LAMP("冰晶燈", 24950, unlockLevel = 73),
+    FROZEN_LAKE("冰湖", 25460, unlockLevel = 74),
+    ICE_BANNER("冰原旗", 25460, unlockLevel = 74),
+    ICE_QUEEN("冰雪女王像", 25980, unlockLevel = 75),
+    ICE_TOWER("冰塔", 26500, unlockLevel = 76),
+    FROST_CRYSTAL("霜晶", 27030, unlockLevel = 77),
+    AURORA_GATE("極光門", 27560, unlockLevel = 78),
+    SNOWMAN_STATUE("雪人像", 27560, unlockLevel = 78),
+    SNOW_SHRINE("雪神祠", 28090, unlockLevel = 79),
+    FROST_TREE("冰霜樹", 28620, unlockLevel = 80),
+    COCOA_STALL("熱可可攤", 28620, unlockLevel = 80),
+    CLOUD_HOUSE("雲朵屋", 29160, unlockLevel = 81),
+    MAGIC_LAMP("魔法燈", 29700, unlockLevel = 82),
+    SKY_TREE("天空樹", 30250, unlockLevel = 83),
+    WIZARD_TOWER("巫師塔", 30790, unlockLevel = 84),
+    RUNE_STONE("符文石", 30790, unlockLevel = 84),
+    WYVERN_STATUE("飛龍雕像", 31350, unlockLevel = 85),
+    STAR_POOL("星光池", 31900, unlockLevel = 86),
+    MANA_CRYSTAL("魔力水晶", 32460, unlockLevel = 87),
+    PORTAL("傳送門", 33020, unlockLevel = 88),
+    MAGIC_BANNER("魔法旗", 33020, unlockLevel = 88),
+    SKY_SHRINE("天空神殿", 33580, unlockLevel = 89),
+    FLOATING_GARDEN("浮空花園", 34150, unlockLevel = 90),
+    MOON_HOUSE("月光屋", 34720, unlockLevel = 91),
+    STAR_TREE("星之樹", 35300, unlockLevel = 92),
+    COMET_LAMP("彗星燈", 35870, unlockLevel = 93),
+    GALAXY_TOWER("銀河塔", 36450, unlockLevel = 94),
+    STARDUST_BED("星塵花圃", 36450, unlockLevel = 94),
+    CELESTIAL_STATUE("天神像", 37040, unlockLevel = 95),
+    NEBULA_POOL("星雲池", 37620, unlockLevel = 96),
+    COSMIC_CRYSTAL("宇宙水晶", 38210, unlockLevel = 97),
+    ETERNAL_GATE("永恆之門", 38810, unlockLevel = 98),
+    LEGEND_BANNER("傳說旗", 38810, unlockLevel = 98),
+    TEMPLE_OF_STARS("星辰聖殿", 39400, unlockLevel = 99),
+    HEART_OF_ISLAND("島之心", 40000, unlockLevel = 100),
+    ETERNAL_TREE("永恆之樹", 40000, unlockLevel = 100),
 
     // Premium (diamonds). Removing one puts it back in the collection instead of refunding.
     UNICORN("獨角獸雕像", 0, unlockLevel = 3, diamondCost = 30),
@@ -68,6 +171,61 @@ enum class BuildingType(
     AURORA_LAMP("極光燈", 0, unlockLevel = 8, diamondCost = 40),
     PHOENIX("鳳凰巢", 0, unlockLevel = 12, diamondCost = 80),
     STAR_TOWER("星辰塔", 0, unlockLevel = 18, diamondCost = 120),
+    // Diamond-only collection: one every 2 levels up to Lv100.
+    CRYSTAL_ROSE("水晶玫瑰", 0, unlockLevel = 2, diamondCost = 20),
+    RUBY_TREE("紅寶石樹", 0, unlockLevel = 4, diamondCost = 30),
+    SAPPHIRE_LAMP("藍寶石燈", 0, unlockLevel = 6, diamondCost = 30),
+    EMERALD_STATUE("翡翠雕像", 0, unlockLevel = 8, diamondCost = 40),
+    AMETHYST_TOWER("紫晶塔", 0, unlockLevel = 10, diamondCost = 40),
+    TOPAZ_FOUNTAIN("黃玉噴泉", 0, unlockLevel = 12, diamondCost = 40),
+    PEARL_GATE("珍珠門", 0, unlockLevel = 14, diamondCost = 50),
+    OPAL_CLUSTER("蛋白石晶簇", 0, unlockLevel = 16, diamondCost = 50),
+    JADE_SHRINE("玉之祠", 0, unlockLevel = 18, diamondCost = 60),
+    DIAMOND_BANNER("鑽石旗", 0, unlockLevel = 20, diamondCost = 60),
+    GOLDEN_HOUSE("黃金小屋", 0, unlockLevel = 22, diamondCost = 60),
+    SILVER_TREE("白銀樹", 0, unlockLevel = 24, diamondCost = 70),
+    ROYAL_LAMP("皇家燈台", 0, unlockLevel = 26, diamondCost = 70),
+    KNIGHT_STATUE("騎士雕像", 0, unlockLevel = 28, diamondCost = 80),
+    ROYAL_TOWER("皇家塔樓", 0, unlockLevel = 30, diamondCost = 80),
+    ROYAL_BATH("皇家浴池", 0, unlockLevel = 32, diamondCost = 80),
+    TRIUMPH_ARCH("凱旋門", 0, unlockLevel = 34, diamondCost = 90),
+    CROWN_CRYSTAL("王冠水晶", 0, unlockLevel = 36, diamondCost = 90),
+    ROYAL_CHAPEL("皇家禮拜堂", 0, unlockLevel = 38, diamondCost = 100),
+    ROYAL_BANNER("皇家旗幟", 0, unlockLevel = 40, diamondCost = 100),
+    FAIRY_HOUSE("妖精小屋", 0, unlockLevel = 42, diamondCost = 100),
+    MOONLIGHT_TREE("月光樹", 0, unlockLevel = 44, diamondCost = 110),
+    WISH_LAMP("許願燈", 0, unlockLevel = 46, diamondCost = 110),
+    ANGEL_STATUE("天使雕像", 0, unlockLevel = 48, diamondCost = 120),
+    ARCHMAGE_TOWER("大法師塔", 0, unlockLevel = 50, diamondCost = 120),
+    WISHING_POOL("許願池", 0, unlockLevel = 52, diamondCost = 120),
+    RAINBOW_GATE("彩虹之門", 0, unlockLevel = 54, diamondCost = 130),
+    PHOENIX_STONE("鳳凰晶石", 0, unlockLevel = 56, diamondCost = 130),
+    CLOUD_TEMPLE("雲上神殿", 0, unlockLevel = 58, diamondCost = 140),
+    UNICORN_BANNER("獨角獸旗", 0, unlockLevel = 60, diamondCost = 140),
+    CANDY_HOUSE("糖果屋", 0, unlockLevel = 62, diamondCost = 140),
+    COTTON_CANDY_TREE("棉花糖樹", 0, unlockLevel = 64, diamondCost = 150),
+    FESTIVAL_LANTERN("花燈", 0, unlockLevel = 66, diamondCost = 150),
+    TEDDY_STATUE("泰迪熊雕像", 0, unlockLevel = 68, diamondCost = 160),
+    TOY_TOWER("玩具塔", 0, unlockLevel = 70, diamondCost = 160),
+    CHOCOLATE_POOL("巧克力池", 0, unlockLevel = 72, diamondCost = 160),
+    CAKE_ARCH("蛋糕拱門", 0, unlockLevel = 74, diamondCost = 170),
+    SUGAR_CRYSTAL("冰糖晶", 0, unlockLevel = 76, diamondCost = 170),
+    DESSERT_TEMPLE("甜點神殿", 0, unlockLevel = 78, diamondCost = 180),
+    CARNIVAL_BANNER("嘉年華旗", 0, unlockLevel = 80, diamondCost = 180),
+    DRAGON_NEST("龍之巢", 0, unlockLevel = 82, diamondCost = 180),
+    DRAGON_TREE("龍血樹", 0, unlockLevel = 84, diamondCost = 190),
+    DRAGON_LAMP("龍火燈", 0, unlockLevel = 86, diamondCost = 190),
+    DRAGON_KING("龍王像", 0, unlockLevel = 88, diamondCost = 200),
+    DRAGON_TOWER("龍塔", 0, unlockLevel = 90, diamondCost = 200),
+    DRAGON_SPRING("龍泉", 0, unlockLevel = 92, diamondCost = 200),
+    DRAGON_GATE("龍門", 0, unlockLevel = 94, diamondCost = 210),
+    DRAGON_PEARL("龍珠", 0, unlockLevel = 96, diamondCost = 210),
+    DRAGON_TEMPLE("龍神殿", 0, unlockLevel = 98, diamondCost = 220),
+    DRAGON_BANNER("龍旗", 0, unlockLevel = 100, diamondCost = 220),
+
+    // Members only (月卡).
+    MEMBER_TEMPLE("會員神殿", 500, subscriberOnly = true),
+    MEMBER_GARDEN("會員花園", 500, subscriberOnly = true),
 
     // Daily chest (drift items)
     SHELL("貝殼", 0, purchasable = false),
@@ -90,6 +248,9 @@ enum class BuildingType(
 
     /** Removing it puts it back in the collection (drift items, milestones, premium items). */
     val returnsToCollection: Boolean get() = collectible || premium
+
+    /** Shown by name only up to the next level; anything further is a "？" until then. */
+    fun revealedAt(level: Int): Boolean = !purchasable || unlockLevel <= level + 1
 }
 
 data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int)
@@ -101,6 +262,7 @@ enum class PlaceCheck(val message: String) {
     DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
     NOT_ENOUGH_DIAMONDS("鑽石不足"),
+    MEMBERS_ONLY("會員限定：開通月卡才能購買"),
     NOT_PURCHASABLE("這個建築不能購買"),
     NOT_REMOVABLE("島主小屋不能移除"),
     NOT_DAMAGED("這塊地沒有受損"),
@@ -134,8 +296,10 @@ object IslandRules {
         level: Int = Int.MAX_VALUE,
         land: Set<Tile>? = null,
         diamonds: Int = Int.MAX_VALUE,
+        subscribed: Boolean = true,
     ): PlaceCheck = when {
         !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
+        type.subscriberOnly && !subscribed -> PlaceCheck.MEMBERS_ONLY
         level < type.unlockLevel -> PlaceCheck.LOCKED
         !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
@@ -145,7 +309,7 @@ object IslandRules {
         else -> PlaceCheck.OK
     }
 
-    /** Placing a collected item costs nothing but one copy from the collection. */
+    /** Placing anything from the collection (bag) costs nothing but one copy of it. */
     fun checkPlaceCollected(
         type: BuildingType,
         x: Int,
@@ -155,7 +319,7 @@ object IslandRules {
         owned: Int,
         land: Set<Tile>? = null,
     ): PlaceCheck = when {
-        !type.returnsToCollection -> PlaceCheck.NOT_PURCHASABLE
+        !type.removable -> PlaceCheck.NOT_PURCHASABLE
         owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
         !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null) -> PlaceCheck.OCCUPIED
@@ -184,9 +348,9 @@ object IslandRules {
     /** Shop items refund half; collected and premium items go back to the collection instead. */
     fun removeRefund(type: BuildingType): Int = if (type.returnsToCollection) 0 else type.cost / 2
 
-    fun checkRepair(tile: Tile, damaged: Set<Tile>, coins: Int): PlaceCheck = when {
+    fun checkRepair(tile: Tile, damaged: Set<Tile>, coins: Int, cost: Int = REPAIR_COST): PlaceCheck = when {
         tile !in damaged -> PlaceCheck.NOT_DAMAGED
-        coins < REPAIR_COST -> PlaceCheck.NOT_ENOUGH_COINS
+        coins < cost -> PlaceCheck.NOT_ENOUGH_COINS
         else -> PlaceCheck.OK
     }
 
@@ -194,6 +358,7 @@ object IslandRules {
 }
 
 object Progression {
+    const val MAX_LEVEL = 100
     const val XP_BASE = 60
     const val XP_EXPONENT = 1.3
 
@@ -209,7 +374,7 @@ object Progression {
     fun levelFor(xp: Int): Int {
         var level = 1
         var total = 0
-        while (total + xpToNext(level) <= xp) {
+        while (level < MAX_LEVEL && total + xpToNext(level) <= xp) {
             total += xpToNext(level)
             level++
         }
@@ -219,6 +384,7 @@ object Progression {
     /** Progress inside the current level in [0, 1). */
     fun progress(xp: Int): Float {
         val level = levelFor(xp)
+        if (level >= MAX_LEVEL) return 1f
         val base = xpForLevel(level)
         val next = xpForLevel(level + 1)
         return (xp - base).toFloat() / (next - base)

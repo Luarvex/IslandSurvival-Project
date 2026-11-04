@@ -34,7 +34,7 @@ import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.StreakRules
 import com.islandrebirth.app.domain.Terrain
 
-private data class Entry(val type: BuildingType, val owned: Boolean, val caption: String, val count: Int)
+private data class Entry(val type: BuildingType, val owned: Boolean, val caption: String, val count: Int, val hidden: Boolean = false)
 
 /** Collection tab: territory progress and the catalogue of everything that can be built or found. */
 @Composable
@@ -52,10 +52,21 @@ fun CollectionTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val drift = DriftLoot.TABLE.map { (t, _) -> Entry(t, have(t) > 0, "掉落 ${DriftLoot.percent(t)}%", have(t)) }
     val milestones = StreakRules.MILESTONES.map { (days, t) -> Entry(t, have(t) > 0, "連續 $days 天", have(t)) }
     val shop = BuildingType.entries.filter { it.purchasable && !it.premium }.map { t ->
-        Entry(t, level >= t.unlockLevel, if (level >= t.unlockLevel) "${t.cost} 金幣" else "Lv${t.unlockLevel} 解鎖", placed[t] ?: 0)
+        val caption = when {
+            !t.revealedAt(level) -> "尚未公開"
+            t.subscriberOnly -> "會員限定"
+            level >= t.unlockLevel -> "${t.cost} 金幣"
+            else -> "Lv${t.unlockLevel} 解鎖"
+        }
+        Entry(t, level >= t.unlockLevel, caption, have(t), hidden = !t.revealedAt(level))
     }
     val premium = BuildingType.entries.filter { it.premium }.map { t ->
-        Entry(t, level >= t.unlockLevel, if (level >= t.unlockLevel) "${t.diamondCost} 鑽石" else "Lv${t.unlockLevel} 解鎖", have(t))
+        val caption = when {
+            !t.revealedAt(level) -> "尚未公開"
+            level >= t.unlockLevel -> "${t.diamondCost} 鑽石"
+            else -> "Lv${t.unlockLevel} 解鎖"
+        }
+        Entry(t, level >= t.unlockLevel, caption, have(t), hidden = !t.revealedAt(level))
     }
 
     LazyVerticalGrid(
@@ -81,8 +92,8 @@ fun CollectionTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
         section("漂流物", "每日寶箱隨機掉落", drift)
         section("連續里程碑", "只能靠連續達成每日目標取得", milestones)
-        section("商店建築", "目前 Lv$level・共 ${shop.size} 款，一路解鎖到 Lv20", shop)
-        section("鑽石建築", "用鑽石購買；移除後會放回收藏，可以免費再放", premium)
+        section("商店建築", "目前 Lv$level・共 ${shop.size} 款，一路解鎖到 Lv${Progression.MAX_LEVEL}；只公開到下一級", shop)
+        section("鑽石建築", "共 ${premium.size} 款，用星期一礦坑挖到的鑽石購買；移除後放回收藏", premium)
     }
 }
 
@@ -102,7 +113,7 @@ private fun CatalogTile(e: Entry) {
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "${e.type.label}，${if (e.owned) "已擁有" else "未取得"}，${e.caption}"
+            contentDescription = if (e.hidden) "尚未公開的建築" else "${e.type.label}，${if (e.owned) "已擁有" else "未取得"}，${e.caption}"
         },
     ) {
         Column(
@@ -111,10 +122,14 @@ private fun CatalogTile(e: Entry) {
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                SpriteIcon(e.type, Modifier.size(52.dp).alpha(if (e.owned) 1f else 0.3f))
-                if (!e.owned) GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.onSurface)
+                if (e.hidden) {
+                    MysteryIcon(Modifier.size(52.dp))
+                } else {
+                    SpriteIcon(e.type, Modifier.size(52.dp).alpha(if (e.owned) 1f else 0.3f))
+                    if (!e.owned) GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
-            Text(e.type.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1)
+            Text(if (e.hidden) "？？？" else e.type.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1)
             Text(
                 if (e.count > 0) "${e.caption}・×${e.count}" else e.caption,
                 style = MaterialTheme.typography.bodySmall,

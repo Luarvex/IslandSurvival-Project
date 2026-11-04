@@ -1,20 +1,24 @@
 package com.islandrebirth.app.platform
 
-import com.islandrebirth.app.domain.DiamondPack
+import java.util.UUID
 
 sealed interface PurchaseOutcome {
-    /** Paid; [token] is the store's purchase token, used to grant the diamonds exactly once. */
+    /** Paid; [token] is the store's purchase token, used to grant the product exactly once. */
     data class Success(val token: String) : PurchaseOutcome
     data object Cancelled : PurchaseOutcome
     data class Unavailable(val reason: String) : PurchaseOutcome
 }
 
-/** Payment boundary. The test build has no store integration yet; Google Play Billing plugs in here. */
+/** Payment boundary. Google Play Billing plugs in here when the game is published. */
 interface BillingGateway {
-    suspend fun purchase(pack: DiamondPack): PurchaseOutcome
+    suspend fun purchase(productId: String, priceTwd: Int): PurchaseOutcome
 }
 
-object NoBilling : BillingGateway {
-    override suspend fun purchase(pack: DiamondPack): PurchaseOutcome =
-        PurchaseOutcome.Unavailable("測試版尚未開放付款，不會扣款。正式上架後會改用 Google Play 付款。")
+/**
+ * Test build: the confirmation dialog stands in for the payment sheet, and confirming grants
+ * the product directly. Nothing is charged.
+ */
+object MockBilling : BillingGateway {
+    override suspend fun purchase(productId: String, priceTwd: Int): PurchaseOutcome =
+        PurchaseOutcome.Success("mock-$productId-${UUID.randomUUID()}")
 }

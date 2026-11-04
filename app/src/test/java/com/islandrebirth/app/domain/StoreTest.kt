@@ -1,0 +1,54 @@
+package com.islandrebirth.app.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class StoreTest {
+    @Test
+    fun `potions and fertilizers come in three sizes unlocked by level`() {
+        val heals = ShopItem.entries.filter { it.kind == ItemKind.HEAL }
+        val ferts = ShopItem.entries.filter { it.kind == ItemKind.FERTILIZE }
+        assertEquals(listOf(20, 50, 100), heals.map { it.power })
+        assertEquals(listOf(3, 5, 7), ferts.map { it.areaSide })
+        assertTrue(heals.zipWithNext().all { (a, b) -> a.unlockLevel < b.unlockLevel })
+        assertTrue(ferts.zipWithNext().all { (a, b) -> a.unlockLevel < b.unlockLevel })
+    }
+
+    @Test
+    fun `fertilizer restores the scorched tiles in its square`() {
+        val damaged = (0..6).flatMap { x -> (0..6).map { y -> Tile(x, y) } }.toSet()
+        assertEquals(9, ItemRules.fertilized(ShopItem.FERTILIZER_SMALL, Tile(3, 3), damaged).size)
+        assertEquals(25, ItemRules.fertilized(ShopItem.FERTILIZER_MEDIUM, Tile(3, 3), damaged).size)
+        assertEquals(49, ItemRules.fertilized(ShopItem.FERTILIZER_LARGE, Tile(3, 3), damaged).size)
+        assertEquals(4, ItemRules.fertilized(ShopItem.FERTILIZER_SMALL, Tile(0, 0), damaged).size) // corner
+    }
+
+    @Test
+    fun `buying checks level, coins, the ticket cap and gives members a discount`() {
+        assertEquals(ItemCheck.LOCKED, ItemRules.checkBuy(ShopItem.POTION_LARGE, 24, 9999, 0, false))
+        assertEquals(ItemCheck.NOT_ENOUGH_COINS, ItemRules.checkBuy(ShopItem.POTION_SMALL, 1, 59, 0, false))
+        assertEquals(ItemCheck.OK, ItemRules.checkBuy(ShopItem.POTION_SMALL, 1, 48, 0, true)) // 60 × 0.8
+        assertEquals(ItemCheck.TICKETS_FULL, ItemRules.checkBuy(ShopItem.REST_TICKET, 1, 9999, 3, false))
+        assertEquals(48, ItemRules.price(ShopItem.POTION_SMALL, true))
+    }
+
+    @Test
+    fun `the mine is open on mondays only`() {
+        assertTrue(MineRules.isOpen(LocalDate.of(2026, 11, 2)))
+        assertFalse(MineRules.isOpen(LocalDate.of(2026, 11, 3)))
+        assertEquals(LocalDate.of(2026, 11, 9), MineRules.nextMonday(LocalDate.of(2026, 11, 2)))
+        assertEquals(20, MineRules.MAX_DIAMONDS)
+        assertEquals(40, MineRules.dig(0, 500, subscribed = true).diamonds)
+    }
+
+    @Test
+    fun `a membership extends by a month from now or from its end`() {
+        val now = 1_000_000L
+        assertEquals(now + Subscription.PERIOD_MS, Subscription.extend(0, now))
+        assertEquals(now + 2 * Subscription.PERIOD_MS, Subscription.extend(now + Subscription.PERIOD_MS, now))
+        assertTrue(Subscription.PERKS.size >= 10)
+    }
+}

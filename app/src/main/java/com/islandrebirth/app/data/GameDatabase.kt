@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LedgerEntity::class,
         InventoryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -26,6 +26,17 @@ abstract class GameDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: GameDatabase? = null
+
+        /** v4 → v5: membership, rest-ticket hunger pause, Monday mine, coin boosts. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `subscriptionUntilMs` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `restUntilMs` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `mineDate` TEXT")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `mineMinutes` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `coinBoosts` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         /** v3 → v4: diamonds and hunger; the world has no edge, so only owned tiles are kept. */
         val MIGRATION_3_4 = object : Migration(3, 4) {
@@ -64,7 +75,7 @@ abstract class GameDatabase : RoomDatabase() {
 
         fun get(context: Context): GameDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GameDatabase::class.java, "island.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also { instance = it }
         }

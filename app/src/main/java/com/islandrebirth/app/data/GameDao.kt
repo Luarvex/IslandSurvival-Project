@@ -130,4 +130,13 @@ interface GameDao {
 
     @Query("UPDATE tile SET owned = 1 WHERE x = :x AND y = :y")
     suspend fun setTileOwned(x: Int, y: Int)
+
+    @Query("SELECT COUNT(*) FROM focus_session WHERE settled = 1 AND status IN ('COMPLETED', 'UNVERIFIED')")
+    suspend fun countCompletedSessions(): Int
+
+    @Query("SELECT COUNT(*) FROM ledger WHERE reason LIKE :pattern")
+    suspend fun countLedgerReason(pattern: String): Int
+
+    @Query("SELECT COUNT(*) FROM ledger WHERE idempotencyKey = :key")
+    suspend fun countLedgerKey(key: String): Int
 }

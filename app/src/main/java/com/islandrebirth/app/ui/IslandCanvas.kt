@@ -354,7 +354,7 @@ object Sprites {
             "...Y.N.Y....", ".....NN.....", "....NmmN....", "....NNNN....",
             "...NNmmNN...", "...NNNNNN...", "..NNNkkNNN..", ".SSSSSSSSSS.",
         ),
-    )
+    ) + SpriteTemplates.generated()
 
     fun DrawScope.drawSprite(type: BuildingType, topLeft: Offset, size: Float, alpha: Float = 1f) {
         val rows = sprites[type] ?: return

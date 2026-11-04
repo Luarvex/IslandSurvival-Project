@@ -71,6 +71,23 @@ class HungerTest {
     }
 
     @Test
+    fun `a rest ticket pauses hunger and starvation until it ends`() {
+        val restEnd = t0 + 10 * hour
+        val resting = HungerRules.advance(HungerState(100, t0), t0 + 5 * hour, 1, restUntilMs = restEnd)
+        assertEquals(0, resting.hpLoss)
+        assertEquals(100, resting.state.hunger)
+        // After the rest day, starvation resumes from its end.
+        val after = HungerRules.advance(resting.state, restEnd + 20 * min, 1, restUntilMs = restEnd)
+        assertEquals(20, after.hpLoss)
+    }
+
+    @Test
+    fun `members get hungry half as fast`() {
+        val r = HungerRules.advance(HungerState(0, t0), t0 + 4 * hour, 1, slow = true)
+        assertEquals(10, r.state.hunger)
+    }
+
+    @Test
     fun `older saves start counting now, and a clock set back pauses hunger`() {
         val first = HungerRules.advance(HungerState(), t0, 1)
         assertEquals(HungerState(0, t0), first.state)

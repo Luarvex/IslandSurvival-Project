@@ -20,7 +20,7 @@ data class HungerState(
 data class HungerTick(val state: HungerState, val hpLoss: Int)
 
 object HungerRules {
-    /** Hunger points gained per hour without focus. */
+    /** Hunger points gained per hour without focus (half that for subscribers). */
     const val PER_HOUR = 5
     private const val MS_PER_POINT = 3_600_000L / PER_HOUR
     /** Hunger removed per focused minute. */
@@ -33,18 +33,28 @@ object HungerRules {
 
     fun hoursToFull(level: Int): Int = max(level) / PER_HOUR
 
-    /** Brings hunger up to [nowMs]. Never moves time backwards (a clock set back just pauses it). */
-    fun advance(s: HungerState, nowMs: Long, level: Int): HungerTick {
+    /**
+     * Brings hunger up to [nowMs]. Never moves time backwards (a clock set back just pauses it).
+     * Time before [restUntilMs] (a rest ticket's day) doesn't count; [slow] halves the rate.
+     */
+    fun advance(s: HungerState, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false): HungerTick {
         if (s.updatedAtMs <= 0L) return HungerTick(s.copy(updatedAtMs = nowMs), 0)
+        if (restUntilMs > s.updatedAtMs) {
+            // Resting: skip that time entirely, starvation included.
+            val resumed = s.copy(updatedAtMs = minOf(restUntilMs, nowMs), starveCarryMs = 0)
+            if (restUntilMs >= nowMs) return HungerTick(resumed, 0)
+            return advance(resumed, nowMs, level, 0, slow)
+        }
         val elapsed = nowMs - s.updatedAtMs
         if (elapsed <= 0L) return HungerTick(s, 0)
+        val msPerPoint = if (slow) MS_PER_POINT * 2 else MS_PER_POINT
         val cap = max(level)
         val hunger = s.hunger.coerceAtMost(cap)
-        val msToFull = (cap - hunger) * MS_PER_POINT
+        val msToFull = (cap - hunger) * msPerPoint
         if (elapsed < msToFull) {
-            val gained = (elapsed / MS_PER_POINT).toInt()
+            val gained = (elapsed / msPerPoint).toInt()
             return HungerTick(
-                HungerState(hunger + gained, s.updatedAtMs + gained * MS_PER_POINT, 0),
+                HungerState(hunger + gained, s.updatedAtMs + gained * msPerPoint, 0),
                 0,
             )
         }
@@ -55,6 +65,10 @@ object HungerRules {
             (ticks * STARVE_HP).toInt(),
         )
     }
+
+    /** Food items lower hunger directly. */
+    fun eat(s: HungerState, amount: Int): HungerState =
+        s.copy(hunger = (s.hunger - amount).coerceAtLeast(0), starveCarryMs = 0)
 
     /** Focus feeds the island: hunger drops and starvation stops. */
     fun feed(s: HungerState, focusedMinutes: Int): HungerState =

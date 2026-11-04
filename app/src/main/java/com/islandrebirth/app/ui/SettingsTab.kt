@@ -56,12 +56,12 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         item(key = "diamonds") {
             AppCard {
-                SectionTitle("鑽石商店") { StatPill(Badge.DIAMOND, "${vm.player.value?.diamonds ?: 0}", "鑽石") }
-                HelpText("購買鑽石方案，或用鑽石換稀有建築。測試版不會扣款。")
+                SectionTitle("商店") { StatPill(Badge.DIAMOND, "${vm.player.value?.diamonds ?: 0}", "鑽石") }
+                HelpText("道具、建築、鑽石建築、鑽石方案和島主月卡。測試版付款用確認視窗代替，不會扣款。")
                 Button(
-                    onClick = vm::openDiamondShop,
+                    onClick = { vm.openShop() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("open-diamond-shop"),
-                ) { Text("前往鑽石商店") }
+                ) { Text("前往商店") }
             }
         }
 

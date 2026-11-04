@@ -10,6 +10,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
@@ -83,12 +85,12 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             hp = p.hp,
             mode = when {
                 vm.expandMode -> IsoMode.EXPAND
-                vm.buildMode -> IsoMode.BUILD
+                vm.buildMode || vm.fertilizing != null -> IsoMode.BUILD
                 else -> IsoMode.VIEW
             },
             frontier = frontier,
             highlightId = vm.movingId,
-            onTileTap = if (vm.buildMode || vm.expandMode) vm::onTileTap else null,
+            onTileTap = if (vm.buildMode || vm.expandMode || vm.fertilizing != null) vm::onTileTap else null,
             animate = !reduced,
             camera = camera,
             fire = vm.pendingFire,
@@ -122,6 +124,10 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                             BadgeIcon(Badge.STAR, contentDescription = null, size = IconSize.sm)
                             Spacer(Modifier.width(Spacing.xs))
                             Text("Lv $level", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            if (vm.subscribed()) {
+                                Spacer(Modifier.width(Spacing.xs))
+                                BadgeIcon(Badge.CROWN, contentDescription = "會員", size = IconSize.sm)
+                            }
                         }
                         LinearMeter(Progression.progress(p.xp), IslandColors.Sand, height = 6.dp)
                     }
@@ -182,7 +188,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         // Bottom: mode buttons, or the build / expand panel
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             AnimatedVisibility(
-                visible = !vm.buildMode && !vm.expandMode,
+                visible = !vm.buildMode && !vm.expandMode && !vm.bagOpen && vm.fertilizing == null,
                 enter = if (reduced) EnterTransition.None else fadeIn(),
                 exit = if (reduced) ExitTransition.None else fadeOut(),
             ) {
@@ -193,7 +199,10 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.padding(bottom = Spacing.sm),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
                         ExtendedFloatingActionButton(
                             onClick = vm::enterBuildMode,
                             icon = { GlyphIcon(Glyph.HAMMER, contentDescription = null) },
@@ -201,6 +210,14 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.testTag("btn-build"),
+                        )
+                        ExtendedFloatingActionButton(
+                            onClick = { vm.bagOpen = true },
+                            icon = { BadgeIcon(Badge.POTION, contentDescription = null, size = IconSize.md) },
+                            text = { Text("背包") },
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.testTag("btn-bag"),
                         )
                         ExtendedFloatingActionButton(
                             onClick = vm::enterExpandMode,
@@ -215,6 +232,11 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
             AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) { BuildSheet(vm, p.coins, p.diamonds, level) }
             AnimatedVisibility(visible = vm.expandMode, enter = sheetIn, exit = sheetOut) { ExpandSheet(vm, p.flags, frontier.size) }
+            AnimatedVisibility(visible = vm.bagOpen, enter = sheetIn, exit = sheetOut) { BottomSheetCard { BagSheetContent(vm) } }
+            val fert = vm.fertilizing
+            AnimatedVisibility(visible = fert != null, enter = sheetIn, exit = sheetOut) {
+                if (fert != null) BottomSheetCard { FertilizeSheetContent(vm, fert) }
+            }
         }
     }
 }
@@ -310,23 +332,39 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
             },
         )
         if (vm.buildTool == BuildTool.PLACE) {
-            val collected = BuildingType.entries.filter { it.returnsToCollection && (inventory[it] ?: 0) > 0 }
-            val shop = BuildingType.entries.filter { it.purchasable }
+            val collected = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
+            // Only up to the next level is revealed; one "？" hints that more is coming.
+            val shop = BuildingType.entries.filter { it.purchasable && it.revealedAt(level) }
+            val hiddenCount = BuildingType.entries.count { it.purchasable && !it.revealedAt(level) }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(collected, key = { "c-${it.name}" }) { type ->
-                    PaletteTile(type, vm.selectedType == type, false, "收藏 ×${inventory[type] ?: 0}") { vm.selectedType = type }
+                    PaletteTile(type, vm.selectedType == type && vm.selectedFromBag, false, "背包 ×${inventory[type] ?: 0}") {
+                        vm.selectBuilding(type, fromBag = true)
+                    }
                 }
                 items(shop, key = { "s-${it.name}" }) { type ->
                     val locked = level < type.unlockLevel
                     PaletteTile(
-                        type, vm.selectedType == type, locked,
+                        type, vm.selectedType == type && !vm.selectedFromBag, locked,
                         when {
                             locked -> "Lv${type.unlockLevel} 解鎖"
                             type.premium -> "${type.diamondCost} 鑽石"
+                            type.subscriberOnly -> "會員 ${type.cost} 金幣"
                             else -> "${type.cost} 金幣"
                         },
                         warn = !locked && (coins < type.cost || diamonds < type.diamondCost),
-                    ) { vm.selectedType = type }
+                    ) { vm.selectBuilding(type, fromBag = false) }
+                }
+                if (hiddenCount > 0) {
+                    item(key = "hidden") {
+                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(84.dp)) {
+                            Column(Modifier.padding(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+                                MysteryIcon(Modifier.size(48.dp))
+                                Text("？？？", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                Text("還有 $hiddenCount 款", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
         }

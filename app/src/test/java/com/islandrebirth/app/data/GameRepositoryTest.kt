@@ -13,6 +13,8 @@ import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.PlaceCheck
+import com.islandrebirth.app.domain.ItemCheck
+import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.domain.Violation
 import kotlinx.coroutines.flow.first
@@ -198,6 +200,106 @@ class GameRepositoryTest {
         assertEquals(20, repo.player.first().diamonds) // no refund: it went back to the collection
         assertEquals(PlaceCheck.OK, repo.placeCollected(BuildingType.UNICORN, 3, 4, t0.wallMs).check)
         assertEquals(20, repo.player.first().diamonds) // placing it again is free
+    }
+
+    @Test
+    fun `potions, food and fertilizer are bought with coins and used from the bag`() = runBlocking {
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 2_000)) // Lv7
+        assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs))
+        assertEquals(1_000 - 60, repo.player.first().coins)
+        assertEquals(1, repo.items.first()[ShopItem.POTION_SMALL])
+        assertEquals(ItemCheck.LOCKED, repo.buyItem(ShopItem.POTION_LARGE, t0.wallMs))
+        assertEquals(ItemCheck.OK, repo.useItem(ShopItem.POTION_SMALL, t0.wallMs))
+        assertEquals(EconomyRules.HP_START + 20, repo.player.first().hp)
+        assertEquals(ItemCheck.NONE_OWNED, repo.useItem(ShopItem.POTION_SMALL, t0.wallMs))
+
+        // Burn the island, then a small fertilizer restores a 3×3 square.
+        dao.tiles().forEach { dao.setTileDamaged(it.x, it.y, true) }
+        repo.buyItem(ShopItem.FERTILIZER_SMALL, t0.wallMs)
+        val r = repo.useFertilizer(ShopItem.FERTILIZER_SMALL, 4, 4)
+        assertEquals(ItemCheck.OK, r.check)
+        assertEquals(9, r.restored.size)
+        assertEquals(25 - 9, repo.damagedTiles.first().size)
+
+        assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.FLAG, t0.wallMs))
+        assertEquals(Territory.START_FLAGS + 1, repo.player.first().flags)
+    }
+
+    @Test
+    fun `a rest ticket stops hunger for the rest of the day`() = runBlocking {
+        val zone = java.time.ZoneOffset.UTC
+        val start = repo.player.first().streak.restTickets
+        assertEquals(ItemCheck.OK, repo.useItem(ShopItem.REST_TICKET, t0.wallMs, zone))
+        assertEquals(start - 1, repo.player.first().streak.restTickets)
+        assertEquals(ItemCheck.ALREADY_RESTING, repo.useItem(ShopItem.REST_TICKET, t0.wallMs + 1, zone))
+        val midnight = repo.player.first().restUntilMs
+        assertTrue(midnight > t0.wallMs)
+        repo.applyHunger(midnight - 1)
+        assertEquals(0, repo.player.first().hunger.hunger) // no hunger while resting
+    }
+
+    @Test
+    fun `a fire charm saves the island from starvation`() = runBlocking {
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 1_000)) // Lv5
+        assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.FIRE_CHARM, t0.wallMs))
+        val r = repo.applyHunger(t0.wallMs + 34 * 3_600_000L) // Lv5 cap 140 = 28 h, then starving to HP 0
+        assertTrue(r.burned.isEmpty())
+        assertEquals(1, repo.player.first().hp)
+        assertEquals(0, repo.items.first()[ShopItem.FIRE_CHARM] ?: 0)
+    }
+
+    @Test
+    fun `buildings bought in the shop go to the bag and are placed for free`() = runBlocking {
+        val coins = repo.player.first().coins
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs))
+        assertEquals(coins - BuildingType.PALM.cost, repo.player.first().coins)
+        assertEquals(1, repo.inventory.first()[BuildingType.PALM])
+        assertEquals(PlaceCheck.OK, repo.placeCollected(BuildingType.PALM, 3, 3, t0.wallMs).check)
+        assertEquals(coins - BuildingType.PALM.cost, repo.player.first().coins)
+        assertEquals(PlaceCheck.MEMBERS_ONLY, repo.buyBuilding(BuildingType.MEMBER_TEMPLE, t0.wallMs))
+    }
+
+    @Test
+    fun `newbie quests pay their reward once when all are done`() = runBlocking {
+        assertTrue(repo.newbieProgress().done.isEmpty())
+        assertFalse(repo.claimNewbieReward(t0.wallMs))
+        completeSession(25, t0.wallMs)
+        repo.place(BuildingType.ROCK, 3, 3, t0.wallMs)
+        repo.claimTile(1, 4, t0.wallMs)
+        repo.setBlocked("com.instagram.android", "Instagram", true)
+        repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs)
+        assertTrue(repo.newbieProgress().allDone)
+        val before = repo.player.first()
+        val potions = repo.items.first()[ShopItem.POTION_SMALL] ?: 0
+        assertTrue(repo.claimNewbieReward(t0.wallMs))
+        assertFalse(repo.claimNewbieReward(t0.wallMs))
+        val after = repo.player.first()
+        assertEquals(before.coins + 100, after.coins)
+        assertEquals(before.diamonds + 20, after.diamonds)
+        assertEquals((before.streak.restTickets + 1).coerceAtMost(3), after.streak.restTickets)
+        assertEquals(potions + 1, repo.items.first()[ShopItem.POTION_SMALL])
+        assertEquals(1, repo.items.first()[ShopItem.FERTILIZER_SMALL])
+        assertTrue(repo.newbieProgress().claimed)
+    }
+
+    @Test
+    fun `the ad reward is once a day and members get the daily gift`() = runBlocking {
+        val coins = repo.player.first().coins
+        assertTrue(repo.claimAdReward(today, t0.wallMs))
+        assertFalse(repo.claimAdReward(today, t0.wallMs))
+        assertEquals(coins + 50, repo.player.first().coins)
+
+        assertFalse(repo.claimMemberDaily(today, t0.wallMs)) // not a member yet
+        assertTrue(repo.subscribe("tok-1", t0.wallMs))
+        assertFalse(repo.subscribe("tok-1", t0.wallMs)) // same purchase only once
+        val p = repo.player.first()
+        assertTrue(p.subscribed(t0.wallMs + 29L * 24 * 3_600_000))
+        assertEquals(1, repo.items.first()[ShopItem.POTION_LARGE])
+        assertTrue(repo.claimMemberDaily(today, t0.wallMs))
+        assertFalse(repo.claimMemberDaily(today, t0.wallMs))
+        assertEquals(1, repo.items.first()[ShopItem.RICEBALL])
     }
 
     @Test

@@ -43,15 +43,14 @@ class DailyTest {
     }
 
     @Test
-    fun `a missed day uses a rest ticket instead of breaking the streak`() {
-        val s = Streak(count = 5, best = 5, restTickets = 1, lastDate = today.minusDays(2))
+    fun `a missed day restarts the streak even with rest tickets, and tickets cap at 3`() {
+        val s = Streak(count = 5, best = 5, restTickets = 2, lastDate = today.minusDays(2))
         val r = StreakRules.rollover(s, today)
-        assertEquals(1, r.ticketsUsed)
-        assertFalse(r.broken)
-        assertEquals(5, r.streak.count)
-        assertEquals(0, r.streak.restTickets)
-        assertEquals(r, StreakRules.rollover(r.streak, today).copy(ticketsUsed = 1)) // idempotent
-        assertEquals(0, StreakRules.rollover(r.streak, today).ticketsUsed)
+        assertTrue(r.broken)
+        assertEquals(0, r.streak.count)
+        assertEquals(2, r.streak.restTickets) // tickets now pause hunger instead
+        assertEquals(r.streak, StreakRules.rollover(r.streak, today).streak) // idempotent
+        assertEquals(3, StreakRules.addTickets(Streak(restTickets = 2), 5).restTickets)
     }
 
     @Test
@@ -118,7 +117,9 @@ class DailyTest {
         assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.WELL, 4, 4, emptyList(), emptySet(), 999, level = 5))
         assertEquals(PlaceCheck.NOT_IN_COLLECTION, IslandRules.checkPlaceCollected(BuildingType.SHELL, 4, 4, emptyList(), emptySet(), 0))
         assertEquals(PlaceCheck.OK, IslandRules.checkPlaceCollected(BuildingType.SHELL, 4, 4, emptyList(), emptySet(), 1))
-        assertEquals(PlaceCheck.NOT_PURCHASABLE, IslandRules.checkPlaceCollected(BuildingType.PALM, 4, 4, emptyList(), emptySet(), 1))
+        // Shop buildings bought into the bag are placed from it too; the hut never is.
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlaceCollected(BuildingType.PALM, 4, 4, emptyList(), emptySet(), 1))
+        assertEquals(PlaceCheck.NOT_PURCHASABLE, IslandRules.checkPlaceCollected(BuildingType.HUT, 4, 4, emptyList(), emptySet(), 1))
         assertEquals(0, IslandRules.removeRefund(BuildingType.SHELL))
     }
 }

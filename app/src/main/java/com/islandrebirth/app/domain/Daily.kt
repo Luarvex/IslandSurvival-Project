@@ -41,18 +41,22 @@ object DailyRules {
     }
 }
 
-/** Streak of days on which the daily goal was reached. Rest tickets cover missed days. */
+/**
+ * Streak of days on which the daily goal was reached. Rest tickets are kept here too; since
+ * 0.8.0 they stop hunger for a day instead of covering a missed day.
+ */
 data class Streak(
     val count: Int = 0,
     val best: Int = 0,
     val restTickets: Int = StreakRules.START_TICKETS,
-    /** Last day counted: goal reached, or covered by a rest ticket. */
+    /** Last day the daily goal was reached. */
     val lastDate: LocalDate? = null,
 )
 
 object StreakRules {
     const val START_TICKETS = 1
-    const val MAX_TICKETS = 2
+    /** Rest tickets can be stockpiled up to this many. */
+    const val MAX_TICKETS = 3
     const val TICKET_EVERY = 7
 
     /** Special buildings that can only be earned through streaks (each once). */
@@ -66,18 +70,17 @@ object StreakRules {
 
     /**
      * Settles the days between the last counted day and [today] (today itself is still open).
-     * Each missed day costs a rest ticket; not enough tickets → the streak restarts.
+     * A missed day restarts the streak (rest tickets now pause hunger instead).
      * Idempotent: running it twice on the same day changes nothing.
      */
     fun rollover(s: Streak, today: LocalDate): Rollover {
         val last = s.lastDate ?: return Rollover(s, 0, false)
         val missed = ChronoUnit.DAYS.between(last, today) - 1
         if (missed <= 0) return Rollover(s, 0, false)
-        if (missed <= s.restTickets) {
-            return Rollover(s.copy(restTickets = s.restTickets - missed.toInt(), lastDate = today.minusDays(1)), missed.toInt(), false)
-        }
         return Rollover(s.copy(count = 0, lastDate = null), 0, s.count > 0)
     }
+
+    fun addTickets(s: Streak, n: Int): Streak = s.copy(restTickets = (s.restTickets + n).coerceIn(0, MAX_TICKETS))
 
     /** The daily goal was reached today. */
     fun onGoalReached(s: Streak, today: LocalDate): Streak {

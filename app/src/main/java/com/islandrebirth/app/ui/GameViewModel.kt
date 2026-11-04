@@ -30,9 +30,15 @@ import com.islandrebirth.app.domain.TimeReading
 import com.islandrebirth.app.domain.Violation
 import com.islandrebirth.app.domain.ViolationJudge
 import com.islandrebirth.app.domain.DiamondPack
+import com.islandrebirth.app.domain.Subscription
+import com.islandrebirth.app.domain.AdReward
+import com.islandrebirth.app.domain.NewbieProgress
+import com.islandrebirth.app.domain.ItemCheck
+import com.islandrebirth.app.domain.ItemKind
+import com.islandrebirth.app.domain.ShopItem
 import com.islandrebirth.app.platform.AndroidTimeSource
 import com.islandrebirth.app.platform.BillingGateway
-import com.islandrebirth.app.platform.NoBilling
+import com.islandrebirth.app.platform.MockBilling
 import com.islandrebirth.app.platform.PurchaseOutcome
 import com.islandrebirth.app.platform.FocusSync
 import com.islandrebirth.app.platform.BlockerStatus
@@ -68,6 +74,16 @@ sealed interface Route {
     data class AppPicker(val from: Tab) : Route
     data class Result(val sessionId: Long) : Route
     data object DiamondShop : Route
+}
+
+enum class ShopTab(val label: String) {
+    ITEMS("道具"), BUILDINGS("建築"), DIAMOND_BUILDINGS("鑽石建築"), DIAMONDS("鑽石"), MEMBERSHIP("月卡"),
+}
+
+/** A paid product waiting for the (simulated) payment confirmation. */
+sealed interface Purchase {
+    data class Pack(val pack: DiamondPack) : Purchase
+    data object Membership : Purchase
 }
 
 enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOVE("移除"), REPAIR("修復") }
@@ -108,6 +124,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val blockedApps: StateFlow<List<BlockedAppEntity>> = repo.blockedApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val world: StateFlow<List<WorldTile>> = repo.world.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<Map<BuildingType, Int>> = repo.inventory.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    val items: StateFlow<Map<ShopItem, Int>> = repo.items.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     var ready by mutableStateOf(false); private set
@@ -123,13 +140,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         tab = t
     }
 
-    fun canHandleBack(): Boolean = route != Route.Tabs || buildMode || expandMode || tab != Tab.ISLAND
+    fun canHandleBack(): Boolean =
+        route != Route.Tabs || buildMode || expandMode || bagOpen || fertilizing != null || tab != Tab.ISLAND
 
     /** System back: full-screen page → its tab; any tab → the island; island → leave the app. */
     fun back(): Boolean = when {
         route is Route.AppPicker -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
         route is Route.DiamondShop -> { route = Route.Tabs; true }
+        fertilizing != null -> { fertilizing = null; true }
+        bagOpen -> { bagOpen = false; true }
         buildMode -> { exitBuildMode(); true }
         expandMode -> { exitExpandMode(); true }
         tab != Tab.ISLAND -> { tab = Tab.ISLAND; true }
@@ -146,8 +166,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Tiles a wildfire just burned; the island map plays the fire over them once, then clears it. */
     var pendingFire by mutableStateOf<Set<Tile>?>(null)
 
+    // Store, bag, quests
+    var shopTab by mutableStateOf(ShopTab.ITEMS)
+    var bagOpen by mutableStateOf(false)
+    var fertilizing by mutableStateOf<ShopItem?>(null); private set
+    var pendingPurchase by mutableStateOf<Purchase?>(null)
+    var showAd by mutableStateOf(false); private set
+    var newbie by mutableStateOf<NewbieProgress?>(null); private set
+    var adClaimed by mutableStateOf(true); private set
+    var memberDailyClaimed by mutableStateOf(true); private set
+
+    fun subscribed(): Boolean = player.value?.subscribed(System.currentTimeMillis()) == true
+
     // Build mode
     var buildMode by mutableStateOf(false); private set
+    var selectedFromBag by mutableStateOf(false); private set
     var buildTool by mutableStateOf(BuildTool.PLACE)
     var selectedType by mutableStateOf(BuildingType.PALM)
     var movingId by mutableStateOf<Long?>(null); private set
@@ -185,25 +218,130 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (r.hpLoss > 0) message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"
     }
 
-    // ---- Diamond shop ---------------------------------------------------------------------
+    // ---- Shop, bag and paid products -------------------------------------------------------
 
-    private val billing: BillingGateway = NoBilling
+    private val billing: BillingGateway = MockBilling
 
-    fun openDiamondShop() {
+    fun openDiamondShop() = openShop(ShopTab.DIAMONDS)
+
+    fun openShop(tab: ShopTab = ShopTab.ITEMS) {
         buildMode = false
         expandMode = false
+        bagOpen = false
+        shopTab = tab
         route = Route.DiamondShop
     }
 
-    fun buyPack(pack: DiamondPack) = viewModelScope.launch {
-        when (val r = billing.purchase(pack)) {
+    fun buyItem(item: ShopItem) = viewModelScope.launch {
+        val c = repo.buyItem(item, System.currentTimeMillis())
+        message = if (c == ItemCheck.OK) "買了${item.label}" else c.message
+        loadDaily()
+    }
+
+    fun buyBuilding(type: BuildingType) = viewModelScope.launch {
+        val c = repo.buyBuilding(type, System.currentTimeMillis())
+        message = if (c == PlaceCheck.OK) "${type.label}放進背包了，到建造模式放到島上" else c.message
+        loadDaily()
+    }
+
+    fun useItem(item: ShopItem) {
+        if (item.kind == ItemKind.FERTILIZE) {
+            startFertilize(item)
+            return
+        }
+        viewModelScope.launch {
+            val c = repo.useItem(item, System.currentTimeMillis())
+            message = if (c == ItemCheck.OK) {
+                when (item.kind) {
+                    ItemKind.HEAL -> "${item.label}：HP +${item.power}"
+                    ItemKind.FOOD -> "${item.label}：飢餓 −${item.power}"
+                    ItemKind.BOOST -> "下一場完成的專注金幣 ×2"
+                    ItemKind.REST -> "今天休息：到午夜前都不會飢餓"
+                    else -> null
+                }
+            } else {
+                c.message
+            }
+        }
+    }
+
+    fun startFertilize(item: ShopItem) {
+        if ((items.value[item] ?: 0) <= 0) {
+            message = ItemCheck.NONE_OWNED.message
+            return
+        }
+        bagOpen = false
+        buildMode = false
+        expandMode = false
+        route = Route.Tabs
+        tab = Tab.ISLAND
+        fertilizing = item
+    }
+
+    fun cancelFertilize() {
+        fertilizing = null
+    }
+
+    fun requestPurchase(p: Purchase) {
+        pendingPurchase = p
+    }
+
+    /** The simulated payment was confirmed: grant the product right away (no charge in the test build). */
+    fun confirmPurchase() = viewModelScope.launch {
+        val p = pendingPurchase ?: return@launch
+        pendingPurchase = null
+        val (id, price) = when (p) {
+            is Purchase.Pack -> p.pack.id to p.pack.priceTwd
+            Purchase.Membership -> "membership_monthly" to Subscription.PRICE_TWD
+        }
+        when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
-                repo.grantDiamonds(pack.total, r.token, System.currentTimeMillis())
-                message = "已取得 ${pack.total} 鑽石"
+                val now = System.currentTimeMillis()
+                message = when (p) {
+                    is Purchase.Pack -> {
+                        repo.grantDiamonds(p.pack.total, r.token, now)
+                        "已取得 ${p.pack.total} 鑽石"
+                    }
+                    Purchase.Membership -> {
+                        repo.subscribe(r.token, now)
+                        "月卡開通了！開通禮已放進背包"
+                    }
+                }
+                loadDaily()
             }
             PurchaseOutcome.Cancelled -> Unit
             is PurchaseOutcome.Unavailable -> message = r.reason
         }
+    }
+
+    fun claimNewbie() = viewModelScope.launch {
+        if (repo.claimNewbieReward(System.currentTimeMillis())) {
+            message = "新手任務完成！休息券、鑽石、金幣和道具都收下了"
+        }
+        loadDaily()
+    }
+
+    /** Members skip the ad; everyone else watches it (a dialog stands in for it in the test build). */
+    fun watchAd() {
+        if (subscribed()) finishAd() else showAd = true
+    }
+
+    fun cancelAd() {
+        showAd = false
+    }
+
+    fun finishAd() = viewModelScope.launch {
+        showAd = false
+        val mult = if (subscribed()) 2 else 1
+        if (repo.claimAdReward(LocalDate.now(), System.currentTimeMillis())) {
+            message = "廣告獎勵：金幣 +${AdReward.COINS * mult}、開拓旗 +${AdReward.FLAGS * mult}"
+        }
+        loadDaily()
+    }
+
+    fun claimMemberDaily() = viewModelScope.launch {
+        if (repo.claimMemberDaily(LocalDate.now(), System.currentTimeMillis())) message = "會員禮包已放進背包"
+        loadDaily()
     }
 
     fun now(): TimeReading = time.now()
@@ -351,6 +489,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBlocked(app: InstalledApp, blocked: Boolean) = viewModelScope.launch {
         repo.setBlocked(app.packageName, app.label, blocked)
+        loadDaily()
     }
 
     fun labelFor(pkg: String): String =
@@ -372,6 +511,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun claim(x: Int, y: Int) = viewModelScope.launch {
         val r = repo.claimTile(x, y, System.currentTimeMillis())
         message = if (r.check == ClaimCheck.OK) "開拓了一塊${r.terrain?.label ?: "土地"}！" else r.check.message
+        if (r.check == ClaimCheck.OK) loadDaily()
     }
 
     fun enterBuildMode() {
@@ -386,6 +526,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         movingId = null
         undoStack.clear()
         canUndo = false
+    }
+
+    fun selectBuilding(type: BuildingType, fromBag: Boolean) {
+        selectedType = type
+        selectedFromBag = fromBag
     }
 
     fun selectTool(tool: BuildTool) {
@@ -404,6 +549,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onTileTap(x: Int, y: Int) {
+        fertilizing?.let { item ->
+            viewModelScope.launch {
+                val r = repo.useFertilizer(item, x, y)
+                message = if (r.check == ItemCheck.OK) "${item.label}恢復了 ${r.restored.size} 塊土地！" else r.check.message
+                if (r.check == ItemCheck.OK) fertilizing = null
+            }
+            return
+        }
         if (expandMode) {
             claim(x, y)
             return
@@ -415,7 +568,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             when (buildTool) {
                 BuildTool.PLACE -> {
                     val type = selectedType
-                    val r = if (type.collectible) repo.placeCollected(type, x, y, nowMs) else repo.place(type, x, y, nowMs)
+                    val fromBag = type.collectible || (selectedFromBag && (inventory.value[type] ?: 0) > 0)
+                    val r = if (fromBag) repo.placeCollected(type, x, y, nowMs) else repo.place(type, x, y, nowMs)
                     if (r.check == PlaceCheck.OK && r.buildingId != null) push(UndoAction.Placed(r.buildingId, type.cost))
                     report(r.check)
                     if (r.check == PlaceCheck.OK) refreshDaily()
@@ -484,6 +638,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         } else if (roll.ticketsUsed > 0) {
             message = "沒達成目標的 ${roll.ticketsUsed} 天用掉了休息券，連續天數保住了"
         }
+        newbie = repo.newbieProgress()
+        adClaimed = repo.adClaimed(today)
+        memberDailyClaimed = repo.memberDailyClaimed(today)
         val digest = repo.dayDigest(today)
         val claimed = repo.claimedToday(today)
         daily = DailyUi(

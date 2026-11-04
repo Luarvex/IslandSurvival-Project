@@ -62,9 +62,13 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     ) {
         item { ScreenHeader("今日", d?.today?.format(dayTitle)) }
         if (d == null) return@LazyColumn
+        item(key = "newbie") { NewbieCard(vm) }
         item(key = "goal") { GoalCard(vm, d) }
         item(key = "streak") { StreakCard(d) }
         item(key = "quests") { QuestsCard(vm, d) }
+        item(key = "ad") { AdCard(vm) }
+        item(key = "mine") { MineCard(vm, d.today) }
+        item(key = "member-daily") { MemberDailyCard(vm) }
         item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }
         if (recent.isEmpty()) {
             item { HelpText("還沒有紀錄，到「專注」開始第一場吧。") }
@@ -166,7 +170,7 @@ private fun StreakCard(d: DailyUi) {
                 }
             }
         }
-        HelpText("沒達成目標的那天會自動用休息券；每連續 ${StreakRules.TICKET_EVERY} 天得 1 張（最多 ${StreakRules.MAX_TICKETS} 張）")
+        HelpText("休息券：在背包使用後，當天剩下的時間不會飢餓。每連續 ${StreakRules.TICKET_EVERY} 天得 1 張，也可以在商店買（最多存 ${StreakRules.MAX_TICKETS} 張）。沒達成目標的一天會讓連續天數重來。")
     }
 }
 

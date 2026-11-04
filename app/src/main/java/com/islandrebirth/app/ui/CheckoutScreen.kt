@@ -79,6 +79,12 @@ fun CheckoutScreen(vm: GameViewModel) {
             purchase.pack.priceTwd,
             Badge.DIAMOND,
         )
+        is Purchase.Coins -> Quad(
+            "${formatAmount(purchase.pack.total)} 金幣",
+            listOfNotNull("金幣 ×${formatAmount(purchase.pack.coins)}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×${formatAmount(it)}" }),
+            purchase.pack.priceTwd,
+            Badge.COIN,
+        )
         Purchase.Membership -> Quad(
             "島主月卡（30 天）",
             listOf("${Subscription.PERKS.size} 項會員福利", "開通禮：休息券、開拓旗、大傷藥、防火護符"),

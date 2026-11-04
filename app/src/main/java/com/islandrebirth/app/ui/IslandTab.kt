@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
@@ -70,6 +72,7 @@ import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.Territory
 
 /** Island tab: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val player by vm.player.collectAsStateWithLifecycle()
@@ -187,7 +190,12 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            // Pills wrap onto a new line when a long number would squeeze them.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.testTag("hud-pills"),
+            ) {
                 StatPill(Badge.COIN, formatAmount(p.coins), "金幣", container = game.mapScrim, content = Color.White)
                 StatPill(
                     Badge.DIAMOND, "${p.diamonds}", "鑽石，點一下開啟鑽石商店",
@@ -385,7 +393,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int)
                 BuildTool.PLACE -> "從背包選一個建築，選好後選單會收起來，直接點地圖上的空地放置。地板可以鋪在建築底下"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地（移動免費）"
                 BuildTool.REMOVE -> "點建築收回背包，之後隨時可以再放回島上"
-                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格，再按確認修復。上面的建築越高級，修復越貴，貴重建築還要鑽石"
+                BuildTool.REPAIR -> "先點一塊燒焦的土地看修復價格，再按確認修復。上面的建築越高級、島主等級越高，修復越貴，貴重建築還要鑽石"
             },
         )
         val target = vm.repairTarget

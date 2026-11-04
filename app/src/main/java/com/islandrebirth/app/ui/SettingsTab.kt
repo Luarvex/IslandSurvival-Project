@@ -88,7 +88,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ListRow(
                         title = "動態配色（Material You）",
-                        supporting = if (vm.dynamicColor) "跟隨桌布的顏色" else "使用孤島重生的琥珀色系",
+                        supporting = if (vm.dynamicColor) "跟隨桌布的顏色" else "使用孤島求生的琥珀色系",
                         modifier = Modifier
                             .toggleable(value = vm.dynamicColor, onValueChange = vm::updateDynamicColor, role = Role.Switch)
                             .testTag("dynamic-color"),
@@ -211,7 +211,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 )
                 HelpText("Android 13 以上若開關按不下去，到 App 資訊 → 右上角選單 → 允許受限制的設定。")
                 TextButton(onClick = { context.startActivity(vm.appInfoIntent()) }, modifier = Modifier.heightIn(min = TouchTarget)) {
-                    Text("打開孤島重生的 App 資訊")
+                    Text("打開孤島求生的 App 資訊")
                 }
             }
         }

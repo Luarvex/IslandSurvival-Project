@@ -197,14 +197,14 @@ fun ShieldScreen(
                 }
                 Text(
                     if (state.canPause) "本場還能暫停 ${state.pausesLeft} 次，時間到會自動恢復封印"
-                    else "需要離開的話，可以回到孤島重生使用緊急退出",
+                    else "需要離開的話，可以回到孤島求生使用緊急退出",
                     fontSize = 12.sp,
                     color = Color.White.copy(alpha = 0.5f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 TextButton(onClick = onOpenIsland, modifier = Modifier.padding(top = 2.dp)) {
-                    Text("回到孤島重生", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+                    Text("回到孤島求生", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
                 }
             }
         }

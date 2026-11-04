@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -155,7 +156,7 @@ class AppFlowTest : FlowTestBase("") {
         shot("9c_today_amber") // the original amber look
         tab("shop")
         rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("bundle-carousel")
+        waitTag("bundle-bundle_starter") // bundles sit in the grid like the packs
         shot("9d_bundles_amber")
     }
 
@@ -218,7 +219,7 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("item-qty-value")
         rule.onNodeWithTag("item-qty-plus").performClick() // 100 coins at the member price: up to 2
         rule.onNodeWithTag("confirm-buy").performClick()
-        waitText("買了小傷藥 ×2")
+        waitText("買好了：小傷藥 ×2")
 
         // Bundles: the starter pack grants its contents and then shows as bought.
         rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)
@@ -263,7 +264,10 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("building-detail")
         shot("14_building_detail")
         rule.onNodeWithTag("buy-building").performSemanticsAction(SemanticsActions.OnClick)
-        waitText("放進背包了")
+        // Bought: a message says so and the page closes, ready for the next purchase.
+        waitText("買好了：椰子樹")
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("building-detail").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("card-PALM").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("place-from-bag")
         rule.onNodeWithTag("place-from-bag").performSemanticsAction(SemanticsActions.OnClick)
         // Picking a building folds the build menu so the map is free to tap.

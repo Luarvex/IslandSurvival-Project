@@ -73,7 +73,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                         contentAlignment = Alignment.Center,
                     ) { GlyphIcon(Glyph.ISLAND, contentDescription = null, size = 48.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(
-                        "歡迎來到孤島重生",
+                        "歡迎來到孤島求生",
                         style = MaterialTheme.typography.headlineMediumEmphasized,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading() },
@@ -91,7 +91,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                     step = 1,
                     glyph = Glyph.BELL,
                     title = "通知",
-                    body = "專注時間到的時候提醒你。這是孤島重生唯一會發的通知。",
+                    body = "專注時間到的時候提醒你。這是孤島求生唯一會發的通知。",
                     granted = vm.canNotify,
                     action = "允許通知",
                     tag = "perm-notify",
@@ -136,7 +136,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                 ) {
                     GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(Spacing.sm))
-                    HelpText("孤島重生沒有網路權限，所有資料只存在你的手機。")
+                    HelpText("孤島求生沒有網路權限，所有資料只存在你的手機。")
                 }
             }
         }
@@ -166,12 +166,12 @@ fun OnboardingScreen(vm: GameViewModel) {
             title = { Text("開啟封鎖模式") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text("孤島重生會使用 Android 的「無障礙」權限：")
+                    Text("孤島求生會使用 Android 的「無障礙」權限：")
                     Text("・只知道現在是哪個 App 在前景")
                     Text("・不讀取螢幕內容、文字、訊息或密碼")
                     Text("・只在專注進行中，在你選的 App 上蓋一層封印畫面")
                     Text("・App 沒有網路權限，資料不會離開手機")
-                    HelpText("下一步會打開系統的無障礙設定，找到「孤島重生：專注封鎖」並開啟。若顯示「受限制的設定」，請到 App 資訊 → 右上角選單 → 允許受限制的設定。")
+                    HelpText("下一步會打開系統的無障礙設定，找到「孤島求生：專注封鎖」並開啟。若顯示「受限制的設定」，請到 App 資訊 → 右上角選單 → 允許受限制的設定。")
                 }
             },
             confirmButton = {

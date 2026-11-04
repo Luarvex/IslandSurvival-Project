@@ -283,7 +283,7 @@ private fun TestCardVisual() {
             .semantics(mergeDescendants = true) { contentDescription = "測試卡，卡號末四碼 4242" },
     ) {
         Text(
-            "孤島重生 測試卡",
+            "孤島求生 測試卡",
             style = MaterialTheme.typography.titleMedium,
             color = Color.White,
             fontWeight = FontWeight.Bold,

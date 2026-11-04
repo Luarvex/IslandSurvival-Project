@@ -346,13 +346,13 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
         val p = dao.player()!!.toDomain()
         val on = dao.buildings().mapNotNull { it.toDomain() }.filter { it.x == x && it.y == y }.map { it.type }
-        return IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs))
+        return IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs), Progression.levelFor(p.xp))
     }
 
     suspend fun repair(x: Int, y: Int, nowMs: Long): PlaceCheck = db.withTransaction {
         val (p, b, d) = islandState()
         val on = b.filter { it.x == x && it.y == y }.map { it.type }
-        val cost = IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs))
+        val cost = IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs), Progression.levelFor(p.xp))
         val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
             spend(p, cost.coins, "REPAIR", nowMs)

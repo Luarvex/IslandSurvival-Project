@@ -197,12 +197,12 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             title = { Text("開啟封鎖模式") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text("孤島重生會使用 Android 的「無障礙」權限：")
+                    Text("孤島求生會使用 Android 的「無障礙」權限：")
                     Text("・只知道現在是哪個 App 在前景")
                     Text("・不讀取螢幕內容、文字、訊息或密碼")
                     Text("・只在專注進行中，在你選的 App 上蓋一層封印畫面")
                     Text("・App 沒有網路權限，資料不會離開手機")
-                    HelpText("下一步會打開系統的無障礙設定，找到「孤島重生：專注封鎖」並開啟。若顯示「受限制的設定」，請到 App 資訊 → 右上角選單 → 允許受限制的設定。")
+                    HelpText("下一步會打開系統的無障礙設定，找到「孤島求生：專注封鎖」並開啟。若顯示「受限制的設定」，請到 App 資訊 → 右上角選單 → 允許受限制的設定。")
                 }
             },
             confirmButton = {

@@ -660,16 +660,26 @@ object IslandRules {
      * building is worth more than 500 coins (or was bought with diamonds) also costs 5–10
      * diamonds. Members pay half of each (rounded up).
      */
-    fun repairCost(building: BuildingType?, subscribed: Boolean = false): RepairCost {
+    fun repairCost(building: BuildingType?, subscribed: Boolean = false, level: Int = 1): RepairCost {
         val v = repairValue(building).coerceIn(0f, 1f)
-        val coins = REPAIR_MIN_COINS + Math.round((REPAIR_MAX_COINS - REPAIR_MIN_COINS) * v)
+        val baseCoins = REPAIR_MIN_COINS + (REPAIR_MAX_COINS - REPAIR_MIN_COINS) * v
+        val coins = Math.round(baseCoins * repairLevelFactor(level))
         val diamonds = if (needsDiamondsToRepair(building)) {
-            REPAIR_MIN_DIAMONDS + Math.round((REPAIR_MAX_DIAMONDS - REPAIR_MIN_DIAMONDS) * v)
+            val baseDiamonds = REPAIR_MIN_DIAMONDS + (REPAIR_MAX_DIAMONDS - REPAIR_MIN_DIAMONDS) * v
+            Math.round(baseDiamonds * repairDiamondLevelFactor(level))
         } else {
             0
         }
         return if (subscribed) RepairCost((coins + 1) / 2, (diamonds + 1) / 2) else RepairCost(coins, diamonds)
     }
+
+    /**
+     * The player's level slowly raises repair prices (0.17.0): coins +2% per level
+     * (Lv10 ×1.18, Lv50 ×1.98, Lv100 ×2.98), diamonds +1% per level (Lv100 ×1.99).
+     */
+    fun repairLevelFactor(level: Int): Float = 1f + (level.coerceIn(1, Progression.MAX_LEVEL) - 1) * 0.02f
+
+    fun repairDiamondLevelFactor(level: Int): Float = 1f + (level.coerceIn(1, Progression.MAX_LEVEL) - 1) * 0.01f
 
     fun checkRepair(tile: Tile, damaged: Set<Tile>, coins: Int, diamonds: Int, cost: RepairCost): PlaceCheck = when {
         tile !in damaged -> PlaceCheck.NOT_DAMAGED

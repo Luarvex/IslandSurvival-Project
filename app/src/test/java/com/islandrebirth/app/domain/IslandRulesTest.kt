@@ -112,6 +112,21 @@ class IslandRulesTest {
     }
 
     @Test
+    fun `repair prices rise slowly with the player's level`() {
+        assertEquals(IslandRules.RepairCost(10, 0), IslandRules.repairCost(null, level = 1))
+        assertEquals(IslandRules.RepairCost(12, 0), IslandRules.repairCost(null, level = 10)) // 10 × 1.18
+        assertEquals(IslandRules.RepairCost(20, 0), IslandRules.repairCost(null, level = 50)) // 10 × 1.98
+        assertEquals(IslandRules.RepairCost(30, 0), IslandRules.repairCost(null, level = 100)) // 10 × 2.98
+        assertEquals(IslandRules.RepairCost(149, 20), IslandRules.repairCost(BuildingType.UNICORN, level = 100))
+        assertEquals(IslandRules.RepairCost(75, 10), IslandRules.repairCost(BuildingType.UNICORN, subscribed = true, level = 100))
+        // Never cheaper at a higher level, for anything on the tile.
+        for (t in listOf(null, BuildingType.PALM, BuildingType.HUT, BuildingType.UNICORN, BuildingType.HEART_OF_ISLAND)) {
+            val costs = (1..100).map { IslandRules.repairCost(t, level = it) }
+            costs.zipWithNext().forEach { (a, b) -> assertTrue(b.coins >= a.coins && b.diamonds >= a.diamonds) }
+        }
+    }
+
+    @Test
     fun `a tile holds one floor plus one building on top`() {
         val floor = PlacedBuilding(1, BuildingType.WOOD_FLOOR, 3, 3)
         val land = IslandRules.allTiles().toSet()

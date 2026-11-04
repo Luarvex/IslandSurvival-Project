@@ -351,19 +351,32 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun buyItem(item: ShopItem, quantity: Int = 1) = viewModelScope.launch {
         val c = repo.buyItem(item, System.currentTimeMillis(), quantity)
         Sounds.play(if (c == ItemCheck.OK) Sfx.COIN else Sfx.ERROR)
-        message = if (c == ItemCheck.OK) "買了${item.label}" + (if (quantity > 1) " ×$quantity" else "") else c.message
+        message = if (c == ItemCheck.OK) "買好了：${item.label}" + (if (quantity > 1) " ×$quantity" else "") + "，已放進背包" else c.message
         loadDaily()
     }
 
-    fun buyBuilding(type: BuildingType, quantity: Int = 1) = viewModelScope.launch {
-        val c = repo.buyBuilding(type, System.currentTimeMillis(), quantity)
-        Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
-        message = if (c == PlaceCheck.OK) {
-            "${type.label}" + (if (quantity > 1) " ×$quantity " else "") + "放進背包了，到建造模式放到島上"
-        } else {
-            c.message
+    /** True while a building purchase is being written, so a second tap can't buy it twice. */
+    var buyingBuilding by mutableStateOf(false); private set
+
+    fun buyBuilding(type: BuildingType, quantity: Int = 1) {
+        if (buyingBuilding) return
+        buyingBuilding = true
+        viewModelScope.launch {
+            val c = try {
+                repo.buyBuilding(type, System.currentTimeMillis(), quantity)
+            } finally {
+                buyingBuilding = false
+            }
+            Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
+            if (c == PlaceCheck.OK) {
+                // Bought: close its page so the next one is one tap away, and say so.
+                detailBuilding = null
+                message = "買好了：${type.label}" + (if (quantity > 1) " ×$quantity" else "") + "，已放進背包。到島嶼的建造模式放置"
+            } else {
+                message = c.message
+            }
+            loadDaily()
         }
-        loadDaily()
     }
 
     fun useItem(item: ShopItem) {

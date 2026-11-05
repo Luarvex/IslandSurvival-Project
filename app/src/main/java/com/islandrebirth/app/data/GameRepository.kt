@@ -393,6 +393,18 @@ class GameRepository(private val db: GameDatabase) {
      * Applies hunger up to [nowMs]: starving costs HP, and HP reaching 0 sends the wildfire.
      * Safe to call often (on resume, every minute); time is only consumed once.
      */
+    /**
+     * Brings HP above the level's max down to it. Saves from 0.28.0–0.29.1 (max HP 60 at Lv1)
+     * would otherwise show "HP 60/50" until their next settlement. True when HP changed.
+     */
+    suspend fun clampHpToMax(): Boolean = db.withTransaction {
+        val p = dao.player()?.toDomain() ?: return@withTransaction false
+        val max = HpRules.max(Progression.levelFor(p.xp))
+        if (p.hp <= max) return@withTransaction false
+        dao.updatePlayer(p.copy(hp = max).toEntity())
+        true
+    }
+
     suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction HungerResult(0, emptyList())
         val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs))

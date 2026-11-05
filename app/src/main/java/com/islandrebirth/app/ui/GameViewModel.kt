@@ -604,6 +604,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Hunger up to now (paused while a focus session runs: the session's settlement handles it). */
     private suspend fun applyHunger() {
         if (active != null) return
+        repo.clampHpToMax()
         val r = repo.applyHunger(System.currentTimeMillis())
         if (r.burned.isNotEmpty()) pendingFire = r.burned.toSet()
         if (r.hpLoss > 0) message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"

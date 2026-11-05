@@ -30,11 +30,11 @@ class AccountTest {
     }
 
     @Test
-    fun `after signing in the phone uploads, downloads or asks`() {
+    fun `after signing in the phone uploads, or asks whenever the account has another island`() {
         val cloud = CloudSave(revision = 4, level = 7, islandName = "海角島", updatedAt = "", data = "{}")
-        assertEquals(FirstSync.UPLOAD, SyncRules.afterSignIn(0, localFresh = false, cloud = null))
-        assertEquals(FirstSync.NOTHING, SyncRules.afterSignIn(4, localFresh = false, cloud = cloud))
-        assertEquals(FirstSync.DOWNLOAD, SyncRules.afterSignIn(0, localFresh = true, cloud = cloud))
-        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(2, localFresh = false, cloud = cloud))
+        assertEquals(FirstSync.UPLOAD, SyncRules.afterSignIn(0, cloud = null))
+        assertEquals(FirstSync.NOTHING, SyncRules.afterSignIn(4, cloud = cloud))
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(0, cloud = cloud)) // even a brand-new island here
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(2, cloud = cloud))
     }
 }

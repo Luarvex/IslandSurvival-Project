@@ -154,22 +154,25 @@ fun CloudChoiceDialog(vm: GameViewModel) {
     val c = vm.cloudConflict ?: return
     AlertDialog(
         onDismissRequest = vm::dismissCloudChoice,
-        title = { Text("要用哪一座島？") },
+        title = { Text("要使用哪一份資料？") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                HelpText("這個帳號裡已經有一座島。")
+                Text("帳號的資料", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "雲端：「${c.islandName ?: "無名島"}」Lv ${c.level}" +
-                        (c.updatedAt.take(16).replace('T', ' ').takeIf { it.isNotBlank() }?.let { "（$it UTC）" } ?: ""),
+                    "「${c.islandName ?: "無名島"}」Lv ${c.level}" +
+                        (c.updatedAt.take(16).replace('T', ' ').takeIf { it.isNotBlank() }?.let { "・$it UTC" } ?: ""),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Text("這支手機：「${vm.shownIslandName}」", style = MaterialTheme.typography.bodyLarge)
-                HelpText("沒選到的那一座會被覆蓋（雲端會保留最近 10 個舊版本）。")
+                Text("這支手機目前的資料", style = MaterialTheme.typography.titleSmall)
+                Text(vm.localSummary(), style = MaterialTheme.typography.bodyLarge)
+                HelpText("沒選的那一份會被覆蓋（帳號會保留最近 10 個舊版本）。")
             }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = vm::keepCloud, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-cloud")) { Text("用雲端的") }
-                TextButton(onClick = vm::keepThisPhone, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-phone")) { Text("用這支手機的") }
+                TextButton(onClick = vm::keepCloud, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-cloud")) { Text("使用帳號的資料") }
+                TextButton(onClick = vm::keepThisPhone, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-phone")) { Text("使用這支手機的資料") }
             }
         },
         dismissButton = {

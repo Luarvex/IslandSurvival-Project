@@ -1102,7 +1102,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun leaveLoginPage() {
         if (!showLogin) return
         showLogin = false
-        afterLogin()
+        // The account has an island: let the player choose first (the story only plays for a
+        // brand-new island, which taking the account's island isn't).
+        if (cloudConflict != null) afterChoice = true else afterLogin()
+    }
+
+    /** The opening (story, permissions) waits for the account/phone choice. */
+    private var afterChoice = false
+
+    private fun choiceMade() {
+        if (afterChoice) {
+            afterChoice = false
+            afterLogin()
+        }
     }
 
     private val cloudStore = com.islandrebirth.app.platform.CloudStore(app)
@@ -1189,11 +1201,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun afterSignIn() {
         refreshCloudState()
         val save = cloud.fetchSave()
-        val p = repo.currentPlayer()
-        val fresh = p == null || (p.xp == 0 && repo.achievementStats().sessions == 0)
-        when (com.islandrebirth.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, fresh, save)) {
+        when (com.islandrebirth.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save)) {
             com.islandrebirth.app.domain.FirstSync.UPLOAD -> upload(expected = save?.revision ?: 0)
-            com.islandrebirth.app.domain.FirstSync.DOWNLOAD -> if (save != null) download(save)
             com.islandrebirth.app.domain.FirstSync.ASK -> cloudConflict = save
             com.islandrebirth.app.domain.FirstSync.NOTHING -> Unit
         }
@@ -1237,16 +1246,25 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val c = cloudConflict ?: return@cloudTask
         cloudConflict = null
         upload(expected = c.revision)
+        choiceMade()
     }
 
     fun keepCloud() = cloudTask {
         val c = cloudConflict ?: return@cloudTask
         cloudConflict = null
         download(c)
+        choiceMade()
     }
 
     fun dismissCloudChoice() {
         cloudConflict = null
+        choiceMade()
+    }
+
+    /** This phone's island, for the choice dialog: its level and name. */
+    fun localSummary(): String {
+        val level = player.value?.let { Progression.levelFor(it.xp) } ?: 1
+        return "「$shownIslandName」Lv $level"
     }
 
     /** Leaving the app: back the island up quietly (at most every few minutes). */

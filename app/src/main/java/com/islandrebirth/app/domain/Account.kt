@@ -47,9 +47,7 @@ data class CloudSave(val revision: Long, val level: Int, val islandName: String?
 enum class FirstSync {
     /** Nothing in the cloud yet: upload this island. */
     UPLOAD,
-    /** A fresh island here, a real one in the cloud: take the cloud one. */
-    DOWNLOAD,
-    /** Both have progress: ask which one to keep. */
+    /** The account already has an island: ask whether to use it or this phone's. */
     ASK,
     /** This phone already follows the cloud save. */
     NOTHING,
@@ -57,13 +55,12 @@ enum class FirstSync {
 
 object SyncRules {
     /**
-     * [localRevision]: the cloud revision this phone last synced (0 = never), [localFresh]: the
-     * island here has no progress yet, [cloud]: the cloud save or null.
+     * [localRevision]: the cloud revision this phone last synced (0 = never), [cloud]: the cloud
+     * save or null. The player always chooses when the account already has a different island.
      */
-    fun afterSignIn(localRevision: Long, localFresh: Boolean, cloud: CloudSave?): FirstSync = when {
+    fun afterSignIn(localRevision: Long, cloud: CloudSave?): FirstSync = when {
         cloud == null -> FirstSync.UPLOAD
         localRevision == cloud.revision -> FirstSync.NOTHING
-        localFresh -> FirstSync.DOWNLOAD
         else -> FirstSync.ASK
     }
 

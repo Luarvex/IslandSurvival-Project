@@ -146,6 +146,7 @@ private fun AppRoot(vm: GameViewModel) {
     if (vm.showLogin) {
         Box(Modifier.fillMaxSize()) {
             com.islandrebirth.app.ui.LoginScreen(vm)
+            com.islandrebirth.app.ui.CloudChoiceDialog(vm)
             Toast(vm)
         }
         return
@@ -158,6 +159,7 @@ private fun AppRoot(vm: GameViewModel) {
         } else {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) { ReadableWidth { OnboardingScreen(vm) } }
         }
+        com.islandrebirth.app.ui.CloudChoiceDialog(vm)
         return
     }
 

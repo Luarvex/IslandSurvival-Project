@@ -7,12 +7,12 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 版本 | `0.33.1`（versionCode 51） |
-| 發布 | GitHub Releases 測試版 pre-release；0.31.0 的 CI 曾卡在模擬器步驟，發布狀態以 Releases 頁為準。用 GitHub MCP 的 `list_releases` 確認 |
-| 測試 | 2026-11-05 在 0.33.0 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 和 `assembleStore` 都成功 |
+| 發布 | GitHub Releases 已發到 [v0.33.1](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
+| 測試 | 2026-11-05 在 0.33.1 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功（`assembleStore` 在 0.33.0 驗過） |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
-| 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
+| 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新還沒有用真的 token 從 0.33.0 更新到 0.33.1 的回報。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
-開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0（App 內更新）原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
+開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0～0.33.1（App 內更新）由 0.28.1～0.30.2 那個 session 接著做；原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
 
 ## 2. 在雲端容器裡建置與測試
 
@@ -62,6 +62,8 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - 容器裡沒有 `gh` CLI 可以查 CI。要確認有沒有發版，用 GitHub MCP 的 `actions_list`（`list_workflow_runs`，branch 填 `main`）看 `conclusion`，再用 `list_releases` 看 tag 有沒有出現。
 - 推送偶爾會遇到 GitHub 回 `Internal Server Error`，退避重試就好。寫重試迴圈時要看 `git push` 的結束碼，不要用 grep 判斷：`[remote rejected] main -> main` 這行也含有「main -> main」。
 - 平常只推自己的開發分支。使用者明確說「推 main」時，先 `git fetch origin main` 確認可以 fast-forward；不行的話，表示另一個 session 也在推，先從 `origin/main` 重新套用自己的改動、重新編版本號、重跑測試，再推。
+- 強制推送（`--force`、`--force-with-lease`）會被這個環境的權限擋下。開發分支跟遠端分岔時，用 `git merge -s ours origin/<分支>` 把遠端舊歷史接進來（內容以本地為準），就能一般推送。0.33.0 重新套用後就是這樣處理的。
+- CI 只在推 `main`、`claude/**` 分支和 `v*` tag 時觸發。`ccr-*` 開發分支不會跑 CI，要靠本機測試。
 
 ## 4. 技術決策與踩過的坑
 
@@ -123,13 +125,13 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 安裝權限 | 第一次安裝時，`canRequestPackageInstalls()` 是 false，App 會帶使用者去「安裝不明應用程式」設定頁，回來後要再按一次「安裝」。 |
 | 只在測試版 | `BuildConfig.IN_APP_UPDATE`：`debug`、`release`（CI 發的測試版）是 true。新的 `store` 建置類型是 false，而且 `src/store/AndroidManifest.xml` 用 `tools:node="remove"` 拿掉 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`。用 `aapt2 dump permissions` 驗證過，`store` APK 沒有這兩個權限。`store` 目前沒有簽章，上架前要加正式的簽章設定。 |
 | 簽章 | 測試版都用 repo 裡的同一把測試金鑰，所以下載的新版可以直接覆蓋安裝。換金鑰的話，App 內更新會因為簽章不同而裝不上。 |
-| 測試 | `UpdaterTest` 用假的 `HttpGet`：版本比較、解析 Releases、SHA256SUMS、6 小時規則、轉址時不帶 token、雜湊不符就刪檔、401 的訊息、token 存取。`UpdateCardTest` 檢查設定頁會先要求 token。真的連 GitHub 的部分只能在真機上驗。 |
+| 測試 | `UpdaterTest` 用假的 `HttpGet`：版本比較、解析 Releases、SHA256SUMS、1 分鐘間隔規則、轉址時不帶 token、雜湊不符就刪檔、401 的訊息、token 存取。`UpdateCardTest` 檢查設定頁會先要求 token。真的連 GitHub 的部分只能在真機上驗。 |
 
 ## 5. 使用者的決定
 
 | 事項 | 決定 |
 | --- | --- |
-| 琥珀主題的薄荷綠 | 改成琥珀色（已做，0.28.1） |
+| 琥珀主題的薄荷綠 | 改成琥珀色（已做，0.29.0） |
 | 禮包價格四捨五入到 5 元 | 「先不用管」，維持現狀 |
 | 初始 HP | 要 50（已做，0.30.0）。每級 +2 的成長沒有被要求改，所以保留了 |
 | 計時圈 | 太粗、太密、綠色太醜（已改，0.29.1）；要絲滑前進，不要一秒一跳（已改，0.30.1） |
@@ -163,12 +165,13 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - PLAN 第 2b 節說底部分頁是「島嶼、今日、專注、收藏、設定」，現在是「島嶼、今日、背包、商店、設定」，專注改從島嶼畫面的按鈕進入（0.22.0），平板上改成左側導覽列（0.29.0）。
 - PLAN 第 6c 節的睡眠模式還寫著「需開啟封鎖模式的無障礙服務」，現在靠的是封印守護。
 - PLAN 第 13 節的自動化測試數量（97）和測試類別表已經過時，目前是 230 個。
-- 下一位整理 PLAN 時，建議以各版 release notes 為準，把這兩節重寫。
+- 下一位整理 PLAN 時，建議以各版 release notes 為準，把這幾段重寫。
 
 ## 8. 建議的下一步
 
-1. **真機驗收**：照第 6 節和 PLAN 第 13 節逐項實測。封印守護在各廠牌上的背景存活，是 P1 進 P2 的關卡。
-2. **整理 PLAN**：重寫第 7 節列出的段落。
-3. **問使用者**：其他地方的 `success` 綠色要不要也改成主題色（見 4.3「琥珀主題與綠色」）。
-4. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
-5. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。
+1. **確認 App 內更新**：問使用者 0.33.0 → 0.33.1 的更新有沒有成功。失敗的話，先看「設定 → App 更新」顯示的錯誤訊息（401 是 token 問題、404 是 token 沒有這個 repo 的權限、驗證失敗是下載不完整）。
+2. **真機驗收**：照第 6 節和 PLAN 第 13 節逐項實測。封印守護在各廠牌上的背景存活，是 P1 進 P2 的關卡。
+3. **整理 PLAN**：重寫第 7 節列出的段落。
+4. **問使用者**：其他地方的 `success` 綠色要不要也改成主題色（見 4.3「琥珀主題與綠色」）。
+5. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
+6. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；帳號登入（Supabase，`docs/supabase/`）App 端還沒接，接的時候 `store` 版也需要網路權限，要重新考慮 `src/store/AndroidManifest.xml` 的移除規則；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。

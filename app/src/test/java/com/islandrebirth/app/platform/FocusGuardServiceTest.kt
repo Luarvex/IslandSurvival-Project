@@ -104,6 +104,16 @@ class FocusGuardServiceTest {
     }
 
     @Test
+    fun `a revive alarm brings the guard back after the app is swiped away`() {
+        GuardBootReceiver.scheduleRevive(ctx, 1_000)
+        val am = shadowOf(ctx.getSystemService(android.app.AlarmManager::class.java))
+        val alarm = am.scheduledAlarms.single()
+        val pending = shadowOf(alarm.operation)
+        assertTrue(pending.isBroadcastIntent)
+        assertEquals(GuardBootReceiver::class.java.name, pending.savedIntent.component?.className)
+    }
+
+    @Test
     fun `nothing is shielded without a running session or sleep hours`() {
         val service = newService()
         service.onForeground(ig)

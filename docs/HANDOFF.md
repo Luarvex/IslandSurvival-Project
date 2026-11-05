@@ -73,8 +73,17 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 ## 5. 待決策（使用者還沒回覆）
 
-- **琥珀主題裡的薄荷綠**：琥珀色票的 `secondaryContainer` 還是原版的薄荷綠（`#D1FAE5`），道具卡「購買」這類 tonal 按鈕會顯示成綠色。底部分頁列和儲值頁的提示已經改掉了；其他元件要不要一起改成橘色系，還沒得到答覆。
-- **禮包價格四捨五入到 5 元**：使用者給的公式是「× 0.8」，四捨五入到 5 元是開發時自己加的，已經告知使用者，但沒有得到確認。
+- **禮包價格四捨五入到 5 元**：使用者給的公式是「× 0.8」，四捨五入到 5 元是開發時自己加的。使用者說先不用管，維持現狀。
+- ~~琥珀主題裡的薄荷綠~~：已決定改成琥珀色（0.28.1，`secondaryContainer` 淺色 `#FFDDB5`、深色 `#6A3B0E`）。`secondary` 本身仍是綠色，沒有被要求改。
+
+## 5.1 ColorOS 17 實機回報（0.28.1 修正，待真機確認）
+
+使用者用 ColorOS 17 實機測試，權限全開，回報兩個問題：
+
+1. **快速回主畫面再打開，可以繞過封印**。原因：`ForegroundTracker` 每次輪詢都把查詢起點推到「當下時間 − 2 秒」，ColorOS 寫入 usage event 有延遲，晚超過 2 秒的「App 回到前景」事件就永遠讀不到。現在查詢起點改以「最新一筆 resumed 事件的時間 − 5 秒」為準（最多回看 10 分鐘），延遲寫入的事件之後一定讀得到。`ForegroundTrackerTest` 有模擬這個情況。
+2. **從最近任務滑掉 App，封印就失效**。ColorOS 會連前景服務一起殺掉。現在封印生效期間（專注或睡眠時段，待命時不算）用 `AppTask.setExcludeFromRecents(true)` 把 App 從最近任務藏起來，讓使用者沒有卡片可以滑；`onTaskRemoved` 和 `onDestroy` 時如果還需要守護，就用 `setAndAllowWhileIdle` 排一個鬧鐘，交給 `GuardBootReceiver` 重新啟動守護。注意：這個鬧鐘不是精確鬧鐘，系統可能延後觸發；如果 ColorOS 滑掉時等同強制停止，鬧鐘也會被清掉。
+
+兩項都只在 Robolectric 測過，要在 ColorOS 17 上再驗一次。
 
 ## 6. 文件裡已知過時的地方
 

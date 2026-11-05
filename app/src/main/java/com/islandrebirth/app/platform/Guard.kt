@@ -1,6 +1,8 @@
 package com.islandrebirth.app.platform
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
@@ -141,37 +144,64 @@ object BlockerSetup {
 }
 
 /**
- * Which app is in front, from usage events (needs usage access). Keeps the last
- * "resumed" package seen, so each poll only reads the events since the previous one.
+ * Which app is in front, from usage events (needs usage access). Keeps the newest "resumed"
+ * event seen and reads again from just before it on every poll.
+ *
+ * The read window is anchored on the newest event's own timestamp, not on the clock: some skins
+ * (ColorOS) write events a few seconds late, and a window that moved on with the clock skipped a
+ * late "the sealed app came back" event for good, so going home and straight back slipped past
+ * the shield.
  */
-class ForegroundTracker(context: Context) {
-    private val usm = context.getSystemService(UsageStatsManager::class.java)
-    private var since = System.currentTimeMillis() - LOOKBACK_MS
+class ForegroundTracker(private val source: EventSource) {
+    constructor(context: Context) : this(UsageEventSource(context))
+
+    /** One "an activity came to the front" event. */
+    data class Resumed(val packageName: String, val timeMs: Long)
+
+    fun interface EventSource {
+        /** Resumed events in [fromMs, toMs], oldest first; null when they can't be read. */
+        fun resumed(fromMs: Long, toMs: Long): List<Resumed>?
+    }
+
+    private var latestMs = Long.MIN_VALUE
     var current: String? = null
         private set
 
     fun poll(nowMs: Long = System.currentTimeMillis()): String? {
-        val events = runCatching { usm.queryEvents(since - OVERLAP_MS, nowMs) }.getOrNull() ?: return current
-        val e = UsageEvents.Event()
-        var latest = -1L
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            // MOVE_TO_FOREGROUND (API 21) has the same value as ACTIVITY_RESUMED (API 29).
-            @Suppress("DEPRECATION")
-            val resumed = e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-            if (resumed && e.timeStamp >= latest) {
-                latest = e.timeStamp
+        val from = if (latestMs == Long.MIN_VALUE) nowMs - LOOKBACK_MS else maxOf(latestMs - OVERLAP_MS, nowMs - MAX_WINDOW_MS)
+        val events = source.resumed(from, nowMs) ?: return current
+        for (e in events) {
+            if (e.timeMs >= latestMs) {
+                latestMs = e.timeMs
                 current = e.packageName
             }
         }
-        since = nowMs
         return current
     }
 
-    private companion object {
+    private class UsageEventSource(context: Context) : EventSource {
+        private val usm = context.getSystemService(UsageStatsManager::class.java)
+
+        override fun resumed(fromMs: Long, toMs: Long): List<Resumed>? {
+            val events = runCatching { usm.queryEvents(fromMs, toMs) }.getOrNull() ?: return null
+            val e = UsageEvents.Event()
+            val out = ArrayList<Resumed>()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                // MOVE_TO_FOREGROUND (API 21) has the same value as ACTIVITY_RESUMED (API 29).
+                @Suppress("DEPRECATION")
+                if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) out += Resumed(e.packageName, e.timeStamp)
+            }
+            return out
+        }
+    }
+
+    companion object {
         const val LOOKBACK_MS = 60_000L
-        /** Events are written with a small delay; re-read a little of the previous window. */
-        const val OVERLAP_MS = 2_000L
+        /** Re-read a little before the newest event, for events stamped at nearly the same moment. */
+        const val OVERLAP_MS = 5_000L
+        /** Never read further back than this, however long the same app has stayed in front. */
+        const val MAX_WINDOW_MS = 10 * 60_000L
     }
 }
 
@@ -198,10 +228,47 @@ object FocusGuard {
     }
 }
 
-/** Restarts the guard after a reboot or an app update when sleep mode or a session needs it. */
+/**
+ * Restarts the guard after a reboot or an app update when sleep mode or a session needs it, and
+ * after the app was swiped out of recents (some skins kill the guard with it; see
+ * [FocusGuardService.onTaskRemoved]).
+ */
 class GuardBootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         FocusGuard.sync(context)
+    }
+
+    companion object {
+        private const val ACTION_REVIVE = "com.islandrebirth.app.action.REVIVE_GUARD"
+
+        /** Brings the guard back [afterMs] from now, in case the process is killed meanwhile. */
+        fun scheduleRevive(context: Context, afterMs: Long) {
+            val pi = PendingIntent.getBroadcast(
+                context, 0,
+                Intent(context, GuardBootReceiver::class.java).setAction(ACTION_REVIVE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            runCatching {
+                context.getSystemService(AlarmManager::class.java)
+                    .setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + afterMs, pi)
+            }
+        }
+    }
+}
+
+/**
+ * While the shield is armed (a focus session or the sleep hours), keeps the app's own task out
+ * of the recents screen. ColorOS kills the whole app, guard included, when its card is swiped
+ * away there, and no permission stops that; with no card there is nothing to swipe. The app
+ * still opens from its icon or the guard's notification.
+ */
+object RecentsGuard {
+    fun hide(context: Context, hidden: Boolean) {
+        runCatching {
+            context.getSystemService(ActivityManager::class.java)?.appTasks?.forEach { task ->
+                runCatching { task.setExcludeFromRecents(hidden) }
+            }
+        }
     }
 }
 
@@ -224,6 +291,7 @@ class FocusGuardService : Service() {
     }
     private var started = false
     private var shownState: GuardState? = null
+    private var polls = 0
 
     private enum class GuardState { FOCUS, SLEEP, STANDBY }
 
@@ -286,8 +354,11 @@ class FocusGuardService : Service() {
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state)) }
                 shownState = state
             }
+            // Re-applied now and then: opening the app from its icon may start a fresh task.
+            if (polls++ % RECENTS_EVERY == 0) RecentsGuard.hide(this, state != GuardState.STANDBY)
             if (state == GuardState.STANDBY) {
                 overlay.hide()
+                polls = 0
                 delay(STANDBY_POLL_MS)
                 continue
             }
@@ -296,6 +367,7 @@ class FocusGuardService : Service() {
             delay(POLL_MS)
         }
         overlay.hide()
+        RecentsGuard.hide(this, false)
         stopSelf()
     }
 
@@ -330,9 +402,24 @@ class FocusGuardService : Service() {
         return ime != null && ime.substringBefore('/') == pkg
     }
 
+    /**
+     * The app was swiped out of recents. Stock Android keeps this service running, but some
+     * skins kill the process right after; an alarm brings the guard back if that happens.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (FocusGuard.wanted(this)) GuardBootReceiver.scheduleRevive(this, REVIVE_AFTER_MS)
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         overlay.hide()
         scope.cancel()
+        if (FocusGuard.wanted(this)) {
+            // Killed while still wanted: ask to be started again.
+            GuardBootReceiver.scheduleRevive(this, REVIVE_AFTER_MS)
+        } else {
+            RecentsGuard.hide(this, false)
+        }
         super.onDestroy()
     }
 
@@ -341,6 +428,8 @@ class FocusGuardService : Service() {
         private const val NOTIFICATION_ID = 1101
         const val POLL_MS = 500L
         const val STANDBY_POLL_MS = 30_000L
+        private const val RECENTS_EVERY = 10
+        private const val REVIVE_AFTER_MS = 1_000L
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(

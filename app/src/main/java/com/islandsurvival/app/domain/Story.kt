@@ -71,7 +71,7 @@ enum class StoryChapter(val level: Int, val title: String, val pages: List<Story
         listOf(
             StoryPage(StoryScene.SUNRISE, "太陽升起時，整座島都在發光。花開滿了山坡，島民在港口唱歌，鯨魚在遠方回應。"),
             StoryPage(StoryScene.SUNRISE, "守護靈輕輕地說：「謝謝你。這座島，因為你的每一分鐘專注，完全重生了。」"),
-            StoryPage(StoryScene.FAREWELL, "這不是結束。只要你還在專注，島就會一直陪著你。\n\n孤島生存 · 完"),
+            StoryPage(StoryScene.FAREWELL, "這不是結束。只要你還在專注，島就會一直陪著你。\n\n孤島求生 · 完"),
         ),
     ),
     ;

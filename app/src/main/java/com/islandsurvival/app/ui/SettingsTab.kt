@@ -99,7 +99,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ListRow(
                         title = "動態配色（Material You）",
-                        supporting = if (vm.dynamicColor) "跟隨桌布的顏色" else "使用孤島生存的琥珀色系",
+                        supporting = if (vm.dynamicColor) "跟隨桌布的顏色" else "使用孤島求生的琥珀色系",
                         modifier = Modifier
                             .toggleable(value = vm.dynamicColor, onValueChange = vm::updateDynamicColor, role = Role.Switch)
                             .testTag("dynamic-color"),
@@ -306,7 +306,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 HelpText("存檔可以匯出成一個檔案，換手機或重裝後再匯入，就能接著玩。")
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
-                        onClick = { exportLauncher.launch("孤島生存存檔-${java.time.LocalDate.now()}.json") },
+                        onClick = { exportLauncher.launch("孤島求生存檔-${java.time.LocalDate.now()}.json") },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("export-save"),
                     ) { Text("匯出存檔") }

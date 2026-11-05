@@ -61,7 +61,7 @@ fun UpdateCard(vm: GameViewModel) {
             }
             is UpdateState.Ready -> {
                 Text("${u.release.version} 已下載", style = MaterialTheme.typography.titleMedium)
-                HelpText("安裝後進度會保留。第一次安裝時，系統會要你允許「孤島生存」安裝應用程式。")
+                HelpText("安裝後進度會保留。第一次安裝時，系統會要你允許「孤島求生」安裝應用程式。")
                 Button(
                     onClick = vm::installUpdate,
                     shapes = ButtonDefaults.shapes(),
@@ -115,7 +115,7 @@ private fun ReleaseNotes(notes: String) {
     // The release notes are Markdown; headings and bullets read fine as plain lines.
     val text = notes.lineSequence()
         .map { it.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().removePrefix("- ").trim() }
-        .filter { it.isNotEmpty() && !it.startsWith("孤島生存") }
+        .filter { it.isNotEmpty() && !it.startsWith("孤島求生") && !it.startsWith("孤島生存") }
         .take(8)
         .joinToString("\n")
     if (text.isNotEmpty()) {

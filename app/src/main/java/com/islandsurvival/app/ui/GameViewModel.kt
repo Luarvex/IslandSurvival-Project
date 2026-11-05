@@ -343,7 +343,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val level = Progression.levelFor(p.xp)
         val streak = daily?.streak?.count ?: 0
         val caption = "$shownIslandName・Lv $level" + if (streak > 0) "・連續 $streak 天" else ""
-        val text = "我在「孤島生存」用專注蓋出來的「$shownIslandName」：Lv $level" + if (streak > 0) "，已經連續 $streak 天" else ""
+        val text = "我在「孤島求生」用專注蓋出來的「$shownIslandName」：Lv $level" + if (streak > 0) "，已經連續 $streak 天" else ""
         if (!com.islandsurvival.app.platform.IslandShare.share(getApplication(), map, caption, text)) {
             message = "分享失敗，請再試一次"
         }
@@ -986,7 +986,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val ready = update as? UpdateState.Ready ?: return
         val ctx: android.content.Context = getApplication()
         if (!com.islandsurvival.app.platform.ApkInstaller.canInstall(ctx)) {
-            message = "請允許「孤島生存」安裝應用程式，回來後再按一次「安裝」"
+            message = "請允許「孤島求生」安裝應用程式，回來後再按一次「安裝」"
             com.islandsurvival.app.platform.ApkInstaller.openInstallPermission(ctx)
             return
         }

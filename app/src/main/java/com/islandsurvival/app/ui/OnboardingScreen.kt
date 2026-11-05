@@ -73,7 +73,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                         contentAlignment = Alignment.Center,
                     ) { GlyphIcon(Glyph.ISLAND, contentDescription = null, size = 48.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(
-                        "歡迎來到孤島生存",
+                        "歡迎來到孤島求生",
                         style = MaterialTheme.typography.headlineMediumEmphasized,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading() },

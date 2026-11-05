@@ -6,10 +6,10 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.36.0`（versionCode 54）。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | GitHub Releases 已發到 [v0.35.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
+| 版本 | `0.36.1`（versionCode 55）。0.36.0 改了套件名稱，見下方「名稱」 |
+| 發布 | GitHub Releases 已發到 [v0.36.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
 | 測試 | 2026-11-05 在 0.33.1 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功（`assembleStore` 在 0.33.0 驗過） |
-| 名稱 | 孤島生存（Island Survival）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
+| 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
 開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0～0.33.1（App 內更新）由 0.28.1～0.30.2 那個 session 接著做；原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
@@ -144,7 +144,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 走動 | 島夠大時有島民和動物走動（0.32.0） |
 | 價格 | 鑽石便宜約 25%；首購 75 折、第二次 8 折、之後原價（0.32.0） |
 | 番茄鐘 | 移除（0.32.0） |
-| 名稱 | 所有名稱改成 islandsurvival／孤島生存，連套件名稱一起改（0.36.0） |
+| 名稱 | 英文與套件名稱改成 islandsurvival，連套件名稱一起改（0.36.0）；中文名稱用「孤島求生」（0.36.1） |
 | 帳號 | 先做 Google 和帳號密碼（0.34.0～0.36.0）；開啟 App 沒登入先到登入頁，登入後帳號已有島就問要用哪一份（0.36.0）。電話、Facebook 之後再說 |
 | 小火動畫、App 圖示 | 小火改成像素營火、火數隨 HP 變多；圖示重做（0.31.0，`tools/generate_icon.py`） |
 | 平板 | 要適配，截圖放 README（已做，0.29.0） |
@@ -154,7 +154,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 1. **封印守護（ColorOS 17）**：使用者測 0.29.0 時回報沒問題，但沒有逐項回報以下三點：
    - 封印畫面跳出來時，快速回主畫面再打開，封印還會出現嗎？
-   - 專注中從桌面打開最近任務，還看得到孤島生存嗎？
+   - 專注中從桌面打開最近任務，還看得到孤島求生嗎？
    - 如果還是滑得掉，守護會自己回來嗎？
 2. **其他廠牌**：小米、三星、vivo、華為的背景存活，以及「開了封印 App 卻沒偵測到」。
 3. **平板**：只在 Robolectric（1280×800 橫放、800×1280 直放）看過。旋轉時的狀態、導覽列的觸控手感都還沒驗。

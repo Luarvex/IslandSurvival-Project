@@ -125,7 +125,7 @@ object BlockerSetup {
                 page("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
                 miuiPermissions(pkg),
                 page("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
-                    .putExtra("package_name", pkg).putExtra("package_label", "孤島生存"),
+                    .putExtra("package_name", pkg).putExtra("package_label", "孤島求生"),
             )
             RomFamily.EMUI -> listOf(
                 page("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),

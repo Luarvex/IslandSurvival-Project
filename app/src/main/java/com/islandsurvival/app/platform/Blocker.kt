@@ -331,7 +331,7 @@ class ShieldOverlay(
             val ok = FocusSync.failFromShield(service, label)
             withContext(Dispatchers.Main) {
                 hide()
-                if (ok) Toast.makeText(service, "這場專注失敗了，回到孤島生存看結算", Toast.LENGTH_LONG).show()
+                if (ok) Toast.makeText(service, "這場專注失敗了，回到孤島求生看結算", Toast.LENGTH_LONG).show()
             }
         }
     }

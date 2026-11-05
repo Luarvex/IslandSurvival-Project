@@ -22,7 +22,7 @@ class UpdaterTest {
     private val apkHash = MessageDigest.getInstance("SHA-256").digest(apkBytes).joinToString("") { "%02x".format(it) }
 
     private fun release(tag: String, apkId: Long, draft: Boolean = false, withApk: Boolean = true) = """
-        {"tag_name":"$tag","draft":$draft,"prerelease":true,"body":"## 孤島生存 $tag\n- 修正",
+        {"tag_name":"$tag","draft":$draft,"prerelease":true,"body":"## 孤島求生 $tag\n- 修正",
          "assets":[${if (withApk) """{"id":$apkId,"name":"island-survival-${tag.removePrefix("v")}.apk","size":${apkBytes.size}},""" else ""}
                    {"id":${apkId + 1},"name":"SHA256SUMS.txt","size":90}]}
     """.trimIndent()

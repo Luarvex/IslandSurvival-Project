@@ -42,7 +42,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --draft \
             --target "${TARGET}" \
-            --title "孤島生存 ${VERSION}（測試版）" \
+            --title "孤島求生 ${VERSION}（測試版）" \
             --notes-file "v${VERSION}/NOTES.md" \
             "v${VERSION}/island-survival-${VERSION}-debug.apk" \
             "v${VERSION}/SHA256SUMS.txt"

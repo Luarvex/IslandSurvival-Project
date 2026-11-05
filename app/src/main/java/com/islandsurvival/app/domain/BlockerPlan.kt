@@ -17,7 +17,7 @@ enum class RomFamily(
 ) {
     COLOROS(
         "ColorOS（OPPO／realme／OnePlus）", true,
-        "耗電管理允許背景執行與自動啟動，並在最近任務鎖定孤島生存",
+        "耗電管理允許背景執行與自動啟動，並在最近任務鎖定孤島求生",
     ),
     MIUI(
         "MIUI／HyperOS（小米／Redmi／POCO）", true,
@@ -33,7 +33,7 @@ enum class RomFamily(
     ),
     SAMSUNG(
         "One UI（Samsung）", false,
-        "電池的背景使用限制裡，不要把孤島生存放進睡眠清單",
+        "電池的背景使用限制裡，不要把孤島求生放進睡眠清單",
     ),
     STOCK(
         "Android", false,

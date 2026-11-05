@@ -87,7 +87,7 @@ fun LoginScreen(vm: GameViewModel) {
             StoryScenePicture(StoryScene.NAMING, animate = !LocalReducedMotion.current, modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth())
             Spacer(Modifier.height(20.dp))
             Text(
-                "孤島生存",
+                "孤島求生",
                 color = Paper,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Black,

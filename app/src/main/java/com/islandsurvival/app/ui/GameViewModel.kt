@@ -1122,6 +1122,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val cloudConfigured: Boolean get() = com.islandsurvival.app.platform.CloudConfig.configured
     val googleReady: Boolean get() = com.islandsurvival.app.platform.CloudConfig.googleReady
     var cloudSignedIn by mutableStateOf(cloudStore.signedIn); private set
+
+    /** The settings page that is open, or null for the category list. */
+    var settingsSection by mutableStateOf<SettingsSection?>(null)
     var cloudLabel by mutableStateOf(cloudStore.label); private set
     var cloudProvider by mutableStateOf(cloudStore.provider); private set
     var cloudLastSync by mutableStateOf(cloudStore.lastSyncMs); private set

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertTextEquals
@@ -80,6 +81,20 @@ abstract class FlowTestBase(
 
     protected fun waitTag(tag: String, timeoutMs: Long = 10_000) =
         explain("tag \"$tag\"") { rule.waitUntilAtLeastOneExists(hasTestTag(tag), timeoutMs) }
+
+    /** From the settings category list, opens one category's page. */
+    protected fun openSettings(section: String) {
+        waitTag("settings-categories")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-cat-$section"))
+        rule.onNodeWithTag("settings-cat-$section").performClick()
+        waitTag("settings-back")
+    }
+
+    /** Back from a settings page to the category list. */
+    protected fun settingsBack() {
+        rule.onNodeWithContentDescription("返回").performClick()
+        waitTag("settings-categories")
+    }
 
     /**
      * Taps [clickTag] until [expectTag] shows up (at most five taps). A tap that lands while the
@@ -196,22 +211,26 @@ class AppFlowTest : FlowTestBase("") {
         shot("8_shop")
 
         tab("settings")
-        waitText("外觀與音效")
+        waitTag("settings-categories")
         shot("9_settings")
-        // Without a Supabase project in the build, the account card says the cloud is off.
+        // Without a Supabase project in the build, the account page says the cloud is off.
         if (!com.islandsurvival.app.platform.CloudConfig.configured) {
-            rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("account-settings"))
+            openSettings("ACCOUNT")
             waitText("雲端功能尚未設定")
+            settingsBack()
         }
 
         // The guard lists what it still needs.
+        openSettings("PERMISSIONS")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-setup"))
         waitText("封印守護：還差前兩項")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-step-OVERLAY"))
         waitText("顯示在其他應用程式上層")
         shot("9f_settings_blocker")
+        settingsBack()
 
         // Test tools: type a level and apply it.
+        openSettings("DEV")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("apply-level"))
         rule.onNodeWithTag("level-value").performTextReplacement("12")
         rule.onNodeWithTag("level-plus").performClick() // commits the typed 12, then 13
@@ -226,7 +245,10 @@ class AppFlowTest : FlowTestBase("") {
 
         // Test tools hide, and come back after seven taps on the version line.
         rule.onNodeWithTag("hide-dev-tools").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("dev-tools").fetchSemanticsNodes().isEmpty() }
+        // Its page closes with it.
+        waitTag("settings-categories")
+        assertTrue(rule.onAllNodesWithTag("settings-cat-DEV").fetchSemanticsNodes().isEmpty())
+        openSettings("ABOUT")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("version"))
         repeat(7) {
             rule.onNodeWithTag("version").performClick()
@@ -234,9 +256,12 @@ class AppFlowTest : FlowTestBase("") {
         }
         val dev = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("dev", Context.MODE_PRIVATE)
         rule.waitUntil(5_000) { dev.getBoolean("tools_visible", false) }
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("export-save"))
-        waitText("匯出存檔")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasText("外觀與音效"))
+        settingsBack()
+        waitTag("settings-cat-DEV")
+        openSettings("DATA")
+        waitTag("export-save")
+        settingsBack()
+        openSettings("APPEARANCE")
 
         // Picking a colour theme switches dynamic colour off and is remembered.
         rule.onNodeWithTag("palette-OCEAN").performClick()
@@ -434,9 +459,11 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
         waitTag("shop-grid")
         shot("8_shop")
         tab("settings")
-        waitText("外觀與音效")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasText("清除所有資料"))
+        waitTag("settings-categories")
         shot("9_settings")
+        openSettings("DATA")
+        waitText("清除所有資料")
+        shot("9_settings_data")
     }
 }
 
@@ -577,7 +604,7 @@ class TabletScreensTest : FlowTestBase("tablet_") {
         waitTag("shop-grid")
         shot("8_shop")
         tab("settings")
-        waitText("外觀與音效")
+        waitTag("settings-categories")
         shot("9_settings")
         // Tabs live in the rail on a tablet; the bottom bar is gone.
         rule.onNodeWithTag("tab-bar").assertExists()
@@ -615,7 +642,7 @@ class UpdateCardTest : FlowTestBase("") {
     fun updateCardAsksForATokenFirst() {
         waitTag("island-map")
         tab("settings")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("update-settings"))
+        openSettings("UPDATE")
         waitTag("update-token")
         rule.onNodeWithTag("update-save-token").assertIsNotEnabled() // nothing typed yet
         shot("9g_settings_update")

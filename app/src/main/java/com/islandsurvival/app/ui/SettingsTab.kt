@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +69,12 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     var confirmClear by remember { mutableStateOf(false) }
     var confirmImport by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    // Kept in the view model so the open page survives a trip to the app picker.
+    var section by vm::settingsSection
+    // Hidden sections (update, test tools) close their page when they go away.
+    if (section == SettingsSection.DEV && !vm.devTools) section = null
+    if (section == SettingsSection.UPDATE && !vm.inAppUpdate) section = null
+    BackHandler(enabled = section != null) { section = null }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportSave(uri)
     }
@@ -82,9 +89,167 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        item { ScreenHeader("設定", modifier = Modifier.bleed(Spacing.lg)) }
+        item(key = "header-${section?.name}") {
+            val open = section
+            if (open == null) {
+                ScreenHeader("設定", modifier = Modifier.bleed(Spacing.lg))
+            } else {
+                ScreenHeader(open.title, onBack = { section = null }, modifier = Modifier.bleed(Spacing.lg).testTag("settings-back"))
+            }
+        }
 
-        item(key = "appearance") {
+        if (section == null) item(key = "categories") {
+            AppCard(Modifier.testTag("settings-categories")) {
+                val visible = SettingsSection.entries.filter {
+                    (it != SettingsSection.UPDATE || vm.inAppUpdate) && (it != SettingsSection.DEV || vm.devTools)
+                }
+                visible.forEachIndexed { i, cat ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    val (summary, warn) = categorySummary(cat, vm, blocked.size, context)
+                    ListRow(
+                        title = cat.title,
+                        supporting = summary,
+                        glyph = cat.glyph,
+                        glyphTint = if (warn) error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { section = cat }.testTag("settings-cat-${cat.name}"),
+                        trailing = { GlyphIcon(Glyph.CHEVRON, contentDescription = null, size = IconSize.md) },
+                    )
+                }
+            }
+        }
+
+        if (section == SettingsSection.ACCOUNT) item(key = "account") { AccountCard(vm) }
+
+        if (section == SettingsSection.ISLAND) item(key = "island") {
+            AppCard(Modifier.testTag("island-settings")) {
+                SectionTitle("我的島")
+                ListRow(
+                    title = vm.shownIslandName,
+                    supporting = "島的名字",
+                    glyph = Glyph.ISLAND,
+                    trailing = {
+                        TextButton(onClick = { renaming = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("rename-island")) { Text("改名") }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("故事回顧", style = MaterialTheme.typography.bodyLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    vm.unlockedStories().forEach { ch ->
+                        FilledTonalButton(
+                            onClick = { vm.replayStory(ch) },
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("story-${ch.name}"),
+                        ) { Text(ch.title) }
+                    }
+                }
+                HelpText("升到 Lv 10、25、50、75 和 100 時，島上會發生新的故事。")
+                OutlinedButton(
+                    onClick = { vm.startTutorial(force = true) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("replay-tutorial"),
+                ) { Text("重看新手教學") }
+            }
+        }
+
+        if (section == SettingsSection.FOCUS) item(key = "focus") {
+            AppCard(Modifier.testTag("focus-settings")) {
+                SectionTitle("專注")
+                Text("每日目標", style = MaterialTheme.typography.bodyLarge)
+                val goal = vm.daily?.goal ?: DailyRules.DEFAULT_GOAL
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    DailyRules.GOAL_OPTIONS.forEach { m ->
+                        ToggleButton(
+                            checked = goal == m,
+                            onCheckedChange = { vm.setDailyGoal(m) },
+                            modifier = Modifier.heightIn(min = TouchTarget),
+                        ) { Text("$m 分") }
+                    }
+                }
+                HelpText("超過目標後收益會變少，分散到每天比一次刷很久划算。")
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
+                    title = "封印的 App",
+                    supporting = if (blocked.isEmpty()) "尚未選擇" else "${blocked.size} 個：" + blocked.joinToString("、") { it.label },
+                    glyph = Glyph.LOCK,
+                    trailing = {
+                        TextButton(onClick = { vm.route = Route.AppPicker(Tab.SETTINGS) }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("選擇") }
+                    },
+                )
+            }
+        }
+
+        if (section == SettingsSection.PERMISSIONS) item(key = "permissions") {
+            AppCard {
+                SectionTitle("權限")
+                BlockerSetupContent(vm)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
+                    title = "通知",
+                    supporting = if (vm.canNotify) "已開啟：專注完成和提醒會跳通知" else "未開啟：專注完成和提醒不會跳通知",
+                    glyph = Glyph.BELL,
+                    glyphTint = if (vm.canNotify) success else MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailing = {
+                        TextButton(onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("管理") }
+                    },
+                )
+            }
+        }
+
+        if (section == SettingsSection.SLEEP) item(key = "sleep") {
+            AppCard(Modifier.testTag("sleep-settings")) {
+                SectionTitle("睡眠模式") {
+                    androidx.compose.material3.Switch(
+                        checked = vm.sleepEnabled,
+                        onCheckedChange = vm::toggleSleep,
+                        modifier = Modifier.testTag("sleep-switch"),
+                    )
+                }
+                HelpText("睡眠時間擋下所有 App（電話、鬧鐘、桌面、設定除外）。整晚沒開，隔天領金幣。")
+                SleepTimeRow("睡覺", vm.sleepStart, onMinus = { vm.adjustSleep(true, -30) }, onPlus = { vm.adjustSleep(true, 30) })
+                SleepTimeRow("起床", vm.sleepEnd, onMinus = { vm.adjustSleep(false, -30) }, onPlus = { vm.adjustSleep(false, 30) })
+                val hours = com.islandsurvival.app.domain.SleepRules.durationMinutes(vm.sleepStart, vm.sleepEnd) / 60.0
+                Text("共 ${"%.1f".format(hours)} 小時", style = MaterialTheme.typography.bodyMedium)
+                if (vm.sleepEnabled && !vm.blockerEnabled) {
+                    HelpText("封印守護還沒設定好，到「設定 → 權限」開啟", color = error)
+                }
+            }
+        }
+
+        if (section == SettingsSection.REMINDERS) item(key = "reminders") {
+            AppCard(Modifier.testTag("reminder-settings")) {
+                SectionTitle("提醒")
+                ListRow(
+                    title = "飢餓提醒",
+                    supporting = if (vm.hungerReminder) "島嶼挨餓、快撐不住時通知你" else "已關閉",
+                    glyph = Glyph.BELL,
+                    modifier = Modifier
+                        .toggleable(value = vm.hungerReminder, onValueChange = vm::updateHungerReminder, role = Role.Switch)
+                        .testTag("hunger-reminder"),
+                    trailing = { Switch(checked = vm.hungerReminder, onCheckedChange = null) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
+                    title = "晚間提醒",
+                    supporting = if (vm.eveningReminder) "還沒達成今天的目標時，提醒你還差多少" else "已關閉",
+                    glyph = Glyph.CALENDAR,
+                    modifier = Modifier
+                        .toggleable(value = vm.eveningReminder, onValueChange = vm::updateEveningReminder, role = Role.Switch)
+                        .testTag("evening-reminder"),
+                    trailing = { Switch(checked = vm.eveningReminder, onCheckedChange = null) },
+                )
+                if (vm.eveningReminder) {
+                    SleepTimeRow("提醒時間", vm.eveningMinute, onMinus = { vm.adjustEvening(-30) }, onPlus = { vm.adjustEvening(30) })
+                }
+                if (!vm.canNotify) HelpText("通知還沒開啟，到「設定 → 權限」開啟", color = error)
+            }
+        }
+
+        if (section == SettingsSection.APPEARANCE) item(key = "appearance") {
             AppCard {
                 SectionTitle("外觀與音效")
                 ListRow(
@@ -118,156 +283,56 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        item(key = "account") { AccountCard(vm) }
-
-        item(key = "island") {
-            AppCard(Modifier.testTag("island-settings")) {
-                SectionTitle("我的島")
-                ListRow(
-                    title = vm.shownIslandName,
-                    supporting = "島的名字",
-                    glyph = Glyph.ISLAND,
-                    trailing = {
-                        TextButton(onClick = { renaming = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("rename-island")) { Text("改名") }
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("故事回顧", style = MaterialTheme.typography.bodyLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    vm.unlockedStories().forEach { ch ->
-                        FilledTonalButton(
-                            onClick = { vm.replayStory(ch) },
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier.heightIn(min = TouchTarget).testTag("story-${ch.name}"),
-                        ) { Text(ch.title) }
-                    }
-                }
-                HelpText("升到 Lv 10、25、50、75 和 100 時，島上會發生新的故事。")
-            }
-        }
-
-        item(key = "reminders") {
-            AppCard(Modifier.testTag("reminder-settings")) {
-                SectionTitle("提醒")
-                ListRow(
-                    title = "飢餓提醒",
-                    supporting = if (vm.hungerReminder) "島嶼挨餓、快撐不住時通知你" else "已關閉",
-                    glyph = Glyph.BELL,
-                    modifier = Modifier
-                        .toggleable(value = vm.hungerReminder, onValueChange = vm::updateHungerReminder, role = Role.Switch)
-                        .testTag("hunger-reminder"),
-                    trailing = { Switch(checked = vm.hungerReminder, onCheckedChange = null) },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ListRow(
-                    title = "晚間提醒",
-                    supporting = if (vm.eveningReminder) "還沒達成今天的目標時，提醒你還差多少" else "已關閉",
-                    glyph = Glyph.CALENDAR,
-                    modifier = Modifier
-                        .toggleable(value = vm.eveningReminder, onValueChange = vm::updateEveningReminder, role = Role.Switch)
-                        .testTag("evening-reminder"),
-                    trailing = { Switch(checked = vm.eveningReminder, onCheckedChange = null) },
-                )
-                if (vm.eveningReminder) {
-                    SleepTimeRow("提醒時間", vm.eveningMinute, onMinus = { vm.adjustEvening(-30) }, onPlus = { vm.adjustEvening(30) })
-                }
-                if (!vm.canNotify) HelpText("通知還沒開啟，到下方「完成提醒通知」開啟", color = error)
-            }
-        }
-
-        item(key = "sleep") {
-            AppCard(Modifier.testTag("sleep-settings")) {
-                SectionTitle("睡眠模式") {
-                    androidx.compose.material3.Switch(
-                        checked = vm.sleepEnabled,
-                        onCheckedChange = vm::toggleSleep,
-                        modifier = Modifier.testTag("sleep-switch"),
-                    )
-                }
-                HelpText("睡眠時間擋下所有 App（電話、鬧鐘、桌面、設定除外）。整晚沒開，隔天領金幣。")
-                SleepTimeRow("睡覺", vm.sleepStart, onMinus = { vm.adjustSleep(true, -30) }, onPlus = { vm.adjustSleep(true, 30) })
-                SleepTimeRow("起床", vm.sleepEnd, onMinus = { vm.adjustSleep(false, -30) }, onPlus = { vm.adjustSleep(false, 30) })
-                val hours = com.islandsurvival.app.domain.SleepRules.durationMinutes(vm.sleepStart, vm.sleepEnd) / 60.0
-                Text("共 ${"%.1f".format(hours)} 小時", style = MaterialTheme.typography.bodyMedium)
-                if (vm.sleepEnabled && !vm.blockerEnabled) {
-                    HelpText("封印守護還沒設定好，到下方開啟", color = error)
-                }
-            }
-        }
-
-        item(key = "diamonds") {
+        if (section == SettingsSection.DATA) item(key = "data") {
             AppCard {
-                SectionTitle("商店") { StatPill(Badge.DIAMOND, "${player?.diamonds ?: 0}", "鑽石") }
-                Button(
-                    onClick = { vm.openShop() },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("open-diamond-shop"),
-                ) { Text("前往商店") }
-            }
-        }
-
-        item(key = "goal") {
-            AppCard {
-                SectionTitle("每日目標")
-                val goal = vm.daily?.goal ?: DailyRules.DEFAULT_GOAL
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    DailyRules.GOAL_OPTIONS.forEach { m ->
-                        ToggleButton(
-                            checked = goal == m,
-                            onCheckedChange = { vm.setDailyGoal(m) },
-                            modifier = Modifier.heightIn(min = TouchTarget),
-                        ) { Text("$m 分") }
-                    }
+                SectionTitle("存檔")
+                HelpText("存檔可以匯出成一個檔案，換手機或重裝後再匯入，就能接著玩。")
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(
+                        onClick = { exportLauncher.launch("孤島求生存檔-${java.time.LocalDate.now()}.json") },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("export-save"),
+                    ) { Text("匯出存檔") }
+                    FilledTonalButton(
+                        onClick = { confirmImport = true },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("import-save"),
+                    ) { Text("匯入存檔") }
                 }
-                HelpText("超過目標後收益會變少，分散到每天比一次刷很久划算。")
+                OutlinedButton(
+                    onClick = { confirmClear = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
+                ) {
+                    GlyphIcon(Glyph.TRASH, contentDescription = null, size = IconSize.md, tint = error)
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("清除所有資料", color = error)
+                }
             }
         }
 
-        item(key = "blocking") {
-            AppCard {
-                SectionTitle("封鎖與監測")
-                BlockerSetupContent(vm)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ListRow(
-                    title = "完成提醒通知",
-                    supporting = if (vm.canNotify) "已開啟" else "未開啟",
-                    glyph = Glyph.BELL,
-                    glyphTint = if (vm.canNotify) success else MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailing = {
-                        TextButton(onClick = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("管理") }
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ListRow(
-                    title = "封印的 App",
-                    supporting = if (blocked.isEmpty()) "尚未選擇" else "${blocked.size} 個：" + blocked.joinToString("、") { it.label },
-                    glyph = Glyph.LOCK,
-                    trailing = {
-                        TextButton(onClick = { vm.route = Route.AppPicker(Tab.SETTINGS) }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("選擇") }
-                    },
-                )
-            }
-        }
+        if (section == SettingsSection.UPDATE) item(key = "update") { UpdateCard(vm) }
 
-        if (vm.inAppUpdate) item(key = "update") { UpdateCard(vm) }
-
-        item(key = "privacy") {
+        if (section == SettingsSection.ABOUT) item(key = "about") {
             AppCard {
-                SectionTitle("隱私")
+                SectionTitle("關於")
                 HelpText(
                     "島嶼存在這支手機上，不登入就不會傳送任何遊戲資料。登入後只會把存檔備份到雲端（只有你看得到）。" +
                         (if (vm.inAppUpdate) "測試版另外會連到 GitHub 檢查和下載更新。" else "") +
                         "封印守護只知道哪個 App 在前景，不讀畫面內容。",
                 )
+                Text(
+                    "版本 ${BuildConfigInfo.versionName(context)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable(onClickLabel = null, onClick = vm::tapVersion)
+                        .padding(vertical = Spacing.xs)
+                        .testTag("version"),
+                )
             }
         }
 
-        if (vm.devTools) item(key = "dev") {
+        if (section == SettingsSection.DEV) item(key = "dev") {
             AppCard(Modifier.testTag("dev-tools")) {
                 SectionTitle("測試工具") {
                     TextButton(onClick = vm::hideDevTools, modifier = Modifier.heightIn(min = TouchTarget).testTag("hide-dev-tools")) { Text("隱藏") }
@@ -297,46 +362,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("apply-level"),
                     ) { Text("套用") }
                 }
-            }
-        }
-
-        item(key = "data") {
-            AppCard {
-                SectionTitle("資料")
-                HelpText("存檔可以匯出成一個檔案，換手機或重裝後再匯入，就能接著玩。")
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(
-                        onClick = { exportLauncher.launch("孤島求生存檔-${java.time.LocalDate.now()}.json") },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("export-save"),
-                    ) { Text("匯出存檔") }
-                    FilledTonalButton(
-                        onClick = { confirmImport = true },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("import-save"),
-                    ) { Text("匯入存檔") }
-                }
-                OutlinedButton(
-                    onClick = { vm.startTutorial(force = true) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("replay-tutorial"),
-                ) { Text("重看新手教學") }
-                OutlinedButton(
-                    onClick = { confirmClear = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
-                ) {
-                    GlyphIcon(Glyph.TRASH, contentDescription = null, size = IconSize.md, tint = error)
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text("清除所有資料", color = error)
-                }
-                Text(
-                    "版本 ${BuildConfigInfo.versionName(context)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clickable(onClickLabel = null, onClick = vm::tapVersion)
-                        .padding(vertical = Spacing.xs)
-                        .testTag("version"),
-                )
             }
         }
     }
@@ -401,6 +426,47 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+
+/** The categories on the settings page; each opens its own page. */
+enum class SettingsSection(val title: String, val glyph: Glyph) {
+    ACCOUNT("帳號與雲端存檔", Glyph.VERIFIED),
+    ISLAND("我的島", Glyph.ISLAND),
+    FOCUS("專注", Glyph.HOURGLASS),
+    PERMISSIONS("權限", Glyph.SHIELD),
+    SLEEP("睡眠模式", Glyph.CALENDAR),
+    REMINDERS("提醒", Glyph.BELL),
+    APPEARANCE("外觀與音效", Glyph.EYE),
+    DATA("存檔", Glyph.CHEST),
+    UPDATE("App 更新", Glyph.PHONE),
+    ABOUT("關於", Glyph.GEAR),
+    DEV("測試工具", Glyph.HAMMER),
+}
+
+/** One line under each category, and whether it needs attention. */
+private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int, context: android.content.Context): Pair<String, Boolean> =
+    when (cat) {
+        SettingsSection.ACCOUNT -> when {
+            !vm.cloudConfigured -> "雲端功能尚未設定" to false
+            vm.cloudSignedIn -> "已登入，島嶼會備份到雲端" to false
+            else -> "還沒登入" to false
+        }
+        SettingsSection.ISLAND -> "${vm.shownIslandName}・改名、故事回顧、新手教學" to false
+        SettingsSection.FOCUS -> "每日目標 ${vm.daily?.goal ?: DailyRules.DEFAULT_GOAL} 分・" +
+            (if (sealed == 0) "還沒選封印的 App" else "封印 $sealed 個 App") to false
+        SettingsSection.PERMISSIONS ->
+            if (vm.blockerEnabled && vm.canNotify) "封印守護與通知都已開啟" to false
+            else "還有權限沒開，封印或通知可能無法運作" to true
+        SettingsSection.SLEEP -> (if (vm.sleepEnabled) "已開啟" else "已關閉") to (vm.sleepEnabled && !vm.blockerEnabled)
+        SettingsSection.REMINDERS -> listOfNotNull(
+            "飢餓提醒".takeIf { vm.hungerReminder },
+            "晚間提醒".takeIf { vm.eveningReminder },
+        ).let { if (it.isEmpty()) "都已關閉" else it.joinToString("、") + "開啟中" } to false
+        SettingsSection.APPEARANCE -> (if (vm.soundOn) "音效開" else "音效關") + "・配色" to false
+        SettingsSection.DATA -> "匯出、匯入、清除資料" to false
+        SettingsSection.UPDATE -> "檢查和安裝新的測試版" to false
+        SettingsSection.ABOUT -> "隱私・版本 ${BuildConfigInfo.versionName(context)}" to false
+        SettingsSection.DEV -> "1 分鐘專注、自由設定等級" to false
+    }
 
 @Composable
 private fun SleepTimeRow(label: String, minutes: Int, onMinus: () -> Unit, onPlus: () -> Unit) {

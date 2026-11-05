@@ -212,7 +212,8 @@ object AdReward {
 
 /** Monthly membership (月卡). The test build grants it after a confirmation dialog, no payment. */
 object Subscription {
-    const val PRICE_TWD = 250
+    /** 0.39.0: NT$250 → 300, now including 豪華通行證. */
+    const val PRICE_TWD = 300
     const val PERIOD_MS = 30L * 24 * 3_600_000
 
     // On every purchase / renewal
@@ -230,6 +231,7 @@ object Subscription {
 
     val PERKS = listOf(
         "開通／續訂立即送多種實用道具",
+        "包含每個月的豪華通行證",
         "每天可以領會員禮包",
         "專注得到的 XP 與金幣提升",
         "飢餓上升變慢",

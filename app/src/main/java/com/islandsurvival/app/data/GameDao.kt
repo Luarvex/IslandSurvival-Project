@@ -155,6 +155,9 @@ interface GameDao {
     @Query("SELECT type FROM inventory WHERE obtainedTotal > 0 OR count > 0")
     suspend fun obtainedTypes(): List<String>
 
+    @Query("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE currency = :currency AND idempotencyKey LIKE :prefix || '%'")
+    suspend fun ledgerSumWithPrefix(currency: String, prefix: String): Int
+
     @Query("SELECT COUNT(*) FROM ledger WHERE reason LIKE :pattern")
     suspend fun countLedgerReason(pattern: String): Int
 

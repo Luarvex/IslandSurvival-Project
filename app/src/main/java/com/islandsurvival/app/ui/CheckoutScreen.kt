@@ -130,10 +130,17 @@ fun CheckoutScreen(vm: GameViewModel) {
         )
         Purchase.Membership -> Product(
             "島主月卡",
-            listOf("30 天", "${Subscription.PERKS.size} 項會員福利", "開通禮"),
+            listOf("30 天", "${Subscription.PERKS.size} 項會員福利", "含豪華通行證"),
             vm.priceOf(Subscription.PRICE_TWD),
             Badge.CROWN,
             "訂閱",
+        )
+        Purchase.PassPremium -> Product(
+            "豪華通行證",
+            listOf("本月 ${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "已達到的階級馬上可領"),
+            vm.priceOf(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD),
+            Badge.TICKET,
+            "通行證",
         )
     }
 

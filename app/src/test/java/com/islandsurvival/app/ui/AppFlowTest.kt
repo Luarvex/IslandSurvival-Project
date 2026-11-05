@@ -200,6 +200,13 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("open-stats")
         tapUntil("today-tab-QUESTS", "quests-card")
         shot("5e_today_quests")
+        // The monthly pass: free track open, 豪華版 offered, this week's goals listed.
+        tapUntil("today-tab-PASS", "pass-header")
+        waitTag("pass-buy-premium")
+        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("pass-weekly"))
+        shot("5f_today_pass")
+        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("pass-tier-10"))
+        waitText("開通豪華版")
         tapUntil("today-tab-OVERVIEW", "goal-card")
 
         tab("bag")

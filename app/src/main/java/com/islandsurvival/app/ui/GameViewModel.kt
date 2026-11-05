@@ -24,6 +24,11 @@ import com.islandsurvival.app.domain.WorldTile
 import com.islandsurvival.app.domain.DailyQuests
 import com.islandsurvival.app.domain.QuestProgress
 import com.islandsurvival.app.domain.QuestType
+import com.islandsurvival.app.domain.MonthlyPass
+import com.islandsurvival.app.domain.WeeklyGoal
+import com.islandsurvival.app.domain.WeeklyGoalProgress
+import com.islandsurvival.app.domain.WeeklyGoals
+import java.time.YearMonth
 import com.islandsurvival.app.domain.Streak
 import com.islandsurvival.app.domain.StreakRules
 import com.islandsurvival.app.domain.FocusEngine
@@ -117,7 +122,7 @@ sealed interface Route {
 
 /** The bookmark tabs on the 今日 page. */
 enum class TodaySection(val label: String) {
-    OVERVIEW("今日"), QUESTS("任務"), PROGRESS("成就"), RECORDS("紀錄"),
+    OVERVIEW("今日"), QUESTS("任務"), PASS("通行證"), PROGRESS("成就"), RECORDS("紀錄"),
 }
 
 enum class ShopSection(val label: String) {
@@ -152,7 +157,25 @@ sealed interface Purchase {
     data class Coins(val pack: CoinPack) : Purchase
     data class Bundled(val bundle: Bundle) : Purchase
     data object Membership : Purchase
+    data object PassPremium : Purchase
 }
+
+/** The monthly pass as the 通行證 bookmark shows it. */
+data class PassUi(
+    val month: YearMonth,
+    val points: Int,
+    val premium: Boolean,
+    val freeClaimed: Set<Int>,
+    val premiumClaimed: Set<Int>,
+    val daysLeft: Int,
+    val goals: List<WeeklyGoalUi>,
+    val daysToRefresh: Int,
+) {
+    val tier: Int get() = MonthlyPass.tier(points)
+    val claimable: Int get() = (1..tier).count { it !in freeClaimed } + if (premium) (1..tier).count { it !in premiumClaimed } else 0
+}
+
+data class WeeklyGoalUi(val progress: WeeklyGoalProgress, val claimed: Boolean)
 
 enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOVE("移除"), REPAIR("修復"), EXPAND("開拓") }
 
@@ -704,10 +727,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun finishCheckout() {
+        val fromPass = pendingPurchase == Purchase.PassPremium
         pendingPurchase = null
         checkoutResult = null
         route = Route.Tabs
-        tab = Tab.SHOP
+        tab = if (fromPass) Tab.TODAY else Tab.SHOP
+        if (fromPass) todaySection = TodaySection.PASS
     }
 
     /** Paid purchases so far: decides the first-purchase discounts ([com.islandsurvival.app.domain.FirstPurchase]). */
@@ -724,6 +749,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             is Purchase.Coins -> p.pack.id to priceOf(p.pack.priceTwd)
             is Purchase.Bundled -> p.bundle.id to priceOf(p.bundle.priceTwd)
             Purchase.Membership -> "membership_monthly" to priceOf(Subscription.PRICE_TWD)
+            Purchase.PassPremium -> MonthlyPass.PREMIUM_PRODUCT to priceOf(MonthlyPass.PREMIUM_PRICE_TWD)
         }
         when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
@@ -747,7 +773,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                             "島主月卡 30 天",
                             "休息券 ×${Subscription.WELCOME_REST_TICKETS}",
                             "開拓旗 ×${Subscription.WELCOME_FLAGS}",
-                        ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" }
+                        ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + "本月豪華通行證"
+                    }
+                    Purchase.PassPremium -> {
+                        val month = MonthlyPass.season(LocalDate.now())
+                        if (repo.grantPassPremium(month, r.token, now)) {
+                            listOf("${month.monthValue} 月豪華通行證", "已達到的階級可以馬上領豪華獎勵")
+                        } else {
+                            listOf("這個月已經有豪華通行證了")
+                        }
                     }
                 }
                 loadDaily()
@@ -1806,8 +1840,69 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             vacationToday = vacation,
         )
         loadVillage(today)
+        loadPass(today)
         IslandWidget.updateAll(getApplication())
     }
+
+    var pass by mutableStateOf<PassUi?>(null); private set
+
+    /** What the last pass claim gave, for the reward dialog. */
+    var passReward by mutableStateOf<List<String>?>(null)
+
+    private suspend fun loadPass(today: LocalDate) {
+        val month = MonthlyPass.season(today)
+        if (subscribed()) repo.markMemberPass(month, System.currentTimeMillis())
+        val week = repo.weekDigest(today)
+        val weekClaimed = repo.weeklyClaimed(today)
+        pass = PassUi(
+            month = month,
+            points = repo.passPoints(month),
+            premium = repo.passPremium(month),
+            freeClaimed = repo.passClaimed(month, false),
+            premiumClaimed = repo.passClaimed(month, true),
+            daysLeft = MonthlyPass.daysLeft(today),
+            goals = WeeklyGoals.forWeek(WeeklyGoals.weekStart(today)).map {
+                WeeklyGoalUi(WeeklyGoals.progress(it, week), it.name in weekClaimed)
+            },
+            daysToRefresh = WeeklyGoals.daysToRefresh(today),
+        )
+    }
+
+    fun claimWeeklyGoal(goal: WeeklyGoal) = viewModelScope.launch {
+        val today = LocalDate.now()
+        if (repo.claimWeeklyGoal(goal, today, System.currentTimeMillis())) {
+            Sounds.play(Sfx.COIN)
+            message = "週目標完成！通行證點數 +${WeeklyGoals.POINTS}"
+        }
+        loadPass(today)
+    }
+
+    fun claimPassTier(tier: Int, premium: Boolean) = viewModelScope.launch {
+        val p = pass ?: return@launch
+        val gift = repo.claimPassTier(p.month, tier, premium, System.currentTimeMillis())
+        if (gift != null) {
+            Sounds.play(Sfx.CHEST)
+            passReward = gift.lines()
+        }
+        loadPass(LocalDate.now())
+    }
+
+    fun claimAllPass() = viewModelScope.launch {
+        val p = pass ?: return@launch
+        val gifts = repo.claimAllPass(p.month, System.currentTimeMillis())
+        if (gifts.isNotEmpty()) {
+            Sounds.play(Sfx.CHEST)
+            passReward = com.islandsurvival.app.domain.PassGift(
+                coins = gifts.sumOf { it.coins },
+                diamonds = gifts.sumOf { it.diamonds },
+                flags = gifts.sumOf { it.flags },
+                items = gifts.flatMap { it.items }.groupBy({ it.first }, { it.second }).map { (item, n) -> item to n.sum() },
+            ).lines()
+        }
+        loadPass(LocalDate.now())
+    }
+
+    fun buyPassPremium() = requestPurchase(Purchase.PassPremium)
 
     fun claimQuest(type: QuestType) = viewModelScope.launch {
         val d = daily ?: return@launch

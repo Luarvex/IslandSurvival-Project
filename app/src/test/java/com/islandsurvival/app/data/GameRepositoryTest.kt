@@ -637,4 +637,61 @@ class GameRepositoryTest {
         repo.grantDiamonds(60, "mock-diamonds_60-a", t0.wallMs) // the same token again: not a new purchase
         assertEquals(2, repo.paidPurchases())
     }
+
+    @Test
+    fun `the monthly pass fills from quests and weekly goals and pays each tier once`() = runBlocking {
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
+        val hour = 3_600_000L
+        val morning = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        repeat(3) { completeSession(45, morning + it * 2 * hour) }
+
+        // Daily quests add points.
+        val done = DailyQuests.forDate(today).filter { DailyQuests.progress(it, repo.dayDigest(today)).done }
+        assertTrue(done.isNotEmpty())
+        done.forEach { repo.claimQuest(it, today, morning + 8 * hour) }
+        assertEquals(done.size * com.islandsurvival.app.domain.MonthlyPass.QUEST_POINTS, repo.passPoints(month))
+
+        // This week (from Monday 11/2) asks for three 45-minute sessions, among others.
+        val goal = com.islandsurvival.app.domain.WeeklyGoal.LONG
+        assertTrue(goal in com.islandsurvival.app.domain.WeeklyGoals.forWeek(java.time.LocalDate.of(2026, 11, 2)))
+        val before = repo.passPoints(month)
+        assertFalse(repo.claimWeeklyGoal(com.islandsurvival.app.domain.WeeklyGoal.MINUTES, today, morning + 9 * hour)) // not this week's
+        assertTrue(repo.claimWeeklyGoal(goal, today, morning + 9 * hour))
+        assertFalse(repo.claimWeeklyGoal(goal, today, morning + 9 * hour)) // once a week
+        assertEquals(before + com.islandsurvival.app.domain.WeeklyGoals.POINTS, repo.passPoints(month))
+        assertEquals(setOf(goal.name), repo.weeklyClaimed(today))
+
+        // Top up to tier 3 and claim.
+        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 300 - repo.passPoints(month), reason = "TEST", sessionId = null,
+            idempotencyKey = "pass-pt:$month:test", createdAtMs = morning))
+        assertEquals(3, com.islandsurvival.app.domain.MonthlyPass.tier(repo.passPoints(month)))
+        assertNull(repo.claimPassTier(month, 4, false, morning)) // not reached
+        val coins = repo.player.first().coins
+        val gift = repo.claimPassTier(month, 1, false, morning)!!
+        assertEquals(coins + gift.coins, repo.player.first().coins)
+        assertNull(repo.claimPassTier(month, 1, false, morning)) // once
+        assertNull(repo.claimPassTier(month, 1, true, morning)) // 豪華版 not owned
+
+        // Buying 豪華版 opens the second track for the tiers already reached.
+        assertFalse(repo.passPremium(month))
+        val paid = repo.paidPurchases()
+        assertTrue(repo.grantPassPremium(month, "tok-pass", morning))
+        assertTrue(repo.passPremium(month))
+        assertEquals(paid + 1, repo.paidPurchases()) // counts toward the first-purchase discounts
+        assertFalse(repo.grantPassPremium(month, "tok-pass-2", morning)) // once a month
+        assertEquals(5, repo.claimAllPass(month, morning).size) // free 2–3, 豪華 1–3
+        assertEquals(setOf(1, 2, 3), repo.passClaimed(month, true))
+        assertTrue(repo.claimAllPass(month, morning).isEmpty())
+        // Next month starts over.
+        assertEquals(0, repo.passPoints(month.plusMonths(1)))
+        assertFalse(repo.passPremium(month.plusMonths(1)))
+    }
+
+    @Test
+    fun `the membership includes the premium pass`() = runBlocking {
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+        assertFalse(repo.passPremium(month))
+        repo.subscribe("tok-member", t0.wallMs)
+        assertTrue(repo.passPremium(month))
+    }
 }

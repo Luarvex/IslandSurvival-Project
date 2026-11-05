@@ -766,6 +766,21 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                 }
             }
         }
+        item(key = "pass-premium") {
+            val pass = vm.pass
+            AppCard(Modifier.testTag("shop-pass")) {
+                SectionTitle("豪華通行證") { BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md) }
+                HelpText("只要這個月的通行證多一條更豐富的獎勵，可以單獨開通。島主月卡已經包含。")
+                if (pass?.premium == true) {
+                    Text("本月已開通", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    OutlinedButton(
+                        onClick = vm::buyPassPremium,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("shop-buy-pass"),
+                    ) { Text("單買本月豪華通行證　NT\$${vm.priceOf(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD)}") }
+                }
+            }
+        }
         item(key = "perks-title") { SectionTitle("${Subscription.PERKS.size} 項會員福利") }
         items(Subscription.PERKS, key = { it }) { perk ->
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {

@@ -91,6 +91,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 item(key = "ad") { AdCard(vm) }
                 item(key = "member-daily") { MemberDailyCard(vm) }
             }
+            TodaySection.PASS -> passItems(vm)
             TodaySection.PROGRESS -> {
                 item(key = "progress") { ProgressCard(vm) }
                 item(key = "village") { VillageCard(vm) }
@@ -108,6 +109,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     }
 
     vm.chestReward?.let { item -> ChestDialog(item.label, item) { vm.chestReward = null } }
+    vm.passReward?.let { lines -> PassRewardDialog(lines) { vm.passReward = null } }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.recordItems(

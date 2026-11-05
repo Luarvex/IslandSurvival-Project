@@ -149,6 +149,12 @@ interface GameDao {
     @Query("SELECT COUNT(*) FROM focus_session WHERE settled = 1 AND status IN ('COMPLETED', 'UNVERIFIED')")
     suspend fun countCompletedSessions(): Int
 
+    @Query("SELECT COALESCE(SUM(effectiveMinutes), 0) FROM focus_session WHERE settled = 1 AND status IN ('COMPLETED', 'UNVERIFIED')")
+    suspend fun completedMinutes(): Int
+
+    @Query("SELECT type FROM inventory WHERE obtainedTotal > 0 OR count > 0")
+    suspend fun obtainedTypes(): List<String>
+
     @Query("SELECT COUNT(*) FROM ledger WHERE reason LIKE :pattern")
     suspend fun countLedgerReason(pattern: String): Int
 

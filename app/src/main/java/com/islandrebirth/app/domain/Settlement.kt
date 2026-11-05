@@ -104,6 +104,8 @@ data class PlayerState(
     val coinBoosts: Int = 0,
     /** Active buff items (time-limited or charge-based). */
     val buffs: Map<BuffType, BuffState> = emptyMap(),
+    /** Coins the stalls earned, waiting to be collected ([HarvestRules]). */
+    val harvestCoins: Int = 0,
 ) {
     fun buff(type: BuffType, nowMs: Long): Boolean = Buffs.active(buffs, type, nowMs)
 

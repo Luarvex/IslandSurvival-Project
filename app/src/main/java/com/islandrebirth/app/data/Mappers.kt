@@ -40,6 +40,7 @@ fun PlayerEntity.toDomain() = PlayerState(
     mineMinutes = mineMinutes,
     coinBoosts = coinBoosts,
     buffs = Buffs.decode(buffs),
+    harvestCoins = harvestCoins,
 )
 
 fun PlayerState.toEntity() = PlayerEntity(
@@ -70,6 +71,7 @@ fun PlayerState.toEntity() = PlayerEntity(
     mineMinutes = mineMinutes,
     coinBoosts = coinBoosts,
     buffs = Buffs.encode(buffs),
+    harvestCoins = harvestCoins,
 )
 
 private fun encodePauses(p: List<PauseInterval>) = p.joinToString(";") { "${it.startWallMs}-${it.endWallMs}" }

@@ -15,6 +15,11 @@ import com.islandrebirth.app.domain.DayDigest
 import com.islandrebirth.app.domain.DriftLoot
 import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.AppealCheck
+import com.islandrebirth.app.domain.Achievement
+import com.islandrebirth.app.domain.AchievementRules
+import com.islandrebirth.app.domain.AchievementStats
+import com.islandrebirth.app.domain.HarvestRules
+import com.islandrebirth.app.domain.Islander
 import com.islandrebirth.app.domain.AppealRules
 import com.islandrebirth.app.domain.FocusTag
 import com.islandrebirth.app.domain.SessionRecord
@@ -168,7 +173,11 @@ class GameRepository(private val db: GameDatabase) {
                     idempotencyKey = "settle:$sessionId:${it.currency}", createdAtMs = nowMs),
             )
         }
-        dao.updatePlayer(result.newPlayer.toEntity())
+        // Stalls earn while the player focuses (completed minutes only).
+        val completed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
+        val stalls = if (completed) stallCount() else 0
+        val np = result.newPlayer
+        dao.updatePlayer(np.copy(harvestCoins = HarvestRules.after(np.harvestCoins, if (completed) result.effectiveMinutes else 0, stalls)).toEntity())
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -187,6 +196,76 @@ class GameRepository(private val db: GameDatabase) {
         )
         dao.updateSession(settled)
         settled
+    }
+
+    // ---- Village: stalls, islanders, achievements ----------------------------------------
+
+    private suspend fun placedOf(category: BuildingCategory): Int =
+        dao.buildings().mapNotNull { it.toDomain() }.count { BuildingCategory.of(it.type) == category }
+
+    suspend fun stallCount(): Int = placedOf(BuildingCategory.STALL)
+
+    suspend fun houseCount(): Int = placedOf(BuildingCategory.HOUSE)
+
+    /** Moves the stalls' takings into the coins. Returns how many were collected. */
+    suspend fun collectHarvest(nowMs: Long): Int = db.withTransaction {
+        val p = dao.player()!!.toDomain()
+        val amount = p.harvestCoins
+        if (amount <= 0) return@withTransaction 0
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "COINS", delta = amount, reason = "HARVEST", sessionId = null,
+                idempotencyKey = HarvestRules.key(nowMs), createdAtMs = nowMs),
+        )
+        if (id == -1L) return@withTransaction 0
+        dao.updatePlayer(p.copy(coins = p.coins + amount, harvestCoins = 0).toEntity())
+        amount
+    }
+
+    suspend fun islanderClaimed(today: LocalDate): Set<String> = dao.ledgerKeysWithPrefix("islander:$today:").toSet()
+
+    /** An islander's request for [today] is done: their reward, once. */
+    suspend fun claimIslander(who: Islander, today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
+        if (who !in Islander.livingWith(houseCount())) return@withTransaction false
+        if (!DailyQuests.progress(Islander.requestFor(who, today), dayDigest(today)).done) return@withTransaction false
+        val key = Islander.key(who, today)
+        val ok = addCoins(who.coins, "ISLANDER_${who.name}", key, nowMs)
+        if (ok && who.flags > 0) addFlags(who.flags, "ISLANDER_${who.name}", "$key:flag", nowMs)
+        ok
+    }
+
+    suspend fun achievementStats(): AchievementStats {
+        val p = dao.player()!!.toDomain()
+        val owned = dao.obtainedTypes().toSet() + dao.buildings().map { it.type }
+        val collection = owned.mapNotNull { runCatching { BuildingType.valueOf(it) }.getOrNull() }.count { AchievementRules.collectible(it) }
+        return AchievementStats(
+            minutes = dao.completedMinutes(),
+            sessions = dao.countCompletedSessions(),
+            bestStreak = maxOf(p.streak.best, p.streak.count),
+            level = Progression.levelFor(p.xp),
+            land = dao.tiles().count { it.owned },
+            collection = collection,
+        )
+    }
+
+    /** Building types ever obtained or placed (for the collection book). */
+    suspend fun collectedTypes(): Set<BuildingType> =
+        (dao.obtainedTypes().toSet() + dao.buildings().map { it.type })
+            .mapNotNull { runCatching { BuildingType.valueOf(it) }.getOrNull() }.toSet()
+
+    suspend fun claimedAchievements(): Set<String> = dao.ledgerKeysWithPrefix("ach:").toSet()
+
+    suspend fun claimAchievement(a: Achievement, nowMs: Long): Boolean = db.withTransaction {
+        if (!AchievementRules.reached(a, achievementStats())) return@withTransaction false
+        val ok = addCoins(a.coins, "ACHIEVEMENT", a.key, nowMs)
+        if (ok && a.diamonds > 0) {
+            dao.insertLedger(
+                LedgerEntity(currency = "DIAMONDS", delta = a.diamonds, reason = "ACHIEVEMENT", sessionId = null,
+                    idempotencyKey = "${a.key}:diamonds", createdAtMs = nowMs),
+            )
+            val p = dao.player()!!.toDomain()
+            dao.updatePlayer(p.copy(diamonds = p.diamonds + a.diamonds).toEntity())
+        }
+        ok
     }
 
     /** Appeals left in the current 7-day window. */

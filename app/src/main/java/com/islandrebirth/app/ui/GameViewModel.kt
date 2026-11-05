@@ -111,6 +111,10 @@ sealed interface Route {
     data object Checkout : Route
     /** Focus statistics (opened from 今日). */
     data object Stats : Route
+    /** Achievements and their rewards. */
+    data object Achievements : Route
+    /** Every building, collected or not (圖鑑). */
+    data object Collection : Route
 }
 
 enum class ShopSection(val label: String) {
@@ -151,6 +155,25 @@ enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOV
 
 /** Everything the "today" card shows. */
 data class QuestUi(val progress: QuestProgress, val claimed: Boolean)
+
+/** An islander and today's request. */
+data class IslanderUi(val who: com.islandrebirth.app.domain.Islander, val request: QuestProgress, val claimed: Boolean)
+
+/** Stalls' till, islanders, achievements and the collection, for 今日 and their pages. */
+data class VillageUi(
+    val harvest: Int = 0,
+    val capacity: Int = 0,
+    val stalls: Int = 0,
+    val houses: Int = 0,
+    val islanders: List<IslanderUi> = emptyList(),
+    val next: com.islandrebirth.app.domain.Islander? = null,
+    val stats: com.islandrebirth.app.domain.AchievementStats = com.islandrebirth.app.domain.AchievementStats(),
+    val claimedAchievements: Set<String> = emptySet(),
+    val collected: Set<BuildingType> = emptySet(),
+) {
+    val claimableAchievements: List<com.islandrebirth.app.domain.Achievement>
+        get() = com.islandrebirth.app.domain.AchievementRules.claimable(stats, claimedAchievements)
+}
 
 data class DailyUi(
     val today: LocalDate,
@@ -278,6 +301,68 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         Reminders.rescheduleEvening(getApplication())
     }
 
+    // ---- Village: stalls, islanders, achievements, collection --------------------------
+
+    var village by mutableStateOf(VillageUi()); private set
+
+    private suspend fun loadVillage(today: LocalDate) {
+        val p = repo.currentPlayer() ?: return
+        val stalls = repo.stallCount()
+        val houses = repo.houseCount()
+        val digest = repo.dayDigest(today)
+        val claimed = repo.islanderClaimed(today)
+        village = VillageUi(
+            harvest = p.harvestCoins,
+            capacity = com.islandrebirth.app.domain.HarvestRules.capacity(stalls),
+            stalls = stalls,
+            houses = houses,
+            islanders = com.islandrebirth.app.domain.Islander.livingWith(houses).map { who ->
+                IslanderUi(
+                    who,
+                    DailyQuests.progress(com.islandrebirth.app.domain.Islander.requestFor(who, today), digest),
+                    com.islandrebirth.app.domain.Islander.key(who, today) in claimed,
+                )
+            },
+            next = com.islandrebirth.app.domain.Islander.next(houses),
+            stats = repo.achievementStats(),
+            claimedAchievements = repo.claimedAchievements(),
+            collected = repo.collectedTypes(),
+        )
+    }
+
+    fun collectHarvest() = viewModelScope.launch {
+        val n = repo.collectHarvest(System.currentTimeMillis())
+        if (n > 0) {
+            Sounds.play(Sfx.COIN)
+            message = "攤位收成：金幣 +$n"
+        }
+        loadDaily()
+    }
+
+    fun claimIslander(who: com.islandrebirth.app.domain.Islander) = viewModelScope.launch {
+        if (repo.claimIslander(who, LocalDate.now(), System.currentTimeMillis())) {
+            Sounds.play(Sfx.CHEST)
+            message = "${who.label}謝謝你：金幣 +${who.coins}" + if (who.flags > 0) "、開拓旗 +${who.flags}" else ""
+        }
+        loadDaily()
+    }
+
+    fun claimAchievement(a: com.islandrebirth.app.domain.Achievement) = viewModelScope.launch {
+        if (repo.claimAchievement(a, System.currentTimeMillis())) {
+            Sounds.play(Sfx.LEVEL_UP)
+            message = "成就「${a.title}」：金幣 +${a.coins}" + if (a.diamonds > 0) "、鑽石 +${a.diamonds}" else ""
+        }
+        loadDaily()
+    }
+
+    fun openAchievements() {
+        route = Route.Achievements
+    }
+
+    fun openCollection() {
+        route = Route.Collection
+    }
+
     // ---- Appeals --------------------------------------------------------------------------
 
     /** The violation whose appeal dialog is open. */
@@ -379,7 +464,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route is Route.AppPicker -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
         route is Route.Checkout -> { finishCheckout(); true }
-        route is Route.Stats -> { route = Route.Tabs; true }
+        route is Route.Stats || route is Route.Achievements || route is Route.Collection -> { route = Route.Tabs; true }
         detailBuilding != null -> { detailBuilding = null; true }
         detailBundle != null -> { detailBundle = null; true }
         fertilizing != null -> { fertilizing = null; true }
@@ -1381,6 +1466,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             bonusClaimed = "quest:$today:all" in claimed,
             vacationToday = vacation,
         )
+        loadVillage(today)
         IslandWidget.updateAll(getApplication())
     }
 

@@ -544,4 +544,52 @@ class GameRepositoryTest {
         val nextWeek = zoneNow + com.islandrebirth.app.domain.AppealRules.WINDOW_MS + 1
         assertEquals(com.islandrebirth.app.domain.AppealCheck.OK, repo.appeal(events[2].id, com.islandrebirth.app.domain.AppealRules.Reason.URGENT, nextWeek).first)
     }
+
+    @Test
+    fun `stalls earn while focusing and the till is collected once`() = runBlocking {
+        val dao = db.dao()
+        // Two stalls on the island.
+        val stall = BuildingType.entries.first { com.islandrebirth.app.domain.BuildingCategory.of(it) == com.islandrebirth.app.domain.BuildingCategory.STALL }
+        dao.insertBuilding(BuildingEntity(type = stall.name, x = 3, y = 3, createdAtMs = t0.wallMs))
+        dao.insertBuilding(BuildingEntity(type = stall.name, x = 4, y = 3, createdAtMs = t0.wallMs))
+        assertEquals(2, repo.stallCount())
+        val id = repo.insertSession(FocusEngine.start(30, t0))
+        repo.saveSession(FocusEngine.normalize(repo.activeSession()!!, after(30 * 60_000L)))
+        repo.settle(id, emptyList(), true, today, after(31 * 60_000L).wallMs, zone)
+        val till = repo.player.first().harvestCoins
+        assertEquals(com.islandrebirth.app.domain.HarvestRules.after(0, 30, 2), till)
+        assertTrue(till > 0)
+        val coins = repo.player.first().coins
+        assertEquals(till, repo.collectHarvest(after(40 * 60_000L).wallMs))
+        assertEquals(coins + till, repo.player.first().coins)
+        assertEquals(0, repo.player.first().harvestCoins)
+        assertEquals(0, repo.collectHarvest(after(41 * 60_000L).wallMs))
+    }
+
+    @Test
+    fun `the first islander thanks the player once their request is done`() = runBlocking {
+        val who = com.islandrebirth.app.domain.Islander.FISHER // the hut is enough
+        assertTrue(who in com.islandrebirth.app.domain.Islander.livingWith(repo.houseCount()))
+        val day = LocalDate.of(2026, 11, 3)
+        // Nothing done yet: no reward.
+        assertFalse(repo.claimIslander(who, day, t0.wallMs))
+        // Achievements: a brand-new island has reached nothing that pays.
+        val stats = repo.achievementStats()
+        assertEquals(0, stats.sessions)
+        assertTrue(repo.collectedTypes().contains(BuildingType.HUT))
+        assertFalse(repo.claimAchievement(com.islandrebirth.app.domain.Achievement.SESSIONS_1, t0.wallMs))
+    }
+
+    @Test
+    fun `an achievement pays once`() = runBlocking {
+        val id = repo.insertSession(FocusEngine.start(15, t0))
+        repo.saveSession(FocusEngine.normalize(repo.activeSession()!!, after(15 * 60_000L)))
+        repo.settle(id, emptyList(), true, today, after(16 * 60_000L).wallMs, zone)
+        assertEquals(1, repo.achievementStats().sessions)
+        val coins = repo.player.first().coins
+        assertTrue(repo.claimAchievement(com.islandrebirth.app.domain.Achievement.SESSIONS_1, t0.wallMs))
+        assertFalse(repo.claimAchievement(com.islandrebirth.app.domain.Achievement.SESSIONS_1, t0.wallMs))
+        assertEquals(coins + com.islandrebirth.app.domain.Achievement.SESSIONS_1.coins, repo.player.first().coins)
+        assertTrue(com.islandrebirth.app.domain.Achievement.SESSIONS_1.key in repo.claimedAchievements())
+    }
 }

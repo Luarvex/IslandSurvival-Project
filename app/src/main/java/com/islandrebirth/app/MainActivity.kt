@@ -60,6 +60,8 @@ import com.islandrebirth.app.ui.Route
 import com.islandrebirth.app.ui.RunningScreen
 import com.islandrebirth.app.ui.SettingsTab
 import com.islandrebirth.app.ui.StatsScreen
+import com.islandrebirth.app.ui.AchievementsScreen
+import com.islandrebirth.app.ui.CollectionScreen
 import com.islandrebirth.app.ui.Spacing
 import com.islandrebirth.app.ui.Tab
 import com.islandrebirth.app.ui.TodayTab
@@ -136,6 +138,8 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { AppPickerScreen(vm) }
             route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { CheckoutScreen(vm) }
             route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { StatsScreen(vm) }
+            route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { AchievementsScreen(vm) }
+            route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
             else -> TabsScaffold(vm)
         }
         StoreDialogs(vm)

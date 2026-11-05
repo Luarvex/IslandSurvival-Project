@@ -74,7 +74,7 @@ class MigrationTest {
         // Opening through Room runs the migration and validates the schema against the entities.
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val db = androidx.room.Room.databaseBuilder(ctx, GameDatabase::class.java, "mig4.db")
-            .addMigrations(GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3, GameDatabase.MIGRATION_3_4, GameDatabase.MIGRATION_4_5, GameDatabase.MIGRATION_5_6, GameDatabase.MIGRATION_6_7, GameDatabase.MIGRATION_7_8)
+            .addMigrations(GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3, GameDatabase.MIGRATION_3_4, GameDatabase.MIGRATION_4_5, GameDatabase.MIGRATION_5_6, GameDatabase.MIGRATION_6_7, GameDatabase.MIGRATION_7_8, GameDatabase.MIGRATION_8_9)
             .allowMainThreadQueries()
             .build()
         kotlinx.coroutines.runBlocking {
@@ -131,6 +131,24 @@ class MigrationTest {
             assertTrue(c.moveToFirst())
             assertEquals(25, c.getInt(0))
             assertTrue(c.isNull(1))
+        }
+        db.close()
+    }
+
+    @Test
+    fun `v8 to v9 keeps the player with an empty till`() {
+        helper.createDatabase("mig89.db", 8).apply {
+            execSQL(
+                "INSERT INTO player (id, xp, hp, coins, createdAtMs, focusCoinsToday, emergencyCountToday) " +
+                    "VALUES (1, 500, 40, 321, 0, 0, 0)",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig89.db", 9, true, GameDatabase.MIGRATION_8_9)
+        db.query("SELECT coins, harvestCoins FROM player").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(321, c.getInt(0))
+            assertEquals(0, c.getInt(1))
         }
         db.close()
     }

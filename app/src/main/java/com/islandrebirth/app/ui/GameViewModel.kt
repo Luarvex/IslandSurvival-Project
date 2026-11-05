@@ -828,6 +828,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refreshDaily()
             viewModelScope.launch { applyHunger() }
         }
+        autoCheckForUpdate()
     }
 
     fun refreshPermissions() {
@@ -885,6 +886,97 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun updateShortSessions(v: Boolean) {
         dev.shortSessions = v
         shortSessions = v && devTools
+    }
+
+    // ---- In-app updates (test builds; see platform/Updater.kt) -------------------------
+
+    private val updates = com.islandrebirth.app.platform.UpdateStore(app)
+    val inAppUpdate: Boolean get() = com.islandrebirth.app.BuildConfig.IN_APP_UPDATE
+    var updateTokenSet by mutableStateOf(updates.token != null); private set
+    var update by mutableStateOf<UpdateState>(UpdateState.Idle); private set
+    private var updateJob: kotlinx.coroutines.Job? = null
+
+    private fun releases(): com.islandrebirth.app.platform.GitHubReleases? = updates.token?.let {
+        com.islandrebirth.app.platform.GitHubReleases(com.islandrebirth.app.BuildConfig.UPDATE_REPO, it)
+    }
+
+    fun saveUpdateToken(token: String) {
+        updates.token = token
+        updateTokenSet = updates.token != null
+        if (updateTokenSet) checkForUpdate(manual = true)
+    }
+
+    fun clearUpdateToken() {
+        updateJob?.cancel()
+        updates.token = null
+        updateTokenSet = false
+        update = UpdateState.Idle
+    }
+
+    /** Looks for a newer pre-release. Automatic checks are quiet unless one is found. */
+    fun checkForUpdate(manual: Boolean) {
+        if (!inAppUpdate || updateJob?.isActive == true) return
+        val gh = releases() ?: return
+        val current = com.islandrebirth.app.platform.AppVersion.parse(com.islandrebirth.app.BuildConfig.VERSION_NAME) ?: return
+        updateJob = viewModelScope.launch {
+            if (manual) update = UpdateState.Checking
+            val result = runCatching { withContext(Dispatchers.IO) { gh.releases() } }
+            updates.lastCheckMs = System.currentTimeMillis()
+            result.onSuccess { list ->
+                val newer = com.islandrebirth.app.platform.UpdateRules.newer(list, current)
+                update = if (newer != null) UpdateState.Available(newer) else UpdateState.UpToDate
+                if (newer != null && !manual) message = "有新版本 ${newer.version}：到「設定」更新"
+            }.onFailure { e ->
+                if (manual) update = UpdateState.Failed(e.message ?: "連不上 GitHub，請檢查網路")
+            }
+        }
+    }
+
+    private fun autoCheckForUpdate() {
+        if (inAppUpdate && updateTokenSet &&
+            com.islandrebirth.app.platform.UpdateRules.shouldAutoCheck(updates.lastCheckMs, System.currentTimeMillis())
+        ) checkForUpdate(manual = false)
+    }
+
+    /** Downloads the release found by [checkForUpdate], then opens the installer. */
+    fun downloadUpdate() {
+        val release = (update as? UpdateState.Available)?.release ?: return
+        val gh = releases() ?: return
+        updateJob = viewModelScope.launch {
+            update = UpdateState.Downloading(release, 0f)
+            val dir = com.islandrebirth.app.platform.ApkInstaller.updatesDir(getApplication())
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    var shown = -1f
+                    gh.download(release, dir) { p ->
+                        // Every 1% is plenty for a progress bar.
+                        if (p - shown >= 0.01f || p >= 1f) {
+                            shown = p
+                            viewModelScope.launch(Dispatchers.Main) { if (update is UpdateState.Downloading) update = UpdateState.Downloading(release, p) }
+                        }
+                    }
+                }
+            }.onSuccess { file ->
+                update = UpdateState.Ready(release, file)
+                installUpdate()
+            }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                update = UpdateState.Failed(e.message ?: "下載失敗，請再試一次")
+            }
+        }
+    }
+
+    /** Opens the system installer, or first the "install unknown apps" page when it's still off. */
+    fun installUpdate() {
+        val ready = update as? UpdateState.Ready ?: return
+        val ctx: android.content.Context = getApplication()
+        if (!com.islandrebirth.app.platform.ApkInstaller.canInstall(ctx)) {
+            message = "請允許「孤島求生」安裝應用程式，回來後再按一次「安裝」"
+            com.islandrebirth.app.platform.ApkInstaller.openInstallPermission(ctx)
+            return
+        }
+        runCatching { com.islandrebirth.app.platform.ApkInstaller.install(ctx, ready.file) }
+            .onFailure { update = UpdateState.Failed("打不開安裝程式：${it.message}") }
     }
 
     /** The level-up celebration on screen, if any (set when a settlement reaches a new level). */
@@ -1535,4 +1627,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         refreshDaily()
         Reminders.rescheduleHunger(getApplication())
     }
+}
+
+/** Where the in-app update stands (Settings → App 更新). */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val release: com.islandrebirth.app.platform.ReleaseInfo) : UpdateState
+    data class Downloading(val release: com.islandrebirth.app.platform.ReleaseInfo, val progress: Float) : UpdateState
+    data class Ready(val release: com.islandrebirth.app.platform.ReleaseInfo, val file: java.io.File) : UpdateState
+    data class Failed(val reason: String) : UpdateState
 }

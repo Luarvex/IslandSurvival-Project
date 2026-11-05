@@ -541,3 +541,20 @@ class TabletPortraitScreensTest : FlowTestBase("tabletp_") {
         shot("8_shop")
     }
 }
+
+/** Test builds show Settings → App 更新, asking for a token first. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class UpdateCardTest : FlowTestBase("") {
+
+    @Test
+    fun updateCardAsksForATokenFirst() {
+        waitTag("island-map")
+        tab("settings")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("update-settings"))
+        waitTag("update-token")
+        rule.onNodeWithTag("update-save-token").assertIsNotEnabled() // nothing typed yet
+        shot("9g_settings_update")
+    }
+}

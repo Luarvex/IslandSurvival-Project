@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- No INTERNET permission: the app never sends data anywhere. -->
+    <!-- Test builds only (the "store" build type removes both): the in-app updater reads the
+         private repo's releases with the tester's own token and installs the APK. Nothing about
+         the player or the island is ever sent. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Usage access (user grants it in system settings; optional). -->
     <uses-permission

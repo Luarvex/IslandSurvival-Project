@@ -88,6 +88,8 @@ android {
             // Optional: point Robolectric at a Maven mirror (e.g. when Maven Central rate-limits CI).
             System.getenv("ROBOLECTRIC_REPO_URL")?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
             System.getenv("SCREENSHOT_DIR")?.let { test.environment("SCREENSHOT_DIR", it) }
+            // Optional: where TownSaveGenerator writes the showcase save (skipped when unset).
+            System.getenv("TOWN_SAVE_OUT")?.let { test.environment("TOWN_SAVE_OUT", it) }
         }
     }
 }

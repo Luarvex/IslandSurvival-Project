@@ -74,6 +74,24 @@ abstract class FlowTestBase(
     protected fun waitTag(tag: String, timeoutMs: Long = 10_000) =
         explain("tag \"$tag\"") { rule.waitUntilAtLeastOneExists(hasTestTag(tag), timeoutMs) }
 
+    /**
+     * Taps [clickTag] until [expectTag] shows up (at most five taps). A tap that lands while the
+     * tab cross-fade is still running can be lost on Robolectric.
+     */
+    protected fun tapUntil(clickTag: String, expectTag: String) {
+        repeat(5) {
+            if (rule.onAllNodesWithTag(expectTag).fetchSemanticsNodes().isNotEmpty()) return
+            if (rule.onAllNodesWithTag(clickTag).fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag(clickTag).performClick()
+            try {
+                rule.waitUntilAtLeastOneExists(hasTestTag(expectTag), 2_000)
+                return
+            } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+                // try again
+            }
+        }
+        waitTag(expectTag)
+    }
+
     /** On a timeout, say what was awaited and what the screen showed (the CI log is all we get). */
     private fun explain(what: String, wait: () -> Unit) {
         try {
@@ -154,8 +172,7 @@ class AppFlowTest : FlowTestBase("") {
 
         tab("island")
         waitTag("btn-build")
-        rule.onNodeWithTag("btn-build").performClick()
-        waitTag("build-done")
+        tapUntil("btn-build", "build-done")
         waitTag("build-go-shop") // a new island has nothing in the bag yet
         shot("7_build")
         // 開拓 is a tool in the build menu now. Nothing claimed yet: both steps are disabled.

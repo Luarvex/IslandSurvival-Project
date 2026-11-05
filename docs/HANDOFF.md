@@ -10,7 +10,7 @@
 | 發布 | GitHub Releases 已發到 [v0.33.1](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
 | 測試 | 2026-11-05 在 0.33.1 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功（`assembleStore` 在 0.33.0 驗過） |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
-| 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新還沒有用真的 token 從 0.33.0 更新到 0.33.1 的回報。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
+| 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
 開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0～0.33.1（App 內更新）由 0.28.1～0.30.2 那個 session 接著做；原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
 
@@ -125,7 +125,8 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 安裝權限 | 第一次安裝時，`canRequestPackageInstalls()` 是 false，App 會帶使用者去「安裝不明應用程式」設定頁，回來後要再按一次「安裝」。 |
 | 只在測試版 | `BuildConfig.IN_APP_UPDATE`：`debug`、`release`（CI 發的測試版）是 true。新的 `store` 建置類型是 false，而且 `src/store/AndroidManifest.xml` 用 `tools:node="remove"` 拿掉 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`。用 `aapt2 dump permissions` 驗證過，`store` APK 沒有這兩個權限。`store` 目前沒有簽章，上架前要加正式的簽章設定。 |
 | 簽章 | 測試版都用 repo 裡的同一把測試金鑰，所以下載的新版可以直接覆蓋安裝。換金鑰的話，App 內更新會因為簽章不同而裝不上。 |
-| 測試 | `UpdaterTest` 用假的 `HttpGet`：版本比較、解析 Releases、SHA256SUMS、1 分鐘間隔規則、轉址時不帶 token、雜湊不符就刪檔、401 的訊息、token 存取。`UpdateCardTest` 檢查設定頁會先要求 token。真的連 GitHub 的部分只能在真機上驗。 |
+| 錯誤訊息 | 使用者回報更新失敗時，先看「設定 → App 更新」顯示的訊息：401 是 token 無效或過期，403 是權限不足或被限流，404 是 token 沒有這個 repo 的權限，「驗證失敗」是下載不完整。 |
+| 測試 | 真機：0.33.0 → 0.33.1 已由使用者驗收成功。`UpdaterTest` 用假的 `HttpGet`：版本比較、解析 Releases、SHA256SUMS、1 分鐘間隔規則、轉址時不帶 token、雜湊不符就刪檔、401 的訊息、token 存取。`UpdateCardTest` 檢查設定頁會先要求 token。真的連 GitHub 的部分只能在真機上驗。 |
 
 ## 5. 使用者的決定
 
@@ -156,7 +157,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
    - 如果還是滑得掉，守護會自己回來嗎？
 2. **其他廠牌**：小米、三星、vivo、華為的背景存活，以及「開了封印 App 卻沒偵測到」。
 3. **平板**：只在 Robolectric（1280×800 橫放、800×1280 直放）看過。旋轉時的狀態、導覽列的觸控手感都還沒驗。
-4. **App 內更新**：用真的 fine-grained token 從 0.33.0 更新到 0.33.1，確認檢查、下載、驗證、安裝權限頁、覆蓋安裝後進度保留。0.33.0 本身要先手動安裝一次。
+4. ~~App 內更新~~：已驗收（0.33.0 → 0.33.1，使用者回報成功）。之後換簽章金鑰或改 `UPDATE_REPO` 時要再驗一次。
 5. **動畫與音效**：升級畫面的火花和彈簧效果、計時圈的波紋和絲滑程度（0.30.1）、音效好不好聽、購買數量視窗的樣子。
 
 ## 7. 文件裡已知過時的地方
@@ -169,9 +170,8 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 ## 8. 建議的下一步
 
-1. **確認 App 內更新**：問使用者 0.33.0 → 0.33.1 的更新有沒有成功。失敗的話，先看「設定 → App 更新」顯示的錯誤訊息（401 是 token 問題、404 是 token 沒有這個 repo 的權限、驗證失敗是下載不完整）。
-2. **真機驗收**：照第 6 節和 PLAN 第 13 節逐項實測。封印守護在各廠牌上的背景存活，是 P1 進 P2 的關卡。
-3. **整理 PLAN**：重寫第 7 節列出的段落。
-4. **問使用者**：其他地方的 `success` 綠色要不要也改成主題色（見 4.3「琥珀主題與綠色」）。
-5. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
-6. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；帳號登入（Supabase，`docs/supabase/`）App 端還沒接，接的時候 `store` 版也需要網路權限，要重新考慮 `src/store/AndroidManifest.xml` 的移除規則；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。
+1. **真機驗收**：照第 6 節和 PLAN 第 13 節逐項實測。封印守護在各廠牌上的背景存活，是 P1 進 P2 的關卡。
+2. **整理 PLAN**：重寫第 7 節列出的段落。
+3. **問使用者**：其他地方的 `success` 綠色要不要也改成主題色（見 4.3「琥珀主題與綠色」）。
+4. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
+5. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；帳號登入（Supabase，`docs/supabase/`）App 端還沒接，接的時候 `store` 版也需要網路權限，要重新考慮 `src/store/AndroidManifest.xml` 的移除規則；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。

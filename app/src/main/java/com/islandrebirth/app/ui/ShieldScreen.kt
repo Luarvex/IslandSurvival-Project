@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
 import com.islandrebirth.app.domain.BuildingType
 
@@ -82,9 +84,11 @@ private val Star = Color(0xFFFFF4C2)
 fun ShieldScreen(
     state: ShieldUiState,
     onClose: () -> Unit,
-    onPause: () -> Unit,
+    /** The player insists on using the app: the session fails (asked to confirm first). */
+    onUseAnyway: () -> Unit,
     onOpenIsland: () -> Unit,
 ) {
+    var confirming by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val reduced = LocalReducedMotion.current
     val enter = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduced) enter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
@@ -179,35 +183,43 @@ fun ShieldScreen(
                 ) { Text("關閉 ${state.appLabel}", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 
                 Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = onPause,
-                    enabled = state.canPause,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White.copy(alpha = 0.10f),
-                        contentColor = Color.White,
-                        disabledContainerColor = Color.White.copy(alpha = 0.05f),
-                        disabledContentColor = Color.White.copy(alpha = 0.35f),
-                    ),
-                ) {
+                if (!confirming) {
+                    Button(
+                        onClick = { confirming = true },
+                        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("shield-use-anyway"),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
+                    ) { Text("一定要使用", fontSize = 15.sp) }
                     Text(
-                        if (state.canPause) {
-                            "暫停專注來使用 · 最多 ${(state.pauseBudgetLeftMs + 59_999) / 60_000} 分鐘"
-                        } else {
-                            "本場暫停次數已用完"
-                        },
-                        fontSize = 15.sp,
+                        "只是打開不會扣分；一定要使用的話，這場專注會失敗",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.5f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
+                } else {
+                    Text(
+                        "確定要使用 ${state.appLabel}？這場專注會失敗，HP 和金幣都會扣。",
+                        fontSize = 14.sp,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            onClick = { confirming = false },
+                            modifier = Modifier.weight(1f).height(52.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
+                        ) { Text("算了", fontSize = 15.sp) }
+                        Button(
+                            onClick = onUseAnyway,
+                            modifier = Modifier.weight(1f).height(52.dp).testTag("shield-confirm-use"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935), contentColor = Color.White),
+                        ) { Text("確定使用", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                    }
                 }
-                Text(
-                    if (state.canPause) "本場還能暫停 ${state.pausesLeft} 次，時間到會自動恢復封印"
-                    else "需要離開的話，可以回到孤島求生使用緊急退出",
-                    fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.5f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
                 TextButton(onClick = onOpenIsland, modifier = Modifier.padding(top = 2.dp)) {
                     Text("回到孤島求生", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
                 }

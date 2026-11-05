@@ -31,7 +31,9 @@ object EconomyRules {
 /**
  * HP curves instead of flat amounts:
  * - Healing grows with focused minutes and is boosted when HP is low (a comeback bonus).
- * - Violations escalate within a session: the k-th one costs 10·k.
+ * - Using a sealed app is not punished by itself (the shield covers it). Only choosing
+ *   「一定要使用」 on the shield fails the session, settled like giving up. Time spent in a
+ *   sealed app still doesn't count as focus.
  * - Giving up costs less the closer the session was to done.
  */
 /** HP 0 sends a wildfire over the whole territory: every intact tile burns. */
@@ -281,13 +283,8 @@ object Settlement {
                 if (heal > 0 && boost >= 1.3) {
                     notes += "HP 偏低，專注回復有加成"
                 }
-                if (trustworthy) {
-                    penalized = violations.filter { it.confidence == Confidence.HIGH }
-                        .take(R.MAX_PENALIZED_VIOLATIONS)
-                    val shielded = p.buff(BuffType.GUARD_SHIELD, nowMs)
-                    hp += HpRules.violationPenalty(penalized.size).let { if (shielded) it / 2 else it }
-                    if (shielded && penalized.isNotEmpty()) notes += "守護盾生效：違規扣血減少"
-                    if (penalized.size >= 2) notes += "同一場違規越多扣越重"
+                if (trustworthy && violations.any { it.confidence == Confidence.HIGH }) {
+                    notes += "用了封印 App 的時間不算進專注，但不扣 HP"
                 }
                 damagedTiles.firstOrNull()?.let {
                     repaired += it
@@ -303,13 +300,20 @@ object Settlement {
             FocusStatus.ABANDONED -> {
                 xp = effectiveMinutes
                 val remaining = FocusRewards.remainingMinutes(activeMs, session.targetMs)
+                val sealedApp = FocusRules.sealedAppLabel(session)
                 val grit = p.buff(BuffType.GRIT_BADGE, nowMs)
-                val hpCost = FocusRewards.abandonHp(remaining).let { if (grit) it / 2 else it }
-                val coinCost = FocusRewards.abandonCoins(remaining).let { if (grit) it / 2 else it }.coerceAtMost(p.coins)
+                val guard = sealedApp != null && p.buff(BuffType.GUARD_SHIELD, nowMs)
+                val soften = grit || guard
+                val hpCost = FocusRewards.abandonHp(remaining).let { if (soften) it / 2 else it }
+                val coinCost = FocusRewards.abandonCoins(remaining).let { if (soften) it / 2 else it }.coerceAtMost(p.coins)
                 hp -= hpCost
                 coins -= coinCost
-                notes += "主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多"
-                if (grit) notes += "堅毅徽章生效：放棄扣分減少"
+                notes += if (sealedApp != null) {
+                    "選擇使用「$sealedApp」，這場專注失敗（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost"
+                } else {
+                    "主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多"
+                }
+                if (guard) notes += "守護盾生效：失敗扣分減少" else if (grit) notes += "堅毅徽章生效：放棄扣分減少"
             }
 
             FocusStatus.EMERGENCY -> {
@@ -384,10 +388,6 @@ object Settlement {
             notes += "未開啟「使用情況存取」或未設定黑名單，本次沒有監測，不會扣 HP"
         } else if (session.clockChanged && violations.isNotEmpty()) {
             notes += "專注期間系統時間被更改，違規紀錄僅供參考，不扣 HP"
-        }
-        val unpenalizedHigh = violations.count { it.confidence == Confidence.HIGH } - penalized.size
-        if (session.status == FocusStatus.COMPLETED && trustworthy && unpenalizedHigh > 0) {
-            notes += "同一場的違規扣血有上限"
         }
 
         // HP + wildfire: at 0 HP the fire sweeps over the whole territory.

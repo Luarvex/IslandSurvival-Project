@@ -1,6 +1,7 @@
 package com.islandrebirth.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -76,19 +77,31 @@ class SettlementTest {
     }
 
     @Test
-    fun `violations cost hp and effective minutes`() {
+    fun `time in a sealed app doesn't count but costs no hp`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120)), player = oldPlayer.copy(hp = 40))
         assertEquals(23, r.effectiveMinutes)
-        assertEquals(6 - 10, r.hpDelta) // heal 5 × 1.2, first violation −10
-        assertEquals(1, r.penalized.size)
+        assertEquals(6, r.hpDelta) // heal 5 × 1.2, nothing taken
+        assertTrue(r.penalized.isEmpty())
+        assertTrue(r.notes.any { "不扣 HP" in it })
+        val many = settle(session(FocusStatus.COMPLETED, 25), (0 until 4).map { violation(30, at = it * 60_000L) }, player = oldPlayer.copy(hp = 40))
+        assertEquals(6, many.hpDelta)
     }
 
     @Test
-    fun `at most two violations are penalised per session`() {
-        val v = (0 until 4).map { violation(30, at = it * 60_000L) }
-        val r = settle(session(FocusStatus.COMPLETED, 25), v, player = oldPlayer.copy(hp = 40))
-        assertEquals(2, r.penalized.size)
-        assertEquals(6 - 10 - 20, r.hpDelta) // the second violation costs double
+    fun `choosing to use a sealed app fails the session like giving up`() {
+        val running = FocusEngine.start(25, TimeReading(now - 25 * min, 0, 1))
+        val failed = FocusEngine.failForSealedApp(running, TimeReading(now - 25 * min, 0, 1), "Instagram")
+        assertEquals(FocusStatus.ABANDONED, failed.status)
+        assertEquals("Instagram", FocusRules.sealedAppLabel(failed))
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 0).copy(emergencyReason = failed.emergencyReason))
+        assertEquals(-18, r.hpDelta) // the same as giving up with 25 minutes left
+        assertTrue(r.notes.any { "Instagram" in it })
+        val guarded = settle(
+            session(FocusStatus.ABANDONED, 25, activeMin = 0).copy(emergencyReason = failed.emergencyReason),
+            player = oldPlayer.copy(buffs = mapOf(BuffType.GUARD_SHIELD to BuffState(untilMs = now + 1))),
+        )
+        assertEquals(-9, guarded.hpDelta)
+        assertNull(FocusRules.sealedAppLabel(running))
     }
 
     @Test

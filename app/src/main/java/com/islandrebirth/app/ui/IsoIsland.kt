@@ -580,19 +580,79 @@ private fun DrawScope.drawHpEffects(geo: IsoGeometry, buildings: List<PlacedBuil
     val w = geo.w
     val hut = buildings.firstOrNull { it.type == BuildingType.HUT }
     if (HpRules.smoking(hp, maxHp) && hut != null) {
+        // Soft puffs from the chimney: they swell, drift right and fade.
         val c = geo.center(hut.x, hut.y, geo.ownedElev)
-        for (k in 0 until 3) {
-            val phase = (t + k / 3f) % 1f
-            val s = w * (0.08f + phase * 0.12f)
-            drawRect(Color(0xFF9E9E9E), Offset(c.x + w * 0.15f + phase * w * 0.1f - s / 2, c.y - w * 0.8f - phase * w), Size(s, s), alpha = (1f - phase) * 0.8f)
+        for (k in 0 until 4) {
+            val phase = (t + k / 4f) % 1f
+            val r = w * (0.05f + phase * 0.09f)
+            val x = c.x + w * 0.16f + phase * w * 0.14f + kotlin.math.sin((phase + k) * 6f) * w * 0.02f
+            val y = c.y - w * 0.78f - phase * w * 0.9f
+            drawCircle(Color(0xFF8E8E8E), radius = r, center = Offset(x, y), alpha = (1f - phase) * 0.7f)
+            drawCircle(Color(0xFFBDBDBD), radius = r * 0.55f, center = Offset(x - r * 0.25f, y - r * 0.25f), alpha = (1f - phase) * 0.5f)
         }
     }
     if (HpRules.onFire(hp, maxHp)) {
-        tiles.filter { it.owned && !it.damaged }.filterIndexed { i, _ -> i % 17 == 5 }.take(3).forEachIndexed { i, tile ->
-            val c = geo.center(tile.x, tile.y, geo.ownedElev)
-            val flick = if (((t * 4 + i * 0.3f) % 1f) > 0.5f) 1f else 0f
-            drawRect(Color(0xFFFF5722), Offset(c.x - w * 0.12f, c.y - w * (0.3f + 0.05f * flick)), Size(w * 0.24f, w * (0.3f + 0.05f * flick)))
-            drawRect(Color(0xFFFFC107), Offset(c.x - w * 0.06f, c.y - w * (0.18f + 0.04f * flick)), Size(w * 0.12f, w * (0.18f + 0.04f * flick)))
+        // Small fires: more of them the lower the HP (1 just under the line, up to 4 near 0).
+        val ratio = hp.toFloat() / maxHp.coerceAtLeast(1)
+        val count = (1 + ((com.islandrebirth.app.domain.EconomyRules.HP_FIRE_PERCENT / 100f - ratio) / 0.05f).toInt()).coerceIn(1, 4)
+        tiles.filter { it.owned && !it.damaged }
+            .sortedBy { ((it.x * 73_856_093) xor (it.y * 19_349_663)) and 0xFFFF }
+            .take(count)
+            .forEachIndexed { i, tile -> drawSmallFire(geo.center(tile.x, tile.y, geo.ownedElev), w, t, i) }
+    }
+}
+
+/**
+ * A pixel campfire: two logs, five flame columns that each flicker on their own, a warm glow on
+ * the ground, embers rising and a wisp of smoke. [t] loops 0..1, so every motion uses whole
+ * multiples of it and the loop is seamless.
+ */
+private fun DrawScope.drawSmallFire(c: Offset, w: Float, t: Float, seed: Int) {
+    val px = w / 18f
+    val tau = (2 * Math.PI).toFloat()
+    // Glow on the ground
+    val glow = 0.22f + 0.08f * kotlin.math.sin(tau * (t * 3 + seed * 0.29f))
+    drawOval(IsoColors.flameMid, Offset(c.x - w * 0.3f, c.y - w * 0.11f), Size(w * 0.6f, w * 0.22f), alpha = glow)
+    // Logs
+    drawRect(Color(0xFF5D3A1A), Offset(c.x - px * 4f, c.y - px), Size(px * 8f, px * 1.4f))
+    drawRect(Color(0xFF7A4F2B), Offset(c.x - px * 3f, c.y - px * 2f), Size(px * 6f, px * 1.2f))
+    // Flames: five columns, the middle tallest
+    val base = floatArrayOf(3f, 6f, 9f, 6f, 3f)
+    for (col in 0 until 5) {
+        val wave = kotlin.math.sin(tau * (t * 2 + col * 0.21f + seed * 0.37f))
+        val h = kotlin.math.round(base[col] * (0.8f + 0.25f * wave)).coerceAtLeast(1f)
+        val x = c.x + (col - 2.5f) * px
+        val bottom = c.y - px * 1.6f
+        drawRect(IsoColors.flameOuter, Offset(x, bottom - h * px), Size(px + 0.5f, h * px))
+        if (col in 1..3) {
+            val hm = kotlin.math.round(h * 0.7f)
+            drawRect(IsoColors.flameMid, Offset(x, bottom - hm * px), Size(px + 0.5f, hm * px))
         }
+        if (col == 2) {
+            val hc = kotlin.math.round(h * 0.42f)
+            drawRect(IsoColors.flameCore, Offset(x, bottom - hc * px), Size(px + 0.5f, hc * px))
+        }
+    }
+    // A flame tip that breaks off now and then
+    val tip = (t * 3 + seed * 0.4f) % 1f
+    if (tip < 0.5f) {
+        drawRect(IsoColors.flameMid, Offset(c.x - px * 0.5f, c.y - px * (12f + tip * 6f)), Size(px, px), alpha = 1f - tip * 2f)
+    }
+    // Embers
+    for (k in 0 until 3) {
+        val ph = (t * 2 + k / 3f + seed * 0.23f) % 1f
+        val x = c.x + kotlin.math.sin(tau * (ph + k * 0.3f)) * w * 0.07f
+        val y = c.y - px * 8f - ph * w * 0.55f
+        drawRect(if (k % 2 == 0) IsoColors.flameCore else IsoColors.flameMid, Offset(x, y), Size(px * 0.8f, px * 0.8f), alpha = 1f - ph)
+    }
+    // Smoke
+    for (k in 0 until 2) {
+        val ph = (t + k * 0.5f + seed * 0.31f) % 1f
+        drawCircle(
+            IsoColors.smoke,
+            radius = w * (0.035f + 0.06f * ph),
+            center = Offset(c.x + ph * w * 0.1f, c.y - w * (0.62f + ph * 0.5f)),
+            alpha = (1f - ph) * 0.4f,
+        )
     }
 }

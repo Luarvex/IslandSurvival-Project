@@ -51,8 +51,13 @@ object FocusRules {
     const val MAX_PAUSES = 2
     const val PAUSE_BUDGET_MS = 5 * 60_000L
     const val CLOCK_DRIFT_TOLERANCE_MS = 2 * 60_000L
-    val PRESET_MINUTES = listOf(15, 25, 30, 45, 60)
-    const val MAX_MINUTES = 120
+    val PRESET_MINUTES = listOf(15, 25, 30, 45, 60, 90, 120, 180)
+    const val MAX_MINUTES = 180
+
+    /** [FocusSession.emergencyReason] of a session that failed because a sealed app was used anyway. */
+    const val SEALED_PREFIX = "sealed:"
+
+    fun sealedAppLabel(s: FocusSession): String? = s.emergencyReason?.takeIf { it.startsWith(SEALED_PREFIX) }?.removePrefix(SEALED_PREFIX)
 }
 
 /**
@@ -169,6 +174,10 @@ object FocusEngine {
     }
 
     fun abandon(s: FocusSession, now: TimeReading): FocusSession = end(s, now, FocusStatus.ABANDONED, null)
+
+    /** The player chose to use a sealed app from the shield: the session fails (like giving up). */
+    fun failForSealedApp(s: FocusSession, now: TimeReading, appLabel: String): FocusSession =
+        end(s, now, FocusStatus.ABANDONED, FocusRules.SEALED_PREFIX + appLabel)
 
     fun emergencyExit(s: FocusSession, now: TimeReading, reason: String): FocusSession =
         end(s, now, FocusStatus.EMERGENCY, reason)

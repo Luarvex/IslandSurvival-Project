@@ -148,7 +148,7 @@ class FocusGuardServiceTest {
                         focusRemainingMs = 18 * 60_000L + 42_000, targetMs = 25 * 60_000L,
                         pausesLeft = 2, pauseBudgetLeftMs = 5 * 60_000L,
                     ),
-                    onClose = {}, onPause = {}, onOpenIsland = {},
+                    onClose = {}, onUseAnyway = {}, onOpenIsland = {},
                 )
             }
         }

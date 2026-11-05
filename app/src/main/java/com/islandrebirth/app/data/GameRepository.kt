@@ -20,6 +20,7 @@ import com.islandrebirth.app.domain.AchievementRules
 import com.islandrebirth.app.domain.AchievementStats
 import com.islandrebirth.app.domain.HarvestRules
 import com.islandrebirth.app.domain.LevelRewards
+import com.islandrebirth.app.domain.LevelUpGift
 import com.islandrebirth.app.domain.Islander
 import com.islandrebirth.app.domain.AppealRules
 import com.islandrebirth.app.domain.FocusTag
@@ -181,14 +182,19 @@ class GameRepository(private val db: GameDatabase) {
         dao.updatePlayer(np.copy(harvestCoins = HarvestRules.after(np.harvestCoins, if (completed) result.effectiveMinutes else 0, stalls)).toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = mutableListOf<String>()
+        val gifts = mutableListOf<LevelUpGift>()
         for (level in LevelRewards.reached(player.xp, np.xp)) {
             val coins = LevelRewards.coins(level)
             val flags = LevelRewards.flags(level)
+            val item = LevelRewards.item(level, player.createdAtMs)
             if (addCoins(coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
                 addFlags(flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
-                levelNotes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags"
+                addItem(item, 1)
+                levelNotes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags、${item.label} ×1"
+                gifts += LevelUpGift(level, coins, flags, item)
             }
         }
+        if (gifts.isNotEmpty()) pendingLevelUps = pendingLevelUps + gifts
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -208,6 +214,11 @@ class GameRepository(private val db: GameDatabase) {
         dao.updateSession(settled)
         settled
     }
+
+    /** Level-ups from settlements not yet celebrated on screen. */
+    @Volatile private var pendingLevelUps: List<LevelUpGift> = emptyList()
+
+    fun takeLevelUps(): List<LevelUpGift> = pendingLevelUps.also { pendingLevelUps = emptyList() }
 
     // ---- Village: stalls, islanders, achievements ----------------------------------------
 

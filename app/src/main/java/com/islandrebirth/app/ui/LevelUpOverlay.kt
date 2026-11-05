@@ -65,7 +65,15 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** What one settlement's level-up brought: the new level and the gifts for every level reached. */
-data class LevelUpUi(val from: Int, val to: Int, val coins: Int, val flags: Int, val maxHpGain: Int) {
+data class LevelUpUi(
+    val from: Int,
+    val to: Int,
+    val coins: Int,
+    val flags: Int,
+    val maxHpGain: Int,
+    /** The random items the level-ups gave (one per level, from the settlement). */
+    val items: List<com.islandrebirth.app.domain.ShopItem> = emptyList(),
+) {
     companion object {
         /** null when [xpBefore] → [xpAfter] reaches no new level. */
         fun of(xpBefore: Int, xpAfter: Int, withGifts: Boolean = true): LevelUpUi? {
@@ -96,7 +104,7 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
     val burst = remember { Animatable(if (reduced) 1f else 0f) }
     val star = remember { Animatable(if (reduced) 1f else 0f) }
     val title = remember { Animatable(if (reduced) 1f else 0f) }
-    val gifts = remember { List(3) { Animatable(if (reduced) 1f else 0f) } }
+    val gifts = remember { List(4) { Animatable(if (reduced) 1f else 0f) } }
 
     LaunchedEffect(ui) {
         if (reduced) return@LaunchedEffect
@@ -209,10 +217,17 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(Spacing.lg))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
                 if (ui.coins > 0) GiftChip(Badge.COIN, "金幣 +${ui.coins}", gifts[0].value)
                 if (ui.flags > 0) GiftChip(Badge.FLAG, "開拓旗 +${ui.flags}", gifts[1].value)
                 if (ui.maxHpGain > 0) GiftChip(Badge.HEART, "HP 上限 +${ui.maxHpGain}", gifts[2].value)
+                ui.items.groupBy { it }.forEach { (item, list) ->
+                    GiftChip(itemBadge(item), item.label + if (list.size > 1) " ×${list.size}" else "", gifts[3].value)
+                }
             }
             Spacer(Modifier.height(Spacing.xl))
             Button(

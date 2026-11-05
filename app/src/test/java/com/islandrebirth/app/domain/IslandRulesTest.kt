@@ -201,3 +201,13 @@ class LevelRewardsTest {
         org.junit.Assert.assertTrue(LevelRewards.reached(100, 120).isEmpty())
     }
 }
+
+class LevelItemTest {
+    @org.junit.Test
+    fun `the level-up item is a bag item already unlocked, the same for a given island`() {
+        val a = LevelRewards.item(3, 42L)
+        org.junit.Assert.assertEquals(a, LevelRewards.item(3, 42L))
+        org.junit.Assert.assertTrue(a.stored && a.unlockLevel <= 3 && a.kind != ItemKind.VACATION)
+        org.junit.Assert.assertTrue((2..100).all { LevelRewards.item(it, 7L).unlockLevel <= it })
+    }
+}

@@ -284,7 +284,8 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                         when (status) {
                             FocusStatus.COMPLETED -> "專注完成！"
                             FocusStatus.UNVERIFIED -> "專注完成（未完整驗證）"
-                            FocusStatus.ABANDONED -> "已放棄"
+                            FocusStatus.ABANDONED ->
+                                if (s.emergencyReason?.startsWith(com.islandrebirth.app.domain.FocusRules.SEALED_PREFIX) == true) "專注失敗" else "已放棄"
                             FocusStatus.EMERGENCY -> "緊急退出"
                             else -> "結算中…"
                         },
@@ -381,7 +382,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                     AppCard {
                         SectionTitle("說明")
                         notes.forEach { HelpText("・$it") }
-                        s.emergencyReason?.let { HelpText("緊急退出原因：$it") }
+                        if (status == FocusStatus.EMERGENCY) s.emergencyReason?.let { HelpText("緊急退出原因：$it") }
                     }
                 }
             }

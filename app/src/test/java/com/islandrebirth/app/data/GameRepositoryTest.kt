@@ -94,7 +94,7 @@ class GameRepositoryTest {
         assertEquals(before.coins + 47, p.coins)
         assertEquals(14, p.focusMinutesToday)
         assertEquals(31, p.xp)
-        // Start 50 + 20 daily + 2 completion − 10 first violation, capped at the Lv1 max of 50.
+        // Start 50 + 20 daily + 2 completion (the violation costs no HP), capped at the Lv1 max of 50.
         assertEquals(50, p.hp)
         assertTrue(repo.unsettledSessions().isEmpty())
     }
@@ -527,6 +527,8 @@ class GameRepositoryTest {
             repo.settle(id, v, true, today, start.wallMs + 16 * 60_000L, zone)
             id
         }
+        // Since 0.31.0 a violation costs no HP by itself; appeals are for records from before then.
+        ids.forEach { id -> dao.events(id).filter { it.type == "VIOLATION" }.forEach { dao.markPenalized(it.id) } }
         val events = ids.map { id -> dao.events(id).single { it.type == "VIOLATION" } }
         assertTrue(events.all { it.penalized })
         dao.updatePlayer(dao.player()!!.copy(hp = 20))
@@ -606,6 +608,8 @@ class GameRepositoryTest {
         assertEquals(before.coins + (settled.coinsGained ?: 0) + com.islandrebirth.app.domain.LevelRewards.coins(2), p.coins)
         assertEquals(before.flags + com.islandrebirth.app.domain.LevelRewards.flags(2), p.flags)
         assertTrue(settled.notes!!.contains("升到 Lv 2"))
+        val item = com.islandrebirth.app.domain.LevelRewards.item(2, before.createdAtMs)
+        assertEquals(1, repo.items.first()[item])
         // One gift per level, kept in the ledger so it is never paid twice.
         assertEquals(1, dao.countLedgerKey(com.islandrebirth.app.domain.LevelRewards.key(2)))
     }

@@ -108,6 +108,18 @@ object FocusSync {
         true
     }
 
+    /** "一定要使用" on the shield: the running session fails (settled the next time the app opens). */
+    suspend fun failFromShield(context: Context, appLabel: String): Boolean = withContext(Dispatchers.IO) {
+        val repo = GameRepository(GameDatabase.get(context))
+        val s = repo.activeSession() ?: return@withContext false
+        val now = AndroidTimeSource(context).now()
+        val n = FocusEngine.failForSealedApp(s, now, appLabel)
+        if (n.status != FocusStatus.ABANDONED) return@withContext false
+        repo.saveSession(n)
+        apply(context, n, repo.blockedPackages(), now)
+        true
+    }
+
     suspend fun pauseInfo(context: Context): Pair<Int, Long> = withContext(Dispatchers.IO) {
         val s = GameRepository(GameDatabase.get(context)).activeSession() ?: return@withContext 0 to 0L
         val left = if (FocusEngine.canPause(s)) FocusRules.MAX_PAUSES - s.pauseCount else 0
@@ -261,7 +273,7 @@ class ShieldOverlay(
                         ShieldScreen(
                             state = s,
                             onClose = ::closeApp,
-                            onPause = ::pauseAndUse,
+                            onUseAnyway = ::failAndUse,
                             onOpenIsland = ::openIsland,
                         )
                     }
@@ -310,6 +322,18 @@ class ShieldOverlay(
         service.startActivity(
             Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
+    }
+
+    /** The player insists on the sealed app: the session fails and the shield steps aside. */
+    private fun failAndUse() {
+        val label = uiState?.appLabel ?: shownFor ?: ""
+        scope.launch {
+            val ok = FocusSync.failFromShield(service, label)
+            withContext(Dispatchers.Main) {
+                hide()
+                if (ok) Toast.makeText(service, "這場專注失敗了，回到孤島求生看結算", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun pauseAndUse() {

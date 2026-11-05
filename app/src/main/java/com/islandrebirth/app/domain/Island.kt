@@ -702,12 +702,21 @@ object IslandRules {
     fun allTiles(): List<Tile> = (START_MIN..START_MAX).flatMap { y -> (START_MIN..START_MAX).map { x -> Tile(x, y) } }
 }
 
-/** Gifts for reaching a level: coins every level, flags too (more on every fifth level). */
+/** Gifts for reaching a level: coins, flags (more on every fifth level) and a random item. */
+/** What one level-up gave (for the level-up celebration). */
+data class LevelUpGift(val level: Int, val coins: Int, val flags: Int, val item: ShopItem)
+
 object LevelRewards {
     fun coins(level: Int): Int = 30 + 10 * level
     fun flags(level: Int): Int = if (level % 5 == 0) 3 else 1
 
     /** Levels newly reached going from [fromXp] to [toXp]. */
+    /** One random item from the bag items unlocked at [level] (same for a given island and level). */
+    fun item(level: Int, seed: Long): ShopItem {
+        val pool = ShopItem.entries.filter { it.stored && it.kind != ItemKind.VACATION && it.unlockLevel <= level }
+        return pool[kotlin.random.Random(seed * 31 + level).nextInt(pool.size)]
+    }
+
     fun reached(fromXp: Int, toXp: Int): IntRange =
         (Progression.levelFor(fromXp) + 1)..Progression.levelFor(toXp)
 

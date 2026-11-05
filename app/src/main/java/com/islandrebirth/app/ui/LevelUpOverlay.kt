@@ -71,8 +71,8 @@ data class LevelUpUi(
     val coins: Int,
     val flags: Int,
     val maxHpGain: Int,
-    /** The random items the level-ups gave (one per level, from the settlement). */
-    val items: List<com.islandrebirth.app.domain.ShopItem> = emptyList(),
+    /** The random items the level-ups gave, with how many of each (from the settlement). */
+    val items: List<Pair<com.islandrebirth.app.domain.ShopItem, Int>> = emptyList(),
 ) {
     companion object {
         /** null when [xpBefore] → [xpAfter] reaches no new level. */
@@ -225,8 +225,8 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 if (ui.coins > 0) GiftChip(Badge.COIN, "金幣 +${ui.coins}", gifts[0].value)
                 if (ui.flags > 0) GiftChip(Badge.FLAG, "開拓旗 +${ui.flags}", gifts[1].value)
                 if (ui.maxHpGain > 0) GiftChip(Badge.HEART, "HP 上限 +${ui.maxHpGain}", gifts[2].value)
-                ui.items.groupBy { it }.forEach { (item, list) ->
-                    GiftChip(itemBadge(item), item.label + if (list.size > 1) " ×${list.size}" else "", gifts[3].value)
+                ui.items.groupBy({ it.first }, { it.second }).forEach { (item, counts) ->
+                    GiftChip(itemBadge(item), "${item.label} ×${counts.sum()}", gifts[3].value)
                 }
             }
             Spacer(Modifier.height(Spacing.xl))

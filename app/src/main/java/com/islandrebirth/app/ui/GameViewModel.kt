@@ -1381,7 +1381,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val xpBefore = player.value?.xp
         val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
-        val levelItems = repo.takeLevelUps().map { it.item }
+        val levelItems = repo.takeLevelUps().flatMap { it.items }
         val levelUpUi = xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }?.copy(items = levelItems)
         val leveledUp = levelUpUi != null
         if (levelUpUi != null) {

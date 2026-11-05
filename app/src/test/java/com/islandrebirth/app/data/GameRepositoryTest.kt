@@ -617,8 +617,9 @@ class GameRepositoryTest {
         assertEquals(before.coins + (settled.coinsGained ?: 0) + com.islandrebirth.app.domain.LevelRewards.coins(2), p.coins)
         assertEquals(before.flags + com.islandrebirth.app.domain.LevelRewards.flags(2), p.flags)
         assertTrue(settled.notes!!.contains("升到 Lv 2"))
-        val item = com.islandrebirth.app.domain.LevelRewards.item(2, before.createdAtMs)
-        assertEquals(1, repo.items.first()[item])
+        val gift = com.islandrebirth.app.domain.LevelRewards.items(2, before.createdAtMs)
+        val bag = repo.items.first()
+        gift.forEach { (item, n) -> assertEquals(n, bag[item]) }
         // One gift per level, kept in the ledger so it is never paid twice.
         assertEquals(1, dao.countLedgerKey(com.islandrebirth.app.domain.LevelRewards.key(2)))
     }

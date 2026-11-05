@@ -204,10 +204,22 @@ class LevelRewardsTest {
 
 class LevelItemTest {
     @org.junit.Test
-    fun `the level-up item is a bag item already unlocked, the same for a given island`() {
-        val a = LevelRewards.item(3, 42L)
-        org.junit.Assert.assertEquals(a, LevelRewards.item(3, 42L))
-        org.junit.Assert.assertTrue(a.stored && a.unlockLevel <= 3 && a.kind != ItemKind.VACATION)
-        org.junit.Assert.assertTrue((2..100).all { LevelRewards.item(it, 7L).unlockLevel <= it })
+    fun `level-up items grow in kinds and amount with the level`() {
+        org.junit.Assert.assertEquals(1, LevelRewards.itemKinds(2))
+        org.junit.Assert.assertEquals(2, LevelRewards.itemKinds(20))
+        org.junit.Assert.assertEquals(5, LevelRewards.itemKinds(100))
+        org.junit.Assert.assertEquals(1, LevelRewards.itemCount(29))
+        org.junit.Assert.assertEquals(2, LevelRewards.itemCount(30))
+        org.junit.Assert.assertEquals(4, LevelRewards.itemCount(100))
+        val a = LevelRewards.items(45, 42L)
+        org.junit.Assert.assertEquals(a, LevelRewards.items(45, 42L)) // the same for an island and level
+        org.junit.Assert.assertEquals(3, a.size)
+        org.junit.Assert.assertEquals(3, a.map { it.first }.toSet().size) // all different
+        org.junit.Assert.assertTrue(a.all { it.second == 2 })
+        for (level in 2..100) {
+            val items = LevelRewards.items(level, 7L)
+            org.junit.Assert.assertEquals(LevelRewards.itemKinds(level), items.size)
+            org.junit.Assert.assertTrue(items.all { (it, _) -> it.stored && it.unlockLevel <= level && it.kind != ItemKind.VACATION })
+        }
     }
 }

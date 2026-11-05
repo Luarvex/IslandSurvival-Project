@@ -186,12 +186,12 @@ class GameRepository(private val db: GameDatabase) {
         for (level in LevelRewards.reached(player.xp, np.xp)) {
             val coins = LevelRewards.coins(level)
             val flags = LevelRewards.flags(level)
-            val item = LevelRewards.item(level, player.createdAtMs)
+            val items = LevelRewards.items(level, player.createdAtMs)
             if (addCoins(coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
                 addFlags(flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
-                addItem(item, 1)
-                levelNotes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags、${item.label} ×1"
-                gifts += LevelUpGift(level, coins, flags, item)
+                items.forEach { (item, n) -> addItem(item, n) }
+                levelNotes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags、" + items.joinToString("、") { (item, n) -> "${item.label} ×$n" }
+                gifts += LevelUpGift(level, coins, flags, items)
             }
         }
         if (gifts.isNotEmpty()) pendingLevelUps = pendingLevelUps + gifts

@@ -704,18 +704,31 @@ object IslandRules {
 
 /** Gifts for reaching a level: coins, flags (more on every fifth level) and a random item. */
 /** What one level-up gave (for the level-up celebration). */
-data class LevelUpGift(val level: Int, val coins: Int, val flags: Int, val item: ShopItem)
+data class LevelUpGift(val level: Int, val coins: Int, val flags: Int, val items: List<Pair<ShopItem, Int>>)
 
 object LevelRewards {
     fun coins(level: Int): Int = 30 + 10 * level
     fun flags(level: Int): Int = if (level % 5 == 0) 3 else 1
 
-    /** Levels newly reached going from [fromXp] to [toXp]. */
-    /** One random item from the bag items unlocked at [level] (same for a given island and level). */
-    fun item(level: Int, seed: Long): ShopItem {
+    /** How many different items a level gives: 1 below Lv20, then one more every 20 levels (up to 5). */
+    fun itemKinds(level: Int): Int = (1 + level / 20).coerceIn(1, 5)
+
+    /** How many of each: 1 below Lv30, then one more every 30 levels (up to 4). */
+    fun itemCount(level: Int): Int = (1 + level / 30).coerceIn(1, 4)
+
+    /**
+     * Random bag items for reaching [level]: [itemKinds] different ones, [itemCount] of each,
+     * from the items already unlocked at that level (vacation tickets excluded). The same for a
+     * given island and level.
+     */
+    fun items(level: Int, seed: Long): List<Pair<ShopItem, Int>> {
         val pool = ShopItem.entries.filter { it.stored && it.kind != ItemKind.VACATION && it.unlockLevel <= level }
-        return pool[kotlin.random.Random(seed * 31 + level).nextInt(pool.size)]
+        return pool.shuffled(kotlin.random.Random(seed * 31 + level))
+            .take(itemKinds(level))
+            .map { it to itemCount(level) }
     }
+
+    /** Levels newly reached going from [fromXp] to [toXp]. */
 
     fun reached(fromXp: Int, toXp: Int): IntRange =
         (Progression.levelFor(fromXp) + 1)..Progression.levelFor(toXp)

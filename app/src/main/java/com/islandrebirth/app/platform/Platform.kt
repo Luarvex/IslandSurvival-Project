@@ -283,6 +283,10 @@ class FocusAlarmReceiver : BroadcastReceiver() {
 class DevPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("dev", Context.MODE_PRIVATE)
 
+    /** UI tests only: start without the sign-in page. */
+    val skipLogin: Boolean
+        get() = prefs.getBoolean("skip_login", false)
+
     /** The test tools card in settings is hidden until the version line is tapped seven times. */
     var toolsVisible: Boolean
         get() = prefs.getBoolean("tools_visible", false)

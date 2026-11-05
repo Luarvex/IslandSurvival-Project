@@ -141,8 +141,23 @@ private fun AppRoot(vm: GameViewModel) {
         return
     }
 
+    // First the sign-in page (nobody signed in), then for a new island the opening story, then
+    // the three permissions, then the tour.
+    if (vm.showLogin) {
+        Box(Modifier.fillMaxSize()) {
+            com.islandrebirth.app.ui.LoginScreen(vm)
+            Toast(vm)
+        }
+        return
+    }
+
     if (!vm.onboarded) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) { ReadableWidth { OnboardingScreen(vm) } }
+        val story = vm.story
+        if (story != null) {
+            com.islandrebirth.app.ui.StoryOverlay(vm, story)
+        } else {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) { ReadableWidth { OnboardingScreen(vm) } }
+        }
         return
     }
 

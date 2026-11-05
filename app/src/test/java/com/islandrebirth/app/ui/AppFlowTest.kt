@@ -38,6 +38,8 @@ abstract class FlowTestBase(
     private val prefix: String,
     private val fontScale: Float = 1f,
     private val onboarded: Boolean = true,
+    /** Start without the sign-in page (only LoginFlowTest looks at it). */
+    private val skipLogin: Boolean = true,
 ) {
     private val freshInstall = object : org.junit.rules.ExternalResource() {
         override fun before() {
@@ -48,7 +50,9 @@ abstract class FlowTestBase(
             val ctx = ApplicationProvider.getApplicationContext<Context>()
             com.islandrebirth.app.data.GameDatabase.resetForTests()
             ctx.deleteDatabase("island.db")
-            ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().clear().putBoolean("short_sessions", true).putBoolean("tools_visible", true).commit()
+            ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().clear().putBoolean("short_sessions", true).putBoolean("tools_visible", true)
+                .putBoolean("skip_login", skipLogin).commit()
+            ctx.getSharedPreferences("cloud", Context.MODE_PRIVATE).edit().clear().commit() // signed out
             // Most flows start on the island; OnboardingFlowTest covers the first-launch setup.
             ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).putBoolean("tutorial_done", onboarded).commit()
             org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
@@ -461,7 +465,13 @@ class LargeTextScreensTest : FlowTestBase("large_", fontScale = 1.5f) {
 class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
 
     @Test
-    fun firstLaunchAsksForPermissionsThenOpensTheIsland() {
+    fun firstLaunchTellsTheStoryThenAsksForPermissionsThenTheTour() {
+        // A new island opens with the story (skippable) ...
+        waitTag("story")
+        shot("0a_story")
+        rule.onNodeWithTag("story-skip").performClick()
+
+        // ... then the three permissions ...
         waitTag("onboarding")
         waitTag("perm-notify")
         waitTag("perm-usage")
@@ -480,11 +490,7 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
         org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))
 
-        // The opening story comes first; skipping it goes on to the tour.
-        waitTag("story")
-        shot("0a_story")
-        rule.onNodeWithTag("story-skip").performClick()
-        // Then the first-time tour walks through the pages.
+        // ... then the first-time tour walks through the pages.
         waitTag("tutorial")
         waitText("這是你的島")
         shot("0b_tutorial")
@@ -500,8 +506,6 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
 
     @Test
     fun theOpeningStoryEndsByNamingTheIsland() {
-        waitTag("onboarding")
-        rule.onNodeWithTag("onboarding-done").performClick()
         waitTag("story")
         // Tap through the pages (a tap first finishes the typing, the next turns the page).
         repeat(16) {
@@ -515,8 +519,36 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         rule.onNodeWithTag("story-name-done").performClick()
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
         rule.waitUntil(5_000) { prefs.getString("island_name", "") == "測試島" }
-        waitTag("tutorial") // the tour follows the story
+        // The permissions come after the story, then the tour.
+        waitTag("onboarding")
+        rule.onNodeWithTag("onboarding-done").performClick()
+        waitTag("tutorial")
         waitText("測試島")
+    }
+}
+
+/** Nobody signed in: the app opens on the sign-in page; 先不登入 goes on to the story. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = false) {
+
+    @Test
+    fun signInPageComesFirstAndCanBeSkipped() {
+        if (!com.islandrebirth.app.platform.CloudConfig.configured) return // a build without a Supabase project has no sign-in page
+        waitTag("login")
+        waitText("先不登入，直接玩")
+        if (com.islandrebirth.app.platform.CloudConfig.googleReady) waitTag("login-google")
+        shot("0_login")
+        // The username form switches between signing in and registering.
+        if (rule.onAllNodesWithTag("login-show-password").fetchSemanticsNodes().isNotEmpty()) {
+            rule.onNodeWithTag("login-show-password").performClick()
+        }
+        rule.onNodeWithTag("login-mode-register").performClick()
+        waitText("註冊並登入")
+        shot("0_login_register")
+        rule.onNodeWithTag("login-skip").performClick()
+        waitTag("story")
     }
 }
 

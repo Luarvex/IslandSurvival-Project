@@ -555,7 +555,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.blockedApps.collect { syncBlocker() } }
         viewModelScope.launch {
             repo.ensureInitialized(System.currentTimeMillis())
+            // Nobody signed in: the app opens on the sign-in page (when the cloud is set up).
+            showLogin = cloudConfigured && !cloudStore.signedIn && !dev.skipLogin
             ready = true
+            if (!showLogin) afterLogin()
             refresh()
             refreshDaily()
             // Hunger keeps rising while the app is open; check it every minute.
@@ -1077,6 +1080,31 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Account and cloud save (Supabase) -------------------------------------------
 
+    /** The sign-in page is up (app start with nobody signed in). */
+    var showLogin by mutableStateOf(false); private set
+
+    /** 先不登入: play on this phone only (asked again next time the app starts). */
+    fun skipLogin() {
+        showLogin = false
+        afterLogin()
+    }
+
+    /** Signed in (or skipped): a brand-new island now gets the opening story, then the permissions. */
+    private fun afterLogin() = viewModelScope.launch {
+        val p = repo.currentPlayer()
+        val fresh = p == null || p.xp == 0
+        if (!uiPrefs.onboarded && fresh && com.islandrebirth.app.domain.StoryChapter.INTRO.name !in uiPrefs.storySeen && story == null) {
+            story = com.islandrebirth.app.domain.StoryChapter.INTRO
+        }
+    }
+
+    /** A successful sign-in from the sign-in page moves on. */
+    private fun leaveLoginPage() {
+        if (!showLogin) return
+        showLogin = false
+        afterLogin()
+    }
+
     private val cloudStore = com.islandrebirth.app.platform.CloudStore(app)
     private val cloud = com.islandrebirth.app.platform.CloudClient(cloudStore)
     val cloudConfigured: Boolean get() = com.islandrebirth.app.platform.CloudConfig.configured
@@ -1123,6 +1151,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 cloud.signUp(username, password)
                 message = "註冊完成，已登入 $username"
                 afterSignIn()
+                leaveLoginPage()
             }
         }
     }
@@ -1137,6 +1166,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             cloud.signIn(username, password)
             message = "已登入 $username"
             afterSignIn()
+            leaveLoginPage()
         }
     }
 
@@ -1146,6 +1176,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cloud.signInWithGoogle(idToken, nonce)
         message = "已用 Google 登入"
         afterSignIn()
+        leaveLoginPage()
     }
 
     fun signOut() = cloudTask {

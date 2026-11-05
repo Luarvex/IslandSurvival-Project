@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -167,9 +168,11 @@ fun IsoIslandView(
 
     val geo = remember(size) { IsoGeometry(if (size.width == 0) 1f else size.width / IsoCameraState.VIEW_TILES) }
 
-    if (camera.scale == 0f && size.width > 0) camera.reset()
-    val scale = camera.scale
-    val pan = camera.pan
+    // The camera is read only while drawing, so panning and zooming redraw the map without
+    // recomposing it.
+    LaunchedEffect(size) { if (camera.scale == 0f && size.width > 0) camera.reset() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cacheMaxPx = remember { MapCache.maxSidePx(context) }
 
     // Animation clocks are read only while drawing, so a frame redraws the map without
     // recomposing it.
@@ -243,8 +246,15 @@ fun IsoIslandView(
     }
 
     /** Land, floors, the build grid, claimable tiles and buildings ([burnAt] for the wildfire). */
-    fun DrawScope.drawLand(burnAt: (WorldTile) -> Float?, liveT: Float, strokeScale: Float) {
+    fun DrawScope.drawLand(
+        burnAt: (WorldTile) -> Float?,
+        liveT: Float,
+        strokeScale: Float,
+        /** Only tiles whose centre falls in here (world space); null = all of them. */
+        visible: androidx.compose.ui.geometry.Rect? = null,
+    ) {
         for (tile in sorted) {
+            if (visible != null && !visible.contains(geo.center(tile.x, tile.y, 0f))) continue
             val odd = (tile.x + tile.y) % 2 != 0
             if (tile.owned) {
                 val local = burnAt(tile)
@@ -307,8 +317,15 @@ fun IsoIslandView(
         val drift = if (animate) driftState.value else 0.3f
         val walkT = if (animate) walkState.value else 0.2f
         val fireP = if (fire != null && animate) fireProgress.value else 1f
+        val scale = camera.scale
+        val pan = camera.pan
         drawSea(t, phase)
         if (scale == 0f) return@Canvas
+        // The part of the world on screen, with room for buildings standing above their tile.
+        val view = androidx.compose.ui.geometry.Rect(
+            (0f - pan.x) / scale - geo.w * 1.5f, (0f - pan.y) / scale - geo.w * 1.5f,
+            (this.size.width - pan.x) / scale + geo.w * 1.5f, (this.size.height - pan.y) / scale + geo.w * 2.5f,
+        )
         withTransform({
             translate(pan.x, pan.y)
             scale(scale, scale, pivot = Offset.Zero)
@@ -316,24 +333,38 @@ fun IsoIslandView(
             val burning = ignite.isNotEmpty() && fireP < 1f
             if (burning) {
                 // A wildfire sweeping across: tiles change every frame, so draw them live.
-                drawLand({ tile -> ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN } }, t, scale)
+                drawLand({ tile -> ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN } }, t, scale, view)
                 for (tile in sorted) {
                     val local = ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN } ?: continue
                     drawWildfire(geo, tile, local, t)
                 }
             } else {
-                val key = arrayOf<Any?>(sorted, floorByTile, byTile, mode, highlightId, geo, scale)
-                if ((0 until 7).any { recorded[it] !== key[it] && recorded[it] != key[it] }) {
-                    staticLayer.record(
-                        this,
-                        layoutDirection,
-                        IntSize(kotlin.math.ceil(bounds.width).toInt().coerceAtLeast(1), kotlin.math.ceil(bounds.height).toInt().coerceAtLeast(1)),
-                    ) {
-                        translate(-bounds.left, -bounds.top) { drawLand({ null }, 0.25f, scale) }
+                // The still island is rasterised once into a texture at a resolution close to
+                // the zoom (in steps of √2) and only re-drawn when the island or the zoom step
+                // changes; every other frame just blits it. Zoomed in past what fits in a
+                // texture, the tiles on screen (few at that zoom) are drawn directly instead.
+                val res = MapCache.resolution(scale, bounds.width, bounds.height, cacheMaxPx)
+                if (res != null) {
+                    val key = arrayOf<Any?>(sorted, floorByTile, byTile, mode, highlightId, geo, res)
+                    if ((0 until 7).any { recorded[it] !== key[it] && recorded[it] != key[it] }) {
+                        staticLayer.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen
+                        staticLayer.record(
+                            this,
+                            layoutDirection,
+                            IntSize(kotlin.math.ceil(bounds.width * res).toInt().coerceAtLeast(1), kotlin.math.ceil(bounds.height * res).toInt().coerceAtLeast(1)),
+                        ) {
+                            scale(res, res, pivot = Offset.Zero) {
+                                translate(-bounds.left, -bounds.top) { drawLand({ null }, 0.25f, res) }
+                            }
+                        }
+                        key.copyInto(recorded)
                     }
-                    key.copyInto(recorded)
+                    translate(bounds.left, bounds.top) {
+                        scale(1f / res, 1f / res, pivot = Offset.Zero) { drawLayer(staticLayer) }
+                    }
+                } else {
+                    drawLand({ null }, 0.25f, scale, view)
                 }
-                translate(bounds.left, bounds.top) { drawLayer(staticLayer) }
                 // Embers glowing on burnt land.
                 for (tile in damagedTiles) drawEmber(geo, tile, t)
             }
@@ -749,4 +780,30 @@ private fun DrawScope.drawSmallFire(c: Offset, w: Float, t: Float, seed: Int) {
             alpha = (1f - ph) * 0.4f,
         )
     }
+}
+
+/** How big the cached picture of the island may get, and at which resolution to draw it. */
+internal object MapCache {
+    /** Longest side of the cached texture: 4096 px, 2048 on phones Android calls low on memory. */
+    fun maxSidePx(context: android.content.Context): Int {
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        return if (am?.isLowRamDevice == true) 2048 else 4096
+    }
+
+    /**
+     * The zoom the island is rasterised at for [scale]: the nearest step of √2, so zooming
+     * re-draws it only now and then. Null when the island at that zoom would not fit in
+     * [maxSidePx] (or in about 8 M pixels): then the tiles on screen are drawn directly.
+     */
+    fun resolution(scale: Float, worldW: Float, worldH: Float, maxSidePx: Int): Float? {
+        if (scale <= 0f || worldW <= 0f || worldH <= 0f) return null
+        val step = kotlin.math.round(kotlin.math.ln(scale) / kotlin.math.ln(SQRT2))
+        val res = Math.pow(SQRT2.toDouble(), step.toDouble()).toFloat()
+        val w = worldW * res
+        val h = worldH * res
+        return if (w <= maxSidePx && h <= maxSidePx && w * h <= MAX_PIXELS) res else null
+    }
+
+    private const val SQRT2 = 1.4142135f
+    private const val MAX_PIXELS = 8.4e6f
 }

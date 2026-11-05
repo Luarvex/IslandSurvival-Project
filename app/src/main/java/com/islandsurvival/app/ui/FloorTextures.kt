@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import com.islandsurvival.app.domain.BuildingType
 
@@ -104,34 +105,52 @@ object FloorTextures {
 
     /** The texture laid on the iso diamond whose centre is [c] and width is [w]. */
     fun DrawScope.drawFloor(type: BuildingType, c: Offset, w: Float, alpha: Float = 1f) {
-        val rows = textures[type] ?: return
-        val top = Offset(c.x, c.y - w / 4f)
-        val du = Offset(w / 2f / SIZE, w / 4f / SIZE) // one cell along the upper-right edge
-        val dv = Offset(-w / 2f / SIZE, w / 4f / SIZE) // one cell along the upper-left edge
-        // Base colour first so the cells never show seams.
-        Sprites.palette[rows[0][0]]?.let { base ->
-            drawPath(Path().apply {
-                moveTo(top.x, top.y)
-                lineTo(top.x + du.x * SIZE, top.y + du.y * SIZE)
-                lineTo(top.x + (du.x + dv.x) * SIZE, top.y + (du.y + dv.y) * SIZE)
-                lineTo(top.x + dv.x * SIZE, top.y + dv.y * SIZE)
-                close()
-            }, base, alpha = alpha)
+        val bmp = bitmapOf(type) ?: return
+        // The 8×8 texture lies on the diamond: one cell steps (w/16, w/32) along the upper-right
+        // edge and (−w/16, w/32) along the upper-left edge, from the diamond's top corner. One
+        // skewed image instead of 64 little paths a tile; unfiltered, so the pixels stay sharp.
+        val m = matrix.apply {
+            reset()
+            values[androidx.compose.ui.graphics.Matrix.ScaleX] = w / 2f / SIZE
+            values[androidx.compose.ui.graphics.Matrix.SkewY] = w / 4f / SIZE
+            values[androidx.compose.ui.graphics.Matrix.SkewX] = -w / 2f / SIZE
+            values[androidx.compose.ui.graphics.Matrix.ScaleY] = w / 4f / SIZE
+            values[androidx.compose.ui.graphics.Matrix.TranslateX] = c.x
+            values[androidx.compose.ui.graphics.Matrix.TranslateY] = c.y - w / 4f
         }
-        val grow = 1.04f // a hair larger than the cell to hide anti-aliasing gaps
-        rows.forEachIndexed { v, row ->
-            row.forEachIndexed { u, ch ->
-                val color = Sprites.palette[ch] ?: return@forEachIndexed
-                val o = Offset(top.x + du.x * u + dv.x * v, top.y + du.y * u + dv.y * v)
-                drawPath(Path().apply {
-                    moveTo(o.x, o.y)
-                    lineTo(o.x + du.x * grow, o.y + du.y * grow)
-                    lineTo(o.x + (du.x + dv.x) * grow, o.y + (du.y + dv.y) * grow)
-                    lineTo(o.x + dv.x * grow, o.y + dv.y * grow)
-                    close()
-                }, color, alpha = alpha)
-            }
+        withTransform({ transform(m) }) {
+            drawImage(
+                bmp,
+                srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                srcSize = androidx.compose.ui.unit.IntSize(SIZE, SIZE),
+                dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                dstSize = androidx.compose.ui.unit.IntSize(SIZE, SIZE),
+                alpha = alpha,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+            )
         }
+    }
+
+    /** Reused for every floor drawn (drawing happens on one thread at a time). */
+    private val matrix = androidx.compose.ui.graphics.Matrix()
+
+    /** Each texture drawn once into an 8×8 bitmap; empty cells take the base colour. */
+    private val bitmaps = java.util.concurrent.ConcurrentHashMap<BuildingType, androidx.compose.ui.graphics.ImageBitmap>()
+
+    fun bitmapOf(type: BuildingType): androidx.compose.ui.graphics.ImageBitmap? {
+        bitmaps[type]?.let { return it }
+        val rows = textures[type] ?: return null
+        val base = Sprites.palette[rows[0][0]] ?: Color.Gray
+        val bmp = androidx.compose.ui.graphics.ImageBitmap(SIZE, SIZE)
+        val canvas = androidx.compose.ui.graphics.Canvas(bmp)
+        val paint = androidx.compose.ui.graphics.Paint()
+        for (v in 0 until SIZE) for (u in 0 until SIZE) {
+            // Row v runs along the upper-left edge, column u along the upper-right edge.
+            paint.color = rows.getOrNull(v)?.getOrNull(u)?.let { Sprites.palette[it] } ?: base
+            canvas.drawRect(u.toFloat(), v.toFloat(), u + 1f, v + 1f, paint)
+        }
+        bitmaps[type] = bmp
+        return bmp
     }
 
     /** Shop and palette icon: the floor as a small raised slab, seen from the same angle. */

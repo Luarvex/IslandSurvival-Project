@@ -6,9 +6,9 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.44.1`（versionCode 64）。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.45.0`（versionCode 65）。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | GitHub Releases 已發到 [v0.44.1](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
-| 測試 | 2026-11-05 在 0.44.1 實測：258 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過），`assembleRelease` 成功 |
+| 測試 | 2026-11-05 在 0.45.0 實測：258 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過），`assembleRelease` 成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
@@ -121,7 +121,8 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 0.44.1 的做法 | `staticLayer.compositingStrategy = Offscreen`，島被畫成一張貼圖，每一幀只貼一次。記錄時先 `scale(res)`，畫的時候再 `scale(1/res)`；`res` 由 `MapCache.resolution()` 取最接近縮放比例的 √2 次方，跨級才重錄。 |
 | 上限 | 貼圖每邊最多 4096 px（`isLowRamDevice` 的手機 2048 px），總共約 1000 萬像素（約 40 MB）。1080 px 寬的手機上，31×31 的島在預設縮放是 4060×2200，剛好放得下。超過上限（放大到很近、或更大的島）時改成直接畫，但只畫畫面上看得到的格子（`drawLand(visible = view)`）。燒島動畫期間也是直接畫加裁切。 |
 | 相機 | `camera.scale`／`pan` 只在 Canvas 的繪製階段讀；初次排版的 `camera.reset()` 移到 `LaunchedEffect(size)`。拖動和縮放不會讓地圖重新組合。 |
-| 怎麼驗 | Robolectric 量不到幀率。`MapCacheTest` 驗解析度與上限；`TownSaveGenerator` 會拍預設縮放（走快取）和縮到最小兩張圖，用來比對畫面沒有畫錯。真正順不順要在真機上看，還沒有使用者回報。 |
+| 0.45.0：放大也順 | 使用者回報 0.44.1 縮小順、放大仍卡爆。放大時走「直接畫畫面上的格子」，問題不在格子數而在**配置**：`FloorTextures.drawFloor` 每塊地板每幀 new 64 個 `Path`，`drawBlock`、`drawDiamond`、`drawPine` 也每幀 new。改成地板 8×8 點陣圖（`FloorTextures.bitmapOf`）用仿射矩陣斜貼（ScaleX=w/16、SkewX=−w/16、SkewY=ScaleY=w/32），`BlockShapes` 依 `geo.w` 快取側面與草邊路徑、依尺寸快取菱形，`pineCrowns` 快取松樹。之後**繪製路徑上不要再 `Path()`**。柵欄還是逐像素 `drawRect`（不配置，只在島邊），還卡再改成點陣圖。 |
+| 怎麼驗 | Robolectric 量不到幀率。`MapCacheTest` 驗解析度與上限；`TownSaveGenerator` 會拍預設縮放（走快取）、放大（直接畫）和縮到最小三張圖，用來比對畫面沒有畫錯。真正順不順要在真機上看，還沒有使用者回報。 |
 | 還能再做 | 還卡的話，下一步是：低階手機降低動畫幀率（海浪、雲每兩幀畫一次）；拖動中暫停島民走動；或把海和天空也快取。 |
 
 ### 4.4c 示範存檔（`docs/saves/`）
@@ -132,15 +133,16 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 | 主題 | 說明 |
 | --- | --- |
-| 為什麼要使用者自己貼 token | repo 是私有的，讀 Releases 必須授權。token 不能寫進 APK：任何拿到 APK 的人都能挖出來，進而讀到整個 repo。使用者也明確表示不想把 repo 或發版 repo 公開。所以改成在「設定 → App 更新」貼上自己的 fine-grained token（只給這個 repo 的 Contents: Read）。 |
+| 為什麼要使用者自己貼 token | repo 是私有的，讀 Releases 必須授權。token 不能寫進 APK：任何拿到 APK 的人都能挖出來，進而讀到整個 repo。使用者也明確表示不想把 repo 或發版 repo 公開。所以改成在「設定 → 關於」貼上自己的 fine-grained token（只給這個 repo 的 Contents: Read）。 |
 | token 存在哪 | `UpdateStore`，存在私有 prefs `updater.xml`。`backup_rules.xml` 和 `data_extraction_rules.xml` 只包含資料庫和 `sleep.xml`，所以 token 不會被備份或轉移到新手機。沒有另外用 Keystore 加密（Robolectric 不支援 AndroidKeyStore）。 |
 | 流程 | `GitHubReleases.releases()` 讀 `/repos/{UPDATE_REPO}/releases?per_page=20`，略過草稿、沒有 `.apk` 的、tag 不是版本號的，取版本最大的那個，比 `BuildConfig.VERSION_NAME` 新才算有更新。下載時先拿 `SHA256SUMS.txt`（CI 每次發版都會附），再下載 APK，邊下載邊算 SHA-256，不符就刪檔報錯。最後用 FileProvider（`cache/updates/`）加上 `ACTION_INSTALL_PACKAGE` 交給系統安裝器。 |
 | 下載的轉址 | 資產 API 會回 302，轉到簽過名的儲存網址。轉過去的那一次**不能**帶 `Authorization`，儲存服務會拒絕第二種授權方式，所以 `UrlConnectionGet` 關掉自動轉址，由 `GitHubReleases.asset()` 自己處理。 |
+| 位置 | 0.45.0 起併入「設定 → 關於」（`SettingsSection.UPDATE` 已移除），關於頁上方是 `UpdateCard`，下方是「隱私與版本」；分類摘要在有新版或已下載時標成需要注意。 |
 | 檢查時機 | 使用者要求每次打開 App 都檢查（0.33.1）。`onResume` 時如果有 token，而且距離上次檢查超過 1 分鐘（`UpdateRules.AUTO_CHECK_EVERY_MS`，只是為了避免從「安裝不明應用程式」設定頁切回來時重複查詢），就安靜地檢查一次。找到新版才用 snackbar 提示，同一個版本每次啟動只提示一次（`announcedUpdateTag`）。設定頁的「檢查更新」隨時都能按。GitHub 對帶 token 的請求每小時限 5,000 次，不會碰到上限。 |
 | 安裝權限 | 第一次安裝時，`canRequestPackageInstalls()` 是 false，App 會帶使用者去「安裝不明應用程式」設定頁，回來後要再按一次「安裝」。 |
 | 只在測試版 | `BuildConfig.IN_APP_UPDATE`：`debug`、`release`（CI 發的測試版）是 true。新的 `store` 建置類型是 false，而且 `src/store/AndroidManifest.xml` 用 `tools:node="remove"` 拿掉 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`。用 `aapt2 dump permissions` 驗證過，`store` APK 沒有這兩個權限。`store` 目前沒有簽章，上架前要加正式的簽章設定。 |
 | 簽章 | 測試版都用 repo 裡的同一把測試金鑰，所以下載的新版可以直接覆蓋安裝。換金鑰的話，App 內更新會因為簽章不同而裝不上。 |
-| 錯誤訊息 | 使用者回報更新失敗時，先看「設定 → App 更新」顯示的訊息：401 是 token 無效或過期，403 是權限不足或被限流，404 是 token 沒有這個 repo 的權限，「驗證失敗」是下載不完整。 |
+| 錯誤訊息 | 使用者回報更新失敗時，先看「設定 → 關於」顯示的訊息：401 是 token 無效或過期，403 是權限不足或被限流，404 是 token 沒有這個 repo 的權限，「驗證失敗」是下載不完整。 |
 | 測試 | 真機：0.33.0 → 0.33.1 已由使用者驗收成功。`UpdaterTest` 用假的 `HttpGet`：版本比較、解析 Releases、SHA256SUMS、1 分鐘間隔規則、轉址時不帶 token、雜湊不符就刪檔、401 的訊息、token 存取。`UpdateCardTest` 檢查設定頁會先要求 token。真的連 GitHub 的部分只能在真機上驗。 |
 
 ## 5. 使用者的決定

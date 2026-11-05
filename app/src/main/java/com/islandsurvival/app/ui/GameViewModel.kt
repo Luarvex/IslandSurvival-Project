@@ -981,7 +981,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 // Told once per new version per launch, not on every return to the app.
                 if (newer != null && !manual && newer.tag != announcedUpdateTag) {
                     announcedUpdateTag = newer.tag
-                    message = "有新版本 ${newer.version}：到「設定」更新"
+                    message = "有新版本 ${newer.version}：到「設定 → 關於」更新"
                 }
             }.onFailure { e ->
                 if (manual) update = UpdateState.Failed(e.message ?: "連不上 GitHub，請檢查網路")

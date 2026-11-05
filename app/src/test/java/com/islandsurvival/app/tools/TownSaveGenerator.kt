@@ -263,6 +263,23 @@ class TownSaveGenerator {
                 v.draw(android.graphics.Canvas(bmp))
                 File(dir, "town-default.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
+            // Zoomed right in: past what fits in one texture, so the tiles on screen are drawn live.
+            repeat(4) {
+                runCatching { compose.onNodeWithContentDescription("放大地圖").performClick() }
+                compose.mainClock.advanceTimeBy(400)
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            scenario.onActivity { a ->
+                val v = a.window.decorView
+                val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+                v.draw(android.graphics.Canvas(bmp))
+                File(dir, "town-zoomed-in.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            repeat(4) {
+                runCatching { compose.onNodeWithContentDescription("縮小地圖").performClick() }
+                compose.mainClock.advanceTimeBy(400)
+            }
             repeat(3) {
                 runCatching { compose.onNodeWithContentDescription("縮小地圖").performClick() }
                 compose.mainClock.advanceTimeBy(400)

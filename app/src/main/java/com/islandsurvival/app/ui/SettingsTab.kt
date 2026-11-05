@@ -73,7 +73,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     var section by vm::settingsSection
     // Hidden sections (update, test tools) close their page when they go away.
     if (section == SettingsSection.DEV && !vm.devTools) section = null
-    if (section == SettingsSection.UPDATE && !vm.inAppUpdate) section = null
     if (section == SettingsSection.ADMIN && !vm.role.canAnnounce) section = null
     BackHandler(enabled = section != null) { section = null }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -102,7 +101,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == null) item(key = "categories") {
             AppCard(Modifier.testTag("settings-categories")) {
                 val visible = SettingsSection.entries.filter {
-                    (it != SettingsSection.UPDATE || vm.inAppUpdate) && (it != SettingsSection.DEV || vm.devTools) &&
+                    (it != SettingsSection.DEV || vm.devTools) &&
                         (it != SettingsSection.ADMIN || vm.role.canAnnounce)
                 }
                 visible.forEachIndexed { i, cat ->
@@ -312,11 +311,11 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        if (section == SettingsSection.UPDATE) item(key = "update") { UpdateCard(vm) }
-
+        // About: checking for a new version comes first (test builds), then privacy and the version.
+        if (section == SettingsSection.ABOUT && vm.inAppUpdate) item(key = "update") { UpdateCard(vm) }
         if (section == SettingsSection.ABOUT) item(key = "about") {
             AppCard {
-                SectionTitle("關於")
+                SectionTitle("隱私與版本")
                 HelpText(
                     "島嶼存在這支手機上，不登入就不會傳送任何遊戲資料。登入後只會把存檔備份到雲端（只有你看得到）。" +
                         (if (vm.inAppUpdate) "測試版另外會連到 GitHub 檢查和下載更新。" else "") +
@@ -441,7 +440,6 @@ enum class SettingsSection(val title: String, val glyph: Glyph) {
     REMINDERS("提醒", Glyph.BELL),
     APPEARANCE("外觀與音效", Glyph.EYE),
     DATA("存檔", Glyph.CHEST),
-    UPDATE("App 更新", Glyph.PHONE),
     ABOUT("關於", Glyph.GEAR),
     ADMIN("管理員", Glyph.SHIELD),
     DEV("測試工具", Glyph.HAMMER),
@@ -468,8 +466,11 @@ private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int
         ).let { if (it.isEmpty()) "都已關閉" else it.joinToString("、") + "開啟中" } to false
         SettingsSection.APPEARANCE -> (if (vm.soundOn) "音效開" else "音效關") + "・配色" to false
         SettingsSection.DATA -> "匯出、匯入、清除資料" to false
-        SettingsSection.UPDATE -> "檢查和安裝新的測試版" to false
-        SettingsSection.ABOUT -> "隱私・版本 ${BuildConfigInfo.versionName(context)}" to false
+        SettingsSection.ABOUT -> when (val u = vm.update) {
+            is UpdateState.Available -> "有新版本 ${u.release.version}，點這裡更新" to true
+            is UpdateState.Ready -> "${u.release.version} 已下載，點這裡安裝" to true
+            else -> (if (vm.inAppUpdate) "檢查更新・" else "") + "隱私・版本 ${BuildConfigInfo.versionName(context)}" to false
+        }
         SettingsSection.DEV -> "1 分鐘專注、自由設定等級" to false
         SettingsSection.ADMIN -> "發布公告" to false
     }

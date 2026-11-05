@@ -589,42 +589,58 @@ private fun DrawScope.drawCloud(left: Offset, width: Float, color: Color, alpha:
     drawOval(color, Offset(left.x + width * 0.45f, left.y + hgt * 0.12f), Size(width * 0.38f, hgt * 0.7f), alpha = alpha)
 }
 
-private fun diamond(c: Offset, w: Float): Path = Path().apply {
-    moveTo(c.x, c.y - w / 4f)
-    lineTo(c.x + w / 2f, c.y)
-    lineTo(c.x, c.y + w / 4f)
-    lineTo(c.x - w / 2f, c.y)
-    close()
-}
 
 private fun DrawScope.drawDiamond(c: Offset, w: Float, color: Color, stroke: Float? = null, alpha: Float = 1f) {
-    val p = diamond(c, w)
-    if (stroke == null) drawPath(p, color, alpha = alpha) else drawPath(p, color, alpha = alpha, style = Stroke(width = stroke))
+    // Every diamond of a size is the same path: built once, moved into place (no allocation per frame).
+    val p = BlockShapes.diamond(w)
+    translate(c.x, c.y) {
+        if (stroke == null) drawPath(p, color, alpha = alpha) else drawPath(p, color, alpha = alpha, style = Stroke(width = stroke))
+    }
+}
+
+/**
+ * The paths every land block is made of, around the tile's top centre, cached per tile size.
+ * Drawing used to build four or five new paths per tile per frame, which on a big island kept
+ * the garbage collector busy enough to stutter when zoomed in (where tiles are drawn live).
+ */
+private class BlockShapes(w: Float, e: Float) {
+    val left = Path().apply { moveTo(-w / 2f, 0f); lineTo(0f, w / 4f); lineTo(0f, w / 4f + e); lineTo(-w / 2f, e); close() }
+    val right = Path().apply { moveTo(0f, w / 4f); lineTo(w / 2f, 0f); lineTo(w / 2f, e); lineTo(0f, w / 4f + e); close() }
+    private val lip = e * 0.28f
+    val leftLip = Path().apply { moveTo(-w / 2f, 0f); lineTo(0f, w / 4f); lineTo(0f, w / 4f + lip); lineTo(-w / 2f, lip); close() }
+    val rightLip = Path().apply { moveTo(0f, w / 4f); lineTo(w / 2f, 0f); lineTo(w / 2f, lip); lineTo(0f, w / 4f + lip); close() }
+
+    companion object {
+        private var last: Pair<Float, BlockShapes>? = null
+        private val diamonds = HashMap<Float, Path>()
+
+        fun of(geo: IsoGeometry): BlockShapes {
+            last?.let { (w, s) -> if (w == geo.w) return s }
+            return BlockShapes(geo.w, geo.ownedElev).also { last = geo.w to it }
+        }
+
+        fun diamond(w: Float): Path = diamonds.getOrPut(w) {
+            if (diamonds.size > 32) diamonds.clear() // only a handful of sizes are ever used
+            Path().apply { moveTo(0f, -w / 4f); lineTo(w / 2f, 0f); lineTo(0f, w / 4f); lineTo(-w / 2f, 0f); close() }
+        }
+    }
 }
 
 /** A raised land block: top diamond plus two side faces. */
 private fun DrawScope.drawBlock(geo: IsoGeometry, tile: WorldTile, odd: Boolean, t: Float, burn: Float = 0f) {
     val w = geo.w
-    val e = geo.ownedElev
-    val c = geo.center(tile.x, tile.y, e)
+    val c = geo.center(tile.x, tile.y, geo.ownedElev)
     val sand = tile.terrain == Terrain.SAND
-    val left = Path().apply {
-        moveTo(c.x - w / 2f, c.y); lineTo(c.x, c.y + w / 4f); lineTo(c.x, c.y + w / 4f + e); lineTo(c.x - w / 2f, c.y + e); close()
-    }
-    val right = Path().apply {
-        moveTo(c.x, c.y + w / 4f); lineTo(c.x + w / 2f, c.y); lineTo(c.x + w / 2f, c.y + e); lineTo(c.x, c.y + w / 4f + e); close()
-    }
-    drawPath(left, lerp(if (sand) IsoColors.sandL else IsoColors.dirtL, IsoColors.burntL, burn))
-    drawPath(right, lerp(if (sand) IsoColors.sandR else IsoColors.dirtR, IsoColors.burntR, burn))
-    // a strip of grass over the dirt sides (burned away by fire)
-    if (!sand && burn < 1f) {
-        val lip = e * 0.28f
-        drawPath(Path().apply {
-            moveTo(c.x - w / 2f, c.y); lineTo(c.x, c.y + w / 4f); lineTo(c.x, c.y + w / 4f + lip); lineTo(c.x - w / 2f, c.y + lip); close()
-        }, IsoColors.top(tile.terrain, true).copy(alpha = 0.9f * (1f - burn)))
-        drawPath(Path().apply {
-            moveTo(c.x, c.y + w / 4f); lineTo(c.x + w / 2f, c.y); lineTo(c.x + w / 2f, c.y + lip); lineTo(c.x, c.y + w / 4f + lip); close()
-        }, IsoColors.top(tile.terrain, false).copy(alpha = 0.75f * (1f - burn)))
+    // The block's sides are the same shape for every tile: built once, moved into place.
+    val shape = BlockShapes.of(geo)
+    translate(c.x, c.y) {
+        drawPath(shape.left, lerp(if (sand) IsoColors.sandL else IsoColors.dirtL, IsoColors.burntL, burn))
+        drawPath(shape.right, lerp(if (sand) IsoColors.sandR else IsoColors.dirtR, IsoColors.burntR, burn))
+        // a strip of grass over the dirt sides (burned away by fire)
+        if (!sand && burn < 1f) {
+            drawPath(shape.leftLip, IsoColors.top(tile.terrain, true).copy(alpha = 0.9f * (1f - burn)))
+            drawPath(shape.rightLip, IsoColors.top(tile.terrain, false).copy(alpha = 0.75f * (1f - burn)))
+        }
     }
 
     if (burn >= 1f) {
@@ -687,10 +703,14 @@ private fun DrawScope.drawTerrainDetail(c: Offset, w: Float, tile: WorldTile) {
 
 private fun DrawScope.drawPine(base: Offset, h: Float) {
     drawRect(Color(0xFF5D3A1A), Offset(base.x - h * 0.06f, base.y - h * 0.18f), Size(h * 0.12f, h * 0.2f))
-    drawPath(Path().apply {
-        moveTo(base.x, base.y - h); lineTo(base.x + h * 0.32f, base.y - h * 0.15f); lineTo(base.x - h * 0.32f, base.y - h * 0.15f); close()
-    }, Color(0xFF2E7D32))
+    translate(base.x, base.y) { drawPath(pineCrowns.getOrPut(h) {
+        if (pineCrowns.size > 32) pineCrowns.clear()
+        Path().apply { moveTo(0f, -h); lineTo(h * 0.32f, -h * 0.15f); lineTo(-h * 0.32f, -h * 0.15f); close() }
+    }, Color(0xFF2E7D32)) }
 }
+
+/** Pine crowns by height, built once (forest tiles have two each). */
+private val pineCrowns = HashMap<Float, Path>()
 
 private fun DrawScope.drawFlag(c: Offset, w: Float) {
     val pole = Offset(c.x - w * 0.02f, c.y + w * 0.05f)

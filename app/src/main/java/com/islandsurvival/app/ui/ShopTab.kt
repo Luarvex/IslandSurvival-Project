@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -537,9 +539,14 @@ private fun DiamondsSection(vm: GameViewModel) {
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("組合禮包", Modifier.padding(top = Spacing.sm)) }
         // Laid out like the diamond and coin packs: a grid of cards, cheapest first.
-        items(BundleShop.BUNDLES, key = { it.id }) { bundle ->
+        // The two cards of a row leave room for the longer contents list of the pair, so they
+        // are the same height and their price buttons line up.
+        val bundles = BundleShop.BUNDLES
+        itemsIndexed(bundles, key = { _, b -> b.id }) { i, bundle ->
+            val pair = bundles.subList(i - i % 2, minOf(i - i % 2 + 2, bundles.size))
+            val contentRows = (pair.maxOf { bundleLines(it).size } + 1) / 2
             val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
-            BundleCard(bundle, soldOut, vm.paidBefore) { vm.detailBundle = bundle }
+            BundleCard(bundle, soldOut, vm.paidBefore, contentRows) { vm.detailBundle = bundle }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石", Modifier.padding(top = Spacing.md)) }
         items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.paidBefore) { vm.requestPurchase(Purchase.Pack(pack)) } }
@@ -552,10 +559,13 @@ private fun DiamondsSection(vm: GameViewModel) {
     }
 }
 
-/** A bundle card in the shop grid: tag, gift icon and name, what's inside, price button. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * A bundle card in the shop grid: tag, gift icon and name, what's inside, price button. The
+ * blurb always takes two lines and the contents [contentRows] rows of two, so every card is the
+ * same height and the price buttons of a row line up.
+ */
 @Composable
-private fun BundleCard(bundle: Bundle, soldOut: Boolean, paidBefore: Int, modifier: Modifier = Modifier, onBuy: () -> Unit) {
+private fun BundleCard(bundle: Bundle, soldOut: Boolean, paidBefore: Int, contentRows: Int, modifier: Modifier = Modifier, onBuy: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val lines = bundleLines(bundle)
     Surface(
@@ -568,37 +578,55 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, paidBefore: Int, modifi
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
-                bundle.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
+            Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.TopEnd) {
+                bundle.tag?.let { InfoChip(it) }
             }
-            BadgeIcon(Badge.GIFT, contentDescription = null, size = 48.dp)
+            BadgeIcon(Badge.GIFT, contentDescription = null, size = 44.dp)
             Text(bundle.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
-            Text(bundle.blurb, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, maxLines = 2, textAlign = TextAlign.Center)
-            // What's inside: each thing as a small icon with its amount.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            Text(
+                bundle.blurb,
+                style = MaterialTheme.typography.labelSmall,
+                color = c.onSurfaceVariant,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                lines.forEach { line ->
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(c.surfaceContainerHighest)
-                            .padding(horizontal = Spacing.sm, vertical = 2.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = "${line.name} ${line.amount}" },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BadgeIcon(line.badge, contentDescription = null, size = 16.dp)
-                        Spacer(Modifier.width(2.dp))
-                        Text(line.amount, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            )
+            // What's inside, two to a row in a fixed grid; empty slots keep the height.
+            Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                for (r in 0 until contentRows) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        for (k in 0..1) {
+                            val line = lines.getOrNull(r * 2 + k)
+                            if (line == null) {
+                                Spacer(Modifier.weight(1f).height(24.dp))
+                            } else {
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(24.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(c.surfaceContainerHighest)
+                                        .padding(horizontal = Spacing.sm)
+                                        .semantics(mergeDescendants = true) { contentDescription = "${line.name} ${line.amount}" },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    BadgeIcon(line.badge, contentDescription = null, size = 16.dp)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(line.amount, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
                     }
                 }
             }
             // Opens the contents sheet; paying happens from there.
-            Button(
+            FilledTonalButton(
                 onClick = onBuy,
                 enabled = !soldOut,
+                shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${bundle.id}"),
             ) { if (soldOut) Text("已購買") else PriceText(bundle.priceTwd, paidBefore) }
         }

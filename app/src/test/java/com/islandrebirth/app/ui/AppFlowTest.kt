@@ -210,8 +210,12 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("hide-dev-tools").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("dev-tools").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("version"))
-        repeat(7) { rule.onNodeWithTag("version").performClick() }
-        waitText("已顯示測試工具")
+        repeat(7) {
+            rule.onNodeWithTag("version").performClick()
+            rule.mainClock.advanceTimeBy(400) // separate taps, not one gesture
+        }
+        val dev = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("dev", Context.MODE_PRIVATE)
+        rule.waitUntil(5_000) { dev.getBoolean("tools_visible", false) }
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("export-save"))
         waitText("匯出存檔")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasText("外觀與音效"))

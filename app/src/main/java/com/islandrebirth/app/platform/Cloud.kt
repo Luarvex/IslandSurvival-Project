@@ -176,13 +176,15 @@ class CloudClient(private val store: CloudStore) {
 
     private suspend fun call(method: String, path: String, body: String?, auth: Boolean): String = withContext(Dispatchers.IO) {
         if (!CloudConfig.configured) throw CloudException("not_configured")
-        val bearer = if (auth) token() else CloudConfig.anonKey
+        // Signed-in calls carry the user's token; the rest only the project key (new
+        // sb_publishable_ keys are not JWTs and must not go in Authorization).
+        val bearer = if (auth) token() else null
         val conn = (URL(CloudConfig.url + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = 30_000
             setRequestProperty("apikey", CloudConfig.anonKey)
-            setRequestProperty("Authorization", "Bearer $bearer")
+            if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
             setRequestProperty("Accept", "application/json")
             if (body != null) {
                 doOutput = true

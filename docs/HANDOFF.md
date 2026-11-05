@@ -6,9 +6,9 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.28.0`（versionCode 41），`main` 的 `516ea76` |
-| 發布 | GitHub Releases 已發到 [v0.28.0](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
-| 測試 | 2026-11-05 在 `516ea76` 實測：204 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功 |
+| 版本 | `0.29.0`（versionCode 42） |
+| 發布 | GitHub Releases 已發到 [v0.29.0](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
+| 測試 | 2026-11-05 在 0.29.0 實測：211 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功 |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
 | 真機驗收 | **還沒做**。PLAN 第 13 節的真機清單全部未勾，封印守護、偵測、各廠牌背景存活都只在模擬器和 Robolectric 測過 |
 
@@ -74,9 +74,9 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 ## 5. 待決策（使用者還沒回覆）
 
 - **禮包價格四捨五入到 5 元**：使用者給的公式是「× 0.8」，四捨五入到 5 元是開發時自己加的。使用者說先不用管，維持現狀。
-- ~~琥珀主題裡的薄荷綠~~：已決定改成琥珀色（0.28.1，`secondaryContainer` 淺色 `#FFDDB5`、深色 `#6A3B0E`）。`secondary` 本身仍是綠色，沒有被要求改。
+- ~~琥珀主題裡的薄荷綠~~：已決定改成琥珀色（0.29.0，`secondaryContainer` 淺色 `#FFDDB5`、深色 `#6A3B0E`）。`secondary` 本身仍是綠色，沒有被要求改。
 
-## 5.1 ColorOS 17 實機回報（0.28.1 修正，待真機確認）
+## 5.1 ColorOS 17 實機回報（0.29.0 修正，待真機確認）
 
 使用者用 ColorOS 17 實機測試，權限全開，回報兩個問題：
 
@@ -84,6 +84,15 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 2. **從最近任務滑掉 App，封印就失效**。ColorOS 會連前景服務一起殺掉。現在封印生效期間（專注或睡眠時段，待命時不算）用 `AppTask.setExcludeFromRecents(true)` 把 App 從最近任務藏起來，讓使用者沒有卡片可以滑；`onTaskRemoved` 和 `onDestroy` 時如果還需要守護，就用 `setAndAllowWhileIdle` 排一個鬧鐘，交給 `GuardBootReceiver` 重新啟動守護。注意：這個鬧鐘不是精確鬧鐘，系統可能延後觸發；如果 ColorOS 滑掉時等同強制停止，鬧鐘也會被清掉。
 
 兩項都只在 Robolectric 測過，要在 ColorOS 17 上再驗一次。
+
+## 5.2 平板版面（0.29.0）
+
+- 判斷依據在 `ui/Adaptive.kt`：視窗寬度 ≥ 600dp（`isWideWindow()`）就把底部分頁換成 `NavigationRail`；`ReadableWidth` 把內容限制在 720dp 寬並置中，手機上等於沒包。
+- 島嶼和商店不包 `ReadableWidth`（地圖、建築格子本來就該用滿）；圖鑑頁也沒包，因為它是格子。
+- Manifest 拿掉了 `screenOrientation="portrait"`，改在 `MainActivity.onCreate` 依最短邊判斷：< 600dp 鎖直向，否則不鎖。旋轉會重建 Activity，狀態都在 ViewModel 裡。
+- 封印畫面（懸浮窗）的內容也限制寬度，天空背景仍是滿版。
+- `TabletScreensTest`（1280×800 橫放）和 `TabletPortraitScreensTest`（800×1280 直放）負責拍平板截圖，並檢查左側導覽列存在。README 的平板截圖橫向縮成 720px 寬。
+- 只在 Robolectric 看過，沒有在實體平板上看過。
 
 ## 6. 文件裡已知過時的地方
 

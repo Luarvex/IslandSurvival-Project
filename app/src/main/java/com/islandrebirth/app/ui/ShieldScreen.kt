@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -97,7 +99,10 @@ fun ShieldScreen(
 
         Column(
             Modifier
-                .fillMaxSize()
+                .align(Alignment.Center)
+                .fillMaxHeight()
+                .widthIn(max = Adaptive.ReadableMax) // tablets: a centred column over the full-screen sky
+                .fillMaxWidth()
                 .safeDrawingPadding()
                 .alpha(enter.value),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -374,7 +379,7 @@ fun SleepShieldScreen(
         NightSky(Modifier.fillMaxSize(), animate = !reduced)
         SeaBand(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp), animate = !reduced)
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            Modifier.align(Alignment.Center).fillMaxHeight().widthIn(max = Adaptive.ReadableMax).fillMaxWidth().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

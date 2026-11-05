@@ -3,7 +3,7 @@
 把「少滑手機、多專注」變成一座像素小島的建造遊戲。Android 版，完全離線，沒有網路權限。
 
 - 計畫書：[`docs/PLAN.md`](docs/PLAN.md)（v3.2 完整版）
-- 版本：`0.28.1`（封印守護修正：快速回主畫面再打開不再能繞過、ColorOS 滑掉 App 後守護會回來；琥珀主題不再有薄荷綠；升級送金幣與開拓旗、HP 上限提高；攤位收成、島民、成就、建築圖鑑；番茄鐘循環、晚間提醒、桌面小工具、違規申訴、新手教學、分享島嶼；專注統計、專注標籤；存檔匯出／匯入、飢餓提醒、測試工具預設隱藏；拿掉轉向、柵欄分方向販賣；封印全面改用封印守護、睡眠模式可用；背包變成底部分頁；開拓併入建造；ColorOS 等系統改用懸浮窗守護封印；儲值價格約 ×1.3；禮包先看內容再付款；連續天數看每日任務、休假券；改名孤島求生、禮包卡片格子、買好提示；地板平鋪、可和建築疊在同一格；50 款冬季限定建築；建造只放背包裡的建築；五個日夜時段各有不同樣貌；10 種禮包；建造與開拓都可上一步／下一步、一次購買多個、禮包依內容定價、測試用的等級設定；9 種主題配色、每個道具都有自己的圖示；Material 3 Expressive 介面；音效、首次開啟的權限設定、模擬付款頁；Material You 動態配色；最高 Lv100、473 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
+- 版本：`0.29.0`（平板版面：側邊導覽列、內容置中、可橫放；封印守護修正：快速回主畫面再打開不再能繞過、ColorOS 滑掉 App 後守護會回來；琥珀主題不再有薄荷綠；升級送金幣與開拓旗、HP 上限提高；攤位收成、島民、成就、建築圖鑑；番茄鐘循環、晚間提醒、桌面小工具、違規申訴、新手教學、分享島嶼；專注統計、專注標籤；存檔匯出／匯入、飢餓提醒、測試工具預設隱藏；拿掉轉向、柵欄分方向販賣；封印全面改用封印守護、睡眠模式可用；背包變成底部分頁；開拓併入建造；ColorOS 等系統改用懸浮窗守護封印；儲值價格約 ×1.3；禮包先看內容再付款；連續天數看每日任務、休假券；改名孤島求生、禮包卡片格子、買好提示；地板平鋪、可和建築疊在同一格；50 款冬季限定建築；建造只放背包裡的建築；五個日夜時段各有不同樣貌；10 種禮包；建造與開拓都可上一步／下一步、一次購買多個、禮包依內容定價、測試用的等級設定；9 種主題配色、每個道具都有自己的圖示；Material 3 Expressive 介面；音效、首次開啟的權限設定、模擬付款頁；Material You 動態配色；最高 Lv100、473 款建築、道具商店、新手任務、島主月卡、星期一礦坑、飢餓與休息券，可試玩）
 - 設計系統：[`docs/DESIGN.md`](docs/DESIGN.md)
 - 交接筆記：[`docs/HANDOFF.md`](docs/HANDOFF.md)（建置環境、發布流程、踩過的坑、待決策）
 - 下載：[Releases](https://github.com/fyi100630/game/releases)（測試版 APK）
@@ -44,6 +44,19 @@
     <td align="center"><img src="docs/screenshots/result.png" width="180" alt="結算：經驗、金幣、HP 與今日進度"><br>結算</td>
     <td align="center"><img src="docs/screenshots/expand.png" width="180" alt="開拓模式：相鄰土地插旗閃爍"><br>開拓領土</td>
     <td align="center"><img src="docs/screenshots/build.png" width="180" alt="建造模式：商店與收藏面板"><br>建造</td>
+  </tr>
+</table>
+
+平板（橫放時分頁移到左側，島嶼與商店滿版，其他頁面置中）：
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tablet-island.png" width="360" alt="平板橫放：左側導覽列與滿版島嶼"><br>島嶼</td>
+    <td align="center"><img src="docs/screenshots/tablet-today.png" width="360" alt="平板橫放：今日頁內容置中"><br>今日</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tablet-shop.png" width="360" alt="平板橫放：商店建築格子滿版"><br>商店</td>
+    <td align="center"><img src="docs/screenshots/tablet-portrait-shop.png" width="180" alt="平板直放：商店"><br>商店（直放）</td>
   </tr>
 </table>
 

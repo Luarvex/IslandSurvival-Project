@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
@@ -483,5 +484,57 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         rule.onNodeWithTag("tutorial-next").performClick()
         rule.waitUntil(5_000) { prefs.getBoolean("tutorial_done", false) }
         waitTag("island-map")
+    }
+}
+
+/** Tablet in landscape: navigation rail on the side, content kept to a readable width. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+class TabletScreensTest : FlowTestBase("tablet_") {
+
+    @Test
+    fun tabsRenderOnATablet() {
+        waitTag("island-map")
+        waitText("HP 60/60")
+        shot("1_island")
+        tab("today")
+        waitText("今日目標")
+        shot("5_today")
+        tab("focus")
+        waitTag("btn-start")
+        shot("2_focus")
+        tab("bag")
+        rule.waitForIdle()
+        shot("7_bag")
+        tab("shop")
+        waitTag("shop-grid")
+        shot("8_shop")
+        tab("settings")
+        waitText("外觀與音效")
+        shot("9_settings")
+        // Tabs live in the rail on a tablet; the bottom bar is gone.
+        rule.onNodeWithTag("tab-bar").assertExists()
+        assertTrue(rule.onNodeWithTag("tab-bar").fetchSemanticsNode().boundsInRoot.height > rule.onRoot().fetchSemanticsNode().boundsInRoot.height / 2)
+    }
+}
+
+/** Tablet held upright. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w800dp-h1280dp-port-xhdpi")
+class TabletPortraitScreensTest : FlowTestBase("tabletp_") {
+
+    @Test
+    fun tabsRenderOnAnUprightTablet() {
+        waitTag("island-map")
+        waitText("HP 60/60")
+        shot("1_island")
+        tab("today")
+        waitText("今日目標")
+        shot("5_today")
+        tab("shop")
+        waitTag("shop-grid")
+        shot("8_shop")
     }
 }

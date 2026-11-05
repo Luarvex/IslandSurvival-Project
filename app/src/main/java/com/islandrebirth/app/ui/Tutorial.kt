@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -36,8 +37,10 @@ enum class TutorialStep(val tab: Tab, val title: String, val text: String) {
 fun TutorialOverlay(vm: GameViewModel) {
     val step = vm.tutorialStep ?: return
     val last = step.ordinal == TutorialStep.entries.lastIndex
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(start = Spacing.lg, end = Spacing.lg, bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
-        AppCard(Modifier.fillMaxWidth().testTag("tutorial"), color = MaterialTheme.colorScheme.primaryContainer) {
+    // Above the bottom bar on a phone; a tablet's rail leaves the bottom free.
+    val bottom = if (isWideWindow()) Spacing.xl else 96.dp
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(start = Spacing.lg, end = Spacing.lg, bottom = bottom), contentAlignment = Alignment.BottomCenter) {
+        AppCard(Modifier.widthIn(max = Adaptive.ReadableMax).fillMaxWidth().testTag("tutorial"), color = MaterialTheme.colorScheme.primaryContainer) {
             Text(
                 "${step.ordinal + 1} / ${TutorialStep.entries.size}",
                 style = MaterialTheme.typography.labelMedium,

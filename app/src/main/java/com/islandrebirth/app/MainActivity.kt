@@ -2,6 +2,7 @@ package com.islandrebirth.app
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -11,6 +12,12 @@ import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,6 +26,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
@@ -33,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -61,6 +72,9 @@ import com.islandrebirth.app.ui.RunningScreen
 import com.islandrebirth.app.ui.SettingsTab
 import com.islandrebirth.app.ui.StatsScreen
 import com.islandrebirth.app.ui.AchievementsScreen
+import com.islandrebirth.app.ui.Adaptive
+import com.islandrebirth.app.ui.ReadableWidth
+import com.islandrebirth.app.ui.isWideWindow
 import com.islandrebirth.app.ui.CollectionScreen
 import com.islandrebirth.app.ui.Spacing
 import com.islandrebirth.app.ui.Tab
@@ -86,6 +100,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Phones stay upright; tablets and unfolded foldables may turn.
+        requestedOrientation = if (Adaptive.isTablet(resources.configuration.smallestScreenWidthDp)) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         handleIntent(intent)
         setContent {
             IslandTheme(dynamicColor = vm.dynamicColor, palette = vm.palette) {
@@ -121,7 +141,7 @@ private fun AppRoot(vm: GameViewModel) {
     }
 
     if (!vm.onboarded) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) { OnboardingScreen(vm) }
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) { ReadableWidth { OnboardingScreen(vm) } }
         return
     }
 
@@ -133,12 +153,13 @@ private fun AppRoot(vm: GameViewModel) {
         val route = vm.route
         when {
             // Focus and its result are immersive: no tab bar.
-            active != null -> Box(Modifier.safeDrawingPadding()) { RunningScreen(vm, active) }
-            route is Route.Result -> Box(Modifier.safeDrawingPadding()) { ResultScreen(vm, route.sessionId) }
-            route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { AppPickerScreen(vm) }
-            route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { CheckoutScreen(vm) }
-            route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { StatsScreen(vm) }
-            route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { AchievementsScreen(vm) }
+            // On a tablet these keep a readable width, centred.
+            active != null -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { RunningScreen(vm, active) } }
+            route is Route.Result -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { ResultScreen(vm, route.sessionId) } }
+            route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AppPickerScreen(vm) } }
+            route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { CheckoutScreen(vm) } }
+            route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { StatsScreen(vm) } }
+            route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
             route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
             else -> TabsScaffold(vm)
         }
@@ -150,45 +171,94 @@ private fun AppRoot(vm: GameViewModel) {
 
 @Composable
 private fun TabsScaffold(vm: GameViewModel) {
-    val reduced = LocalReducedMotion.current
+    val wide = isWideWindow()
     Scaffold(
-        bottomBar = {
-            ShortNavigationBar(modifier = Modifier.testTag("tab-bar")) {
-                Tab.entries.filter { it.inBar }.forEach { t ->
-                    ShortNavigationBarItem(
-                        selected = vm.tab == t,
-                        onClick = { vm.selectTab(t) },
-                        icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
-                        label = { Text(t.label) },
-                        // The theme's main colour marks the current tab (amber in the amber theme),
-                        // rather than the secondary colour, which is green there.
-                        colors = ShortNavigationBarItemDefaults.colors(
-                            selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
-                    )
-                }
-            }
-        },
+        bottomBar = { if (!wide) TabBar(vm) },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
-        Crossfade(
-            targetState = vm.tab,
-            animationSpec = tween(if (reduced) 0 else 180),
-            label = "tab",
-            modifier = Modifier.padding(padding),
-        ) { tab ->
-            when (tab) {
-                Tab.ISLAND -> IslandTab(vm)
-                Tab.TODAY -> TodayTab(vm)
-                Tab.FOCUS -> FocusTab(vm)
-                Tab.BAG -> BagTab(vm)
-                Tab.SHOP -> ShopTab(vm)
-                Tab.SETTINGS -> SettingsTab(vm)
+        if (wide) {
+            // Tablet: the tabs move to a rail on the start side; the page gets the full height.
+            Row(Modifier.fillMaxSize()) {
+                TabRail(vm)
+                Box(Modifier.weight(1f).padding(padding.withoutStart())) { TabPages(vm, wide = true) }
             }
+        } else {
+            Box(Modifier.padding(padding)) { TabPages(vm, wide = false) }
         }
+    }
+}
+
+/** The page content's padding with the start side dropped (the rail already takes care of it). */
+@Composable
+private fun PaddingValues.withoutStart(): PaddingValues {
+    val dir = LocalLayoutDirection.current
+    return PaddingValues(top = calculateTopPadding(), end = calculateEndPadding(dir), bottom = calculateBottomPadding())
+}
+
+@Composable
+private fun TabPages(vm: GameViewModel, wide: Boolean) {
+    val reduced = LocalReducedMotion.current
+    Crossfade(
+        targetState = vm.tab,
+        animationSpec = tween(if (reduced) 0 else 180),
+        label = "tab",
+    ) { tab ->
+        when (tab) {
+            // The map and the shop's grid use all the room they get.
+            Tab.ISLAND -> IslandTab(vm)
+            Tab.SHOP -> ShopTab(vm)
+            Tab.TODAY -> ReadableWidth { TodayTab(vm) }
+            Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
+            Tab.BAG -> ReadableWidth { BagTab(vm) }
+            Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
+        }
+    }
+}
+
+// The theme's main colour marks the current tab (amber in the amber theme).
+@Composable
+private fun TabBar(vm: GameViewModel) {
+    ShortNavigationBar(modifier = Modifier.testTag("tab-bar")) {
+        Tab.entries.filter { it.inBar }.forEach { t ->
+            ShortNavigationBarItem(
+                selected = vm.tab == t,
+                onClick = { vm.selectTab(t) },
+                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                label = { Text(t.label) },
+                colors = ShortNavigationBarItemDefaults.colors(
+                    selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                ),
+                modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
+            )
+        }
+    }
+}
+
+/** Tablet navigation: the same tabs as a rail, centred vertically. */
+@Composable
+private fun TabRail(vm: GameViewModel) {
+    NavigationRail(
+        modifier = Modifier.testTag("tab-bar"),
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+    ) {
+        Spacer(Modifier.weight(1f))
+        Tab.entries.filter { it.inBar }.forEach { t ->
+            NavigationRailItem(
+                selected = vm.tab == t,
+                onClick = { vm.selectTab(t) },
+                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                label = { Text(t.label) },
+                colors = NavigationRailItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                ),
+                modifier = Modifier.padding(vertical = Spacing.xs).testTag("tab-${t.name.lowercase()}"),
+            )
+        }
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -205,7 +275,9 @@ private fun Toast(vm: GameViewModel) {
             if (vm.message == msg) vm.message = null
         }
     }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 80.dp), contentAlignment = Alignment.BottomCenter) {
+    // Above the bottom bar on a phone; a tablet's rail leaves the bottom free.
+    val bottom = if (isWideWindow()) Spacing.lg else 80.dp
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
         SnackbarHost(host, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }

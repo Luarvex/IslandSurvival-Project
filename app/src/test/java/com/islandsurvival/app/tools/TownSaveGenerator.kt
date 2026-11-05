@@ -41,7 +41,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * Not a test: builds a showcase save (Lv100, plenty of everything, a 21×21 island laid out as a
+ * Not a test: builds a showcase save (Lv100, plenty of everything, a 31×31 island laid out as a
  * town) through the real repository, so every rule and every column is right, then exports it
  * with [Backup] and takes a picture of the island.
  *
@@ -60,7 +60,9 @@ class TownSaveGenerator {
 
     /** Centre of the town: the owner's hut. */
     private val c = IslandRules.HUT_START
-    private val r = 10
+    /** Half the side of the town: 31×31 tiles, a street every [STREET] tiles. */
+    private val r = 15
+    private val STREET = 5
 
     /** Shop buildings of a category that anyone can buy any time of year, best (latest) first. */
     private fun pool(category: BuildingCategory): List<BuildingType> = BuildingType.entries
@@ -96,7 +98,7 @@ class TownSaveGenerator {
             // Enough to buy and claim the whole town; the final balance is set at the end.
             dao.updatePlayer(dao.player()!!.toDomain().copy(coins = 1_500_000_000, flags = 10_000, diamonds = 0).toEntity())
 
-            // ---- Territory: a 21×21 square around the hut, claimed outward from the start.
+            // ---- Territory: a 31×31 square around the hut, claimed outward from the start.
             val target = (c.x - r..c.x + r).flatMap { x -> (c.y - r..c.y + r).map { y -> Tile(x, y) } }
                 .sortedBy { max(abs(it.x - c.x), abs(it.y - c.y)) * 1000 + abs(it.x - c.x) + abs(it.y - c.y) }
             val owned = dao.tiles().filter { it.owned }.map { Tile(it.x, it.y) }.toMutableSet()
@@ -135,11 +137,20 @@ class TownSaveGenerator {
             val plazaFloor = floors.first { it != avenueFloor && it != streetFloor }
             val gardenFloor = floors.firstOrNull { "GRASS" in it.name || "草" in it.label } ?: BuildingType.GRASS_MAT
 
+            // Streets every STREET tiles cut the town into 4×4 blocks. Each block holds only a
+            // few buildings; the rest is lawn or the island's own ground, so nothing is crowded.
             for (t in target) {
                 val dx = t.x - c.x
                 val dy = t.y - c.y
-                val ring = max(abs(dx), abs(dy))
+                val ax = abs(dx)
+                val ay = abs(dy)
+                val ring = max(ax, ay)
                 val onAxis = dx == 0 || dy == 0
+                val street = ax % STREET == 0 || ay % STREET == 0
+                // Position inside the 4×4 block, 0..3 from the street nearer the centre.
+                val bx = (ax - 1).mod(STREET)
+                val by = (ay - 1).mod(STREET)
+                val block = (ax / STREET) + (ay / STREET) * 3 // which block of the quarter, 0..8
                 when {
                     // Town wall: a fence all the way round, with a gate where each avenue leaves town.
                     ring == r -> {
@@ -152,58 +163,55 @@ class TownSaveGenerator {
                                 dx == r && dy == r -> BuildingType.FENCE_CORNER_BOTTOM
                                 dx == r && dy == -r -> BuildingType.FENCE_CORNER_RIGHT
                                 dx == -r && dy == r -> BuildingType.FENCE_CORNER_LEFT
-                                abs(dy) == r -> BuildingType.FENCE
+                                ay == r -> BuildingType.FENCE
                                 else -> BuildingType.FENCE_Y
                             }
                             put(fence, t.x, t.y)
                         }
                     }
-                    // Two avenues cross at the hut; lamps every third tile, banners near the plaza.
-                    onAxis && ring > 1 -> {
-                        put(avenueFloor, t.x, t.y)
-                    }
-                    // Town square around the hut, a fountain or statue on each corner.
-                    ring <= 1 -> {
+                    // Town square around the hut: paved, a fountain on each corner, open in between.
+                    ring <= 2 -> {
                         put(plazaFloor, t.x, t.y)
-                        if (dx != 0 && dy != 0) put(if ((dx > 0) == (dy > 0)) water.next() else statues.next(), t.x, t.y)
+                        if (ax == 2 && ay == 2) put(water.next(), t.x, t.y)
                     }
-                    // Ring road halfway out, lit at every corner and every fourth tile.
-                    ring == 6 -> {
+                    // The two avenues: wide open, paved.
+                    onAxis -> put(avenueFloor, t.x, t.y)
+                    // Side streets: paved, a lamp at each crossing.
+                    street -> {
                         put(streetFloor, t.x, t.y)
-                        if ((abs(dx) == 6 && abs(dy) == 6) || (dx + dy) % 4 == 0) put(lights.next(), t.x, t.y)
+                        if (ax % STREET == 0 && ay % STREET == 0) put(lights.next(), t.x, t.y)
                     }
-                    // Lamps line the avenues on the tiles beside them.
-                    (abs(dx) == 1 || abs(dy) == 1) && ring % 3 == 0 -> put(lights.next(), t.x, t.y)
-                    (abs(dx) == 1 || abs(dy) == 1) && ring == 2 -> put(banners.next(), t.x, t.y)
-                    // Districts: one per quarter.
-                    dx > 0 && dy < 0 -> { // residential: rows of houses with gardens between
-                        if (abs(dy) % 2 == 0) put(houses.next(), t.x, t.y)
-                        else { put(gardenFloor, t.x, t.y); put(plants.next(), t.x, t.y) }
-                    }
-                    dx < 0 && dy < 0 -> { // market: stalls along paved lanes, benches and banners
-                        put(streetFloor, t.x, t.y)
-                        when ((abs(dx) + abs(dy)) % 3) {
-                            0 -> put(stalls.next(), t.x, t.y)
-                            1 -> put(decor.next(), t.x, t.y)
-                            else -> if (ring % 2 == 0) put(stalls.next(), t.x, t.y)
+                    // Districts, one per quarter, a few buildings per block.
+                    dx > 0 && dy < 0 -> { // residential: a house on each corner, a tree in the middle
+                        when {
+                            (bx == 0 || bx == 3) && (by == 0 || by == 3) && (bx + by + block) % 2 == 0 -> put(houses.next(), t.x, t.y)
+                            bx == 1 && by == 2 -> put(plants.next(), t.x, t.y)
+                            bx == 2 && by == 1 && block % 2 == 0 -> put(decor.next(), t.x, t.y)
                         }
                     }
-                    dx > 0 && dy > 0 -> { // park: lawns, trees, ponds and a few gems
+                    dx < 0 && dy < 0 -> { // market: a paved yard with stalls along the street side
+                        put(streetFloor, t.x, t.y)
+                        when {
+                            by == 0 && (bx == 0 || bx == 2) -> put(stalls.next(), t.x, t.y)
+                            by == 3 && bx == 1 -> put(stalls.next(), t.x, t.y)
+                            bx == 3 && by == 2 -> put(decor.next(), t.x, t.y)
+                            bx == 1 && by == 1 && block % 3 == 0 -> put(banners.next(), t.x, t.y)
+                        }
+                    }
+                    dx > 0 && dy > 0 -> { // park: lawn, a pond or gem now and then, trees spread out
                         put(gardenFloor, t.x, t.y)
-                        when ((dx * 3 + dy * 5) % 7) {
-                            0 -> put(water.next(), t.x, t.y)
-                            1, 4 -> put(plants.next(), t.x, t.y)
-                            2 -> put(gems.next(), t.x, t.y)
-                            3 -> put(decor.next(), t.x, t.y)
-                            else -> Unit // open lawn
+                        when {
+                            bx == 1 && by == 1 -> put(if (block % 2 == 0) water.next() else gems.next(), t.x, t.y)
+                            (bx == 3 && by == 0) || (bx == 0 && by == 3) -> put(plants.next(), t.x, t.y)
+                            bx == 2 && by == 2 && block % 3 == 1 -> put(decor.next(), t.x, t.y)
                         }
                     }
-                    else -> { // old town: towers and monuments, houses in between
-                        when ((abs(dx) + abs(dy) * 2) % 5) {
-                            0 -> put(towers.next(), t.x, t.y)
-                            1 -> put(statues.next(), t.x, t.y)
-                            2, 3 -> put(houses.next(), t.x, t.y)
-                            else -> { put(gardenFloor, t.x, t.y); put(plants.next(), t.x, t.y) }
+                    else -> { // old town: one landmark per block, a house or two around it
+                        when {
+                            bx == 1 && by == 1 -> put(if (block % 2 == 0) towers.next() else statues.next(), t.x, t.y)
+                            bx == 3 && by == 3 -> put(houses.next(), t.x, t.y)
+                            bx == 0 && by == 3 && block % 2 == 1 -> put(houses.next(), t.x, t.y)
+                            bx == 3 && by == 0 -> put(plants.next(), t.x, t.y)
                         }
                     }
                 }

@@ -613,4 +613,16 @@ class GameRepositoryTest {
         // One gift per level, kept in the ledger so it is never paid twice.
         assertEquals(1, dao.countLedgerKey(com.islandrebirth.app.domain.LevelRewards.key(2)))
     }
+
+    @Test
+    fun `paid purchases are counted once each for the first-purchase discount`() = runBlocking {
+        assertEquals(0, repo.paidPurchases())
+        repo.grantDiamonds(60, "mock-diamonds_60-a", t0.wallMs)
+        assertEquals(1, repo.paidPurchases())
+        // A bundle writes several ledger rows under one purchase token; it is still one purchase.
+        repo.grantBundle(com.islandrebirth.app.domain.BundleShop.BUNDLES.first { b -> b.diamonds > 0 }, "mock-bundle-b", t0.wallMs)
+        assertEquals(2, repo.paidPurchases())
+        repo.grantDiamonds(60, "mock-diamonds_60-a", t0.wallMs) // the same token again: not a new purchase
+        assertEquals(2, repo.paidPurchases())
+    }
 }

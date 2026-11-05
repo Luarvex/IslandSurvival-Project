@@ -110,28 +110,28 @@ fun CheckoutScreen(vm: GameViewModel) {
         is Purchase.Pack -> Product(
             "${purchase.pack.total} 鑽石",
             listOfNotNull("鑽石 ×${purchase.pack.diamonds}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×$it" }),
-            purchase.pack.priceTwd,
+            vm.priceOf(purchase.pack.priceTwd),
             Badge.DIAMOND,
             "鑽石方案",
         )
         is Purchase.Coins -> Product(
             "${formatAmount(purchase.pack.total)} 金幣",
             listOfNotNull("金幣 ×${formatAmount(purchase.pack.coins)}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×${formatAmount(it)}" }),
-            purchase.pack.priceTwd,
+            vm.priceOf(purchase.pack.priceTwd),
             Badge.COIN,
             "金幣方案",
         )
         is Purchase.Bundled -> Product(
             purchase.bundle.name,
             purchase.bundle.contents.let { all -> if (all.size > 2) all.take(2) + "等 ${all.size} 項" else all },
-            purchase.bundle.priceTwd,
+            vm.priceOf(purchase.bundle.priceTwd),
             Badge.GIFT,
             "組合禮包",
         )
         Purchase.Membership -> Product(
             "島主月卡",
             listOf("30 天", "${Subscription.PERKS.size} 項會員福利", "開通禮"),
-            Subscription.PRICE_TWD,
+            vm.priceOf(Subscription.PRICE_TWD),
             Badge.CROWN,
             "訂閱",
         )
@@ -179,7 +179,9 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
             item(key = "summary") {
                 AppCard {
                     SectionTitle("訂單摘要")
+                    val discount = com.islandrebirth.app.domain.FirstPurchase.label(vm.paidBefore)
                     PriceLine(product.name, "NT\$${product.price}")
+                    if (discount != null) PriceLine(discount, "已折扣")
                     PriceLine("稅金與手續費", "NT\$0")
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     PriceLine("總計", "NT\$${product.price}", bold = true)

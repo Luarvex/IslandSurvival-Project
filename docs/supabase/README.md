@@ -1,0 +1,80 @@
+# Supabase 設定（帳號與雲端存檔）
+
+這份是給 App 之後接帳號用的後端準備。App 目前（0.32.0）還沒有連網，也沒有網路權限，這裡先把資料庫和登入方式建好。
+
+## 1. 建立資料庫
+
+1. 在 [supabase.com](https://supabase.com) 建一個專案，區域選 **Northeast Asia (Tokyo)** 或 **Southeast Asia (Singapore)**，離台灣近。
+2. 左側 **SQL Editor → New query**，把 [`schema.sql`](schema.sql) 整份貼上，按 **Run**。
+   - 可以重複執行，不會刪掉資料。
+   - 這份 SQL 已經在 PostgreSQL 16 上實際跑過兩次，也測過權限、存檔衝突和折扣計算。
+
+建好的東西：
+
+| 名稱 | 用途 |
+| --- | --- |
+| `profiles` | 每個帳號一筆：帳號名稱（帳密登入用）、顯示名稱、島名、頭像 |
+| `saves` | 每個帳號一份雲端存檔；`data` 就是 App「匯出存檔」的 JSON，可以和存檔檔案互換 |
+| `save_history` | 每個帳號最近 10 個舊版本，同步出錯時可以還原 |
+| `purchases` | 真錢購買紀錄。**只有伺服器能寫入**（Edge Function 驗證 Google Play 收據後寫入），玩家只能讀自己的 |
+| `save_game()` | 上傳存檔。帶上這支手機最後看到的版本號，別的手機在這之間存過的話會回 `save_conflict`，App 再問玩家要留哪一份 |
+| `username_available()` | 註冊前檢查帳號名稱能不能用 |
+| `purchase_discount_percent()` | 首購 75 折、第二次 8 折、之後原價，依 `purchases` 計算 |
+
+所有資料表都開了 Row Level Security，每個人只看得到、改得到自己的資料。
+
+## 2. 開啟四種登入方式
+
+都在 **Authentication → Sign In / Providers**（舊版介面叫 Providers）。
+
+### Google
+
+1. 到 [Google Cloud Console](https://console.cloud.google.com) → **APIs & Services → Credentials**：
+   - 建一個 **Web application** 的 OAuth client。它的 Client ID 和 Secret 填進 Supabase 的 Google provider。
+   - 再建一個 **Android** 的 OAuth client：套件名稱 `com.islandrebirth.app`，SHA-1 填下面的測試簽章。
+2. 在 Supabase 的 Google provider 把 Web client ID 加進 **Authorized Client IDs**。App 用 Android 的 Credential Manager 拿到 ID token 後，用 `signInWithIdToken` 登入，不用跳瀏覽器。
+
+測試簽章（`app/signing/test.keystore`）：
+
+```
+SHA-1:   64:46:C9:D5:D3:54:CF:27:9E:AA:FC:7A:CB:85:EC:6D:73:B5:E0:3E
+SHA-256: 6F:63:42:AE:B9:9F:9E:E5:1A:7D:63:26:B2:3D:B2:16:A7:85:3F:21:C3:6E:51:63:4F:CF:98:50:F2:6E:C8:12
+```
+
+上架 Google Play 時改用正式簽章（Play Console → App 完整性 的 SHA-1），要另外加一個 Android client。
+
+### Facebook
+
+1. 到 [Meta for Developers](https://developers.facebook.com) 建一個 App，加入 **Facebook 登入**。
+2. App ID 和 App Secret 填進 Supabase 的 Facebook provider。
+3. 在 Meta 後台的 **有效的 OAuth 重新導向 URI** 填 Supabase 給的 Callback URL（`https://<專案>.supabase.co/auth/v1/callback`）。
+4. Android 平台設定：套件名稱 `com.islandrebirth.app`，金鑰雜湊用上面 SHA-1 的 Base64 版本（`ZEbJ1dNUzyeeqvx6y4XsbXO14D4=`）。
+
+### 電話號碼
+
+1. 打開 **Phone** provider。
+2. 選一家簡訊服務商（Twilio、MessageBird、Vonage 或 Textlocal），填它的帳號金鑰。台灣號碼格式是 `+886912345678`。
+3. 簡訊是付費的，建議在 **Rate Limits** 調低每小時可寄的數量，避免被灌爆。
+
+### 帳號密碼（自訂帳號）
+
+Supabase 的密碼登入是用 Email。要讓玩家只輸入「帳號 + 密碼」，App 把帳號換成一個固定格式的假 Email：
+
+```
+帳號 alice_01  →  alice_01@users.islandrebirth.app
+```
+
+1. 打開 **Email** provider，**關掉 Confirm email**（這個假信箱收不到信）。
+2. 註冊時，App 先呼叫 `username_available('alice_01')`，可以用的話再
+   `signUp({ email: 'alice_01@users.islandrebirth.app', password, options: { data: { username: 'alice_01' } } })`。
+   資料庫的觸發器會把 `alice_01` 寫進 `profiles.username`。
+3. 登入時用同樣的換算呼叫 `signInWithPassword`。
+4. 帳號規則：3～20 個英文小寫、數字或底線（大寫會自動轉小寫）。
+5. 這種帳號沒有信箱，**忘記密碼沒辦法用 Email 重設**。可以在設定頁讓玩家另外綁定 Google、Facebook 或手機（Supabase 的 Identity Linking），之後用那個方式登入再改密碼。
+
+## 3. App 這邊之後要做的事
+
+- `AndroidManifest.xml` 要加上 `INTERNET` 權限，隱私說明也要跟著改（目前寫「沒有網路權限」）。
+- Redirect URL（Facebook、電話用不到，Google 用 ID token 也用不到；保留給之後網頁登入）：在 **Authentication → URL Configuration** 加上 `com.islandrebirth.app://login-callback`。
+- 用 `supabase-kt`（Kotlin 客戶端）登入與呼叫 `save_game`。
+- 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

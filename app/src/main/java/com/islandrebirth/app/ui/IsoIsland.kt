@@ -152,6 +152,8 @@ fun IsoIslandView(
     /** Time of day: tints the map; lamps glow after dark. */
     phase: DayPhase = DayPhase.DAY,
     onFireDone: () -> Unit = {},
+    /** Islanders and animals walking around (a big enough island has them). */
+    walkers: List<WalkerSprite> = emptyList(),
 ) {
     val size = camera.viewport
     val tapHandler by rememberUpdatedState(onTileTap)
@@ -204,6 +206,17 @@ fun IsoIslandView(
     val floorByTile = remember(buildings) { buildings.filter { it.type.isFloor }.associateBy { Tile(it.x, it.y) } }
     val byTile = remember(buildings) { buildings.filter { !it.type.isFloor }.associateBy { Tile(it.x, it.y) } }
 
+    // Walkers: each has a short route over free land and walks it there and back.
+    val freeTiles = remember(world, byTile) { world.filter { it.owned && !it.damaged }.map { it.tile }.toSet() - byTile.keys }
+    val routes = remember(freeTiles, walkers) {
+        walkers.mapIndexed { i, w -> w to com.islandrebirth.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31 + i) }
+            .filter { it.second.isNotEmpty() }
+    }
+    val walkLive by rememberInfiniteTransition(label = "walk").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Restart), label = "w",
+    )
+    val walkT = if (animate) walkLive else 0.2f
+
     Canvas(
         modifier
             .clipToBounds()
@@ -233,6 +246,15 @@ fun IsoIslandView(
     ) {
         drawSea(t, phase)
         if (scale == 0f) return@Canvas
+        // Where each walker is right now, filed under the tile it stands on (so buildings in
+        // front of it still cover it).
+        val walkersOn = HashMap<Tile, MutableList<Triple<WalkerSprite, Offset, Boolean>>>()
+        routes.forEachIndexed { i, (w, route) ->
+            val (fx, fy, right) = com.islandrebirth.app.domain.WalkerRules.position(route, walkT * 3f + i * 0.37f)
+            val ground = Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev + geo.w * 0.05f)
+            walkersOn.getOrPut(Tile(kotlin.math.round(fx).toInt(), kotlin.math.round(fy).toInt())) { mutableListOf() }
+                .add(Triple(w, ground, right))
+        }
         withTransform({
             translate(pan.x, pan.y)
             scale(scale, scale, pivot = Offset.Zero)
@@ -259,6 +281,11 @@ fun IsoIslandView(
                         val s = geo.w * 0.95f
                         // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
                         with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+                    }
+                    walkersOn[tile.tile]?.forEach { (w, ground, right) ->
+                        val step = ((t * 6f) % 1f) > 0.5f
+                        val bob = if (step) geo.w * 0.02f else 0f
+                        drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right)
                     }
                     if (local != null) drawWildfire(geo, tile, local, t)
                 } else {

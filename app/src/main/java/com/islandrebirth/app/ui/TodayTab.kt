@@ -63,7 +63,6 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     ) {
         item { ScreenHeader("今日", d?.today?.format(dayTitle), modifier = Modifier.bleed(Spacing.lg)) }
         if (d == null) return@LazyColumn
-        item(key = "cycle-break") { CycleBreakCard(vm) }
         item(key = "sleep") { SleepRewardCard(vm) }
         item(key = "newbie") { NewbieCard(vm) }
         item(key = "goal") { GoalCard(vm, d) }

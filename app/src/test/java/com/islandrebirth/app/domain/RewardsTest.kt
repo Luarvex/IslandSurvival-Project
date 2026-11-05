@@ -79,7 +79,7 @@ class RewardsTest {
         // About 9–11 coins per NT$ since 0.19.0 (0.16: 12–14, 0.15: 20, 0.10: 66).
         assertTrue(CoinShop.PACKS.all { it.total.toDouble() / it.priceTwd in 9.0..11.5 })
         assertEquals(listOf(40, 80, 160, 320, 590), CoinShop.PACKS.map { it.priceTwd })
-        assertEquals(listOf(40, 190, 390, 790, 1990, 3990), DiamondShop.PACKS.map { it.priceTwd })
+        assertEquals(listOf(30, 150, 290, 590, 1490, 2990), DiamondShop.PACKS.map { it.priceTwd }) // 0.32.0: about 25% cheaper
         assertEquals(50, EconomyRules.START_COINS)
     }
 
@@ -91,15 +91,15 @@ class RewardsTest {
             assertEquals(0, b.priceTwd % 5)
         }
         // Starter: 100 coins + 3 flags (360) + 2 small potions (120) + 3 rice balls (120) = 700 coins
-        // at NT$40 per 360 → NT$77.8, plus 10 diamonds at NT$40 per 60 → NT$6.7; × 0.8 = NT$67.6 → NT$70.
-        assertEquals(70, BundleShop.byId("bundle_starter")!!.priceTwd)
+        // at NT$40 per 360 → NT$77.8, plus 10 diamonds at NT$30 per 60 → NT$5; × 0.8 = NT$66.2 → NT$65.
+        assertEquals(65, BundleShop.byId("bundle_starter")!!.priceTwd)
     }
 
     @Test
     fun `ten bundles climb gradually in price`() {
         val prices = BundleShop.BUNDLES.map { it.priceTwd }
         assertEquals(10, prices.size)
-        assertEquals(listOf(40, 70, 110, 160, 250, 355, 435, 665, 830, 1240), prices)
+        assertEquals(listOf(40, 65, 110, 160, 250, 355, 430, 655, 710, 1160), prices) // 0.32.0: cheaper diamonds
         // Four of them now carry vacation tickets.
         assertEquals(4, BundleShop.BUNDLES.count { b -> b.items.any { it.first == ShopItem.VACATION_TICKET } })
         // Each step is a gentle rise: never more than 1.8× the one before.

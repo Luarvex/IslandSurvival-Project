@@ -67,6 +67,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val player by vm.player.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     var confirmImport by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportSave(uri)
     }
@@ -114,6 +115,32 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     selected = vm.palette.takeUnless { vm.dynamicColor && dynamicColorAvailable },
                     onSelect = vm::selectPalette,
                 )
+            }
+        }
+
+        item(key = "island") {
+            AppCard(Modifier.testTag("island-settings")) {
+                SectionTitle("我的島")
+                ListRow(
+                    title = vm.shownIslandName,
+                    supporting = "島的名字",
+                    glyph = Glyph.ISLAND,
+                    trailing = {
+                        TextButton(onClick = { renaming = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("rename-island")) { Text("改名") }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("故事回顧", style = MaterialTheme.typography.bodyLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    vm.unlockedStories().forEach { ch ->
+                        FilledTonalButton(
+                            onClick = { vm.replayStory(ch) },
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("story-${ch.name}"),
+                        ) { Text(ch.title) }
+                    }
+                }
+                HelpText("升到 Lv 10、25、50、75 和 100 時，島上會發生新的故事。")
             }
         }
 
@@ -304,6 +331,33 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+
+    if (renaming) {
+        var name by remember { mutableStateOf(vm.islandName) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("幫島改名") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= com.islandrebirth.app.domain.IslandName.MAX_LENGTH + 4) name = it },
+                    singleLine = true,
+                    placeholder = { Text(com.islandrebirth.app.domain.IslandName.DEFAULT) },
+                    label = { Text("最多 ${com.islandrebirth.app.domain.IslandName.MAX_LENGTH} 個字") },
+                    modifier = Modifier.testTag("rename-field"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { if (vm.renameIsland(name)) renaming = false },
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("rename-save"),
+                ) { Text("儲存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renaming = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+            },
+        )
     }
 
     if (confirmImport) {

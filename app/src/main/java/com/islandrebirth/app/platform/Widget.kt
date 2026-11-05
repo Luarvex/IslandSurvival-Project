@@ -51,6 +51,7 @@ object IslandWidget {
         val today = LocalDate.now()
         val p = withContext(Dispatchers.IO) { GameDatabase.get(context).dao().player()?.toDomain()?.rolledTo(today) }
         val views = RemoteViews(context.packageName, R.layout.widget_island)
+        views.setTextViewText(R.id.widget_title, UiPrefs(context).islandName.ifBlank { context.getString(R.string.app_name) })
         if (p != null) {
             val minutes = p.focusMinutesToday
             val goal = p.dailyGoalMinutes.coerceAtLeast(1)

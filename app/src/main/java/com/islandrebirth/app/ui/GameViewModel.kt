@@ -30,8 +30,6 @@ import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.FocusTag
-import com.islandrebirth.app.domain.FocusCycle
-import com.islandrebirth.app.domain.CycleRules
 import com.islandrebirth.app.platform.IslandWidget
 import com.islandrebirth.app.domain.SessionRecord
 import com.islandrebirth.app.domain.Progression
@@ -231,61 +229,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route = Route.Stats
     }
 
-    // ---- Focus cycles (番茄鐘) and evening reminder -------------------------------------
+    // ---- Evening reminder --------------------------------------------------------------
 
-    var cycleRounds by mutableStateOf(uiPrefs.cycleRounds); private set
-    var cycleBreak by mutableStateOf(uiPrefs.cycleBreak); private set
-    /** The cycle in progress (survives the app being closed). */
-    var cycle by mutableStateOf(uiPrefs.cycle); private set
     var eveningReminder by mutableStateOf(uiPrefs.eveningReminder); private set
     var eveningMinute by mutableStateOf(uiPrefs.eveningMinute); private set
-    private var foreground = false
-    private var breakJob: Job? = null
-
-    fun chooseCycleRounds(n: Int) {
-        uiPrefs.cycleRounds = n
-        cycleRounds = n
-    }
-
-    fun chooseCycleBreak(m: Int) {
-        uiPrefs.cycleBreak = m
-        cycleBreak = m
-    }
-
-    private fun saveCycle(c: FocusCycle?) {
-        uiPrefs.cycle = c
-        cycle = c
-    }
-
-    /** Stops the cycle: no more rounds, no break reminder. */
-    fun endCycle() {
-        breakJob?.cancel()
-        Reminders.cancelBreakEnd(getApplication())
-        saveCycle(null)
-    }
-
-    /** Ends the break early (or after it) and starts the next round. */
-    fun startNextRound() {
-        val c = cycle ?: return
-        if (active != null) return
-        breakJob?.cancel()
-        Reminders.cancelBreakEnd(getApplication())
-        saveCycle(CycleRules.nextRoundStarted(c))
-        startFocus(c.minutes, fromCycle = true)
-    }
-
-    /** While the app is in front, the next round starts by itself when the break is over. */
-    private fun watchBreak() {
-        breakJob?.cancel()
-        val c = cycle ?: return
-        if (!c.onBreak) return
-        val left = c.breakLeftMs(System.currentTimeMillis())
-        if (left <= 0) return // over while away: the card offers the next round
-        breakJob = viewModelScope.launch {
-            delay(left)
-            if (foreground && cycle?.onBreak == true && active == null) startNextRound()
-        }
-    }
 
     fun updateEveningReminder(v: Boolean) {
         uiPrefs.eveningReminder = v
@@ -395,8 +342,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         val level = Progression.levelFor(p.xp)
         val streak = daily?.streak?.count ?: 0
-        val caption = "孤島求生・Lv $level" + if (streak > 0) "・連續 $streak 天" else ""
-        val text = "我在「孤島求生」用專注蓋出來的島：Lv $level" + if (streak > 0) "，已經連續 $streak 天" else ""
+        val caption = "$shownIslandName・Lv $level" + if (streak > 0) "・連續 $streak 天" else ""
+        val text = "我在「孤島求生」用專注蓋出來的「$shownIslandName」：Lv $level" + if (streak > 0) "，已經連續 $streak 天" else ""
         if (!com.islandrebirth.app.platform.IslandShare.share(getApplication(), map, caption, text)) {
             message = "分享失敗，請再試一次"
         }
@@ -433,6 +380,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         uiPrefs.tutorialDone = true
         tutorialStep = null
         tab = Tab.ISLAND
+    }
+
+    // ---- Island name -------------------------------------------------------------------
+
+    var islandName by mutableStateOf(uiPrefs.islandName); private set
+
+    /** The name to show: the player's, or a default before they pick one. */
+    val shownIslandName: String get() = islandName.ifBlank { com.islandrebirth.app.domain.IslandName.DEFAULT }
+
+    fun renameIsland(name: String): Boolean {
+        val clean = com.islandrebirth.app.domain.IslandName.clean(name) ?: run {
+            message = "名字要 1～${com.islandrebirth.app.domain.IslandName.MAX_LENGTH} 個字"
+            return false
+        }
+        uiPrefs.islandName = clean
+        islandName = clean
+        IslandWidget.updateAll(getApplication())
+        return true
     }
 
     /** Opened from the home-screen widget's 開始專注. */
@@ -612,8 +577,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The app went to the background: plan the island's reminders from the latest state. */
     fun onStop() {
-        foreground = false
-        breakJob?.cancel()
         IslandWidget.updateAll(getApplication())
         if (!ready) return
         viewModelScope.launch { if (active == null) Reminders.rescheduleHunger(getApplication()) else Reminders.cancelHunger(getApplication()) }
@@ -737,14 +700,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         tab = Tab.SHOP
     }
 
+    /** Paid purchases so far: decides the first-purchase discounts ([com.islandrebirth.app.domain.FirstPurchase]). */
+    var paidBefore by mutableStateOf(0); private set
+
+    /** What [base] costs this time, after the first-purchase discount. */
+    fun priceOf(base: Int): Int = com.islandrebirth.app.domain.FirstPurchase.price(base, paidBefore)
+
     /** The simulated payment was confirmed: grant the product right away (no charge in the test build). */
     fun confirmPurchase() = viewModelScope.launch {
         val p = pendingPurchase ?: return@launch
         val (id, price) = when (p) {
-            is Purchase.Pack -> p.pack.id to p.pack.priceTwd
-            is Purchase.Coins -> p.pack.id to p.pack.priceTwd
-            is Purchase.Bundled -> p.bundle.id to p.bundle.priceTwd
-            Purchase.Membership -> "membership_monthly" to Subscription.PRICE_TWD
+            is Purchase.Pack -> p.pack.id to priceOf(p.pack.priceTwd)
+            is Purchase.Coins -> p.pack.id to priceOf(p.pack.priceTwd)
+            is Purchase.Bundled -> p.bundle.id to priceOf(p.bundle.priceTwd)
+            Purchase.Membership -> "membership_monthly" to priceOf(Subscription.PRICE_TWD)
         }
         when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
@@ -817,8 +786,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun usageSettingsIntent() = usage.settingsIntent()
 
     fun onResume() {
-        foreground = true
-        watchBreak()
         Reminders.dismissHunger(getApplication())
         refreshPermissions()
         onboarded = uiPrefs.onboarded
@@ -851,8 +818,47 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         uiPrefs.onboarded = true
         onboarded = true
         refreshPermissions()
-        startTutorial()
+        // A brand-new island opens with the story (ending in naming it), then the tour.
+        val fresh = (player.value?.xp ?: 0) == 0 && com.islandrebirth.app.domain.StoryChapter.INTRO.name !in uiPrefs.storySeen
+        if (fresh) {
+            tutorialAfterStory = true
+            story = com.islandrebirth.app.domain.StoryChapter.INTRO
+        } else {
+            startTutorial()
+        }
     }
+
+    // ---- Story --------------------------------------------------------------------------
+
+    /** The chapter being shown (opening, a level chapter or the ending), or null. */
+    var story by mutableStateOf<com.islandrebirth.app.domain.StoryChapter?>(null); private set
+    private val storyQueue = ArrayDeque<com.islandrebirth.app.domain.StoryChapter>()
+    private var tutorialAfterStory = false
+
+    /** Level chapters reached by a settlement: shown once, after the level-up celebration. */
+    private fun queueStories(chapters: List<com.islandrebirth.app.domain.StoryChapter>) {
+        val seen = uiPrefs.storySeen
+        chapters.filter { it.name !in seen && it !in storyQueue && it != story }.forEach { storyQueue.addLast(it) }
+        if (story == null) story = storyQueue.removeFirstOrNull()
+    }
+
+    /** Watch a chapter again (settings). */
+    fun replayStory(chapter: com.islandrebirth.app.domain.StoryChapter) {
+        story = chapter
+    }
+
+    fun finishStory() {
+        story?.let { uiPrefs.storySeen = uiPrefs.storySeen + it.name }
+        story = storyQueue.removeFirstOrNull()
+        if (story == null && tutorialAfterStory) {
+            tutorialAfterStory = false
+            startTutorial()
+        }
+    }
+
+    /** Chapters this island has reached (for replaying from settings). */
+    fun unlockedStories(): List<com.islandrebirth.app.domain.StoryChapter> =
+        com.islandrebirth.app.domain.StoryChapter.unlocked(player.value?.let { Progression.levelFor(it.xp) } ?: 1)
 
     /** Picking a colour theme turns dynamic colour off, so the choice shows right away. */
     fun selectPalette(p: ThemePalette) {
@@ -969,6 +975,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         soundOn = uiPrefs.sound
         palette = ThemePalette.from(uiPrefs.palette)
         hungerReminder = uiPrefs.hungerReminder
+        islandName = uiPrefs.islandName
         eveningReminder = uiPrefs.eveningReminder
         eveningMinute = uiPrefs.eveningMinute
         Reminders.rescheduleEvening(getApplication())
@@ -1006,15 +1013,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (n != s) refresh()
     }
 
-    /** [fromCycle]: the next round of the current cycle; otherwise a new start (which may begin a cycle). */
-    fun startFocus(minutes: Int, fromCycle: Boolean = false) = viewModelScope.launch {
+    fun startFocus(minutes: Int) = viewModelScope.launch {
         sessionLock.withLock {
             if (repo.activeSession() != null) return@withLock
-            if (!fromCycle) {
-                breakJob?.cancel()
-                Reminders.cancelBreakEnd(getApplication())
-                saveCycle(CycleRules.start(cycleRounds, minutes, cycleBreak))
-            }
             val now = time.now()
             val s = FocusEngine.start(minutes, now)
             val id = repo.insertSession(s, focusTag)
@@ -1068,7 +1069,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val levelItems = repo.takeLevelUps().map { it.item }
         val levelUpUi = xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }?.copy(items = levelItems)
         val leveledUp = levelUpUi != null
-        if (levelUpUi != null) levelUp = levelUpUi
+        if (levelUpUi != null) {
+            levelUp = levelUpUi
+            queueStories(com.islandrebirth.app.domain.StoryChapter.reached(levelUpUi.from, levelUpUi.to))
+        }
         Sounds.play(
             when {
                 settled.disaster -> Sfx.FIRE
@@ -1085,15 +1089,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         FocusNotifications.cancelCompletion(getApplication())
         publish(null)
         Reminders.rescheduleHunger(getApplication())
-        cycle?.let { c ->
-            val completed = status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED
-            val next = CycleRules.afterSession(c, completed, System.currentTimeMillis())
-            saveCycle(next)
-            if (next != null) {
-                Reminders.scheduleBreakEnd(getApplication(), next.breakUntilMs)
-                watchBreak()
-            }
-        }
         IslandWidget.updateAll(getApplication())
         loadDaily() // before showing the result, so "today's progress" is already up to date
         if (showResult) route = Route.Result(s.id)
@@ -1451,6 +1446,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadDaily() {
         bundlesBought = BundleShop.BUNDLES.associate { it.id to repo.bundlesBought(it) }
+        paidBefore = repo.paidPurchases()
         val today = LocalDate.now()
         val before = repo.currentPlayer() ?: return
         val roll = StreakRules.rollover(before.streak, today)

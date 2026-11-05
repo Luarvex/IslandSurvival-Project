@@ -309,6 +309,16 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()
 
+    /** The island's name, chosen by the player ("" = not named yet). */
+    var islandName: String
+        get() = prefs.getString("island_name", "") ?: ""
+        set(v) = prefs.edit().putString("island_name", v).apply()
+
+    /** Story chapters already shown ([com.islandrebirth.app.domain.StoryChapter] names). */
+    var storySeen: Set<String>
+        get() = prefs.getStringSet("story_seen", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("story_seen", v).apply()
+
     /** The tag picked for the next focus session ([com.islandrebirth.app.domain.FocusTag] name); "" = none. */
     var focusTag: String
         get() = prefs.getString("focus_tag", "") ?: ""
@@ -324,23 +334,6 @@ class UiPrefs(context: Context) {
         get() = prefs.getInt("evening_minute", com.islandrebirth.app.domain.EveningReminder.DEFAULT_MINUTE)
         set(v) = prefs.edit().putInt("evening_minute", v).apply()
 
-    /** Focus cycle settings for the next start: rounds (1 = off) and break minutes. */
-    var cycleRounds: Int
-        get() = prefs.getInt("cycle_rounds", 1)
-        set(v) = prefs.edit().putInt("cycle_rounds", v).apply()
-    var cycleBreak: Int
-        get() = prefs.getInt("cycle_break", com.islandrebirth.app.domain.CycleRules.DEFAULT_BREAK)
-        set(v) = prefs.edit().putInt("cycle_break", v).apply()
-
-    /** The cycle in progress ("rounds,minutes,break,done,breakUntilMs"), or null. */
-    var cycle: com.islandrebirth.app.domain.FocusCycle?
-        get() = prefs.getString("cycle_state", null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 5 }?.let {
-            com.islandrebirth.app.domain.FocusCycle(it[0].toInt(), it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4])
-        }
-        set(c) = prefs.edit().apply {
-            if (c == null) remove("cycle_state")
-            else putString("cycle_state", "${c.rounds},${c.minutes},${c.breakMinutes},${c.done},${c.breakUntilMs}")
-        }.apply()
 
     /** Hunger reminders (島嶼提醒 channel); on by default. */
     var hungerReminder: Boolean

@@ -128,6 +128,14 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             fire = vm.pendingFire,
             phase = phase,
             onFireDone = { vm.pendingFire = null },
+            walkers = remember(owned.size, vm.village.islanders) {
+                buildList {
+                    if (com.islandrebirth.app.domain.WalkerRules.islandersOut(owned.size)) {
+                        vm.village.islanders.forEach { add(islanderWalker(it.who)) }
+                    }
+                    com.islandrebirth.app.domain.WalkerRules.critters(owned.size).forEach { add(critterWalker(it)) }
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
@@ -165,6 +173,14 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(
+                            vm.shownIslandName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("island-name"),
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BadgeIcon(Badge.STAR, contentDescription = null, size = IconSize.sm)
                             Spacer(Modifier.width(Spacing.xs))

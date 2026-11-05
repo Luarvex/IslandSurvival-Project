@@ -52,3 +52,16 @@ class StoreTest {
         assertTrue(Subscription.PERKS.size >= 10)
     }
 }
+
+class FirstPurchaseTest {
+    @org.junit.Test
+    fun `the first purchase is 25 percent off, the second 20 percent, then full price`() {
+        org.junit.Assert.assertEquals(225, FirstPurchase.price(300, 0))
+        org.junit.Assert.assertEquals(240, FirstPurchase.price(300, 1))
+        org.junit.Assert.assertEquals(300, FirstPurchase.price(300, 2))
+        org.junit.Assert.assertEquals(300, FirstPurchase.price(300, 9))
+        org.junit.Assert.assertEquals(23, FirstPurchase.price(30, 0)) // 22.5 rounds up
+        org.junit.Assert.assertEquals("首購 75 折", FirstPurchase.label(0))
+        org.junit.Assert.assertNull(FirstPurchase.label(2))
+    }
+}

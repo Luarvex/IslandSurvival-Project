@@ -475,6 +475,10 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
         org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))
 
+        // The opening story comes first; skipping it goes on to the tour.
+        waitTag("story")
+        shot("0a_story")
+        rule.onNodeWithTag("story-skip").performClick()
         // Then the first-time tour walks through the pages.
         waitTag("tutorial")
         waitText("這是你的島")
@@ -539,5 +543,26 @@ class TabletPortraitScreensTest : FlowTestBase("tabletp_") {
         tab("shop")
         waitTag("shop-grid")
         shot("8_shop")
+    }
+
+    @Test
+    fun theOpeningStoryEndsByNamingTheIsland() {
+        waitTag("onboarding")
+        rule.onNodeWithTag("onboarding-done").performClick()
+        waitTag("story")
+        // Tap through the pages (a tap first finishes the typing, the next turns the page).
+        repeat(16) {
+            if (rule.onAllNodesWithTag("story-name").fetchSemanticsNodes().isNotEmpty()) return@repeat
+            rule.onNodeWithTag("story").performClick()
+            rule.mainClock.advanceTimeBy(200)
+        }
+        waitTag("story-name")
+        shot("0c_story_name")
+        rule.onNodeWithTag("story-name").performTextReplacement("測試島")
+        rule.onNodeWithTag("story-name-done").performClick()
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
+        rule.waitUntil(5_000) { prefs.getString("island_name", "") == "測試島" }
+        waitTag("tutorial") // the tour follows the story
+        waitText("測試島")
     }
 }

@@ -32,7 +32,6 @@ import kotlinx.coroutines.withContext
  *   session or a meal in between silences them. Paused while a focus session runs.
  * - evening (off by default): at the chosen time, "today you're N minutes short", only when the
  *   daily goal isn't reached and it isn't a vacation day.
- * - break end: a focus cycle's break is over.
  *
  * Alarms are inexact (no exact-alarm permission); a few minutes late is fine.
  */
@@ -44,11 +43,8 @@ object Reminders {
     private const val RC_HUNGER_FULL = 2101
     private const val RC_HUNGER_DANGER = 2102
     internal const val ACTION_EVENING = "com.islandrebirth.app.reminder.EVENING"
-    internal const val ACTION_BREAK_END = "com.islandrebirth.app.reminder.BREAK_END"
     private const val NOTIFICATION_EVENING = 1102
-    private const val NOTIFICATION_BREAK = 1103
     private const val RC_EVENING = 2103
-    private const val RC_BREAK = 2104
 
     /** The second hunger reminder comes this long before HP would run out. */
     const val DANGER_LEAD_MS = 30 * 60_000L
@@ -58,7 +54,7 @@ object Reminders {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "島嶼提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "島嶼挨餓、晚間目標、番茄鐘休息結束的提醒；可以在設定裡關掉"
+                description = "島嶼挨餓、晚間目標的提醒；可以在設定裡關掉"
             },
         )
     }
@@ -113,16 +109,6 @@ object Reminders {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, EveningReminder.nextAt(nowMs, prefs.eveningMinute, ZoneId.systemDefault()), pi)
     }
 
-    fun scheduleBreakEnd(context: Context, atMs: Long) {
-        context.getSystemService(AlarmManager::class.java)
-            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending(context, ACTION_BREAK_END, RC_BREAK))
-    }
-
-    fun cancelBreakEnd(context: Context) {
-        context.getSystemService(AlarmManager::class.java).cancel(pending(context, ACTION_BREAK_END, RC_BREAK))
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_BREAK)
-    }
-
     private suspend fun onEvening(context: Context, nowMs: Long) {
         val zone = ZoneId.systemDefault()
         val today = EveningReminder.dayOf(nowMs, zone)
@@ -141,11 +127,6 @@ object Reminders {
         when (action) {
             ACTION_EVENING -> {
                 if (UiPrefs(context).eveningReminder) onEvening(context, now)
-                return
-            }
-            ACTION_BREAK_END -> {
-                val c = UiPrefs(context).cycle
-                if (c != null && c.onBreak) show(context, "休息結束", "回到島上開始第 ${c.nextRound} 輪專注", NOTIFICATION_BREAK)
                 return
             }
         }
@@ -195,8 +176,6 @@ class ReminderReceiver : BroadcastReceiver() {
                     Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                         Reminders.rescheduleHunger(app)
                         Reminders.rescheduleEvening(app)
-                        UiPrefs(app).cycle?.takeIf { it.onBreak && it.breakUntilMs > System.currentTimeMillis() }
-                            ?.let { Reminders.scheduleBreakEnd(app, it.breakUntilMs) }
                         IslandWidget.updateAll(app)
                     }
                     else -> Reminders.onAlarm(app, intent?.action)

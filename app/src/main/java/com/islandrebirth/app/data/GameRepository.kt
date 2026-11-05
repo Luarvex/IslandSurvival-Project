@@ -215,6 +215,10 @@ class GameRepository(private val db: GameDatabase) {
         settled
     }
 
+    /** Real-money purchases made so far (each grants under one `purchase:<token>` key). */
+    suspend fun paidPurchases(): Int =
+        dao.ledgerKeysWithPrefix("purchase:").count { ':' !in it.removePrefix("purchase:") }
+
     /** Level-ups from settlements not yet celebrated on screen. */
     @Volatile private var pendingLevelUps: List<LevelUpGift> = emptyList()
 

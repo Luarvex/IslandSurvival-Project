@@ -527,7 +527,8 @@ private fun DiamondsSection(vm: GameViewModel) {
                     BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 32.dp)
                     Spacer(Modifier.width(Spacing.md))
                     Text(
-                        "免費鑽石：每週一完成專注挖礦坑，就有機會挖到。",
+                        (com.islandrebirth.app.domain.FirstPurchase.label(vm.paidBefore)?.let { "$it：所有付費商品都打折（第一次 75 折、第二次 8 折）。" } ?: "") +
+                            "免費鑽石：每週一完成專注挖礦坑，就有機會挖到。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
@@ -538,23 +539,23 @@ private fun DiamondsSection(vm: GameViewModel) {
         // Laid out like the diamond and coin packs: a grid of cards, cheapest first.
         items(BundleShop.BUNDLES, key = { it.id }) { bundle ->
             val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
-            BundleCard(bundle, soldOut) { vm.detailBundle = bundle }
+            BundleCard(bundle, soldOut, vm.paidBefore) { vm.detailBundle = bundle }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石", Modifier.padding(top = Spacing.md)) }
-        items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack) { vm.requestPurchase(Purchase.Pack(pack)) } }
+        items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.paidBefore) { vm.requestPurchase(Purchase.Pack(pack)) } }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = Spacing.md)) {
                 SectionTitle("金幣")
             }
         }
-        items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack) { vm.requestPurchase(Purchase.Coins(pack)) } }
+        items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack, vm.paidBefore) { vm.requestPurchase(Purchase.Coins(pack)) } }
     }
 }
 
 /** A bundle card in the shop grid: tag, gift icon and name, what's inside, price button. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BundleCard(bundle: Bundle, soldOut: Boolean, modifier: Modifier = Modifier, onBuy: () -> Unit) {
+private fun BundleCard(bundle: Bundle, soldOut: Boolean, paidBefore: Int, modifier: Modifier = Modifier, onBuy: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val lines = bundleLines(bundle)
     Surface(
@@ -599,7 +600,7 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, modifier: Modifier = Mo
                 onClick = onBuy,
                 enabled = !soldOut,
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${bundle.id}"),
-            ) { Text(if (soldOut) "已購買" else "NT\$${bundle.priceTwd}") }
+            ) { if (soldOut) Text("已購買") else PriceText(bundle.priceTwd, paidBefore) }
         }
     }
 }
@@ -657,7 +658,7 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("價格", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        Text("NT\$${bundle.priceTwd}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        PriceText(bundle.priceTwd, vm.paidBefore, big = true)
                     }
                     Button(
                         onClick = {
@@ -691,7 +692,7 @@ fun bundleLines(bundle: Bundle): List<BundleLine> = buildList {
 }
 
 @Composable
-private fun CoinPackCard(pack: CoinPack, onBuy: () -> Unit) {
+private fun CoinPackCard(pack: CoinPack, paidBefore: Int, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
@@ -704,14 +705,14 @@ private fun CoinPackCard(pack: CoinPack, onBuy: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                Text("NT\$${pack.priceTwd}")
+                PriceText(pack.priceTwd, paidBefore)
             }
         }
     }
 }
 
 @Composable
-private fun PackCard(pack: DiamondPack, onBuy: () -> Unit) {
+private fun PackCard(pack: DiamondPack, paidBefore: Int, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
@@ -721,7 +722,7 @@ private fun PackCard(pack: DiamondPack, onBuy: () -> Unit) {
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(if (pack.bonus > 0) "${pack.diamonds} + 加贈 ${pack.bonus}" else "鑽石", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                Text("NT\$${pack.priceTwd}")
+                PriceText(pack.priceTwd, paidBefore)
             }
         }
     }
@@ -742,7 +743,12 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                 Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     BadgeIcon(Badge.CROWN, contentDescription = null, size = 56.dp)
                     Text("島主月卡", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("NT\$${Subscription.PRICE_TWD} / 30 天", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(
+                        "NT\$${vm.priceOf(Subscription.PRICE_TWD)} / 30 天" +
+                            (com.islandrebirth.app.domain.FirstPurchase.label(vm.paidBefore)?.let { "（$it，原價 NT\$${Subscription.PRICE_TWD}）" } ?: ""),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                     if (active) {
                         Text("會員有效至 ${formatDate(p.subscriptionUntilMs)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
@@ -770,5 +776,26 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                 }
             }
         }
+    }
+}
+
+/** A price after the first-purchase discount, with the full price struck through when discounted. */
+@Composable
+private fun PriceText(base: Int, paidBefore: Int, big: Boolean = false) {
+    val price = com.islandrebirth.app.domain.FirstPurchase.price(base, paidBefore)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        if (price != base) {
+            Text(
+                "NT\$$base",
+                style = if (big) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f),
+            )
+        }
+        Text(
+            "NT\$$price",
+            style = if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelLarge,
+            fontWeight = if (big) FontWeight.Bold else null,
+        )
     }
 }

@@ -166,6 +166,8 @@ private fun AppRoot(vm: GameViewModel) {
         }
         StoreDialogs(vm)
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
+        // A story chapter waits until the level-up celebration is closed.
+        if (vm.levelUp == null) vm.story?.let { com.islandrebirth.app.ui.StoryOverlay(vm, it) }
         if (active == null && route == Route.Tabs) com.islandrebirth.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }

@@ -121,13 +121,6 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             color = if (paused) game.hpWarn else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() },
         )
-        vm.cycle?.let { c ->
-            Text(
-                "番茄鐘 第 ${c.nextRound} / ${c.rounds} 輪",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         ProgressRing(
             fraction = ringFraction,
             // The theme's main colour while running (not the success green), amber-orange when paused.
@@ -299,7 +292,6 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                 item { CircularProgressIndicator() }
                 return@LazyColumn
             }
-            item(key = "cycle-break") { CycleBreakCard(vm) }
             item(key = "rewards") {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     RewardTile(Badge.STAR, "經驗", signed(s.xpGained ?: 0), Modifier.weight(1f))

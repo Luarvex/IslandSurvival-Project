@@ -242,12 +242,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private var foreground = false
     private var breakJob: Job? = null
 
-    fun setCycleRounds(n: Int) {
+    fun chooseCycleRounds(n: Int) {
         uiPrefs.cycleRounds = n
         cycleRounds = n
     }
 
-    fun setCycleBreak(m: Int) {
+    fun chooseCycleBreak(m: Int) {
         uiPrefs.cycleBreak = m
         cycleBreak = m
     }

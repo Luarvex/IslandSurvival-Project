@@ -76,7 +76,7 @@ fun CycleSettingsCard(vm: GameViewModel) {
             CycleRules.ROUND_OPTIONS.forEach { n ->
                 ToggleButton(
                     checked = vm.cycleRounds == n,
-                    onCheckedChange = { vm.setCycleRounds(n) },
+                    onCheckedChange = { vm.chooseCycleRounds(n) },
                     modifier = Modifier.heightIn(min = TouchTarget).testTag("rounds-$n"),
                 ) { Text(if (n == 1) "不循環" else "$n 輪") }
             }
@@ -87,7 +87,7 @@ fun CycleSettingsCard(vm: GameViewModel) {
                 CycleRules.BREAK_OPTIONS.forEach { m ->
                     ToggleButton(
                         checked = vm.cycleBreak == m,
-                        onCheckedChange = { vm.setCycleBreak(m) },
+                        onCheckedChange = { vm.chooseCycleBreak(m) },
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("break-$m"),
                     ) { Text("$m 分") }
                 }

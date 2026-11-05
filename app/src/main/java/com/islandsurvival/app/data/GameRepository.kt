@@ -963,7 +963,27 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     suspend fun passPremium(month: YearMonth): Boolean =
-        dao.countLedgerKey("pass-member:$month") > 0 || dao.countLedgerReason("PASS_PREMIUM_$month") > 0
+        dao.countLedgerKey("pass-member:$month") > 0 || dao.countLedgerKey("pass-role:$month") > 0 ||
+            dao.countLedgerReason("PASS_PREMIUM_$month") > 0
+
+    /** Admin and Glory accounts get 豪華版 for every month they open the pass in. */
+    suspend fun markRolePass(month: YearMonth, nowMs: Long) {
+        dao.insertLedger(
+            LedgerEntity(currency = "PASS_PREMIUM", delta = 0, reason = "PASS_ROLE", sessionId = null,
+                idempotencyKey = "pass-role:$month", createdAtMs = nowMs),
+        )
+    }
+
+    /** Admins' "unlimited" resources: coins, diamonds, flags and every bag item topped up. */
+    suspend fun adminTopUp() = db.withTransaction {
+        val p = dao.player()!!.toDomain()
+        val a = com.islandsurvival.app.domain.AdminRules.AMOUNT
+        dao.updatePlayer(p.copy(coins = maxOf(p.coins, a), diamonds = maxOf(p.diamonds, a), flags = maxOf(p.flags, a)).toEntity())
+        ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.forEach { item ->
+            val missing = com.islandsurvival.app.domain.AdminRules.ITEMS - itemCount(item)
+            if (missing > 0) addItem(item, missing)
+        }
+    }
 
     /** Buys 豪華版 for [month] (one purchase token, once a month). */
     suspend fun grantPassPremium(month: YearMonth, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {

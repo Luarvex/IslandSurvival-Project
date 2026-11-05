@@ -6,7 +6,7 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.41.0`（versionCode 60）。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.42.0`（versionCode 61）。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | GitHub Releases 已發到 [v0.41.0]（v0.40.0 沒有單獨發布，內容併入 v0.41.0）(https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
 | 測試 | 2026-11-05 在 0.33.1 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功（`assembleStore` 在 0.33.0 驗過） |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |

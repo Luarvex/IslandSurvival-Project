@@ -589,6 +589,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             showLogin = cloudConfigured && !cloudStore.signedIn && !dev.skipLogin
             ready = true
             if (!showLogin) afterLogin()
+            refreshRoleAndNews()
             refresh()
             refreshDaily()
             // Hunger keeps rising while the app is open; check it every minute.
@@ -1164,6 +1165,47 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val googleReady: Boolean get() = com.islandsurvival.app.platform.CloudConfig.googleReady
     var cloudSignedIn by mutableStateOf(cloudStore.signedIn); private set
 
+    /** The account's 身份組 (DEFAULT when not signed in). */
+    var role by mutableStateOf(com.islandsurvival.app.domain.Role.from(cloudStore.role)); private set
+
+    /** Admins' announcements, newest first (the last ones read, so they show offline too). */
+    var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
+
+    /** Reads the role and the announcements from the server; offline keeps the saved ones. */
+    fun refreshRoleAndNews() = viewModelScope.launch {
+        if (!cloudConfigured) return@launch
+        runCatching { cloud.fetchAnnouncements() }.onSuccess {
+            cloudStore.announcements = it
+            announcements = com.islandsurvival.app.platform.CloudClient.parseAnnouncements(it)
+        }
+        if (cloudStore.signedIn) {
+            runCatching { cloud.fetchRole() }.onSuccess {
+                cloudStore.role = it
+                role = com.islandsurvival.app.domain.Role.from(it)
+            }
+        }
+        refreshDaily()
+    }
+
+    fun postAnnouncement(title: String, body: String, done: () -> Unit) {
+        com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
+            message = it
+            return
+        }
+        cloudTask {
+            cloud.postAnnouncement(title.trim(), body.trim())
+            message = "公告已發布"
+            done()
+            refreshRoleAndNews()
+        }
+    }
+
+    fun deleteAnnouncement(id: Long) = cloudTask {
+        cloud.deleteAnnouncement(id)
+        message = "公告已刪除"
+        refreshRoleAndNews()
+    }
+
     /** The 今日 page's bookmark tab. */
     var todaySection by mutableStateOf(TodaySection.OVERVIEW)
 
@@ -1241,12 +1283,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = cloudTask {
         cloud.signOut()
         cloudConflict = null
+        role = com.islandsurvival.app.domain.Role.DEFAULT
         message = "已登出，島嶼還留在這支手機上"
     }
 
     /** Right after signing in: upload, download, or ask, depending on both islands. */
     private suspend fun afterSignIn() {
         refreshCloudState()
+        refreshRoleAndNews()
         val save = cloud.fetchSave()
         when (com.islandsurvival.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save)) {
             com.islandsurvival.app.domain.FirstSync.UPLOAD -> upload(expected = save?.revision ?: 0)
@@ -1807,6 +1851,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshDaily() = viewModelScope.launch { loadDaily() }
 
     private suspend fun loadDaily() {
+        if (role.unlimited) repo.adminTopUp()
         bundlesBought = BundleShop.BUNDLES.associate { it.id to repo.bundlesBought(it) }
         paidBefore = repo.paidPurchases()
         val today = LocalDate.now()
@@ -1854,6 +1899,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadPass(today: LocalDate) {
         val month = MonthlyPass.season(today)
         if (subscribed()) repo.markMemberPass(month, System.currentTimeMillis())
+        if (role.freePremiumPass) repo.markRolePass(month, System.currentTimeMillis())
         val week = repo.weekDigest(today)
         val weekClaimed = repo.weeklyClaimed(today)
         pass = PassUi(

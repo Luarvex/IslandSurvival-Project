@@ -713,4 +713,23 @@ class GameRepositoryTest {
         repo.subscribe("tok-member", t0.wallMs)
         assertTrue(repo.passPremium(month))
     }
+
+    @Test
+    fun `admins are topped up and admin or glory accounts get the premium pass`() = runBlocking {
+        repo.adminTopUp()
+        val p = repo.player.first()
+        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.coins)
+        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.diamonds)
+        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.flags)
+        assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
+        // Topping up again changes nothing (it only fills what was spent).
+        repo.adminTopUp()
+        assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
+
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
+        assertFalse(repo.passPremium(month))
+        repo.markRolePass(month, t0.wallMs)
+        assertTrue(repo.passPremium(month))
+        assertFalse(repo.passPremium(month.plusMonths(1)))
+    }
 }

@@ -34,6 +34,7 @@ object AccountRules {
             "weak_password" in e || "password should be at least" in e -> "密碼至少要 $MIN_PASSWORD 個字"
             "email_not_confirmed" in e -> "帳號還沒啟用：請到 Supabase 關掉 Confirm email"
             "provider_disabled" in e || "provider is not enabled" in e -> "這種登入方式還沒在伺服器開啟"
+            "row-level security" in e || "permission denied" in e -> "沒有權限做這件事"
             "over_request_rate_limit" in e || "rate limit" in e -> "嘗試太多次了，等一下再試"
             "save_conflict" in e -> "雲端有另一支手機存的島"
             "save_too_large" in e -> "存檔太大，上傳不了"

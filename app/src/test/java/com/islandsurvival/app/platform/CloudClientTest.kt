@@ -27,4 +27,16 @@ class CloudClientTest {
         // CI builds carry no project settings, so the app must work without them.
         if (CloudConfig.url.isBlank()) assertFalse(CloudConfig.configured)
     }
+
+    @Test
+    fun `announcements parse from the server's rows`() {
+        val list = CloudClient.parseAnnouncements(
+            """[{"id":7,"title":"維護公告","body":"今晚更新","created_at":"2026-11-05T13:00:00+00:00"},{"id":6,"title":"歡迎","body":"hi","created_at":"2026-11-01T00:00:00+00:00"}]""",
+        )
+        assertEquals(listOf(7L, 6L), list.map { it.id })
+        assertEquals("維護公告", list[0].title)
+        assertEquals("2026-11-05", list[0].date)
+        assertEquals(emptyList<Any>(), CloudClient.parseAnnouncements(null))
+        assertEquals(emptyList<Any>(), CloudClient.parseAnnouncements("not json"))
+    }
 }

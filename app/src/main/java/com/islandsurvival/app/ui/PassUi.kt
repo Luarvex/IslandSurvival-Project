@@ -82,7 +82,11 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
                 BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
-                    if (vm.subscribed()) "豪華版已開通（島主月卡）" else "豪華版已開通",
+                    when {
+                        vm.role.freePremiumPass -> "豪華版已開通（${vm.role.label} 每月贈送）"
+                        vm.subscribed() -> "豪華版已開通（島主月卡）"
+                        else -> "豪華版已開通"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.testTag("pass-premium-on"),
                 )

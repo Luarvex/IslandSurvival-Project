@@ -61,6 +61,17 @@ class CloudStore(context: Context) {
 
     val signedIn: Boolean get() = refreshToken != null && userId != null
 
+    /** The account's role (身份組) as last read from the server; kept so it works offline. */
+    var role: String?
+        get() = prefs.getString("role", null)
+        set(v) = prefs.edit().putString("role", v).apply()
+
+    /** The last announcements read (JSON array), shown offline too; kept across sign-outs. */
+    private val shared = context.applicationContext.getSharedPreferences("announcements", Context.MODE_PRIVATE)
+    var announcements: String?
+        get() = shared.getString("list", null)
+        set(v) = shared.edit().putString("list", v).apply()
+
     /** What to call the account on screen: the username, or the Google address. */
     val label: String? get() = AccountRules.usernameOf(email) ?: email
 
@@ -179,6 +190,28 @@ class CloudClient(private val store: CloudStore) {
         return rpc("save_game", body, auth = true).trim().toLong()
     }
 
+    // ---- Roles and announcements ------------------------------------------------------
+
+    /** The signed-in account's role key ("admin", "glory", "default"). */
+    suspend fun fetchRole(): String {
+        val uid = store.userId ?: throw CloudException("not_signed_in")
+        val rows = JSONArray(call("GET", "/rest/v1/profiles?select=role&id=eq.$uid", null, auth = true))
+        return if (rows.length() == 0) "default" else rows.getJSONObject(0).optString("role", "default")
+    }
+
+    /** The latest announcements, newest first, as a JSON array (readable without signing in). */
+    suspend fun fetchAnnouncements(): String =
+        call("GET", "/rest/v1/announcements?select=id,title,body,created_at&order=created_at.desc&limit=20", null, auth = store.signedIn)
+
+    /** Admins only (the server checks). */
+    suspend fun postAnnouncement(title: String, body: String) {
+        call("POST", "/rest/v1/announcements", JSONObject().put("title", title).put("body", body).toString(), auth = true)
+    }
+
+    suspend fun deleteAnnouncement(id: Long) {
+        call("DELETE", "/rest/v1/announcements?id=eq.$id", null, auth = true)
+    }
+
     // ---- HTTP -----------------------------------------------------------------------
 
     private suspend fun rpc(name: String, body: JSONObject, auth: Boolean): String =
@@ -216,6 +249,20 @@ class CloudClient(private val store: CloudStore) {
     }
 
     companion object {
+        /** Announcements out of [fetchAnnouncements]' JSON. */
+        fun parseAnnouncements(json: String?): List<com.islandsurvival.app.domain.Announcement> {
+            val rows = runCatching { JSONArray(json ?: return emptyList()) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.Announcement(
+                    id = r.optLong("id"),
+                    title = r.optString("title"),
+                    body = r.optString("body"),
+                    createdAt = r.optString("created_at"),
+                )
+            }
+        }
+
         /** Supabase's error code or message out of an error body (Auth and PostgREST shapes). */
         fun errorCode(body: String, status: Int): String {
             val j = runCatching { JSONObject(body) }.getOrNull() ?: return "http_$status"

@@ -20,6 +20,7 @@ import com.islandrebirth.app.domain.AchievementRules
 import com.islandrebirth.app.domain.AchievementStats
 import com.islandrebirth.app.domain.HarvestRules
 import com.islandrebirth.app.domain.LevelRewards
+import com.islandrebirth.app.domain.LevelScale
 import com.islandrebirth.app.domain.LevelUpGift
 import com.islandrebirth.app.domain.Islander
 import com.islandrebirth.app.domain.AppealRules
@@ -770,7 +771,8 @@ class GameRepository(private val db: GameDatabase) {
             ItemKind.HEAL -> {
                 val max = HpRules.max(Progression.levelFor(p.xp))
                 if (p.hp >= max) return@withTransaction ItemCheck.HP_FULL
-                p.copy(hp = (p.hp + item.power).coerceAtMost(max))
+                // Healing grows with max HP, like everything else that moves HP (LevelScale).
+                p.copy(hp = (p.hp + LevelScale.hp(item.power, Progression.levelFor(p.xp))).coerceAtMost(max))
             }
             ItemKind.FOOD -> {
                 if (p.hunger.hunger <= 0) return@withTransaction ItemCheck.NOT_HUNGRY
@@ -790,7 +792,7 @@ class GameRepository(private val db: GameDatabase) {
             ItemKind.ELIXIR -> {
                 val max = HpRules.max(Progression.levelFor(p.xp))
                 if (p.hp >= max && p.hunger.hunger <= 0) return@withTransaction ItemCheck.NOTHING_TO_DO
-                p.copy(hp = (p.hp + item.power).coerceAtMost(max), hunger = HungerRules.eat(p.hunger, item.power))
+                p.copy(hp = (p.hp + LevelScale.hp(item.power, Progression.levelFor(p.xp))).coerceAtMost(max), hunger = HungerRules.eat(p.hunger, item.power))
             }
             else -> return@withTransaction ItemCheck.NOT_USABLE
         }

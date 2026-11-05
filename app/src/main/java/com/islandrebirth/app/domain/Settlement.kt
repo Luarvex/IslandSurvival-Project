@@ -256,8 +256,9 @@ object Settlement {
             val goal = p.dailyGoalMinutes
             val r = DailyRules.focusReward(before, minutes, goal)
             // Completed sessions earn the length bonus: the longer the session, the more per minute.
-            xp += if (completed) FocusRewards.boosted(r.xp, minutes) else r.xp
-            coins += if (completed) FocusRewards.boosted(r.coins, minutes) else r.coins
+            // ... and the island's level scales both (LevelScale).
+            xp += LevelScale.xp(if (completed) FocusRewards.boosted(r.xp, minutes) else r.xp, levelBefore)
+            coins += LevelScale.coins(if (completed) FocusRewards.boosted(r.coins, minutes) else r.coins, levelBefore)
             if (r.farOver) {
                 notes += "今天已經專注很久了，獎勵會變少。好好休息，明天再來收成！"
             } else if (r.overGoal) {
@@ -276,12 +277,12 @@ object Settlement {
             FocusStatus.COMPLETED -> {
                 focusTime(effectiveMinutes)
                 if (p.lastDailyBonusDate != today) {
-                    val bonus = R.HP_DAILY_FIRST_COMPLETION + if (subscribed) Subscription.EXTRA_DAILY_HP else 0
+                    val bonus = LevelScale.hp(R.HP_DAILY_FIRST_COMPLETION + if (subscribed) Subscription.EXTRA_DAILY_HP else 0, levelBefore)
                     hp += bonus
                     p = p.copy(lastDailyBonusDate = today)
                     notes += "今日首次完成：HP +$bonus（HP 上限 $maxHp）"
                 }
-                var heal = HpRules.completionHeal(effectiveMinutes, p.hp, maxHp)
+                var heal = LevelScale.hp(HpRules.completionHeal(effectiveMinutes, p.hp, maxHp), levelBefore)
                 if (phase == DayPhase.LATE_NIGHT && heal > 0) {
                     heal = heal * 3 / 2
                     notes += "${phase.effect}"
@@ -312,14 +313,14 @@ object Settlement {
             }
 
             FocusStatus.ABANDONED -> {
-                xp = effectiveMinutes
+                xp = LevelScale.xp(effectiveMinutes, levelBefore)
                 val remaining = FocusRewards.remainingMinutes(activeMs, session.targetMs)
                 val sealedApp = FocusRules.sealedAppLabel(session)
                 val grit = p.buff(BuffType.GRIT_BADGE, nowMs)
                 val guard = sealedApp != null && p.buff(BuffType.GUARD_SHIELD, nowMs)
                 val soften = grit || guard
-                val hpCost = FocusRewards.abandonHp(remaining).let { if (soften) it / 2 else it }
-                val coinCost = FocusRewards.abandonCoins(remaining).let { if (soften) it / 2 else it }.coerceAtMost(p.coins)
+                val hpCost = LevelScale.hp(FocusRewards.abandonHp(remaining), levelBefore).let { if (soften) it / 2 else it }
+                val coinCost = LevelScale.coins(FocusRewards.abandonCoins(remaining), levelBefore).let { if (soften) it / 2 else it }.coerceAtMost(p.coins)
                 hp -= hpCost
                 coins -= coinCost
                 notes += if (sealedApp != null) {

@@ -379,3 +379,22 @@ class SettlementTest {
         settle(session(FocusStatus.RUNNING))
     }
 }
+
+class LevelScaleTest {
+    @org.junit.Test
+    fun `numbers grow with the level and stay put at Lv1`() {
+        org.junit.Assert.assertEquals(60, LevelScale.xp(60, 1))
+        org.junit.Assert.assertEquals(120, LevelScale.xp(60, 21))
+        org.junit.Assert.assertEquals(357, LevelScale.xp(60, 100)) // ×5.95
+        org.junit.Assert.assertEquals(91, LevelScale.coins(91, 1))
+        org.junit.Assert.assertEquals(182, LevelScale.coins(91, 51))
+        org.junit.Assert.assertEquals(15, LevelScale.hp(15, 1))
+        // HP moves keep their share of the bar: −15 of 50 at Lv1 is about −30% at any level.
+        for (lv in listOf(10, 50, 100)) {
+            val share = LevelScale.hp(15, lv).toDouble() / HpRules.max(lv)
+            org.junit.Assert.assertEquals(0.3, share, 0.01)
+        }
+        org.junit.Assert.assertEquals(10, HungerRules.starveHp(1))
+        org.junit.Assert.assertEquals(248, HungerRules.starveHp(100))
+    }
+}

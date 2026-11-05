@@ -62,7 +62,7 @@ object HungerRules {
         val ticks = starving / STARVE_INTERVAL_MS
         return HungerTick(
             HungerState(cap, nowMs, starving % STARVE_INTERVAL_MS),
-            (ticks * STARVE_HP).toInt(),
+            (ticks * starveHp(level)).toInt(),
         )
     }
 
@@ -76,6 +76,9 @@ object HungerRules {
         else s.copy(hunger = (s.hunger - focusedMinutes * FEED_PER_MINUTE).coerceAtLeast(0), starveCarryMs = 0)
 
     fun starving(s: HungerState, level: Int): Boolean = s.hunger >= max(level)
+
+    /** HP lost per starving tick: [STARVE_HP] at Lv1, scaled with max HP ([LevelScale]). */
+    fun starveHp(level: Int): Int = LevelScale.hp(STARVE_HP, level).coerceAtLeast(1)
 
     /**
      * When, if nothing changes from [nowMs] on, the island becomes starving ([HungerOutlook.fullAtMs])
@@ -98,7 +101,8 @@ object HungerRules {
             fullAt = maxOf(nowMs, start + (cap - st.hunger) * msPerPoint)
             carry = 0L
         }
-        val ticks = (hpNow + STARVE_HP - 1) / STARVE_HP
+        val tickHp = starveHp(level)
+        val ticks = (hpNow + tickHp - 1) / tickHp
         val zeroAt = if (hpNow <= 0) fullAt else maxOf(fullAt, fullAt + ticks * STARVE_INTERVAL_MS - carry)
         return HungerOutlook(fullAt, zeroAt)
     }

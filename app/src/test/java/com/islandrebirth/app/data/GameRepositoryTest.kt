@@ -315,13 +315,15 @@ class GameRepositoryTest {
     @Test
     fun `potions, food and fertilizer are bought with coins and used from the bag`() = runBlocking {
         val dao = db.dao()
-        dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 2_000, hp = 10)) // Lv7
+        dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 2_000, hp = 10)) // Lv6
         assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs))
         assertEquals(1_000 - 60, repo.player.first().coins)
         assertEquals(1, repo.items.first()[ShopItem.POTION_SMALL])
         assertEquals(ItemCheck.LOCKED, repo.buyItem(ShopItem.POTION_LARGE, t0.wallMs))
         assertEquals(ItemCheck.OK, repo.useItem(ShopItem.POTION_SMALL, t0.wallMs))
-        assertEquals(30, repo.player.first().hp)
+        // A small potion heals 20 at Lv1, scaled with max HP (2,000 XP is Lv6: 75/50 → 30).
+        val lv = com.islandrebirth.app.domain.Progression.levelFor(2_000)
+        assertEquals(10 + com.islandrebirth.app.domain.LevelScale.hp(20, lv), repo.player.first().hp)
         assertEquals(ItemCheck.NONE_OWNED, repo.useItem(ShopItem.POTION_SMALL, t0.wallMs))
 
         // Burn the island, then a small fertilizer restores a 3×3 square.
@@ -491,7 +493,9 @@ class GameRepositoryTest {
         // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
         val r1 = repo.applyHunger(t0.wallMs + 20 * hour + 20 * 60_000L)
         assertEquals(20, r1.hpLoss)
-        assertEquals(30, repo.player.first().hp)
+        // A small potion heals 20 at Lv1, scaled with max HP: 20 × 80/50 = 32 at Lv7.
+        assertEquals(10 + com.islandrebirth.app.domain.LevelScale.hp(20, 7), repo.player.first().hp)
+        assertEquals(42, repo.player.first().hp)
         assertTrue(r1.burned.isEmpty())
         val r2 = repo.applyHunger(t0.wallMs + 21 * hour)
         assertEquals(30, r2.hpLoss)

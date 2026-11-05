@@ -210,6 +210,18 @@ fun ProgressRing(
     modifier: Modifier = Modifier,
     stroke: Dp = 8.dp,
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    wavelength: Dp = 44.dp,
+    content: @Composable () -> Unit = {},
+) = ProgressRing({ fraction }, color, modifier, stroke, track, wavelength, content)
+
+/** Same ring, with the fraction read while drawing (no recomposition when it changes every frame). */
+@Composable
+fun ProgressRing(
+    fraction: () -> Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    stroke: Dp = 8.dp,
+    track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     /** Length of one ripple; long and shallow so the ring reads as a calm line, not a chain of beads. */
     wavelength: Dp = 44.dp,
     content: @Composable () -> Unit = {},
@@ -218,7 +230,7 @@ fun ProgressRing(
     Box(modifier, contentAlignment = Alignment.Center) {
         // Expressive wavy ring: the filled arc ripples, the track stays smooth.
         CircularWavyProgressIndicator(
-            progress = { fraction.coerceIn(0f, 1f) },
+            progress = { fraction().coerceIn(0f, 1f) },
             color = color,
             trackColor = track,
             stroke = Stroke(width = px, cap = StrokeCap.Round),

@@ -6,8 +6,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.30.0`（versionCode 44） |
-| 發布 | GitHub Releases 已發到 [v0.30.0](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
+| 版本 | `0.30.1`（versionCode 45） |
+| 發布 | GitHub Releases 已發到 [v0.30.1](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
 | 測試 | 2026-11-05 在 0.29.0 實測：211 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功 |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
 | 真機驗收 | **還沒做**。PLAN 第 13 節的真機清單全部未勾，封印守護、偵測、各廠牌背景存活都只在模擬器和 Robolectric 測過 |
@@ -105,6 +105,10 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - 使用者要求初始 HP 回到 50。`EconomyRules.HP_MAX_START`、`HP_START` 改回 50，每級 +2 保留（0.28.0 加的）。0.28.0 改 60 時連帶調整的測試期望值已改回。已經在玩、Lv1 HP 60 的島，下次結算會被壓回上限 50。
 - 升級動畫在 `ui/LevelUpOverlay.kt`，由 `GameViewModel.levelUp` 驅動（結算時用 `LevelUpUi.of(xpBefore, xpAfter)` 算出），蓋在 `AppRoot` 最上層。一次連升多級時，禮物是各級加總。音效沿用原本的 `Sfx.LEVEL_UP`。
 - Robolectric 只拍得到動畫結束的畫面，火花和彈簧效果要在真機上看。
+
+## 5.5 計時圈更新頻率（0.30.1）
+
+使用者回報專注計時圈約一秒才跳一次。`RunningScreen` 的邏輯計時是 500ms 一次（`vm.tick()`），圈以前直接用那個時間。現在圈另外用 `withInfiniteAnimationFrameMillis` 每一影格讀 `SystemClock.elapsedRealtime()`，從上次計時往後內插，並限制在 [0, remaining] 之間；進度在繪製階段才讀（`ProgressRing(fraction: () -> Float)`），不會每影格重組。用 `withInfiniteAnimationFrameMillis` 而不是 `withFrameMillis`，是為了讓 Compose 測試不會一直等它閒下來。
 
 ## 6. 文件裡已知過時的地方
 

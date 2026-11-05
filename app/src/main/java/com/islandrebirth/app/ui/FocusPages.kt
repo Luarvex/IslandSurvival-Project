@@ -59,6 +59,8 @@ import com.islandrebirth.app.domain.FocusRules
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.HpRules
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.runtime.mutableLongStateOf
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -89,6 +91,22 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
 
     val remaining = FocusEngine.remainingMs(session, now)
     val paused = session.status == FocusStatus.PAUSED
+
+    // The logic above ticks twice a second; the ring follows the display's frames instead, so it
+    // sweeps smoothly. It interpolates from the last tick and never runs ahead of the next one.
+    val reduced = LocalReducedMotion.current
+    var frameElapsed by remember { mutableLongStateOf(now.elapsedMs) }
+    LaunchedEffect(session.id, paused, reduced) {
+        if (paused || reduced) return@LaunchedEffect
+        while (true) {
+            withInfiniteAnimationFrameMillis { }
+            frameElapsed = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+    val ringFraction = {
+        val left = if (paused || reduced) remaining else (remaining - (frameElapsed - now.elapsedMs)).coerceIn(0L, remaining)
+        1f - left.toFloat() / session.targetMs
+    }
     val emergencyLeft = player?.emergencyLeft(LocalDate.now()) ?: 0
 
     Column(
@@ -111,7 +129,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             )
         }
         ProgressRing(
-            fraction = 1f - remaining.toFloat() / session.targetMs,
+            fraction = ringFraction,
             // The theme's main colour while running (not the success green), amber-orange when paused.
             color = if (paused) game.hpWarn else MaterialTheme.colorScheme.primary,
             stroke = 10.dp,

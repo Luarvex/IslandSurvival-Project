@@ -793,7 +793,7 @@ internal object MapCache {
     /**
      * The zoom the island is rasterised at for [scale]: the nearest step of √2, so zooming
      * re-draws it only now and then. Null when the island at that zoom would not fit in
-     * [maxSidePx] (or in about 8 M pixels): then the tiles on screen are drawn directly.
+     * [maxSidePx] (or in about 10 M pixels): then the tiles on screen are drawn directly.
      */
     fun resolution(scale: Float, worldW: Float, worldH: Float, maxSidePx: Int): Float? {
         if (scale <= 0f || worldW <= 0f || worldH <= 0f) return null
@@ -805,5 +805,6 @@ internal object MapCache {
     }
 
     private const val SQRT2 = 1.4142135f
-    private const val MAX_PIXELS = 8.4e6f
+    // About 40 MB of texture: a 31×31 island at the default zoom on a 1080-px phone (4060×2200) fits.
+    private const val MAX_PIXELS = 1.0e7f
 }

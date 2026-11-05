@@ -255,6 +255,14 @@ class TownSaveGenerator {
         ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().putBoolean("skip_login", true).commit()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag("island-map")).fetchSemanticsNodes().isNotEmpty() }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            scenario.onActivity { a ->
+                val v = a.window.decorView
+                val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+                v.draw(android.graphics.Canvas(bmp))
+                File(dir, "town-default.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
             repeat(3) {
                 runCatching { compose.onNodeWithContentDescription("縮小地圖").performClick() }
                 compose.mainClock.advanceTimeBy(400)

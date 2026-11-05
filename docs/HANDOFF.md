@@ -6,9 +6,9 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.44.0`（versionCode 63）。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.44.1`（versionCode 64）。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | GitHub Releases 已發到 [v0.41.0]（v0.40.0 沒有單獨發布，內容併入 v0.41.0）(https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
-| 測試 | 2026-11-05 在 0.33.1 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功（`assembleStore` 在 0.33.0 驗過） |
+| 測試 | 2026-11-05 在 0.44.1 實測：258 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過），`assembleRelease` 成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
@@ -113,6 +113,21 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 禮包定價 | `domain/Bundles.kt` 的 `BundlePricing`：內容物照商店價換成金幣價值，用第一個金幣方案換算新台幣，鑽石用第一個鑽石方案換算，相加後 × 0.8，再四捨五入到 5 元。金幣或鑽石方案一改價，禮包價格會自動跟著變。 |
 | 測試工具 | 「允許 1 分鐘專注」和「自由設定等級」從 0.24.0 起預設隱藏。在設定最下方的版本號上點 7 次就會出現。使用者曾以為功能不見了，再被問到時直接這樣回答。 |
 
+### 4.4b 地圖效能（0.43.0、0.44.1，`ui/IsoIsland.kt`）
+
+| 主題 | 說明 |
+| --- | --- |
+| 背景 | 使用者用 31×31、600 多個地板和建築的島（`docs/saves/` 的城鎮存檔）在 S870 手機上覺得卡。0.43.0（另一個 session）把像素圖改成只畫一次的小點陣圖，靜態部分錄進 `GraphicsLayer`；但那是指令清單，每一幀仍要重播上萬個繪製操作（地板花紋特別多），而且快取的 key 含縮放比例，雙指縮放時每一幀都整島重錄。 |
+| 0.44.1 的做法 | `staticLayer.compositingStrategy = Offscreen`，島被畫成一張貼圖，每一幀只貼一次。記錄時先 `scale(res)`，畫的時候再 `scale(1/res)`；`res` 由 `MapCache.resolution()` 取最接近縮放比例的 √2 次方，跨級才重錄。 |
+| 上限 | 貼圖每邊最多 4096 px（`isLowRamDevice` 的手機 2048 px），總共約 1000 萬像素（約 40 MB）。1080 px 寬的手機上，31×31 的島在預設縮放是 4060×2200，剛好放得下。超過上限（放大到很近、或更大的島）時改成直接畫，但只畫畫面上看得到的格子（`drawLand(visible = view)`）。燒島動畫期間也是直接畫加裁切。 |
+| 相機 | `camera.scale`／`pan` 只在 Canvas 的繪製階段讀；初次排版的 `camera.reset()` 移到 `LaunchedEffect(size)`。拖動和縮放不會讓地圖重新組合。 |
+| 怎麼驗 | Robolectric 量不到幀率。`MapCacheTest` 驗解析度與上限；`TownSaveGenerator` 會拍預設縮放（走快取）和縮到最小兩張圖，用來比對畫面沒有畫錯。真正順不順要在真機上看，還沒有使用者回報。 |
+| 還能再做 | 還卡的話，下一步是：低階手機降低動畫幀率（海浪、雲每兩幀畫一次）；拖動中暫停島民走動；或把海和天空也快取。 |
+
+### 4.4c 示範存檔（`docs/saves/`）
+
+`TownSaveGenerator`（測試原始碼，`TOWN_SAVE_OUT` 有設才執行）透過 `GameRepository` 開拓、購買、擺放，再用 `Backup.export` 匯出，所以存檔一定符合當下規則和資料庫版本。目前是 31×31、每 5 格一條街、每個 4×4 街區 3～5 棟的城鎮「晨光港」。使用者覺得 21×21 塞 600 棟太擠，改成現在這樣。規則或資料庫改了就重新產生一次。
+
 ### 4.5 App 內更新（0.33.0，`platform/Updater.kt`、`ui/UpdateCard.kt`）
 
 | 主題 | 說明 |
@@ -148,6 +163,8 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 帳號 | 先做 Google 和帳號密碼（0.34.0～0.36.0）；開啟 App 沒登入先到登入頁，登入後帳號已有島就問要用哪一份（0.36.0）。電話、Facebook 之後再說 |
 | 小火動畫、App 圖示 | 小火改成像素營火、火數隨 HP 變多；圖示重做（0.31.0，`tools/generate_icon.py`） |
 | 平板 | 要適配，截圖放 README（已做，0.29.0） |
+| 示範存檔 | Lv100、資源豐富、開拓成城鎮；要分散不要擠（`docs/saves/`） |
+| 地圖效能 | 大島要讓多數手機順暢（0.44.1，見 4.4b）；S870 上待使用者回報 |
 | App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版；每次打開 App 都要檢查（0.33.1） |
 
 ## 6. 還沒在真機上驗證的東西

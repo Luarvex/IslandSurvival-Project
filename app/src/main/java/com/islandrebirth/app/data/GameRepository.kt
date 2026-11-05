@@ -19,6 +19,7 @@ import com.islandrebirth.app.domain.Achievement
 import com.islandrebirth.app.domain.AchievementRules
 import com.islandrebirth.app.domain.AchievementStats
 import com.islandrebirth.app.domain.HarvestRules
+import com.islandrebirth.app.domain.LevelRewards
 import com.islandrebirth.app.domain.Islander
 import com.islandrebirth.app.domain.AppealRules
 import com.islandrebirth.app.domain.FocusTag
@@ -178,6 +179,16 @@ class GameRepository(private val db: GameDatabase) {
         val stalls = if (completed) stallCount() else 0
         val np = result.newPlayer
         dao.updatePlayer(np.copy(harvestCoins = HarvestRules.after(np.harvestCoins, if (completed) result.effectiveMinutes else 0, stalls)).toEntity())
+        // Level-up gifts, once per level ever.
+        val levelNotes = mutableListOf<String>()
+        for (level in LevelRewards.reached(player.xp, np.xp)) {
+            val coins = LevelRewards.coins(level)
+            val flags = LevelRewards.flags(level)
+            if (addCoins(coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
+                addFlags(flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
+                levelNotes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags"
+            }
+        }
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -192,7 +203,7 @@ class GameRepository(private val db: GameDatabase) {
             coinsGained = result.coins,
             hpDelta = result.hpDelta,
             disaster = result.disaster,
-            notes = result.notes.joinToString("\n"),
+            notes = (levelNotes + result.notes).joinToString("\n"),
         )
         dao.updateSession(settled)
         settled

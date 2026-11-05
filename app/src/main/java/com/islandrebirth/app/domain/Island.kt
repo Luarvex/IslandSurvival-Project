@@ -702,6 +702,18 @@ object IslandRules {
     fun allTiles(): List<Tile> = (START_MIN..START_MAX).flatMap { y -> (START_MIN..START_MAX).map { x -> Tile(x, y) } }
 }
 
+/** Gifts for reaching a level: coins every level, flags too (more on every fifth level). */
+object LevelRewards {
+    fun coins(level: Int): Int = 30 + 10 * level
+    fun flags(level: Int): Int = if (level % 5 == 0) 3 else 1
+
+    /** Levels newly reached going from [fromXp] to [toXp]. */
+    fun reached(fromXp: Int, toXp: Int): IntRange =
+        (Progression.levelFor(fromXp) + 1)..Progression.levelFor(toXp)
+
+    fun key(level: Int) = "levelup:$level"
+}
+
 object Progression {
     const val MAX_LEVEL = 100
     const val XP_BASE = 60

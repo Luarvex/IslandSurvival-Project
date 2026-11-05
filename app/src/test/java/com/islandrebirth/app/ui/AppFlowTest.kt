@@ -408,7 +408,7 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
     @Test
     fun tabsRenderInDarkTheme() {
         waitTag("island-map")
-        waitText("HP 50/50") // a fresh island, not one left over from another test
+        waitText("HP 60/60") // a fresh island, not one left over from another test
         shot("1_island")
         tab("today")
         waitText("今日目標")

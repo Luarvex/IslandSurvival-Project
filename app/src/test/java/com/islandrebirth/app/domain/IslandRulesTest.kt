@@ -190,3 +190,14 @@ class IslandRulesTest {
         assertTrue((1..30).zipWithNext().all { (a, b) -> Progression.xpToNext(b) > Progression.xpToNext(a) })
     }
 }
+
+class LevelRewardsTest {
+    @org.junit.Test
+    fun `each new level pays coins and flags, more flags every fifth level`() {
+        org.junit.Assert.assertEquals(50, LevelRewards.coins(2))
+        org.junit.Assert.assertEquals(1, LevelRewards.flags(2))
+        org.junit.Assert.assertEquals(3, LevelRewards.flags(5))
+        org.junit.Assert.assertEquals(2..3, LevelRewards.reached(0, Progression.xpForLevel(3)))
+        org.junit.Assert.assertTrue(LevelRewards.reached(100, 120).isEmpty())
+    }
+}

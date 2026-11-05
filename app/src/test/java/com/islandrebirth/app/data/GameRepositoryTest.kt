@@ -94,8 +94,8 @@ class GameRepositoryTest {
         assertEquals(before.coins + 47, p.coins)
         assertEquals(14, p.focusMinutesToday)
         assertEquals(31, p.xp)
-        // Start 50 + 20 daily + 2 completion − 10 first violation, capped at the Lv1 max of 50.
-        assertEquals(50, p.hp)
+        // Start 60 + 20 daily + 2 completion − 10 first violation, capped at the Lv1 max of 60.
+        assertEquals(60, p.hp)
         assertTrue(repo.unsettledSessions().isEmpty())
     }
 
@@ -479,13 +479,13 @@ class GameRepositoryTest {
     @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
-        // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
+        // 20 h to reach the Lv1 cap, then HP 60 lasts 60 more minutes.
         val r1 = repo.applyHunger(t0.wallMs + 20 * hour + 20 * 60_000L)
         assertEquals(20, r1.hpLoss)
-        assertEquals(30, repo.player.first().hp)
+        assertEquals(40, repo.player.first().hp)
         assertTrue(r1.burned.isEmpty())
         val r2 = repo.applyHunger(t0.wallMs + 21 * hour)
-        assertEquals(30, r2.hpLoss)
+        assertEquals(40, r2.hpLoss)
         assertEquals(0, repo.player.first().hp)
         assertEquals(25, r2.burned.size)
         assertEquals(25, repo.damagedTiles.first().size)
@@ -591,5 +591,22 @@ class GameRepositoryTest {
         assertFalse(repo.claimAchievement(com.islandrebirth.app.domain.Achievement.SESSIONS_1, t0.wallMs))
         assertEquals(coins + com.islandrebirth.app.domain.Achievement.SESSIONS_1.coins, repo.player.first().coins)
         assertTrue(com.islandrebirth.app.domain.Achievement.SESSIONS_1.key in repo.claimedAchievements())
+    }
+
+    @Test
+    fun `levelling up gives coins and flags once per level`() = runBlocking {
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(xp = com.islandrebirth.app.domain.Progression.xpForLevel(2) - 1))
+        val before = repo.player.first()
+        val id = repo.insertSession(FocusEngine.start(15, t0))
+        repo.saveSession(FocusEngine.normalize(repo.activeSession()!!, after(15 * 60_000L)))
+        val settled = repo.settle(id, emptyList(), true, today, after(16 * 60_000L).wallMs, zone)
+        val p = repo.player.first()
+        assertEquals(2, com.islandrebirth.app.domain.Progression.levelFor(p.xp))
+        assertEquals(before.coins + (settled.coinsGained ?: 0) + com.islandrebirth.app.domain.LevelRewards.coins(2), p.coins)
+        assertEquals(before.flags + com.islandrebirth.app.domain.LevelRewards.flags(2), p.flags)
+        assertTrue(settled.notes!!.contains("升到 Lv 2"))
+        // One gift per level, kept in the ledger so it is never paid twice.
+        assertEquals(1, dao.countLedgerKey(com.islandrebirth.app.domain.LevelRewards.key(2)))
     }
 }

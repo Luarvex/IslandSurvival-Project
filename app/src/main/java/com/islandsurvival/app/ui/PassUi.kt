@@ -68,8 +68,14 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
             color = MaterialTheme.colorScheme.primary,
         )
         HelpText(
-            "完成每日任務和本週目標可以拿到點數，點數滿了就升一階。每個月 1 號重新開始。",
+            "專注每 ${MonthlyPass.FOCUS_STEP_MINUTES} 分鐘 +${MonthlyPass.FOCUS_STEP_POINTS} 點（每天最多 ${MonthlyPass.FOCUS_DAILY_MAX} 點），" +
+                "完成每日任務和本週目標也有點數，點數滿了就升一階。每個月 1 號重新開始。",
             color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Text(
+            "今天專注得到 ${pass.focusToday} / ${MonthlyPass.FOCUS_DAILY_MAX} 點",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.testTag("pass-focus-today"),
         )
         if (pass.premium) {
             Row(verticalAlignment = Alignment.CenterVertically) {

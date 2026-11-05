@@ -645,11 +645,14 @@ class GameRepositoryTest {
         val morning = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         repeat(3) { completeSession(45, morning + it * 2 * hour) }
 
+        // Focus adds points as it settles: 135 minutes → 27 steps of 5 → 81.
+        assertEquals(81, repo.focusPassToday(today))
+        assertEquals(81, repo.passPoints(month))
         // Daily quests add points.
         val done = DailyQuests.forDate(today).filter { DailyQuests.progress(it, repo.dayDigest(today)).done }
         assertTrue(done.isNotEmpty())
         done.forEach { repo.claimQuest(it, today, morning + 8 * hour) }
-        assertEquals(done.size * com.islandsurvival.app.domain.MonthlyPass.QUEST_POINTS, repo.passPoints(month))
+        assertEquals(81 + done.size * com.islandsurvival.app.domain.MonthlyPass.QUEST_POINTS, repo.passPoints(month))
 
         // This week (from Monday 11/2) asks for three 45-minute sessions, among others.
         val goal = com.islandsurvival.app.domain.WeeklyGoal.LONG

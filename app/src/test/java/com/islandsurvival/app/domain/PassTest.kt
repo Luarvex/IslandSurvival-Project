@@ -21,6 +21,17 @@ class PassTest {
     }
 
     @Test
+    fun `focus earns 3 points per 5 minutes, at most 200 a day`() {
+        assertEquals(0, MonthlyPass.focusPoints(4))
+        assertEquals(3, MonthlyPass.focusPoints(5))
+        assertEquals(3, MonthlyPass.focusPoints(9))
+        assertEquals(36, MonthlyPass.focusPoints(60))
+        assertEquals(198, MonthlyPass.focusPoints(330))
+        assertEquals(200, MonthlyPass.focusPoints(335))
+        assertEquals(200, MonthlyPass.focusPoints(1_000))
+    }
+
+    @Test
     fun `a month of every quest and weekly goal reaches the last tier`() {
         val perDay = 3 * MonthlyPass.QUEST_POINTS + MonthlyPass.ALL_QUESTS_POINTS
         val perWeek = WeeklyGoals.PER_WEEK * WeeklyGoals.POINTS

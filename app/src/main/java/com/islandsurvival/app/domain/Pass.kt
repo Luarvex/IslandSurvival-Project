@@ -50,6 +50,15 @@ object MonthlyPass {
     const val PREMIUM_PRICE_TWD = 200
     const val PREMIUM_PRODUCT = "pass_premium"
 
+    /** Focus earns points too: 3 for every 5 minutes focused today, at most 200 a day. */
+    const val FOCUS_STEP_MINUTES = 5
+    const val FOCUS_STEP_POINTS = 3
+    const val FOCUS_DAILY_MAX = 200
+
+    /** Points today's [minutesToday] of focus are worth. */
+    fun focusPoints(minutesToday: Int): Int =
+        (minutesToday.coerceAtLeast(0) / FOCUS_STEP_MINUTES * FOCUS_STEP_POINTS).coerceAtMost(FOCUS_DAILY_MAX)
+
     /** Points for each daily quest, and for finishing all three. */
     const val QUEST_POINTS = 15
     const val ALL_QUESTS_POINTS = 30

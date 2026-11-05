@@ -189,7 +189,8 @@ class GameRepository(private val db: GameDatabase) {
         val np = result.newPlayer
         dao.updatePlayer(np.copy(harvestCoins = HarvestRules.after(np.harvestCoins, if (completed) result.effectiveMinutes else 0, stalls)).toEntity())
         // Level-up gifts, once per level ever.
-        val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs)
+        val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
+            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { "通行證點數 +$it" })
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -938,6 +939,17 @@ class GameRepository(private val db: GameDatabase) {
         ) != -1L
 
     suspend fun passPoints(month: YearMonth): Int = dao.ledgerSumWithPrefix("PASS", "pass-pt:$month:")
+
+    /** Pass points today's focus has earned so far ([MonthlyPass.focusPoints]). */
+    suspend fun focusPassToday(today: LocalDate): Int =
+        dao.ledgerSumWithPrefix("PASS", "pass-pt:${MonthlyPass.season(today)}:focus:$today:")
+
+    /** Tops today's focus points up to what [minutesToday] is worth. Returns the points added. */
+    private suspend fun awardFocusPass(today: LocalDate, minutesToday: Int, sessionId: Long, nowMs: Long): Int {
+        val add = MonthlyPass.focusPoints(minutesToday) - focusPassToday(today)
+        if (add <= 0) return 0
+        return if (addPassPoints(add, MonthlyPass.season(today), "focus:$today:$sessionId", nowMs)) add else 0
+    }
 
     /**
      * Members get 豪華版 for every month they are members in: the mark is written on subscribing

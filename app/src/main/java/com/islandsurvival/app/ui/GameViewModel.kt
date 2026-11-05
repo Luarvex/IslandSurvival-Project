@@ -170,6 +170,8 @@ data class PassUi(
     val daysLeft: Int,
     val goals: List<WeeklyGoalUi>,
     val daysToRefresh: Int,
+    /** Points from today's focus, out of [MonthlyPass.FOCUS_DAILY_MAX]. */
+    val focusToday: Int = 0,
 ) {
     val tier: Int get() = MonthlyPass.tier(points)
     val claimable: Int get() = (1..tier).count { it !in freeClaimed } + if (premium) (1..tier).count { it !in premiumClaimed } else 0
@@ -1865,6 +1867,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 WeeklyGoalUi(WeeklyGoals.progress(it, week), it.name in weekClaimed)
             },
             daysToRefresh = WeeklyGoals.daysToRefresh(today),
+            focusToday = repo.focusPassToday(today),
         )
     }
 

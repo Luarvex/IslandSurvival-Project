@@ -1243,17 +1243,91 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun signUpWithPassword(rawUsername: String, password: String) {
-        val username = com.islandsurvival.app.domain.AccountRules.cleanUsername(rawUsername)
+    fun signUpWithPassword(rawUsername: String, displayName: String, password: String, confirm: String, question: String?, answer: String) {
+        val rules = com.islandsurvival.app.domain.AccountRules
+        rules.signUpProblem(rawUsername, displayName, password, confirm, question, answer)?.let {
+            message = it
+            return
+        }
+        val username = rules.cleanUsername(rawUsername)!!
+        cloudTask {
+            val recoverySaved = cloud.signUp(username, password, displayName, question!!, answer)
+            message = if (recoverySaved) "註冊完成，已登入 $username" else "註冊完成，已登入 $username；安全提問沒存到，請到 設定 → 帳號 重新設定"
+            afterSignIn()
+            leaveLoginPage()
+        }
+    }
+
+    /** From 設定: open the sign-in page (sign in or register with a username). */
+    fun openLoginPage() {
+        showLogin = true
+    }
+
+    fun changePassword(current: String, new: String, confirm: String, done: () -> Unit) {
+        if (current.isEmpty()) {
+            message = "請輸入目前的密碼"
+            return
+        }
+        com.islandsurvival.app.domain.AccountRules.newPasswordProblem(new, confirm)?.let {
+            message = it
+            return
+        }
+        if (new == current) {
+            message = "新密碼不能和原本的一樣"
+            return
+        }
+        cloudTask {
+            cloud.changePassword(current, new)
+            message = "密碼已更改"
+            done()
+        }
+    }
+
+    fun setRecovery(question: String?, answer: String, done: () -> Unit) {
+        val rules = com.islandsurvival.app.domain.AccountRules
         when {
-            username == null -> message = "帳號要 3～20 個英文小寫、數字或底線"
-            !com.islandsurvival.app.domain.AccountRules.passwordOk(password) -> message = "密碼至少要 ${com.islandsurvival.app.domain.AccountRules.MIN_PASSWORD} 個字"
+            question == null -> message = "請選一個安全提問"
+            rules.normalizeAnswer(answer).length < rules.ANSWER_MIN -> message = "答案至少 ${rules.ANSWER_MIN} 個字"
             else -> cloudTask {
-                cloud.signUp(username, password)
-                message = "註冊完成，已登入 $username"
-                afterSignIn()
-                leaveLoginPage()
+                cloud.setRecovery(question, answer)
+                message = "安全提問已設定"
+                done()
             }
+        }
+    }
+
+    /** 忘記密碼, step 1: the account's security question (null until loaded). */
+    var recoveryQuestion by mutableStateOf<String?>(null); private set
+
+    fun loadRecoveryQuestion(rawUsername: String) {
+        val username = com.islandsurvival.app.domain.AccountRules.cleanUsername(rawUsername)
+        if (username == null) {
+            message = "帳號要是 ${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}"
+            return
+        }
+        cloudTask {
+            val q = cloud.recoveryQuestion(username)
+            if (q == null) message = com.islandsurvival.app.domain.AccountRules.message("no_recovery") else recoveryQuestion = q
+        }
+    }
+
+    fun clearRecovery() {
+        recoveryQuestion = null
+    }
+
+    /** 忘記密碼, step 2: the right answer sets the new password; then sign in with it. */
+    fun resetPassword(rawUsername: String, answer: String, new: String, confirm: String, done: () -> Unit) {
+        val rules = com.islandsurvival.app.domain.AccountRules
+        val username = rules.cleanUsername(rawUsername) ?: return
+        rules.newPasswordProblem(new, confirm)?.let {
+            message = it
+            return
+        }
+        cloudTask {
+            cloud.resetPassword(username, answer, new)
+            recoveryQuestion = null
+            message = "密碼已重設，請用新密碼登入"
+            done()
         }
     }
 

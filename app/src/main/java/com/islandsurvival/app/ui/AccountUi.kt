@@ -39,7 +39,8 @@ import java.util.Locale
 @Composable
 fun AccountCard(vm: GameViewModel) {
     val context = LocalContext.current
-    var passwordDialog by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
+    var recovery by remember { mutableStateOf(false) }
     AppCard(Modifier.testTag("account-settings")) {
         SectionTitle("帳號與雲端存檔") {
             if (vm.cloudBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -57,7 +58,7 @@ fun AccountCard(vm: GameViewModel) {
                     ) { Text("用 Google 登入") }
                 }
                 OutlinedButton(
-                    onClick = { passwordDialog = true },
+                    onClick = vm::openLoginPage,
                     enabled = !vm.cloudBusy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sign-in-password"),
                 ) { Text("帳號密碼登入／註冊") }
@@ -85,7 +86,19 @@ fun AccountCard(vm: GameViewModel) {
                 }
                 HelpText("離開 App 時也會自動備份。")
                 if (vm.cloudProvider != "google") {
-                    HelpText("帳號密碼沒有綁信箱，忘記密碼就找不回來，請記好。")
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { changing = true },
+                            enabled = !vm.cloudBusy,
+                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("change-password"),
+                        ) { Text("更改密碼") }
+                        OutlinedButton(
+                            onClick = { recovery = true },
+                            enabled = !vm.cloudBusy,
+                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("set-recovery"),
+                        ) { Text("安全提問") }
+                    }
+                    HelpText("忘記密碼時，可以在登入頁用安全提問重設。帳號註冊後不能更改。")
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 TextButton(
@@ -96,57 +109,11 @@ fun AccountCard(vm: GameViewModel) {
             }
         }
     }
-    if (passwordDialog) PasswordDialog(vm) { passwordDialog = false }
+    if (changing) ChangePasswordDialog(vm) { changing = false }
+    if (recovery) RecoveryDialog(vm) { recovery = false }
 }
 
 private val syncTime = SimpleDateFormat("M/d HH:mm", Locale.TAIWAN)
-
-@Composable
-private fun PasswordDialog(vm: GameViewModel, onClose: () -> Unit) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("帳號密碼") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it.take(20) },
-                    singleLine = true,
-                    label = { Text("帳號（3～20 個英文小寫、數字、底線）") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    modifier = Modifier.fillMaxWidth().testTag("account-username"),
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it.take(72) },
-                    singleLine = true,
-                    label = { Text("密碼（至少 ${AccountRules.MIN_PASSWORD} 個字）") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth().testTag("account-password"),
-                )
-                HelpText("第一次用請按「註冊」，之後用同一組帳密「登入」。")
-            }
-        },
-        confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = { vm.signUpWithPassword(username, password); onClose() },
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("account-sign-up"),
-                ) { Text("註冊") }
-                TextButton(
-                    onClick = { vm.signInWithPassword(username, password); onClose() },
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("account-sign-in"),
-                ) { Text("登入") }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
-        },
-    )
-}
 
 /** The island on this phone and the one in the cloud differ: keep one of them. */
 @Composable

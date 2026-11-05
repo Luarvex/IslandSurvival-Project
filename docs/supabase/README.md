@@ -125,6 +125,19 @@ select p.username, u.email, p.role from public.profiles p join auth.users u on u
 | Glory | 每個月的豪華通行證免費 |
 | 一般（default） | 一般權限 |
 
-## 5. 之後要做的事
+## 5. 帳號規則與忘記密碼（0.44.0 起）
+
+**SQL Editor → New query**，把 [`account.sql`](account.sql) 整份貼上，按 **Run**（要先跑過 `schema.sql` 和 `roles.sql`；可以重複執行）。它會：
+
+- 讓帳號可以有「.」（3～20 個英文小寫、數字、底線或點；點不能在頭尾，也不能連續），例如 `c.c_630`。
+- **帳號註冊後不能改**：玩家只能改暱稱、島名、頭像。
+- 新增 `account_recovery`（安全提問）：答案只存雜湊（pgcrypto bcrypt），沒有任何人能直接讀這張表。
+- `reset_password()`：答對安全提問就設定新密碼（至少 8 個字、要有英文和數字），並登出舊的登入；**連續答錯 5 次鎖 15 分鐘**。
+
+已經在 PostgreSQL 16 上實測：帶點的帳號可以註冊、`.bad`／`a..b` 會被擋、改帳號會被擋、表格讀不到、答案不分大小寫、重設後新密碼可用且舊登入被清掉、第 5 次答錯會鎖住、整份重跑沒問題。
+
+忘記密碼也可以由你在後台處理：**Authentication → Users** 找到 `<帳號>@users.islandsurvival.app` → **⋯ → Reset password／Send password recovery**（假信箱收不到信，所以用「直接設定新密碼」較實際）。
+
+## 6. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

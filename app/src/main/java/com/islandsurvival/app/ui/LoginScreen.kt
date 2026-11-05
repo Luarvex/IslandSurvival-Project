@@ -66,6 +66,11 @@ fun LoginScreen(vm: GameViewModel) {
     var showForm by rememberSaveable { mutableStateOf(!vm.googleReady) }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var confirm by rememberSaveable { mutableStateOf("") }
+    var displayName by rememberSaveable { mutableStateOf("") }
+    var question by rememberSaveable { mutableStateOf<String?>(null) }
+    var answer by rememberSaveable { mutableStateOf("") }
+    var forgot by rememberSaveable { mutableStateOf(false) }
     val busy = vm.cloudBusy
 
     Box(
@@ -149,29 +154,56 @@ fun LoginScreen(vm: GameViewModel) {
                         onValueChange = { username = it.take(20) },
                         singleLine = true,
                         label = { Text("帳號") },
-                        supportingText = { Text("3～20 個英文小寫、數字或底線") },
+                        supportingText = { Text(if (registering) AccountRules.USERNAME_HINT + "；註冊後不能更改" else " ") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                         colors = fieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("login-username"),
                     )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it.take(72) },
-                        singleLine = true,
-                        label = { Text("密碼") },
-                        supportingText = { Text(if (registering) "至少 ${AccountRules.MIN_PASSWORD} 個字；沒有綁信箱，忘記就找不回來" else " ") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    if (registering) {
+                        OutlinedTextField(
+                            value = displayName,
+                            onValueChange = { displayName = it.take(AccountRules.DISPLAY_NAME_MAX) },
+                            singleLine = true,
+                            label = { Text("暱稱") },
+                            supportingText = { Text("顯示給其他人看的名字，最多 ${AccountRules.DISPLAY_NAME_MAX} 個字") },
+                            colors = fieldColors(),
+                            modifier = Modifier.fillMaxWidth().testTag("login-display-name"),
+                        )
+                    }
+                    PasswordField(
+                        password, { password = it }, "密碼", "login-password",
+                        supporting = if (registering) "至少 ${AccountRules.MIN_PASSWORD} 個字，要有英文字母和數字" else null,
                         colors = fieldColors(),
-                        modifier = Modifier.fillMaxWidth().testTag("login-password"),
                     )
+                    if (registering) {
+                        PasswordField(confirm, { confirm = it }, "再輸入一次密碼", "login-confirm", colors = fieldColors())
+                        Text("安全提問（忘記密碼時用來重設）", color = Paper.copy(alpha = 0.8f), fontSize = 14.sp)
+                        SecurityQuestionPicker(question, { question = it }, contentColor = Paper, tag = "login-question")
+                        OutlinedTextField(
+                            value = answer,
+                            onValueChange = { answer = it.take(60) },
+                            singleLine = true,
+                            label = { Text("答案") },
+                            supportingText = { Text("不分大小寫；請記好，別告訴別人") },
+                            colors = fieldColors(),
+                            modifier = Modifier.fillMaxWidth().testTag("login-answer"),
+                        )
+                    }
                     Button(
-                        onClick = { if (registering) vm.signUpWithPassword(username, password) else vm.signInWithPassword(username, password) },
+                        onClick = {
+                            if (registering) vm.signUpWithPassword(username, displayName, password, confirm, question, answer)
+                            else vm.signInWithPassword(username, password)
+                        },
                         enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF3B2A12)),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("login-submit"),
                     ) { Text(if (registering) "註冊並登入" else "登入", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    if (!registering) {
+                        TextButton(onClick = { forgot = true }, enabled = !busy, modifier = Modifier.testTag("login-forgot")) {
+                            Text("忘記密碼？", color = Paper.copy(alpha = 0.8f))
+                        }
+                    }
                 }
 
                 if (busy) {
@@ -185,6 +217,7 @@ fun LoginScreen(vm: GameViewModel) {
             TextButton(onClick = vm::skipLogin, enabled = !busy, modifier = Modifier.testTag("login-skip")) {
                 Text("先不登入，直接玩", color = Paper.copy(alpha = 0.8f), fontSize = 15.sp)
             }
+            if (forgot) ForgotPasswordDialog(vm, username) { forgot = false }
             Text(
                 "不登入也能完整遊玩，島嶼只存在這支手機；之後可以在設定登入，把島備份到雲端。",
                 color = Paper.copy(alpha = 0.5f),

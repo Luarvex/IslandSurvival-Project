@@ -26,9 +26,10 @@ $$;
 -- ---------------------------------------------------------------------------------------
 create table if not exists public.profiles (
   id            uuid primary key references auth.users (id) on delete cascade,
-  -- Login name for 帳號密碼 sign-in (also shown to friends later). 3–20 of a–z, 0–9, _.
+  -- Login name for 帳號密碼 sign-in, fixed once set. 3–20 of a–z, 0–9, _ and dots (a dot
+  -- never first, last or doubled). account.sql updates existing databases to this rule.
   username      citext unique
-                check (username is null or username ~ '^[a-z0-9_]{3,20}$'),
+                check (username is null or (char_length(username) between 3 and 20 and username ~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$')),
   display_name  text check (display_name is null or char_length(display_name) <= 30),
   island_name   text check (island_name is null or char_length(island_name) <= 12),
   avatar_url    text,
@@ -55,10 +56,10 @@ begin
   insert into public.profiles (id, username, display_name, avatar_url)
   values (
     new.id,
-    case when wanted ~ '^[a-z0-9_]{3,20}$'
+    case when char_length(wanted) between 3 and 20 and wanted ~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$'
               and not exists (select 1 from public.profiles where username = wanted)
          then wanted end,
-    coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name'),
+    left(coalesce(new.raw_user_meta_data ->> 'display_name', new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name'), 30),
     new.raw_user_meta_data ->> 'avatar_url'
   )
   on conflict (id) do nothing;
@@ -79,7 +80,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select lower(name) ~ '^[a-z0-9_]{3,20}$'
+  select char_length(name) between 3 and 20 and lower(name) ~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$'
      and not exists (select 1 from public.profiles where username = lower(name));
 $$;
 

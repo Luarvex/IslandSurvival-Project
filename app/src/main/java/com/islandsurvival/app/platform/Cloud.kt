@@ -94,16 +94,55 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- Auth -----------------------------------------------------------------------
 
-    suspend fun signUp(username: String, password: String) {
+    /**
+     * Creates a 帳號密碼 account and signs in. The username can't be changed later. Returns false
+     * when the account was made but its security question could not be saved (the player can set
+     * it again in 設定).
+     */
+    suspend fun signUp(username: String, password: String, displayName: String, question: String, answer: String): Boolean {
         val available = rpc("username_available", JSONObject().put("name", username), auth = false)
         if (available.trim() != "true") throw CloudException("username_taken")
         val body = JSONObject()
             .put("email", AccountRules.emailFor(username))
             .put("password", password)
-            .put("data", JSONObject().put("username", username))
+            .put("data", JSONObject().put("username", username).put("display_name", displayName.trim()))
         val json = JSONObject(call("POST", "/auth/v1/signup", body.toString(), auth = false))
         if (!json.has("access_token")) throw CloudException("email_not_confirmed")
         keepSession(json, "email")
+        return runCatching { setRecovery(question, answer) }.isSuccess
+    }
+
+    /** Saves (or replaces) the security question; the server keeps only a hash of the answer. */
+    suspend fun setRecovery(question: String, answer: String) {
+        rpc("set_recovery", JSONObject().put("p_question", question).put("p_answer", AccountRules.normalizeAnswer(answer)), auth = true)
+    }
+
+    /** Changes the password after checking the current one. */
+    suspend fun changePassword(current: String, new: String) {
+        val email = store.email ?: throw CloudException("not_signed_in")
+        try {
+            signInAs(email, current)
+        } catch (e: CloudException) {
+            if ("invalid_credentials" in e.code) throw CloudException("wrong_current_password")
+            throw e
+        }
+        call("PUT", "/auth/v1/user", JSONObject().put("password", new).toString(), auth = true)
+    }
+
+    /** The security question of [username]'s account, or null when it has none. */
+    suspend fun recoveryQuestion(username: String): String? {
+        val text = rpc("recovery_question", JSONObject().put("p_username", username), auth = false).trim()
+        return JSONObject("{\"v\":${text.ifEmpty { "null" }}}").optString("v").takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    /** Forgotten password: a right answer sets [new] (5 wrong answers lock it for 15 minutes). */
+    suspend fun resetPassword(username: String, answer: String, new: String) {
+        val result = rpc(
+            "reset_password",
+            JSONObject().put("p_username", username).put("p_answer", AccountRules.normalizeAnswer(answer)).put("p_new_password", new),
+            auth = false,
+        ).trim().trim('"')
+        if (result != "ok") throw CloudException(result)
     }
 
     suspend fun signIn(username: String, password: String) {

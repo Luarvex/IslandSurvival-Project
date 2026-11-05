@@ -593,8 +593,14 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
         if (rule.onAllNodesWithTag("login-show-password").fetchSemanticsNodes().isNotEmpty()) {
             rule.onNodeWithTag("login-show-password").performClick()
         }
+        // Signing in offers 忘記密碼.
+        waitTag("login-forgot")
         rule.onNodeWithTag("login-mode-register").performClick()
         waitText("註冊並登入")
+        // Registering asks for a nickname, the password twice and a security question.
+        waitTag("login-display-name")
+        waitTag("login-confirm")
+        waitTag("login-question")
         shot("0_login_register")
         rule.onNodeWithTag("login-skip").performClick()
         waitTag("story")

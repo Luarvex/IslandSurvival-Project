@@ -9,11 +9,49 @@ object AccountRules {
     const val EMAIL_DOMAIN = "users.islandsurvival.app"
     /** Accounts made before the 0.36.0 rename use this domain; sign-in tries it second. */
     const val LEGACY_EMAIL_DOMAIN = "users.islandrebirth.app"
-    const val MIN_PASSWORD = 6
-    private val USERNAME = Regex("^[a-z0-9_]{3,20}$")
+    /** New passwords (sign-up, change, reset): at least this long, with a letter and a digit. */
+    const val MIN_PASSWORD = 8
+    const val USERNAME_HINT = "3～20 個英文小寫、數字、底線或點（點不能在頭尾，也不能連續）"
+    const val DISPLAY_NAME_MAX = 20
+    const val ANSWER_MIN = 2
 
-    /** Lower-cased, trimmed; null when it isn't 3–20 of a–z, 0–9 and _. */
+    /** 3–20 of a–z, 0–9, _ and dots; a dot never first, last or next to another (c.c_630). */
+    private val USERNAME = Regex("^(?=.{3,20}$)[a-z0-9_]+(\\.[a-z0-9_]+)*$")
+
+    /** Lower-cased, trimmed; null when it isn't a valid username ([USERNAME_HINT]). */
     fun cleanUsername(raw: String): String? = raw.trim().lowercase().takeIf { USERNAME.matches(it) }
+
+    /** Questions for resetting a forgotten password (帳號密碼 accounts). */
+    val SECURITY_QUESTIONS = listOf(
+        "你讀的第一所小學叫什麼？",
+        "你第一隻寵物叫什麼名字？",
+        "你出生在哪個城市？",
+        "你最好的朋友小名是什麼？",
+        "你最喜歡的老師姓什麼？",
+        "你最喜歡的食物是什麼？",
+    )
+
+    /** Answers compare without case or extra spaces (the server does the same before hashing). */
+    fun normalizeAnswer(raw: String): String = raw.trim().lowercase().replace(Regex("\\s+"), " ")
+
+    /** Null when [password] can be used as a new password and matches [confirm]; otherwise why not. */
+    fun newPasswordProblem(password: String, confirm: String): String? = when {
+        password.length < MIN_PASSWORD -> "密碼至少要 $MIN_PASSWORD 個字"
+        password.none { it.isLetter() } || password.none { it.isDigit() } -> "密碼要同時有英文字母和數字"
+        password != confirm -> "兩次輸入的密碼不一樣"
+        else -> null
+    }
+
+    /** Everything a 帳號密碼 sign-up needs; null when it can be sent. */
+    fun signUpProblem(username: String, displayName: String, password: String, confirm: String, question: String?, answer: String): String? = when {
+        cleanUsername(username) == null -> "帳號要是 $USERNAME_HINT"
+        displayName.isBlank() -> "請輸入暱稱"
+        displayName.trim().length > DISPLAY_NAME_MAX -> "暱稱最多 $DISPLAY_NAME_MAX 個字"
+        newPasswordProblem(password, confirm) != null -> newPasswordProblem(password, confirm)
+        question == null -> "請選一個安全提問"
+        normalizeAnswer(answer).length < ANSWER_MIN -> "安全提問的答案至少 $ANSWER_MIN 個字"
+        else -> null
+    }
 
     fun emailFor(username: String): String = "$username@$EMAIL_DOMAIN"
 
@@ -23,15 +61,20 @@ object AccountRules {
     fun usernameOf(email: String?): String? =
         email?.takeIf { it.endsWith("@$EMAIL_DOMAIN") || it.endsWith("@$LEGACY_EMAIL_DOMAIN") }?.substringBefore('@')
 
-    fun passwordOk(password: String): Boolean = password.length >= MIN_PASSWORD
-
     /** What to tell the player for an error from Supabase (its error code or message). */
     fun message(error: String?): String {
         val e = error.orEmpty().lowercase()
         return when {
             "invalid_credentials" in e || "invalid login credentials" in e -> "帳號或密碼不對"
             "user_already_exists" in e || "already registered" in e || "username_taken" in e -> "這個帳號已經有人用了"
-            "weak_password" in e || "password should be at least" in e -> "密碼至少要 $MIN_PASSWORD 個字"
+            "same_password" in e -> "新密碼不能和原本的一樣"
+            "weak_password" in e || "password should be at least" in e -> "密碼太簡單：至少 $MIN_PASSWORD 個字，要有英文字母和數字"
+            "wrong_answer" in e -> "答案不對"
+            "answer_too_short" in e -> "答案至少 $ANSWER_MIN 個字"
+            "recovery_locked" in e -> "答錯太多次了，請 15 分鐘後再試"
+            "no_recovery" in e -> "這個帳號沒有設定安全提問，沒辦法自己重設，請聯絡管理員"
+            "no_such_user" in e -> "沒有這個帳號"
+            "wrong_current_password" in e -> "目前的密碼不對"
             "email_not_confirmed" in e -> "帳號還沒啟用：請到 Supabase 關掉 Confirm email"
             "provider_disabled" in e || "provider is not enabled" in e -> "這種登入方式還沒在伺服器開啟"
             "row-level security" in e || "permission denied" in e -> "沒有權限做這件事"

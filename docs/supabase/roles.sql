@@ -8,9 +8,9 @@ alter table public.profiles
   add column if not exists role text not null default 'default'
   check (role in ('admin', 'glory', 'default'));
 
--- Players may still edit their own profile, but never their role: only these columns.
+-- Players may still edit their own profile, but never their role or username: only these columns.
 revoke update on public.profiles from anon, authenticated;
-grant update (username, display_name, island_name, avatar_url) on public.profiles to authenticated;
+grant update (display_name, island_name, avatar_url) on public.profiles to authenticated;
 
 -- Is the caller an admin? (security definer so policies can call it without recursion.)
 create or replace function public.is_admin()

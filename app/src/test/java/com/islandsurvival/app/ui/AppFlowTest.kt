@@ -602,7 +602,7 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
         waitTag("login-confirm")
         waitTag("login-question")
         shot("0_login_register")
-        rule.onNodeWithTag("login-skip").performClick()
+        rule.onNodeWithTag("login-skip").performScrollTo().performClick()
         waitTag("story")
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -102,6 +103,13 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             color = if (paused) game.hpWarn else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() },
         )
+        vm.cycle?.let { c ->
+            Text(
+                "番茄鐘 第 ${c.nextRound} / ${c.rounds} 輪",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         ProgressRing(
             fraction = 1f - remaining.toFloat() / session.targetMs,
             color = if (paused) game.hpWarn else game.success,
@@ -271,6 +279,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                 item { CircularProgressIndicator() }
                 return@LazyColumn
             }
+            item(key = "cycle-break") { CycleBreakCard(vm) }
             item(key = "rewards") {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     RewardTile(Badge.STAR, "經驗", signed(s.xpGained ?: 0), Modifier.weight(1f))
@@ -323,13 +332,25 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                         else -> violations.forEach { e ->
                             // Penalties escalate: the k-th penalised violation costs 10·k.
                             val k = violations.takeWhile { it !== e }.count { it.penalized } + 1
+                            val appealed = com.islandrebirth.app.domain.AppealRules.reasonOf(e.details)
                             ListRow(
                                 title = "${vm.labelFor(e.packageName)}　${formatMs(e.endMs - e.startMs)}",
                                 supporting = timeFormat.format(Date(e.startMs)) + "・" +
                                     (if (e.confidence == Confidence.HIGH.name) "已確認" else "不確定（不扣血）") +
-                                    (if (e.penalized) "・HP −${HpRules.violationCost(k)}" else ""),
+                                    (if (e.penalized) "・HP −${HpRules.violationCost(k)}" else "") +
+                                    (if (appealed != null) "・已申訴，HP 已退回" else ""),
                                 glyph = Glyph.EYE,
-                                glyphTint = if (e.penalized) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                glyphTint = if (e.penalized && appealed == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                trailing = if (e.penalized && appealed == null) {
+                                    {
+                                        TextButton(
+                                            onClick = { vm.openAppeal(e.id) },
+                                            modifier = Modifier.heightIn(min = TouchTarget).testTag("appeal-${e.id}"),
+                                        ) { Text("申訴") }
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }
@@ -366,6 +387,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             ) { Text("回到島嶼", style = MaterialTheme.typography.titleMedium) }
         }
     }
+    if (vm.appealEvent != null) AppealDialog(vm)
 }
 
 @Composable
@@ -447,4 +469,47 @@ fun AppPickerScreen(vm: GameViewModel) {
             ) { Text("完成（已選 ${blocked.size} 個）") }
         }
     }
+}
+
+/** Appeal a penalised violation: pick a reason; it returns that violation's HP. */
+@Composable
+private fun AppealDialog(vm: GameViewModel) {
+    var reason by remember { mutableStateOf<com.islandrebirth.app.domain.AppealRules.Reason?>(null) }
+    val left = vm.appealsLeft
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = vm::closeAppeal,
+        title = { Text("申訴這筆紀錄") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.selectableGroup()) {
+                HelpText(
+                    if (left > 0) "成立後會退回這次扣的 HP。7 天內還能申訴 $left 次。"
+                    else "7 天內的申訴次數用完了，過幾天再試。",
+                )
+                if (left > 0) com.islandrebirth.app.domain.AppealRules.Reason.entries.forEach { r ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = TouchTarget)
+                            .selectable(selected = reason == r, onClick = { reason = r }, role = Role.RadioButton)
+                            .testTag("appeal-reason-${r.name}"),
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = reason == r, onClick = null)
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(r.label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { reason?.let(vm::appeal) },
+                enabled = left > 0 && reason != null,
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-appeal"),
+            ) { Text("送出申訴") }
+        },
+        dismissButton = {
+            TextButton(onClick = vm::closeAppeal, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+        },
+    )
 }

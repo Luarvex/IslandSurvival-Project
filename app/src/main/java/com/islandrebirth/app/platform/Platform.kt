@@ -314,10 +314,43 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("focus_tag", "") ?: ""
         set(v) = prefs.edit().putString("focus_tag", v).apply()
 
+    /** Evening reminder ("今天還差 N 分鐘"); off by default. */
+    var eveningReminder: Boolean
+        get() = prefs.getBoolean("evening_reminder", false)
+        set(v) = prefs.edit().putBoolean("evening_reminder", v).apply()
+
+    /** When the evening reminder fires, in minutes after midnight. */
+    var eveningMinute: Int
+        get() = prefs.getInt("evening_minute", com.islandrebirth.app.domain.EveningReminder.DEFAULT_MINUTE)
+        set(v) = prefs.edit().putInt("evening_minute", v).apply()
+
+    /** Focus cycle settings for the next start: rounds (1 = off) and break minutes. */
+    var cycleRounds: Int
+        get() = prefs.getInt("cycle_rounds", 1)
+        set(v) = prefs.edit().putInt("cycle_rounds", v).apply()
+    var cycleBreak: Int
+        get() = prefs.getInt("cycle_break", com.islandrebirth.app.domain.CycleRules.DEFAULT_BREAK)
+        set(v) = prefs.edit().putInt("cycle_break", v).apply()
+
+    /** The cycle in progress ("rounds,minutes,break,done,breakUntilMs"), or null. */
+    var cycle: com.islandrebirth.app.domain.FocusCycle?
+        get() = prefs.getString("cycle_state", null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 5 }?.let {
+            com.islandrebirth.app.domain.FocusCycle(it[0].toInt(), it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4])
+        }
+        set(c) = prefs.edit().apply {
+            if (c == null) remove("cycle_state")
+            else putString("cycle_state", "${c.rounds},${c.minutes},${c.breakMinutes},${c.done},${c.breakUntilMs}")
+        }.apply()
+
     /** Hunger reminders (島嶼提醒 channel); on by default. */
     var hungerReminder: Boolean
         get() = prefs.getBoolean("hunger_reminder", true)
         set(v) = prefs.edit().putBoolean("hunger_reminder", v).apply()
+
+    /** The first-time tour has been seen (or skipped). */
+    var tutorialDone: Boolean
+        get() = prefs.getBoolean("tutorial_done", false)
+        set(v) = prefs.edit().putBoolean("tutorial_done", v).apply()
 
     /** False until the first-launch permission setup has been finished or skipped. */
     var onboarded: Boolean

@@ -512,4 +512,36 @@ class GameRepositoryTest {
         assertEquals(EconomyRules.START_COINS, repo.player.first().coins)
         assertTrue(repo.buildings.first().none { it.x == 3 && it.y == 3 })
     }
+
+    @Test
+    fun `an appeal returns a violation's hp once, twice a week at most`() = runBlocking {
+        val dao = db.dao()
+        val zoneNow = after(16 * 60_000L).wallMs
+        // Three sessions, each with one penalised violation.
+        val ids = (0 until 3).map { n ->
+            val start = after(n * 60 * 60_000L)
+            val id = repo.insertSession(FocusEngine.start(15, start))
+            val done = FocusEngine.normalize(repo.activeSession()!!, TimeReading(start.wallMs + 15 * 60_000L, start.elapsedMs + 15 * 60_000L, 3))
+            repo.saveSession(done)
+            val v = listOf(Violation("com.instagram.android", start.wallMs + 60_000, start.wallMs + 120_000, Confidence.HIGH))
+            repo.settle(id, v, true, today, start.wallMs + 16 * 60_000L, zone)
+            id
+        }
+        val events = ids.map { id -> dao.events(id).single { it.type == "VIOLATION" } }
+        assertTrue(events.all { it.penalized })
+        dao.updatePlayer(dao.player()!!.copy(hp = 20))
+
+        val (ok, refund) = repo.appeal(events[0].id, com.islandrebirth.app.domain.AppealRules.Reason.NOT_ME, zoneNow)
+        assertEquals(com.islandrebirth.app.domain.AppealCheck.OK, ok)
+        assertEquals(10, refund)
+        assertEquals(30, dao.player()!!.hp)
+        assertEquals(com.islandrebirth.app.domain.AppealRules.Reason.NOT_ME, com.islandrebirth.app.domain.AppealRules.reasonOf(dao.event(events[0].id)!!.details))
+        assertEquals(com.islandrebirth.app.domain.AppealCheck.ALREADY, repo.appeal(events[0].id, com.islandrebirth.app.domain.AppealRules.Reason.NOT_ME, zoneNow).first)
+        assertEquals(com.islandrebirth.app.domain.AppealCheck.OK, repo.appeal(events[1].id, com.islandrebirth.app.domain.AppealRules.Reason.WRONG, zoneNow).first)
+        assertEquals(0, repo.appealsLeft(zoneNow))
+        assertEquals(com.islandrebirth.app.domain.AppealCheck.LIMIT, repo.appeal(events[2].id, com.islandrebirth.app.domain.AppealRules.Reason.URGENT, zoneNow).first)
+        // A week later the window has moved on.
+        val nextWeek = zoneNow + com.islandrebirth.app.domain.AppealRules.WINDOW_MS + 1
+        assertEquals(com.islandrebirth.app.domain.AppealCheck.OK, repo.appeal(events[2].id, com.islandrebirth.app.domain.AppealRules.Reason.URGENT, nextWeek).first)
+    }
 }

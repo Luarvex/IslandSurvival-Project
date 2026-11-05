@@ -85,3 +85,17 @@ class ViolationJudgeTest {
         assertTrue(v.isEmpty())
     }
 }
+
+class AppealRulesTest {
+    @org.junit.Test
+    fun `appeals return the violation's hp, rarely`() {
+        org.junit.Assert.assertEquals(10, AppealRules.refund(1, 20, 50))
+        org.junit.Assert.assertEquals(20, AppealRules.refund(2, 20, 50))
+        org.junit.Assert.assertEquals(5, AppealRules.refund(2, 45, 50)) // never above max HP
+        org.junit.Assert.assertTrue(AppealRules.canAppeal(1))
+        org.junit.Assert.assertFalse(AppealRules.canAppeal(2))
+        org.junit.Assert.assertEquals(AppealRules.Reason.URGENT, AppealRules.reasonOf(AppealRules.details(AppealRules.Reason.URGENT)))
+        org.junit.Assert.assertNull(AppealRules.reasonOf(null))
+        org.junit.Assert.assertNull(AppealRules.reasonOf("other"))
+    }
+}

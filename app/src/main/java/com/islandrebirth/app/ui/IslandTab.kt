@@ -52,6 +52,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -97,6 +102,9 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
     }
     val reduced = LocalReducedMotion.current
+    // The map draws through this layer too, so 分享 can take a picture of exactly what is shown.
+    val mapLayer = rememberGraphicsLayer()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val sheetIn = if (reduced) EnterTransition.None else slideInVertically { it } + fadeIn()
     val sheetOut = if (reduced) ExitTransition.None else slideOutVertically { it } + fadeOut()
 
@@ -120,7 +128,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             fire = vm.pendingFire,
             phase = phase,
             onFireDone = { vm.pendingFire = null },
-            modifier = Modifier.fillMaxSize().testTag("island-map"),
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    mapLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(mapLayer)
+                }
+                .testTag("island-map"),
         )
 
         // Button alternatives to pinch / drag / double-tap
@@ -131,6 +145,12 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             MapButton(Glyph.PLUS, "放大地圖", enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
             MapButton(Glyph.MINUS, "縮小地圖", enabled = camera.canZoomOut) { camera.zoomBy(1 / 1.4f) }
             MapButton(Glyph.TARGET, "回到島中央") { camera.reset() }
+            MapButton(Glyph.SHARE, "分享島嶼") {
+                scope.launch {
+                    val bmp = runCatching { mapLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+                    vm.shareIsland(bmp)
+                }
+            }
         }
 
         // HUD: level + XP, HP, coins, flags (on a scrim so it reads over the map)

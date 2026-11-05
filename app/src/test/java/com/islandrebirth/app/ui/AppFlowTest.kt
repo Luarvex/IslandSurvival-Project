@@ -47,7 +47,7 @@ abstract class FlowTestBase(
             ctx.deleteDatabase("island.db")
             ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().clear().putBoolean("short_sessions", true).putBoolean("tools_visible", true).commit()
             // Most flows start on the island; OnboardingFlowTest covers the first-launch setup.
-            ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).commit()
+            ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).putBoolean("tutorial_done", onboarded).commit()
             org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
         }
     }
@@ -445,5 +445,18 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         waitTag("island-map")
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
         org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))
+
+        // Then the first-time tour walks through the pages.
+        waitTag("tutorial")
+        waitText("這是你的島")
+        shot("0b_tutorial")
+        rule.onNodeWithTag("tutorial-next").performClick()
+        waitText("選好時間和要封印的 App")
+        waitTag("btn-start")
+        repeat(3) { rule.onNodeWithTag("tutorial-next").performClick() }
+        waitText("開始玩")
+        rule.onNodeWithTag("tutorial-next").performClick()
+        rule.waitUntil(5_000) { prefs.getBoolean("tutorial_done", false) }
+        waitTag("island-map")
     }
 }

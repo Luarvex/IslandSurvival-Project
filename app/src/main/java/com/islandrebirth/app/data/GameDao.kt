@@ -73,6 +73,15 @@ interface GameDao {
     @Query("UPDATE focus_event SET penalized = 1 WHERE id = :id")
     suspend fun markPenalized(id: Long)
 
+    @Query("SELECT * FROM focus_event WHERE id = :id")
+    suspend fun event(id: Long): FocusEventEntity?
+
+    @Query("UPDATE focus_event SET details = :details WHERE id = :id")
+    suspend fun setEventDetails(id: Long, details: String?)
+
+    @Query("SELECT COUNT(*) FROM ledger WHERE reason = :reason AND createdAtMs >= :fromMs")
+    suspend fun countReasonSince(reason: String, fromMs: Long): Int
+
     // Island
     @Query("SELECT * FROM building ORDER BY y, x")
     fun observeBuildings(): Flow<List<BuildingEntity>>

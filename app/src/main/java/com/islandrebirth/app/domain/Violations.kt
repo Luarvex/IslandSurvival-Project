@@ -112,3 +112,40 @@ object ViolationJudge {
         return pieces
     }
 }
+
+/**
+ * Appeals (申訴) against a penalised violation. There is no one to review them offline, so the
+ * game trusts the player but keeps it rare: [PER_WEEK] appeals in any 7 days, each one returning
+ * the HP that violation cost (never above the island's max).
+ */
+object AppealRules {
+    const val PER_WEEK = 2
+    const val WINDOW_MS = 7 * 24 * 3_600_000L
+    const val LEDGER_REASON = "APPEAL"
+
+    enum class Reason(val label: String) {
+        NOT_ME("不是我在用（家人、朋友借用）"),
+        WRONG("紀錄有誤（我沒有打開它）"),
+        URGENT("有急事必須使用"),
+    }
+
+    fun key(eventId: Long) = "appeal:$eventId"
+
+    /** What `focus_event.details` holds once appealed. */
+    fun details(reason: Reason) = "appeal:${reason.name}"
+
+    fun reasonOf(details: String?): Reason? =
+        details?.removePrefix("appeal:")?.takeIf { details.startsWith("appeal:") }?.let { r -> Reason.entries.firstOrNull { it.name == r } }
+
+    fun canAppeal(usedInWindow: Int): Boolean = usedInWindow < PER_WEEK
+
+    /** HP returned for the [k]-th penalised violation of a session (k from 1). */
+    fun refund(k: Int, hp: Int, maxHp: Int): Int = HpRules.violationCost(k).coerceAtMost((maxHp - hp).coerceAtLeast(0))
+}
+
+enum class AppealCheck(val message: String) {
+    OK("申訴成立，退回了這次扣的 HP"),
+    NOT_PENALIZED("這筆紀錄沒有扣 HP，不需要申訴"),
+    ALREADY("這筆紀錄已經申訴過了"),
+    LIMIT("7 天內只能申訴 ${AppealRules.PER_WEEK} 次，過幾天再試"),
+}

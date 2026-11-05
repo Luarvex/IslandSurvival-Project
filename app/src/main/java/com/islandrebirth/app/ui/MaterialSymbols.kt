@@ -75,6 +75,13 @@ object MaterialSymbols {
         "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 " +
             "-1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z",
     )
+    val Share = icon(
+        "Share",
+        "M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11" +
+            "c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81" +
+            "C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65" +
+            " 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z",
+    )
     val BarChart = icon("BarChart", "M5,9.2h3V19H5zM10.6,5h2.8v14h-2.8zM16.2,13H19v6h-2.8z")
     val ConfirmationNumber = icon(
         "ConfirmationNumber",
@@ -164,6 +171,7 @@ enum class Glyph(val symbol: ImageVector) {
     SHIELD(MaterialSymbols.Shield),
     BELL(MaterialSymbols.Notifications),
     CHART(MaterialSymbols.BarChart),
+    SHARE(MaterialSymbols.Share),
     TICKET(MaterialSymbols.ConfirmationNumber),
     EYE(MaterialSymbols.Visibility),
     TRASH(MaterialSymbols.Delete),

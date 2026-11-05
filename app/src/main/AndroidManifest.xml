@@ -52,6 +52,29 @@
             android:name=".platform.FocusAlarmReceiver"
             android:exported="false" />
 
+        <!-- Hands the shared island picture to the app the player picks. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Home-screen widget: today's focus, the streak, and a button to start. -->
+        <receiver
+            android:name=".platform.IslandWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/island_widget_info" />
+        </receiver>
+
         <!-- Island reminders (hunger); re-planned after a reboot or an update. -->
         <receiver
             android:name=".platform.ReminderReceiver"

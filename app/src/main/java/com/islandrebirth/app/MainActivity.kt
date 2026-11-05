@@ -84,12 +84,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
         setContent {
             IslandTheme(dynamicColor = vm.dynamicColor, palette = vm.palette) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     AppRoot(vm)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** The home-screen widget's 開始專注 opens the focus page. */
+    private fun handleIntent(intent: android.content.Intent?) {
+        if (intent?.getStringExtra(com.islandrebirth.app.platform.IslandWidget.EXTRA_OPEN) == com.islandrebirth.app.platform.IslandWidget.OPEN_FOCUS) {
+            intent.removeExtra(com.islandrebirth.app.platform.IslandWidget.EXTRA_OPEN)
+            vm.openFocusFromWidget()
         }
     }
 }
@@ -125,6 +139,7 @@ private fun AppRoot(vm: GameViewModel) {
             else -> TabsScaffold(vm)
         }
         StoreDialogs(vm)
+        if (active == null && route == Route.Tabs) com.islandrebirth.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }
 }

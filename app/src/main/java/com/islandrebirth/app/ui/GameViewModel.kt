@@ -30,6 +30,9 @@ import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
 import com.islandrebirth.app.domain.FocusTag
+import com.islandrebirth.app.domain.FocusCycle
+import com.islandrebirth.app.domain.CycleRules
+import com.islandrebirth.app.platform.IslandWidget
 import com.islandrebirth.app.domain.SessionRecord
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.IslandRules
@@ -73,6 +76,7 @@ import com.islandrebirth.app.platform.InstalledApp
 import com.islandrebirth.app.platform.InstalledApps
 import com.islandrebirth.app.platform.UsageAccess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
@@ -202,6 +206,155 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openStats() {
         route = Route.Stats
+    }
+
+    // ---- Focus cycles (番茄鐘) and evening reminder -------------------------------------
+
+    var cycleRounds by mutableStateOf(uiPrefs.cycleRounds); private set
+    var cycleBreak by mutableStateOf(uiPrefs.cycleBreak); private set
+    /** The cycle in progress (survives the app being closed). */
+    var cycle by mutableStateOf(uiPrefs.cycle); private set
+    var eveningReminder by mutableStateOf(uiPrefs.eveningReminder); private set
+    var eveningMinute by mutableStateOf(uiPrefs.eveningMinute); private set
+    private var foreground = false
+    private var breakJob: Job? = null
+
+    fun setCycleRounds(n: Int) {
+        uiPrefs.cycleRounds = n
+        cycleRounds = n
+    }
+
+    fun setCycleBreak(m: Int) {
+        uiPrefs.cycleBreak = m
+        cycleBreak = m
+    }
+
+    private fun saveCycle(c: FocusCycle?) {
+        uiPrefs.cycle = c
+        cycle = c
+    }
+
+    /** Stops the cycle: no more rounds, no break reminder. */
+    fun endCycle() {
+        breakJob?.cancel()
+        Reminders.cancelBreakEnd(getApplication())
+        saveCycle(null)
+    }
+
+    /** Ends the break early (or after it) and starts the next round. */
+    fun startNextRound() {
+        val c = cycle ?: return
+        if (active != null) return
+        breakJob?.cancel()
+        Reminders.cancelBreakEnd(getApplication())
+        saveCycle(CycleRules.nextRoundStarted(c))
+        startFocus(c.minutes, fromCycle = true)
+    }
+
+    /** While the app is in front, the next round starts by itself when the break is over. */
+    private fun watchBreak() {
+        breakJob?.cancel()
+        val c = cycle ?: return
+        if (!c.onBreak) return
+        val left = c.breakLeftMs(System.currentTimeMillis())
+        if (left <= 0) return // over while away: the card offers the next round
+        breakJob = viewModelScope.launch {
+            delay(left)
+            if (foreground && cycle?.onBreak == true && active == null) startNextRound()
+        }
+    }
+
+    fun updateEveningReminder(v: Boolean) {
+        uiPrefs.eveningReminder = v
+        eveningReminder = v
+        Reminders.rescheduleEvening(getApplication())
+    }
+
+    /** Moves the evening reminder by [deltaMin] (30-minute steps). */
+    fun adjustEvening(deltaMin: Int) {
+        val day = 24 * 60
+        uiPrefs.eveningMinute = ((eveningMinute + deltaMin) % day + day) % day
+        eveningMinute = uiPrefs.eveningMinute
+        Reminders.rescheduleEvening(getApplication())
+    }
+
+    // ---- Appeals --------------------------------------------------------------------------
+
+    /** The violation whose appeal dialog is open. */
+    var appealEvent by mutableStateOf<Long?>(null); private set
+    var appealsLeft by mutableStateOf(com.islandrebirth.app.domain.AppealRules.PER_WEEK); private set
+
+    fun openAppeal(eventId: Long) = viewModelScope.launch {
+        appealsLeft = repo.appealsLeft(System.currentTimeMillis())
+        appealEvent = eventId
+    }
+
+    fun closeAppeal() {
+        appealEvent = null
+    }
+
+    fun appeal(reason: com.islandrebirth.app.domain.AppealRules.Reason) = viewModelScope.launch {
+        val id = appealEvent ?: return@launch
+        appealEvent = null
+        val (check, refund) = repo.appeal(id, reason, System.currentTimeMillis())
+        Sounds.play(if (check == com.islandrebirth.app.domain.AppealCheck.OK) Sfx.ITEM else Sfx.ERROR)
+        message = if (check == com.islandrebirth.app.domain.AppealCheck.OK && refund > 0) "申訴成立：HP +$refund" else check.message
+    }
+
+    /** Shares a picture of the island (from the map) with a caption. */
+    fun shareIsland(map: android.graphics.Bitmap?) = viewModelScope.launch {
+        val p = player.value
+        if (map == null || p == null) {
+            message = "現在沒辦法截圖，稍後再試"
+            return@launch
+        }
+        val level = Progression.levelFor(p.xp)
+        val streak = daily?.streak?.count ?: 0
+        val caption = "孤島求生・Lv $level" + if (streak > 0) "・連續 $streak 天" else ""
+        val text = "我在「孤島求生」用專注蓋出來的島：Lv $level" + if (streak > 0) "，已經連續 $streak 天" else ""
+        if (!com.islandrebirth.app.platform.IslandShare.share(getApplication(), map, caption, text)) {
+            message = "分享失敗，請再試一次"
+        }
+    }
+
+    // ---- First-time tour ------------------------------------------------------------------
+
+    var tutorialStep by mutableStateOf<TutorialStep?>(null); private set
+
+    /** Starts the tour for a brand-new island (or on request from settings). */
+    fun startTutorial(force: Boolean = false) {
+        if (!force && (uiPrefs.tutorialDone || (player.value?.xp ?: 0) > 0)) {
+            uiPrefs.tutorialDone = true
+            return
+        }
+        buildMode = false
+        expandMode = false
+        route = Route.Tabs
+        showTutorialStep(TutorialStep.ISLAND)
+    }
+
+    private fun showTutorialStep(step: TutorialStep) {
+        tutorialStep = step
+        tab = step.tab
+    }
+
+    fun nextTutorialStep() {
+        val s = tutorialStep ?: return
+        val next = TutorialStep.entries.getOrNull(s.ordinal + 1)
+        if (next == null) finishTutorial() else showTutorialStep(next)
+    }
+
+    fun finishTutorial() {
+        uiPrefs.tutorialDone = true
+        tutorialStep = null
+        tab = Tab.ISLAND
+    }
+
+    /** Opened from the home-screen widget's 開始專注. */
+    fun openFocusFromWidget() {
+        if (active != null) return
+        route = Route.Tabs
+        selectTab(Tab.FOCUS)
     }
 
     var ready by mutableStateOf(false); private set
@@ -374,6 +527,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The app went to the background: plan the island's reminders from the latest state. */
     fun onStop() {
+        foreground = false
+        breakJob?.cancel()
+        IslandWidget.updateAll(getApplication())
         if (!ready) return
         viewModelScope.launch { if (active == null) Reminders.rescheduleHunger(getApplication()) else Reminders.cancelHunger(getApplication()) }
     }
@@ -576,6 +732,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun usageSettingsIntent() = usage.settingsIntent()
 
     fun onResume() {
+        foreground = true
+        watchBreak()
         Reminders.dismissHunger(getApplication())
         refreshPermissions()
         onboarded = uiPrefs.onboarded
@@ -608,6 +766,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         uiPrefs.onboarded = true
         onboarded = true
         refreshPermissions()
+        startTutorial()
     }
 
     /** Picking a colour theme turns dynamic colour off, so the choice shows right away. */
@@ -710,6 +869,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         soundOn = uiPrefs.sound
         palette = ThemePalette.from(uiPrefs.palette)
         hungerReminder = uiPrefs.hungerReminder
+        eveningReminder = uiPrefs.eveningReminder
+        eveningMinute = uiPrefs.eveningMinute
+        Reminders.rescheduleEvening(getApplication())
         focusTag = FocusTag.from(uiPrefs.focusTag)
         sleepEnabled = sleepStore.enabled
         sleepStart = sleepStore.startMin
@@ -744,9 +906,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (n != s) refresh()
     }
 
-    fun startFocus(minutes: Int) = viewModelScope.launch {
+    /** [fromCycle]: the next round of the current cycle; otherwise a new start (which may begin a cycle). */
+    fun startFocus(minutes: Int, fromCycle: Boolean = false) = viewModelScope.launch {
         sessionLock.withLock {
             if (repo.activeSession() != null) return@withLock
+            if (!fromCycle) {
+                breakJob?.cancel()
+                Reminders.cancelBreakEnd(getApplication())
+                saveCycle(CycleRules.start(cycleRounds, minutes, cycleBreak))
+            }
             val now = time.now()
             val s = FocusEngine.start(minutes, now)
             val id = repo.insertSession(s, focusTag)
@@ -815,6 +983,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         FocusNotifications.cancelCompletion(getApplication())
         publish(null)
         Reminders.rescheduleHunger(getApplication())
+        cycle?.let { c ->
+            val completed = status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED
+            val next = CycleRules.afterSession(c, completed, System.currentTimeMillis())
+            saveCycle(next)
+            if (next != null) {
+                Reminders.scheduleBreakEnd(getApplication(), next.breakUntilMs)
+                watchBreak()
+            }
+        }
+        IslandWidget.updateAll(getApplication())
         loadDaily() // before showing the result, so "today's progress" is already up to date
         if (showResult) route = Route.Result(s.id)
     }
@@ -1203,6 +1381,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             bonusClaimed = "quest:$today:all" in claimed,
             vacationToday = vacation,
         )
+        IslandWidget.updateAll(getApplication())
     }
 
     fun claimQuest(type: QuestType) = viewModelScope.launch {

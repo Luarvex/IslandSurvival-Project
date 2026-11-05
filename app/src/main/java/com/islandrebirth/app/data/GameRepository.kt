@@ -14,6 +14,8 @@ import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.DayDigest
 import com.islandrebirth.app.domain.DriftLoot
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.AppealCheck
+import com.islandrebirth.app.domain.AppealRules
 import com.islandrebirth.app.domain.FocusTag
 import com.islandrebirth.app.domain.SessionRecord
 import com.islandrebirth.app.domain.HungerRules
@@ -185,6 +187,31 @@ class GameRepository(private val db: GameDatabase) {
         )
         dao.updateSession(settled)
         settled
+    }
+
+    /** Appeals left in the current 7-day window. */
+    suspend fun appealsLeft(nowMs: Long): Int =
+        (AppealRules.PER_WEEK - dao.countReasonSince(AppealRules.LEDGER_REASON, nowMs - AppealRules.WINDOW_MS)).coerceAtLeast(0)
+
+    /** Appeals a penalised violation: returns its HP (once per event, [AppealRules.PER_WEEK] per 7 days). */
+    suspend fun appeal(eventId: Long, reason: AppealRules.Reason, nowMs: Long): Pair<AppealCheck, Int> = db.withTransaction {
+        val e = dao.event(eventId)
+        if (e == null || e.type != "VIOLATION" || !e.penalized) return@withTransaction AppealCheck.NOT_PENALIZED to 0
+        if (dao.countLedgerKey(AppealRules.key(eventId)) > 0) return@withTransaction AppealCheck.ALREADY to 0
+        if (!AppealRules.canAppeal(dao.countReasonSince(AppealRules.LEDGER_REASON, nowMs - AppealRules.WINDOW_MS))) {
+            return@withTransaction AppealCheck.LIMIT to 0
+        }
+        val penalized = dao.events(e.sessionId).filter { it.type == "VIOLATION" && it.penalized }.sortedBy { it.startMs }
+        val k = penalized.indexOfFirst { it.id == eventId } + 1
+        val p = dao.player()!!.toDomain()
+        val refund = AppealRules.refund(k.coerceAtLeast(1), p.hp, HpRules.max(Progression.levelFor(p.xp)))
+        dao.insertLedger(
+            LedgerEntity(currency = "HP", delta = refund, reason = AppealRules.LEDGER_REASON, sessionId = e.sessionId,
+                idempotencyKey = AppealRules.key(eventId), createdAtMs = nowMs),
+        )
+        if (refund > 0) dao.updatePlayer(p.copy(hp = p.hp + refund).toEntity())
+        dao.setEventDetails(eventId, AppealRules.details(reason))
+        AppealCheck.OK to refund
     }
 
     // ---- Island building ------------------------------------------------------------------

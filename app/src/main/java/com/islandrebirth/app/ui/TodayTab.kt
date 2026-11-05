@@ -1,6 +1,7 @@
 package com.islandrebirth.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +63,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     ) {
         item { ScreenHeader("今日", d?.today?.format(dayTitle), modifier = Modifier.bleed(Spacing.lg)) }
         if (d == null) return@LazyColumn
+        item(key = "cycle-break") { CycleBreakCard(vm) }
         item(key = "sleep") { SleepRewardCard(vm) }
         item(key = "newbie") { NewbieCard(vm) }
         item(key = "goal") { GoalCard(vm, d) }
@@ -78,7 +80,12 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
         items(recent, key = { it.id }) { s ->
             val status = FocusStatus.valueOf(s.status)
-            AppCard {
+            AppCard(
+                Modifier
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clickable(onClickLabel = "看這次的結算") { vm.route = Route.Result(s.id) }
+                    .testTag("record-${s.id}"),
+            ) {
                 ListRow(
                     title = "${statusLabel(status)}・${s.effectiveMinutes ?: 0}/${s.targetMinutes} 分" +
                         (com.islandrebirth.app.domain.FocusTag.from(s.tag)?.let { "・${it.label}" } ?: ""),

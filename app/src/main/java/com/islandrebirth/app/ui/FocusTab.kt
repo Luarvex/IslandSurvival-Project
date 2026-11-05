@@ -75,6 +75,8 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         ) {
             item { ScreenHeader("專注", if (d != null) "今天已專注 ${d.minutes} / ${d.goal} 分鐘" else null, modifier = Modifier.bleed(Spacing.lg)) }
 
+            item(key = "cycle-break") { CycleBreakCard(vm) }
+
             item(key = "duration") {
                 AppCard {
                     SectionTitle("專注時長") {
@@ -100,6 +102,8 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     HelpText("新手建議 15～30 分鐘；自訂時長永遠免費。")
                 }
             }
+
+            item(key = "cycle") { CycleSettingsCard(vm) }
 
             item(key = "tag") {
                 AppCard(Modifier.testTag("focus-tags")) {
@@ -204,7 +208,10 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             ) {
                 GlyphIcon(Glyph.PLAY, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
-                Text("開始專注 $minutes 分鐘", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "開始專注 $minutes 分鐘" + if (vm.cycleRounds > 1) " × ${vm.cycleRounds} 輪" else "",
+                    style = MaterialTheme.typography.titleMedium,
+                )
             }
         }
     }

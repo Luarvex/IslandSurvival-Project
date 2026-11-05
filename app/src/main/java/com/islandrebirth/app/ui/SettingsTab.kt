@@ -122,13 +122,26 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 SectionTitle("提醒")
                 ListRow(
                     title = "飢餓提醒",
-                    supporting = if (vm.hungerReminder) "島嶼餓了、快撐不住時通知你" else "已關閉",
+                    supporting = if (vm.hungerReminder) "島嶼挨餓、快撐不住時通知你" else "已關閉",
                     glyph = Glyph.BELL,
                     modifier = Modifier
                         .toggleable(value = vm.hungerReminder, onValueChange = vm::updateHungerReminder, role = Role.Switch)
                         .testTag("hunger-reminder"),
                     trailing = { Switch(checked = vm.hungerReminder, onCheckedChange = null) },
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
+                    title = "晚間提醒",
+                    supporting = if (vm.eveningReminder) "還沒達成今天的目標時，提醒你還差多少" else "已關閉",
+                    glyph = Glyph.CALENDAR,
+                    modifier = Modifier
+                        .toggleable(value = vm.eveningReminder, onValueChange = vm::updateEveningReminder, role = Role.Switch)
+                        .testTag("evening-reminder"),
+                    trailing = { Switch(checked = vm.eveningReminder, onCheckedChange = null) },
+                )
+                if (vm.eveningReminder) {
+                    SleepTimeRow("提醒時間", vm.eveningMinute, onMinus = { vm.adjustEvening(-30) }, onPlus = { vm.adjustEvening(30) })
+                }
                 if (!vm.canNotify) HelpText("通知還沒開啟，到下方「完成提醒通知」開啟", color = error)
             }
         }
@@ -268,6 +281,10 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("import-save"),
                     ) { Text("匯入存檔") }
                 }
+                OutlinedButton(
+                    onClick = { vm.startTutorial(force = true) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("replay-tutorial"),
+                ) { Text("重看新手教學") }
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),

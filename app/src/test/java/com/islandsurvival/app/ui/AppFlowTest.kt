@@ -182,7 +182,9 @@ class AppFlowTest : FlowTestBase("") {
         waitText("今日目標")
         shot("5_today")
 
-        // This week's card leads to the statistics, where the session shows under its tag.
+        // The 紀錄 bookmark: this week's card leads to the statistics, where the session shows under its tag.
+        tapUntil("today-tab-RECORDS", "open-stats")
+        shot("5b_today_records")
         rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("open-stats"))
         rule.onNodeWithTag("open-stats").performClick()
         waitTag("stats-totals")
@@ -194,7 +196,11 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("heat-calendar")
         shot("5d_stats_calendar")
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        waitText("今日目標")
+        // Back on the same bookmark; the quests have their own.
+        waitTag("open-stats")
+        tapUntil("today-tab-QUESTS", "quests-card")
+        shot("5e_today_quests")
+        tapUntil("today-tab-OVERVIEW", "goal-card")
 
         tab("bag")
         waitTag("bag-tab")

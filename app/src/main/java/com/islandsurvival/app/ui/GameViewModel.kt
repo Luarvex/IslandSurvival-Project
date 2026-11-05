@@ -115,6 +115,11 @@ sealed interface Route {
     data object Collection : Route
 }
 
+/** The bookmark tabs on the 今日 page. */
+enum class TodaySection(val label: String) {
+    OVERVIEW("今日"), QUESTS("任務"), PROGRESS("成就"), RECORDS("紀錄"),
+}
+
 enum class ShopSection(val label: String) {
     BUILDINGS("建築"), ITEMS("道具"), DIAMONDS("儲值"), MEMBERSHIP("月卡"),
 }
@@ -1122,6 +1127,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val cloudConfigured: Boolean get() = com.islandsurvival.app.platform.CloudConfig.configured
     val googleReady: Boolean get() = com.islandsurvival.app.platform.CloudConfig.googleReady
     var cloudSignedIn by mutableStateOf(cloudStore.signedIn); private set
+
+    /** The 今日 page's bookmark tab. */
+    var todaySection by mutableStateOf(TodaySection.OVERVIEW)
 
     /** The settings page that is open, or null for the category list. */
     var settingsSection by mutableStateOf<SettingsSection?>(null)

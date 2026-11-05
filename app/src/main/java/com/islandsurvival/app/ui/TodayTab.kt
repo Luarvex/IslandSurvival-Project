@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab as M3Tab
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -50,35 +52,68 @@ import java.util.Locale
 private val dayTitle = DateTimeFormatter.ofPattern("M 月 d 日 EEEE", Locale.TAIWAN)
 private val recordTime = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
 
-/** Today tab: daily goal, chest, streak, quests and recent sessions. */
+/** Today tab: bookmarks for the day (goal, streak), quests, achievements and records. */
 @Composable
 fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val d = vm.daily
     val recent by vm.recentSessions.collectAsStateWithLifecycle()
 
+    Column(modifier.fillMaxSize()) {
+    ScreenHeader("今日", d?.today?.format(dayTitle))
+    // Bookmark-like tabs, the same as the shop's.
+    PrimaryTabRow(selectedTabIndex = vm.todaySection.ordinal, modifier = Modifier.testTag("today-sections")) {
+        TodaySection.entries.forEach { sec ->
+            M3Tab(
+                selected = vm.todaySection == sec,
+                onClick = { vm.todaySection = sec },
+                text = { Text(sec.label, maxLines = 1) },
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("today-tab-${sec.name}"),
+            )
+        }
+    }
     LazyColumn(
-        modifier.fillMaxSize().testTag("today-list"),
-        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
+        Modifier.fillMaxSize().testTag("today-list"),
+        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        item { ScreenHeader("今日", d?.today?.format(dayTitle), modifier = Modifier.bleed(Spacing.lg)) }
         if (d == null) return@LazyColumn
-        item(key = "sleep") { SleepRewardCard(vm) }
-        item(key = "newbie") { NewbieCard(vm) }
-        item(key = "goal") { GoalCard(vm, d) }
-        item(key = "streak") { StreakCard(d) }
-        item(key = "week-stats") { WeekStatsCard(vm) }
-        item(key = "village") { VillageCard(vm) }
-        item(key = "progress") { ProgressCard(vm) }
-        item(key = "quests") { QuestsCard(vm, d) }
-        item(key = "ad") { AdCard(vm) }
-        item(key = "phase") { DayPhaseCard(vm) }
-        item(key = "mine") { MineCard(vm, d.today) }
-        item(key = "member-daily") { MemberDailyCard(vm) }
-        item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }
-        if (recent.isEmpty()) {
-            item { HelpText("還沒有紀錄") }
+        when (vm.todaySection) {
+            TodaySection.OVERVIEW -> {
+                item(key = "sleep") { SleepRewardCard(vm) }
+                item(key = "goal") { GoalCard(vm, d) }
+                item(key = "streak") { StreakCard(d) }
+                item(key = "phase") { DayPhaseCard(vm) }
+            }
+            TodaySection.QUESTS -> {
+                item(key = "newbie") { NewbieCard(vm) }
+                item(key = "quests") { QuestsCard(vm, d) }
+                item(key = "mine") { MineCard(vm, d.today) }
+                item(key = "ad") { AdCard(vm) }
+                item(key = "member-daily") { MemberDailyCard(vm) }
+            }
+            TodaySection.PROGRESS -> {
+                item(key = "progress") { ProgressCard(vm) }
+                item(key = "village") { VillageCard(vm) }
+            }
+            TodaySection.RECORDS -> {
+                item(key = "week-stats") { WeekStatsCard(vm) }
+                item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }
+                if (recent.isEmpty()) {
+                    item { HelpText("還沒有紀錄") }
+                }
+                recordItems(vm, recent)
+            }
         }
+    }
+    }
+
+    vm.chestReward?.let { item -> ChestDialog(item.label, item) { vm.chestReward = null } }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.recordItems(
+    vm: GameViewModel,
+    recent: List<com.islandsurvival.app.data.FocusSessionEntity>,
+) {
         items(recent, key = { it.id }) { s ->
             val status = FocusStatus.valueOf(s.status)
             AppCard(
@@ -97,15 +132,12 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 )
             }
         }
-    }
-
-    vm.chestReward?.let { item -> ChestDialog(item.label, item) { vm.chestReward = null } }
 }
 
 @Composable
 private fun GoalCard(vm: GameViewModel, d: DailyUi) {
     val game = LocalGameTokens.current
-    AppCard {
+    AppCard(Modifier.testTag("goal-card")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             ProgressRing(
                 fraction = d.minutes / d.goal.toFloat(),
@@ -191,7 +223,7 @@ private fun StreakCard(d: DailyUi) {
 
 @Composable
 private fun QuestsCard(vm: GameViewModel, d: DailyUi) {
-    AppCard {
+    AppCard(Modifier.testTag("quests-card")) {
         SectionTitle("今日任務") {
             Text(
                 "${d.quests.count { it.claimed }}/${d.quests.size}",

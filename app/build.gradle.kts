@@ -13,8 +13,8 @@ android {
         applicationId = "com.islandrebirth.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "0.33.0"
+        versionCode = 51
+        versionName = "0.33.1"
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")

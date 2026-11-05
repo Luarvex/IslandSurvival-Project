@@ -51,8 +51,12 @@ data class ReleaseInfo(
 )
 
 object UpdateRules {
-    /** Checks at most this often on their own (the Settings button always checks). */
-    const val AUTO_CHECK_EVERY_MS = 6 * 3_600_000L
+    /**
+     * The app checks every time it comes to the front; this only keeps a quick back-and-forth
+     * (e.g. returning from the "install unknown apps" page) from asking GitHub again and again.
+     * The Settings button always checks.
+     */
+    const val AUTO_CHECK_EVERY_MS = 60_000L
 
     /** Releases with an APK from the GitHub "list releases" JSON; drafts are skipped. */
     fun parseReleases(json: String): List<ReleaseInfo> {

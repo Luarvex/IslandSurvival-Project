@@ -901,6 +901,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var updateTokenSet by mutableStateOf(updates.token != null); private set
     var update by mutableStateOf<UpdateState>(UpdateState.Idle); private set
     private var updateJob: kotlinx.coroutines.Job? = null
+    private var announcedUpdateTag: String? = null
 
     private fun releases(): com.islandrebirth.app.platform.GitHubReleases? = updates.token?.let {
         com.islandrebirth.app.platform.GitHubReleases(com.islandrebirth.app.BuildConfig.UPDATE_REPO, it)
@@ -931,7 +932,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess { list ->
                 val newer = com.islandrebirth.app.platform.UpdateRules.newer(list, current)
                 update = if (newer != null) UpdateState.Available(newer) else UpdateState.UpToDate
-                if (newer != null && !manual) message = "有新版本 ${newer.version}：到「設定」更新"
+                // Told once per new version per launch, not on every return to the app.
+                if (newer != null && !manual && newer.tag != announcedUpdateTag) {
+                    announcedUpdateTag = newer.tag
+                    message = "有新版本 ${newer.version}：到「設定」更新"
+                }
             }.onFailure { e ->
                 if (manual) update = UpdateState.Failed(e.message ?: "連不上 GitHub，請檢查網路")
             }

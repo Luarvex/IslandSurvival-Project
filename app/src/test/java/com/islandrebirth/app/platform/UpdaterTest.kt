@@ -61,12 +61,12 @@ class UpdaterTest {
     }
 
     @Test
-    fun `auto check waits six hours`() {
-        val h = 3_600_000L
-        assertTrue(UpdateRules.shouldAutoCheck(0, 10 * h))
-        assertFalse(UpdateRules.shouldAutoCheck(10 * h, 15 * h))
-        assertTrue(UpdateRules.shouldAutoCheck(10 * h, 16 * h))
-        assertTrue(UpdateRules.shouldAutoCheck(10 * h, 5 * h)) // the clock went back
+    fun `every return to the app checks, but not twice within a minute`() {
+        val min = 60_000L
+        assertTrue(UpdateRules.shouldAutoCheck(0, 10 * min)) // never checked
+        assertFalse(UpdateRules.shouldAutoCheck(10 * min, 10 * min + 30_000)) // back from a settings page
+        assertTrue(UpdateRules.shouldAutoCheck(10 * min, 11 * min))
+        assertTrue(UpdateRules.shouldAutoCheck(10 * min, 5 * min)) // the clock went back
     }
 
     /** Fake GitHub: the API needs the token; asset downloads redirect to storage that must not get it. */

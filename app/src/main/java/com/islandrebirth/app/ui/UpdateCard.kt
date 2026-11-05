@@ -42,7 +42,7 @@ fun UpdateCard(vm: GameViewModel) {
             return@AppCard
         }
         when (val u = vm.update) {
-            UpdateState.Idle -> HelpText("打開 App 時會自動檢查，最多每 6 小時一次。")
+            UpdateState.Idle -> HelpText("每次打開 App 都會自動檢查。")
             UpdateState.Checking -> HelpText("檢查中…")
             UpdateState.UpToDate -> HelpText("已經是最新版本。")
             is UpdateState.Failed -> HelpText(u.reason, color = MaterialTheme.colorScheme.error)

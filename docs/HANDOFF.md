@@ -6,7 +6,7 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.33.0`（versionCode 50） |
+| 版本 | `0.33.1`（versionCode 51） |
 | 發布 | GitHub Releases 測試版 pre-release；0.31.0 的 CI 曾卡在模擬器步驟，發布狀態以 Releases 頁為準。用 GitHub MCP 的 `list_releases` 確認 |
 | 測試 | 2026-11-05 在 0.33.0 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 和 `assembleStore` 都成功 |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
@@ -119,7 +119,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | token 存在哪 | `UpdateStore`，存在私有 prefs `updater.xml`。`backup_rules.xml` 和 `data_extraction_rules.xml` 只包含資料庫和 `sleep.xml`，所以 token 不會被備份或轉移到新手機。沒有另外用 Keystore 加密（Robolectric 不支援 AndroidKeyStore）。 |
 | 流程 | `GitHubReleases.releases()` 讀 `/repos/{UPDATE_REPO}/releases?per_page=20`，略過草稿、沒有 `.apk` 的、tag 不是版本號的，取版本最大的那個，比 `BuildConfig.VERSION_NAME` 新才算有更新。下載時先拿 `SHA256SUMS.txt`（CI 每次發版都會附），再下載 APK，邊下載邊算 SHA-256，不符就刪檔報錯。最後用 FileProvider（`cache/updates/`）加上 `ACTION_INSTALL_PACKAGE` 交給系統安裝器。 |
 | 下載的轉址 | 資產 API 會回 302，轉到簽過名的儲存網址。轉過去的那一次**不能**帶 `Authorization`，儲存服務會拒絕第二種授權方式，所以 `UrlConnectionGet` 關掉自動轉址，由 `GitHubReleases.asset()` 自己處理。 |
-| 檢查時機 | `onResume` 時如果有 token，而且距離上次檢查超過 6 小時（`UpdateRules.AUTO_CHECK_EVERY_MS`），就安靜地檢查一次；找到新版才用 snackbar 提示。設定頁的「檢查更新」隨時都能按。 |
+| 檢查時機 | 使用者要求每次打開 App 都檢查（0.33.1）。`onResume` 時如果有 token，而且距離上次檢查超過 1 分鐘（`UpdateRules.AUTO_CHECK_EVERY_MS`，只是為了避免從「安裝不明應用程式」設定頁切回來時重複查詢），就安靜地檢查一次。找到新版才用 snackbar 提示，同一個版本每次啟動只提示一次（`announcedUpdateTag`）。設定頁的「檢查更新」隨時都能按。GitHub 對帶 token 的請求每小時限 5,000 次，不會碰到上限。 |
 | 安裝權限 | 第一次安裝時，`canRequestPackageInstalls()` 是 false，App 會帶使用者去「安裝不明應用程式」設定頁，回來後要再按一次「安裝」。 |
 | 只在測試版 | `BuildConfig.IN_APP_UPDATE`：`debug`、`release`（CI 發的測試版）是 true。新的 `store` 建置類型是 false，而且 `src/store/AndroidManifest.xml` 用 `tools:node="remove"` 拿掉 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`。用 `aapt2 dump permissions` 驗證過，`store` APK 沒有這兩個權限。`store` 目前沒有簽章，上架前要加正式的簽章設定。 |
 | 簽章 | 測試版都用 repo 裡的同一把測試金鑰，所以下載的新版可以直接覆蓋安裝。換金鑰的話，App 內更新會因為簽章不同而裝不上。 |
@@ -144,7 +144,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 帳號 | 要用 Google、電話、Facebook、自訂帳號密碼登入；先給 Supabase SQL（`docs/supabase/`，0.32.0），App 端還沒接 |
 | 小火動畫、App 圖示 | 小火改成像素營火、火數隨 HP 變多；圖示重做（0.31.0，`tools/generate_icon.py`） |
 | 平板 | 要適配，截圖放 README（已做，0.29.0） |
-| App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版 |
+| App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版；每次打開 App 都要檢查（0.33.1） |
 
 ## 6. 還沒在真機上驗證的東西
 
@@ -154,7 +154,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
    - 如果還是滑得掉，守護會自己回來嗎？
 2. **其他廠牌**：小米、三星、vivo、華為的背景存活，以及「開了封印 App 卻沒偵測到」。
 3. **平板**：只在 Robolectric（1280×800 橫放、800×1280 直放）看過。旋轉時的狀態、導覽列的觸控手感都還沒驗。
-4. **App 內更新**：用真的 fine-grained token 從 0.33.0 更新到下一版，確認檢查、下載、驗證、安裝權限頁、覆蓋安裝後進度保留。0.33.0 本身要先手動安裝一次。
+4. **App 內更新**：用真的 fine-grained token 從 0.33.0 更新到 0.33.1，確認檢查、下載、驗證、安裝權限頁、覆蓋安裝後進度保留。0.33.0 本身要先手動安裝一次。
 5. **動畫與音效**：升級畫面的火花和彈簧效果、計時圈的波紋和絲滑程度（0.30.1）、音效好不好聽、購買數量視窗的樣子。
 
 ## 7. 文件裡已知過時的地方

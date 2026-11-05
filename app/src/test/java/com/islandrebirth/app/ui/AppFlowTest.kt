@@ -99,6 +99,8 @@ class AppFlowTest : FlowTestBase("") {
         tab("focus")
         waitTag("btn-start")
         rule.onNodeWithText("1 分（測試）").performClick()
+        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("tag-STUDY"))
+        rule.onNodeWithTag("tag-STUDY").performClick()
         shot("2_focus")
 
         rule.onNodeWithTag("btn-start").performClick()
@@ -118,6 +120,20 @@ class AppFlowTest : FlowTestBase("") {
         tab("today")
         waitText("今日目標")
         shot("5_today")
+
+        // This week's card leads to the statistics, where the session shows under its tag.
+        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("open-stats"))
+        rule.onNodeWithTag("open-stats").performClick()
+        waitTag("stats-totals")
+        waitText("1 場")
+        rule.onNodeWithTag("stats-list").performScrollToNode(hasTestTag("stats-tags"))
+        waitText("讀書")
+        shot("5c_stats")
+        rule.onNodeWithTag("range-QUARTER").performClick()
+        waitTag("heat-calendar")
+        shot("5d_stats_calendar")
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitText("今日目標")
 
         tab("bag")
         waitTag("bag-tab")
@@ -360,6 +376,20 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
         tab("today")
         waitText("今日目標")
         shot("5_today")
+
+        // This week's card leads to the statistics, where the session shows under its tag.
+        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("open-stats"))
+        rule.onNodeWithTag("open-stats").performClick()
+        waitTag("stats-totals")
+        waitText("1 場")
+        rule.onNodeWithTag("stats-list").performScrollToNode(hasTestTag("stats-tags"))
+        waitText("讀書")
+        shot("5c_stats")
+        rule.onNodeWithTag("range-QUARTER").performClick()
+        waitTag("heat-calendar")
+        shot("5d_stats_calendar")
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitText("今日目標")
         tab("focus")
         waitTag("btn-start")
         shot("2_focus")
@@ -386,6 +416,20 @@ class LargeTextScreensTest : FlowTestBase("large_", fontScale = 1.5f) {
         tab("today")
         waitText("今日目標")
         shot("5_today")
+
+        // This week's card leads to the statistics, where the session shows under its tag.
+        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("open-stats"))
+        rule.onNodeWithTag("open-stats").performClick()
+        waitTag("stats-totals")
+        waitText("1 場")
+        rule.onNodeWithTag("stats-list").performScrollToNode(hasTestTag("stats-tags"))
+        waitText("讀書")
+        shot("5c_stats")
+        rule.onNodeWithTag("range-QUARTER").performClick()
+        waitTag("heat-calendar")
+        shot("5d_stats_calendar")
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitText("今日目標")
         tab("focus")
         waitTag("btn-start")
         shot("2_focus")

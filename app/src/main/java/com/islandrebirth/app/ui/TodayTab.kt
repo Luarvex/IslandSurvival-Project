@@ -66,6 +66,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         item(key = "newbie") { NewbieCard(vm) }
         item(key = "goal") { GoalCard(vm, d) }
         item(key = "streak") { StreakCard(d) }
+        item(key = "week-stats") { WeekStatsCard(vm) }
         item(key = "quests") { QuestsCard(vm, d) }
         item(key = "ad") { AdCard(vm) }
         item(key = "phase") { DayPhaseCard(vm) }
@@ -79,7 +80,8 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             val status = FocusStatus.valueOf(s.status)
             AppCard {
                 ListRow(
-                    title = "${statusLabel(status)}・${s.effectiveMinutes ?: 0}/${s.targetMinutes} 分",
+                    title = "${statusLabel(status)}・${s.effectiveMinutes ?: 0}/${s.targetMinutes} 分" +
+                        (com.islandrebirth.app.domain.FocusTag.from(s.tag)?.let { "・${it.label}" } ?: ""),
                     supporting = recordTime.format(Date(s.wallStartMs)) +
                         "　XP ${signed(s.xpGained ?: 0)}　金幣 ${signed(s.coinsGained ?: 0)}　HP ${signed(s.hpDelta ?: 0)}",
                     glyph = if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) Glyph.CHECK else Glyph.HOURGLASS,

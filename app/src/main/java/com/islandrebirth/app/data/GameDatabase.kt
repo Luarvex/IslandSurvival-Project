@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LedgerEntity::class,
         InventoryEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -26,6 +26,13 @@ abstract class GameDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: GameDatabase? = null
+
+        /** v7 → v8: focus sessions carry an optional tag (讀書, 工作, …). */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `focus_session` ADD COLUMN `tag` TEXT")
+            }
+        }
 
         /** v6 → v7: buildings can face left or right. */
         val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -89,7 +96,7 @@ abstract class GameDatabase : RoomDatabase() {
 
         fun get(context: Context): GameDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GameDatabase::class.java, "island.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
                 .also { instance = it }
         }

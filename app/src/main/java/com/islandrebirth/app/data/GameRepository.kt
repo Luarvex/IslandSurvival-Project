@@ -14,6 +14,8 @@ import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.DayDigest
 import com.islandrebirth.app.domain.DriftLoot
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.FocusTag
+import com.islandrebirth.app.domain.SessionRecord
 import com.islandrebirth.app.domain.HungerRules
 import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.Wildfire
@@ -88,7 +90,15 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun unsettledSessions(): List<FocusSession> = dao.unsettledSessions().map { it.toDomain() }
 
-    suspend fun insertSession(s: FocusSession): Long = dao.insertSession(s.toEntity())
+    suspend fun insertSession(s: FocusSession, tag: FocusTag? = null): Long = dao.insertSession(s.toEntity().copy(tag = tag?.name))
+
+    /** Every settled session for the statistics page; minutes only count for completed ones. */
+    val sessionRecords: Flow<List<SessionRecord>> = dao.observeStatsRows().map { rows ->
+        rows.map { r ->
+            val completed = r.status == FocusStatus.COMPLETED.name || r.status == FocusStatus.UNVERIFIED.name
+            SessionRecord(r.wallStartMs, if (completed) r.effectiveMinutes ?: 0 else 0, completed, FocusTag.from(r.tag))
+        }
+    }
 
     suspend fun saveSession(s: FocusSession) {
         val base = dao.session(s.id) ?: return

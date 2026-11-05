@@ -74,7 +74,7 @@ class MigrationTest {
         // Opening through Room runs the migration and validates the schema against the entities.
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val db = androidx.room.Room.databaseBuilder(ctx, GameDatabase::class.java, "mig4.db")
-            .addMigrations(GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3, GameDatabase.MIGRATION_3_4, GameDatabase.MIGRATION_4_5, GameDatabase.MIGRATION_5_6, GameDatabase.MIGRATION_6_7)
+            .addMigrations(GameDatabase.MIGRATION_1_2, GameDatabase.MIGRATION_2_3, GameDatabase.MIGRATION_3_4, GameDatabase.MIGRATION_4_5, GameDatabase.MIGRATION_5_6, GameDatabase.MIGRATION_6_7, GameDatabase.MIGRATION_7_8)
             .allowMainThreadQueries()
             .build()
         kotlinx.coroutines.runBlocking {
@@ -112,6 +112,25 @@ class MigrationTest {
             assertTrue(c.moveToFirst())
             assertEquals("PALM", c.getString(0))
             assertEquals(0, c.getInt(1))
+        }
+        db.close()
+    }
+
+    @Test
+    fun `v7 to v8 keeps sessions, untagged`() {
+        helper.createDatabase("mig78.db", 7).apply {
+            execSQL(
+                "INSERT INTO focus_session (targetMinutes, status, wallStartMs, elapsedStartMs, bootCount, pausedTotalMs, " +
+                    "pauseCount, pausesWall, crossedReboot, clockChanged, settled, disaster, effectiveMinutes) " +
+                    "VALUES (25, 'COMPLETED', 1000, 0, 1, 0, 0, '', 0, 0, 1, 0, 25)",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig78.db", 8, true, GameDatabase.MIGRATION_7_8)
+        db.query("SELECT effectiveMinutes, tag FROM focus_session").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(25, c.getInt(0))
+            assertTrue(c.isNull(1))
         }
         db.close()
     }

@@ -29,6 +29,8 @@ import com.islandrebirth.app.domain.StreakRules
 import com.islandrebirth.app.domain.FocusEngine
 import com.islandrebirth.app.domain.FocusSession
 import com.islandrebirth.app.domain.FocusStatus
+import com.islandrebirth.app.domain.FocusTag
+import com.islandrebirth.app.domain.SessionRecord
 import com.islandrebirth.app.domain.Progression
 import com.islandrebirth.app.domain.IslandRules
 import com.islandrebirth.app.domain.PlaceCheck
@@ -103,6 +105,8 @@ sealed interface Route {
     data class Result(val sessionId: Long) : Route
     /** Simulated payment page for a paid product. */
     data object Checkout : Route
+    /** Focus statistics (opened from 今日). */
+    data object Stats : Route
 }
 
 enum class ShopSection(val label: String) {
@@ -185,6 +189,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val inventory: StateFlow<Map<BuildingType, Int>> = repo.inventory.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val items: StateFlow<Map<ShopItem, Int>> = repo.items.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val sessionRecords: StateFlow<List<SessionRecord>> = repo.sessionRecords.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** What the next focus session is for (remembered between sessions). */
+    var focusTag by mutableStateOf(FocusTag.from(uiPrefs.focusTag)); private set
+    var statsRange by mutableStateOf(com.islandrebirth.app.domain.StatsRange.WEEK)
+
+    fun selectFocusTag(t: FocusTag?) {
+        uiPrefs.focusTag = t?.name ?: ""
+        focusTag = t
+    }
+
+    fun openStats() {
+        route = Route.Stats
+    }
 
     var ready by mutableStateOf(false); private set
     var tab by mutableStateOf(Tab.ISLAND)
@@ -208,6 +226,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route is Route.AppPicker -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
         route is Route.Checkout -> { finishCheckout(); true }
+        route is Route.Stats -> { route = Route.Tabs; true }
         detailBuilding != null -> { detailBuilding = null; true }
         detailBundle != null -> { detailBundle = null; true }
         fertilizing != null -> { fertilizing = null; true }
@@ -691,6 +710,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         soundOn = uiPrefs.sound
         palette = ThemePalette.from(uiPrefs.palette)
         hungerReminder = uiPrefs.hungerReminder
+        focusTag = FocusTag.from(uiPrefs.focusTag)
         sleepEnabled = sleepStore.enabled
         sleepStart = sleepStore.startMin
         sleepEnd = sleepStore.endMin
@@ -729,7 +749,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (repo.activeSession() != null) return@withLock
             val now = time.now()
             val s = FocusEngine.start(minutes, now)
-            val id = repo.insertSession(s)
+            val id = repo.insertSession(s, focusTag)
             publish(s.copy(id = id))
             Reminders.cancelHunger(getApplication())
             Sounds.play(Sfx.FOCUS_START)

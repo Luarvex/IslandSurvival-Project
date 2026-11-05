@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandrebirth.app.domain.DailyRules
 import com.islandrebirth.app.domain.EconomyRules
 import com.islandrebirth.app.domain.FocusRules
+import com.islandrebirth.app.domain.FocusTag
 import com.islandrebirth.app.domain.HpRules
 import com.islandrebirth.app.domain.HungerRules
 import com.islandrebirth.app.domain.ViolationJudge
@@ -97,6 +98,26 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.semantics { stateDescription = "$minutes 分鐘" },
                     )
                     HelpText("新手建議 15～30 分鐘；自訂時長永遠免費。")
+                }
+            }
+
+            item(key = "tag") {
+                AppCard(Modifier.testTag("focus-tags")) {
+                    SectionTitle("這次專注在做什麼")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        ToggleButton(
+                            checked = vm.focusTag == null,
+                            onCheckedChange = { vm.selectFocusTag(null) },
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("tag-none"),
+                        ) { Text("不分類") }
+                        FocusTag.entries.forEach { t ->
+                            ToggleButton(
+                                checked = vm.focusTag == t,
+                                onCheckedChange = { vm.selectFocusTag(t) },
+                                modifier = Modifier.heightIn(min = TouchTarget).testTag("tag-${t.name}"),
+                            ) { Text(t.label) }
+                        }
+                    }
                 }
             }
 

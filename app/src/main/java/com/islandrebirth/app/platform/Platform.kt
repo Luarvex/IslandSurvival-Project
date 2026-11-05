@@ -309,6 +309,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()
 
+    /** The tag picked for the next focus session ([com.islandrebirth.app.domain.FocusTag] name); "" = none. */
+    var focusTag: String
+        get() = prefs.getString("focus_tag", "") ?: ""
+        set(v) = prefs.edit().putString("focus_tag", v).apply()
+
     /** Hunger reminders (島嶼提醒 channel); on by default. */
     var hungerReminder: Boolean
         get() = prefs.getBoolean("hunger_reminder", true)

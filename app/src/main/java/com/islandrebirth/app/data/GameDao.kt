@@ -44,6 +44,9 @@ interface GameDao {
     @Query("SELECT * FROM focus_session WHERE settled = 1 ORDER BY id DESC LIMIT :limit")
     fun observeRecentSessions(limit: Int): Flow<List<FocusSessionEntity>>
 
+    @Query("SELECT wallStartMs, status, effectiveMinutes, tag FROM focus_session WHERE settled = 1 ORDER BY wallStartMs")
+    fun observeStatsRows(): Flow<List<StatsRow>>
+
     // Blocked apps
     @Query("SELECT * FROM blocked_app ORDER BY label")
     fun observeBlockedApps(): Flow<List<BlockedAppEntity>>

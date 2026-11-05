@@ -71,6 +71,16 @@ data class FocusSessionEntity(
     val disaster: Boolean = false,
     /** Newline separated user-facing notes. */
     val notes: String? = null,
+    /** v8: what the session was for ([com.islandrebirth.app.domain.FocusTag] name), null = untagged. */
+    val tag: String? = null,
+)
+
+/** The columns the statistics page needs from a settled session. */
+data class StatsRow(
+    val wallStartMs: Long,
+    val status: String,
+    val effectiveMinutes: Int?,
+    val tag: String?,
 )
 
 @Entity(tableName = "blocked_app")

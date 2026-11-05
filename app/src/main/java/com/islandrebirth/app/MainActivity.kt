@@ -165,6 +165,7 @@ private fun AppRoot(vm: GameViewModel) {
             else -> TabsScaffold(vm)
         }
         StoreDialogs(vm)
+        com.islandrebirth.app.ui.CloudChoiceDialog(vm)
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
         // A story chapter waits until the level-up celebration is closed.
         if (vm.levelUp == null) vm.story?.let { com.islandrebirth.app.ui.StoryOverlay(vm, it) }

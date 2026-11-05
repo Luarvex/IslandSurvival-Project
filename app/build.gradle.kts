@@ -13,11 +13,17 @@ android {
         applicationId = "com.islandrebirth.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
-        versionName = "0.33.1"
+        versionCode = 52
+        versionName = "0.34.0"
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")
+
+        // Supabase project and Google sign-in client (gradle.properties; empty = cloud off).
+        fun prop(name: String) = (project.findProperty(name) as String?).orEmpty().replace("\"", "")
+        buildConfigField("String", "SUPABASE_URL", "\"${prop("supabaseUrl")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${prop("supabaseAnonKey")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${prop("googleWebClientId")}\"")
     }
 
     // Test builds (debug and release) share one key committed to the repo, so every new test
@@ -115,6 +121,11 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

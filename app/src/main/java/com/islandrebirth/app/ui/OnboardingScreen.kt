@@ -136,7 +136,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                 ) {
                     GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(Spacing.sm))
-                    HelpText("孤島求生沒有網路權限，所有資料只存在你的手機。")
+                    HelpText("島嶼存在你的手機上；只有登入帳號後，才會把存檔備份到雲端。")
                 }
             }
         }

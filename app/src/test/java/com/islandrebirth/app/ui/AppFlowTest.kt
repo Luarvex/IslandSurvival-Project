@@ -193,6 +193,11 @@ class AppFlowTest : FlowTestBase("") {
         tab("settings")
         waitText("外觀與音效")
         shot("9_settings")
+        // Without a Supabase project in the build, the account card says the cloud is off.
+        if (!com.islandrebirth.app.platform.CloudConfig.configured) {
+            rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("account-settings"))
+            waitText("雲端功能尚未設定")
+        }
 
         // The guard lists what it still needs.
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-setup"))

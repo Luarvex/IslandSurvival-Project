@@ -1,6 +1,6 @@
 # Supabase 設定（帳號與雲端存檔）
 
-這份是給 App 之後接帳號用的後端準備。App 目前（0.32.0）還沒有連網，也沒有網路權限，這裡先把資料庫和登入方式建好。
+這份是帳號與雲端存檔的後端設定。App 從 0.33.0 起支援 **Google** 和 **帳號密碼** 登入（電話、Facebook 之後再說）。
 
 ## 1. 建立資料庫
 
@@ -72,9 +72,32 @@ Supabase 的密碼登入是用 Email。要讓玩家只輸入「帳號 + 密碼�
 4. 帳號規則：3～20 個英文小寫、數字或底線（大寫會自動轉小寫）。
 5. 這種帳號沒有信箱，**忘記密碼沒辦法用 Email 重設**。可以在設定頁讓玩家另外綁定 Google、Facebook 或手機（Supabase 的 Identity Linking），之後用那個方式登入再改密碼。
 
-## 3. App 這邊之後要做的事
+## 3. 把專案接到 App
 
-- `AndroidManifest.xml` 要加上 `INTERNET` 權限，隱私說明也要跟著改（目前寫「沒有網路權限」）。
-- Redirect URL（Facebook、電話用不到，Google 用 ID token 也用不到；保留給之後網頁登入）：在 **Authentication → URL Configuration** 加上 `com.islandrebirth.app://login-callback`。
-- 用 `supabase-kt`（Kotlin 客戶端）登入與呼叫 `save_game`。
+在 repo 根目錄的 `gradle.properties` 填三個值（Supabase 後台 **Project Settings → API**，Google 的在 Google Cloud Console）：
+
+```properties
+supabaseUrl=https://xxxxxxxx.supabase.co
+supabaseAnonKey=eyJ...   # anon 或 publishable key，不是 service_role
+googleWebClientId=1234567890-xxxx.apps.googleusercontent.com
+```
+
+- URL 和 anon key 本來就是公開值，資料靠 Row Level Security 保護，可以提交到 repo。**service_role / secret key 絕對不要放進來。**
+- 三個都空白時，App 照常可玩，設定頁顯示「雲端功能尚未設定」；沒填 `googleWebClientId` 時，只顯示帳號密碼登入。
+- App 直接呼叫 Supabase 的 REST API（`platform/Cloud.kt`），沒有引入 supabase-kt。Google 登入用 Credential Manager 拿 ID token（`platform/GoogleSignIn.kt`），再用 `grant_type=id_token` 換 Supabase 的登入。
+
+### App 的同步規則
+
+| 情況 | 做法 |
+| --- | --- |
+| 登入時雲端沒有存檔 | 把這支手機的島上傳 |
+| 登入時這支手機是全新的島、雲端有存檔 | 直接載入雲端的島 |
+| 兩邊都有進度、又不是同一份 | 跳出「要用哪一座島？」讓玩家選 |
+| 離開 App | 已登入就自動上傳（至多每 5 分鐘一次）；別支手機在這之間存過時，下次打開會問要留哪一座 |
+| 登出 | 島嶼留在這支手機上，只清掉登入資訊 |
+
+登入資訊存在這支手機的 `cloud` SharedPreferences，不會跟著「匯出存檔」或 Android 備份帶走。
+
+## 4. 之後要做的事
+
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

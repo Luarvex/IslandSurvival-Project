@@ -175,3 +175,10 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 3. **問使用者**：其他地方的 `success` 綠色要不要也改成主題色（見 4.3「琥珀主題與綠色」）。
 4. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
 5. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；帳號登入（Supabase，`docs/supabase/`）App 端還沒接，接的時候 `store` 版也需要網路權限，要重新考慮 `src/store/AndroidManifest.xml` 的移除規則；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。
+
+## 0.34.0：帳號與雲端存檔（另一個 session 加上）
+
+- 設定頁「帳號與雲端存檔」：Google（`platform/GoogleSignIn.kt`）與帳號密碼（帳號換成 `<帳號>@users.islandrebirth.app` 的假信箱）。Supabase 直接走 REST（`platform/Cloud.kt`），沒有 SDK。
+- 連線資訊在根目錄 `gradle.properties`：`supabaseUrl`、`supabaseAnonKey`（publishable key）、`googleWebClientId`（還沒填）。service_role / secret key 絕對不要放進來。
+- 上架版（store）原本拿掉網路權限；0.34.0 起保留網路（雲端存檔要用），只拿掉安裝 APK 的權限。
+- 後端 SQL 與登入設定：`docs/supabase/`。這個雲端容器的網路連不到 supabase.co，後端只能靠真機測。

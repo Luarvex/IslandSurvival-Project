@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Store builds are fully offline: no network, no installing APKs (no in-app updater). -->
+<!-- Store builds have no in-app updater (Google Play updates the app), so no installing APKs.
+     The network stays: the optional account and cloud save need it. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
 </manifest>

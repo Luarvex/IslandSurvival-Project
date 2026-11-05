@@ -580,6 +580,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun onStop() {
         IslandWidget.updateAll(getApplication())
         if (!ready) return
+        if (active == null) autoUpload()
         viewModelScope.launch { if (active == null) Reminders.rescheduleHunger(getApplication()) else Reminders.cancelHunger(getApplication()) }
     }
 
@@ -1035,26 +1036,32 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Replaces the whole save with the file at [uri]. */
     fun importSave(uri: android.net.Uri) = viewModelScope.launch {
         val app = getApplication<Application>()
+        val json = withContext(Dispatchers.IO) {
+            runCatching { app.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+        }
+        if (json == null) {
+            message = "讀不到這個檔案"
+            return@launch
+        }
+        if (applySave(json)) message = "存檔已匯入"
+    }
+
+    /** Replaces the island with a save's JSON (a file or the cloud). False when it couldn't. */
+    private suspend fun applySave(json: String): Boolean {
+        val app = getApplication<Application>()
         var imported = false
         sessionLock.withLock {
             if (repo.activeSession() != null) {
-                message = "專注進行中，結束後再匯入"
+                message = "專注進行中，結束後再換存檔"
                 return@withLock
             }
-            val result = withContext(Dispatchers.IO) {
-                val json = runCatching {
-                    app.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()
-                if (json == null) Backup.ImportResult.Failed("讀不到這個檔案") else Backup.import(GameDatabase.get(app), app, json)
-            }
-            when (result) {
+            when (val result = withContext(Dispatchers.IO) { Backup.import(GameDatabase.get(app), app, json) }) {
                 is Backup.ImportResult.Failed -> message = result.reason
                 Backup.ImportResult.Ok -> {
                     reloadPrefs()
                     exitBuildMode()
                     route = Route.Tabs
                     tab = Tab.ISLAND
-                    message = "存檔已匯入"
                     imported = true
                 }
             }
@@ -1064,6 +1071,167 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refresh()
             loadDaily()
             Reminders.rescheduleHunger(app)
+        }
+        return imported
+    }
+
+    // ---- Account and cloud save (Supabase) -------------------------------------------
+
+    private val cloudStore = com.islandrebirth.app.platform.CloudStore(app)
+    private val cloud = com.islandrebirth.app.platform.CloudClient(cloudStore)
+    val cloudConfigured: Boolean get() = com.islandrebirth.app.platform.CloudConfig.configured
+    val googleReady: Boolean get() = com.islandrebirth.app.platform.CloudConfig.googleReady
+    var cloudSignedIn by mutableStateOf(cloudStore.signedIn); private set
+    var cloudLabel by mutableStateOf(cloudStore.label); private set
+    var cloudProvider by mutableStateOf(cloudStore.provider); private set
+    var cloudLastSync by mutableStateOf(cloudStore.lastSyncMs); private set
+    var cloudBusy by mutableStateOf(false); private set
+    /** The cloud save that differs from this phone's: the player picks which island to keep. */
+    var cloudConflict by mutableStateOf<com.islandrebirth.app.domain.CloudSave?>(null); private set
+
+    private fun refreshCloudState() {
+        cloudSignedIn = cloudStore.signedIn
+        cloudLabel = cloudStore.label
+        cloudProvider = cloudStore.provider
+        cloudLastSync = cloudStore.lastSyncMs
+    }
+
+    /** Runs a cloud call with the busy flag on and errors turned into a message. */
+    private fun cloudTask(block: suspend () -> Unit) {
+        if (cloudBusy) return
+        cloudBusy = true
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: com.islandrebirth.app.platform.CloudException) {
+                message = com.islandrebirth.app.domain.AccountRules.message(e.code)
+            } catch (e: Exception) {
+                message = com.islandrebirth.app.domain.AccountRules.message(e.message)
+            } finally {
+                cloudBusy = false
+                refreshCloudState()
+            }
+        }
+    }
+
+    fun signUpWithPassword(rawUsername: String, password: String) {
+        val username = com.islandrebirth.app.domain.AccountRules.cleanUsername(rawUsername)
+        when {
+            username == null -> message = "帳號要 3～20 個英文小寫、數字或底線"
+            !com.islandrebirth.app.domain.AccountRules.passwordOk(password) -> message = "密碼至少要 ${com.islandrebirth.app.domain.AccountRules.MIN_PASSWORD} 個字"
+            else -> cloudTask {
+                cloud.signUp(username, password)
+                message = "註冊完成，已登入 $username"
+                afterSignIn()
+            }
+        }
+    }
+
+    fun signInWithPassword(rawUsername: String, password: String) {
+        val username = com.islandrebirth.app.domain.AccountRules.cleanUsername(rawUsername)
+        if (username == null || password.isEmpty()) {
+            message = "請輸入帳號和密碼"
+            return
+        }
+        cloudTask {
+            cloud.signIn(username, password)
+            message = "已登入 $username"
+            afterSignIn()
+        }
+    }
+
+    /** [activity] shows Google's account picker. */
+    fun signInWithGoogle(activity: android.content.Context) = cloudTask {
+        val (idToken, nonce) = com.islandrebirth.app.platform.GoogleSignIn.idToken(activity) ?: return@cloudTask
+        cloud.signInWithGoogle(idToken, nonce)
+        message = "已用 Google 登入"
+        afterSignIn()
+    }
+
+    fun signOut() = cloudTask {
+        cloud.signOut()
+        cloudConflict = null
+        message = "已登出，島嶼還留在這支手機上"
+    }
+
+    /** Right after signing in: upload, download, or ask, depending on both islands. */
+    private suspend fun afterSignIn() {
+        refreshCloudState()
+        val save = cloud.fetchSave()
+        val p = repo.currentPlayer()
+        val fresh = p == null || (p.xp == 0 && repo.achievementStats().sessions == 0)
+        when (com.islandrebirth.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, fresh, save)) {
+            com.islandrebirth.app.domain.FirstSync.UPLOAD -> upload(expected = save?.revision ?: 0)
+            com.islandrebirth.app.domain.FirstSync.DOWNLOAD -> if (save != null) download(save)
+            com.islandrebirth.app.domain.FirstSync.ASK -> cloudConflict = save
+            com.islandrebirth.app.domain.FirstSync.NOTHING -> Unit
+        }
+    }
+
+    /** Uploads this island; a newer cloud save from another phone opens the choice instead. */
+    private suspend fun upload(expected: Long = cloudStore.syncedRevision, quiet: Boolean = false) {
+        val app = getApplication<Application>()
+        val json = withContext(Dispatchers.IO) {
+            Backup.export(GameDatabase.get(app), app, com.islandrebirth.app.BuildConfigInfo.versionName(app), System.currentTimeMillis())
+        }
+        val stats = repo.achievementStats()
+        val db = withContext(Dispatchers.IO) { GameDatabase.get(app).openHelper.readableDatabase.version }
+        try {
+            val rev = cloud.upload(json, expected, db, com.islandrebirth.app.BuildConfigInfo.versionName(app), stats.level, stats.minutes.toLong(), islandName.ifBlank { null })
+            cloudStore.syncedRevision = rev
+            cloudStore.lastSyncMs = System.currentTimeMillis()
+            if (!quiet) message = "已上傳到雲端"
+        } catch (e: com.islandrebirth.app.platform.CloudException) {
+            if ("save_conflict" in e.code) cloudConflict = cloud.fetchSave() else throw e
+        }
+    }
+
+    private suspend fun download(save: com.islandrebirth.app.domain.CloudSave) {
+        if (applySave(save.data)) {
+            cloudStore.syncedRevision = save.revision
+            cloudStore.lastSyncMs = System.currentTimeMillis()
+            message = "已從雲端載入島嶼"
+        }
+    }
+
+    fun uploadNow() = cloudTask { upload() }
+
+    fun downloadNow() = cloudTask {
+        val save = cloud.fetchSave()
+        if (save == null) message = "雲端還沒有存檔" else cloudConflict = save
+    }
+
+    /** The choice: keep this phone's island (overwrite the cloud) or the cloud's (overwrite this phone). */
+    fun keepThisPhone() = cloudTask {
+        val c = cloudConflict ?: return@cloudTask
+        cloudConflict = null
+        upload(expected = c.revision)
+    }
+
+    fun keepCloud() = cloudTask {
+        val c = cloudConflict ?: return@cloudTask
+        cloudConflict = null
+        download(c)
+    }
+
+    fun dismissCloudChoice() {
+        cloudConflict = null
+    }
+
+    /** Leaving the app: back the island up quietly (at most every few minutes). */
+    private fun autoUpload() {
+        if (!cloudConfigured || !cloudStore.signedIn || cloudBusy || cloudConflict != null) return
+        if (System.currentTimeMillis() - cloudStore.lastSyncMs < 5 * 60_000L) return
+        cloudBusy = true
+        viewModelScope.launch {
+            try {
+                upload(quiet = true)
+            } catch (_: Exception) {
+                // Offline or signed out elsewhere: try again next time.
+            } finally {
+                cloudBusy = false
+                refreshCloudState()
+            }
         }
     }
 

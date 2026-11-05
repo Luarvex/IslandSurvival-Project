@@ -7,7 +7,7 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 版本 | `0.45.0`（versionCode 65）。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | GitHub Releases 已發到 [v0.44.1](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
+| 發布 | GitHub Releases 已發到 [v0.45.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
 | 測試 | 2026-11-05 在 0.45.0 實測：258 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過），`assembleRelease` 成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
@@ -60,6 +60,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - workflow 沒有設 `concurrency`。連續推兩個版本時，兩次 CI 會各自跑完、各自發版，不會互相取消。
 - 使用者常在 CI 跑完前就去看 Releases。回報「已推送」和「已發布」要分開說。
 - 容器裡沒有 `gh` CLI 可以查 CI。要確認有沒有發版，用 GitHub MCP 的 `actions_list`（`list_workflow_runs`，branch 填 `main`）看 `conclusion`，再用 `list_releases` 看 tag 有沒有出現。
+- 推送可能回 `fatal error in commit_refs_rules` 之類的伺服器錯誤，重試後成功，但**那次推送不一定會觸發 CI**（0.45.0 就是：`main` 已更新，Actions 卻沒有新的執行）。推完一定用 `actions_list` 確認有一筆 `head_sha` 是自己 commit 的執行；沒有的話，用 GitHub MCP 的 `actions_run_trigger`（`run_workflow`、`build-apk.yml`、ref `main`）手動觸發，它一樣會發 pre-release。用 `git ls-remote origin refs/heads/main` 確認遠端真的更新了。
 - 推送偶爾會遇到 GitHub 回 `Internal Server Error`，退避重試就好。寫重試迴圈時要看 `git push` 的結束碼，不要用 grep 判斷：`[remote rejected] main -> main` 這行也含有「main -> main」。
 - 平常只推自己的開發分支。使用者明確說「推 main」時，先 `git fetch origin main` 確認可以 fast-forward；不行的話，表示另一個 session 也在推，先從 `origin/main` 重新套用自己的改動、重新編版本號、重跑測試，再推。
 - 強制推送（`--force`、`--force-with-lease`）會被這個環境的權限擋下。開發分支跟遠端分岔時，用 `git merge -s ours origin/<分支>` 把遠端舊歷史接進來（內容以本地為準），就能一般推送。0.33.0 重新套用後就是這樣處理的。

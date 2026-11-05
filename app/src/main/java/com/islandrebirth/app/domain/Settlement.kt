@@ -233,7 +233,7 @@ object Settlement {
         val hungerBeforeFeed = hungerState.hunger
         if (fed) {
             val feedMinutes = if (phase == DayPhase.DAY) effectiveMinutes * 3 / 2 else effectiveMinutes
-            hungerState = HungerRules.feed(hungerState, feedMinutes)
+            hungerState = HungerRules.feed(hungerState, feedMinutes, levelBefore)
         }
         val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed)
         p = p.copy(hunger = afterSession.state)

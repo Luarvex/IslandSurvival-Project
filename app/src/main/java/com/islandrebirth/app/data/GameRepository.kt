@@ -776,7 +776,7 @@ class GameRepository(private val db: GameDatabase) {
             }
             ItemKind.FOOD -> {
                 if (p.hunger.hunger <= 0) return@withTransaction ItemCheck.NOT_HUNGRY
-                p.copy(hunger = HungerRules.eat(p.hunger, item.power))
+                p.copy(hunger = HungerRules.eat(p.hunger, item.power, Progression.levelFor(p.xp)))
             }
             ItemKind.BOOST -> p.copy(coinBoosts = p.coinBoosts + 1)
             ItemKind.BUFF -> p.copy(buffs = Buffs.activate(p.buffs, item.buff!!, nowMs))
@@ -792,7 +792,7 @@ class GameRepository(private val db: GameDatabase) {
             ItemKind.ELIXIR -> {
                 val max = HpRules.max(Progression.levelFor(p.xp))
                 if (p.hp >= max && p.hunger.hunger <= 0) return@withTransaction ItemCheck.NOTHING_TO_DO
-                p.copy(hp = (p.hp + LevelScale.hp(item.power, Progression.levelFor(p.xp))).coerceAtMost(max), hunger = HungerRules.eat(p.hunger, item.power))
+                p.copy(hp = (p.hp + LevelScale.hp(item.power, Progression.levelFor(p.xp))).coerceAtMost(max), hunger = HungerRules.eat(p.hunger, item.power, Progression.levelFor(p.xp)))
             }
             else -> return@withTransaction ItemCheck.NOT_USABLE
         }

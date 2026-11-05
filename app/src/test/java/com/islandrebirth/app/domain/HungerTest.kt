@@ -55,10 +55,12 @@ class HungerTest {
 
     @Test
     fun `a higher level can go longer before starving`() {
-        val lv1 = HungerRules.advance(HungerState(0, t0), t0 + 24 * hour, 1)
-        val lv5 = HungerRules.advance(HungerState(0, t0), t0 + 24 * hour, 5)
+        // Lv1 is full after 20 h, Lv5 after 20.4 h (its cap is bigger, but it fills faster too).
+        val at = t0 + 20 * hour + 20 * min
+        val lv1 = HungerRules.advance(HungerState(0, t0), at, 1)
+        val lv5 = HungerRules.advance(HungerState(0, t0), at, 5)
         assertTrue(lv1.hpLoss > 0)
-        assertEquals(0, lv5.hpLoss) // cap 140 = 28 hours
+        assertEquals(0, lv5.hpLoss)
     }
 
     @Test
@@ -119,5 +121,21 @@ class HungerTest {
         assertEquals(now, o.fullAtMs)
         assertEquals(now + 35 * min, o.zeroHpAtMs) // 40 HP = 4 ticks = 40 min, minus the 5 already spent
         assertEquals(now, HungerRules.outlook(HungerState(100, t0), 0, now, 1).zeroHpAtMs)
+    }
+
+    @Test
+    fun `hunger, feeding and food grow with the level but keep their share of the cap`() {
+        assertEquals(720_000L, HungerRules.msPerPoint(1)) // 12 minutes a point, 20 h to full
+        assertEquals(1_090, HungerRules.max(100))
+        assertEquals(29.9, HungerRules.hoursToFull(100), 0.001)
+        // Lv100: full after about 30 hours, not 218 as with a fixed rate.
+        val full = HungerRules.advance(HungerState(0, t0), t0 + 30 * hour, 100)
+        assertTrue(HungerRules.starving(full.state, 100))
+        assertFalse(HungerRules.starving(HungerRules.advance(HungerState(0, t0), t0 + 29 * hour, 100).state, 100))
+        // 25 focused minutes clear 50 at Lv1 (half the cap) and 545 at Lv100 (half of 1,090).
+        assertEquals(50, HungerRules.feed(HungerState(100, t0), 25, 1).hunger)
+        assertEquals(545, HungerRules.feed(HungerState(1_090, t0), 25, 100).hunger)
+        // A rice ball (30 at Lv1) clears 327 at Lv100.
+        assertEquals(1_090 - 327, HungerRules.eat(HungerState(1_090, t0), 30, 100).hunger)
     }
 }

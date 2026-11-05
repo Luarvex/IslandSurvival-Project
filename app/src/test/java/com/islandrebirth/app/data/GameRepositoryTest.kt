@@ -358,7 +358,7 @@ class GameRepositoryTest {
         val dao = db.dao()
         dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 1_000)) // Lv5
         assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.FIRE_CHARM, t0.wallMs))
-        val r = repo.applyHunger(t0.wallMs + 34 * 3_600_000L) // Lv5 cap 140 = 28 h, then starving to HP 0
+        val r = repo.applyHunger(t0.wallMs + 34 * 3_600_000L) // Lv5: full after 20.4 h, then starving to HP 0
         assertTrue(r.burned.isEmpty())
         assertEquals(1, repo.player.first().hp)
         assertEquals(0, repo.items.first()[ShopItem.FIRE_CHARM] ?: 0)

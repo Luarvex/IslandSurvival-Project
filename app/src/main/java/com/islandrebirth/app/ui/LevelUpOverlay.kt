@@ -68,15 +68,15 @@ import kotlin.math.sin
 data class LevelUpUi(val from: Int, val to: Int, val coins: Int, val flags: Int, val maxHpGain: Int) {
     companion object {
         /** null when [xpBefore] → [xpAfter] reaches no new level. */
-        fun of(xpBefore: Int, xpAfter: Int): LevelUpUi? {
+        fun of(xpBefore: Int, xpAfter: Int, withGifts: Boolean = true): LevelUpUi? {
             val levels = LevelRewards.reached(xpBefore, xpAfter)
             if (levels.isEmpty()) return null
             val from = Progression.levelFor(xpBefore)
             return LevelUpUi(
                 from = from,
                 to = levels.last,
-                coins = levels.sumOf { LevelRewards.coins(it) },
-                flags = levels.sumOf { LevelRewards.flags(it) },
+                coins = if (withGifts) levels.sumOf { LevelRewards.coins(it) } else 0,
+                flags = if (withGifts) levels.sumOf { LevelRewards.flags(it) } else 0,
                 maxHpGain = HpRules.max(levels.last) - HpRules.max(from),
             )
         }
@@ -210,8 +210,8 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(Spacing.lg))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                GiftChip(Badge.COIN, "金幣 +${ui.coins}", gifts[0].value)
-                GiftChip(Badge.FLAG, "開拓旗 +${ui.flags}", gifts[1].value)
+                if (ui.coins > 0) GiftChip(Badge.COIN, "金幣 +${ui.coins}", gifts[0].value)
+                if (ui.flags > 0) GiftChip(Badge.FLAG, "開拓旗 +${ui.flags}", gifts[1].value)
                 if (ui.maxHpGain > 0) GiftChip(Badge.HEART, "HP 上限 +${ui.maxHpGain}", gifts[2].value)
             }
             Spacer(Modifier.height(Spacing.xl))

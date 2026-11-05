@@ -868,8 +868,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Test tool: set the island's level directly. */
     fun setLevel(level: Int) = viewModelScope.launch {
+        val target = level.coerceIn(1, Progression.MAX_LEVEL)
+        val from = player.value?.let { Progression.levelFor(it.xp) }
         repo.setLevel(level)
-        message = "等級設為 Lv${level.coerceIn(1, Progression.MAX_LEVEL)}"
+        if (from != null && target > from) {
+            // Same celebration as a real level-up, without gifts (the test tool doesn't pay them).
+            levelUp = LevelUpUi.of(Progression.xpForLevel(from), Progression.xpForLevel(target), withGifts = false)
+            Sounds.play(Sfx.LEVEL_UP)
+        } else {
+            message = "等級設為 Lv$target"
+        }
         loadDaily()
     }
 

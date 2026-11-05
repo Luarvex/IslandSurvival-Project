@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertTextEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
@@ -205,16 +206,18 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("level-value").performTextReplacement("12")
         rule.onNodeWithTag("level-plus").performClick() // commits the typed 12, then 13
         rule.onNodeWithTag("apply-level").performClick()
-        waitText("等級設為 Lv13")
+        // Raising the level plays the level-up celebration (without gifts).
+        waitTag("level-up")
+        rule.onNodeWithTag("level-up-level", useUnmergedTree = true).assertTextEquals("Lv 13")
+        assertTrue(rule.onAllNodesWithText("金幣 +", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         shot("9e_settings_level")
+        rule.onNodeWithTag("level-up-ok", useUnmergedTree = true).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("level-up").fetchSemanticsNodes().isEmpty() }
 
         // Test tools hide, and come back after seven taps on the version line.
         rule.onNodeWithTag("hide-dev-tools").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("dev-tools").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("version"))
-        // The "等級設為" snackbar sits right over the version line until it times out.
-        rule.mainClock.advanceTimeBy(6_000)
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("等級設為 Lv13").fetchSemanticsNodes().isEmpty() }
         repeat(7) {
             rule.onNodeWithTag("version").performClick()
             rule.mainClock.advanceTimeBy(400) // separate taps, not one gesture

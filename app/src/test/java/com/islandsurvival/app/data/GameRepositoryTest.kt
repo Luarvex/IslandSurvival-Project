@@ -689,16 +689,16 @@ class GameRepositoryTest {
         // Further tiers bring XP (with its level-up gifts), buildings and permanent bonuses.
         db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 1_200, reason = "TEST", sessionId = null,
             idempotencyKey = "pass-pt:$month:test2", createdAtMs = morning))
-        val before = repo.player.first()
+        val p0 = repo.player.first()
         val bag = repo.inventory.first().values.sum()
         val gifts = repo.claimAllPass(month, morning)
         val all = gifts.reduce { a, b -> a + b }
-        val after = repo.player.first()
+        val p1 = repo.player.first()
         assertEquals(3, all.maxHp) // free tier 10 +1, 豪華 tier 10 +2
         assertEquals(10, all.hungerCap) // 豪華 tier 15
-        assertEquals(before.maxHpBonus + 3, after.maxHpBonus)
-        assertEquals(before.hungerCapBonus + 10, after.hungerCapBonus)
-        assertTrue(after.xp >= before.xp + all.xp)
+        assertEquals(p0.maxHpBonus + 3, p1.maxHpBonus)
+        assertEquals(p0.hungerCapBonus + 10, p1.hungerCapBonus)
+        assertTrue(p1.xp >= p0.xp + all.xp)
         assertEquals(2, all.buildings.size) // 豪華 tier 15
         assertEquals(bag + all.buildings.size, repo.inventory.first().values.sum())
         // Next month starts over.

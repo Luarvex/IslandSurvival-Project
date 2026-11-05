@@ -492,6 +492,27 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         rule.waitUntil(5_000) { prefs.getBoolean("tutorial_done", false) }
         waitTag("island-map")
     }
+
+    @Test
+    fun theOpeningStoryEndsByNamingTheIsland() {
+        waitTag("onboarding")
+        rule.onNodeWithTag("onboarding-done").performClick()
+        waitTag("story")
+        // Tap through the pages (a tap first finishes the typing, the next turns the page).
+        repeat(16) {
+            if (rule.onAllNodesWithTag("story-name").fetchSemanticsNodes().isNotEmpty()) return@repeat
+            rule.onNodeWithTag("story").performClick()
+            rule.mainClock.advanceTimeBy(200)
+        }
+        waitTag("story-name")
+        shot("0c_story_name")
+        rule.onNodeWithTag("story-name").performTextReplacement("測試島")
+        rule.onNodeWithTag("story-name-done").performClick()
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
+        rule.waitUntil(5_000) { prefs.getString("island_name", "") == "測試島" }
+        waitTag("tutorial") // the tour follows the story
+        waitText("測試島")
+    }
 }
 
 /** Tablet in landscape: navigation rail on the side, content kept to a readable width. */
@@ -543,26 +564,5 @@ class TabletPortraitScreensTest : FlowTestBase("tabletp_") {
         tab("shop")
         waitTag("shop-grid")
         shot("8_shop")
-    }
-
-    @Test
-    fun theOpeningStoryEndsByNamingTheIsland() {
-        waitTag("onboarding")
-        rule.onNodeWithTag("onboarding-done").performClick()
-        waitTag("story")
-        // Tap through the pages (a tap first finishes the typing, the next turns the page).
-        repeat(16) {
-            if (rule.onAllNodesWithTag("story-name").fetchSemanticsNodes().isNotEmpty()) return@repeat
-            rule.onNodeWithTag("story").performClick()
-            rule.mainClock.advanceTimeBy(200)
-        }
-        waitTag("story-name")
-        shot("0c_story_name")
-        rule.onNodeWithTag("story-name").performTextReplacement("測試島")
-        rule.onNodeWithTag("story-name-done").performClick()
-        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
-        rule.waitUntil(5_000) { prefs.getString("island_name", "") == "測試島" }
-        waitTag("tutorial") // the tour follows the story
-        waitText("測試島")
     }
 }

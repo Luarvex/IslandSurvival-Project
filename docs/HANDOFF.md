@@ -108,7 +108,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 | 主題 | 說明 |
 | --- | --- |
-| HP | `domain/Settlement.kt` 的 `EconomyRules`：最高 HP 50 起、每級 +2（Lv10 = 68、Lv100 = 248），新島 HP 50。0.28.0～0.29.1 曾經是 60 起，使用者要求改回 50（0.30.0）。舊存檔的 HP 可能超過新上限，所以 `GameViewModel.applyHunger()` 會先呼叫 `repo.clampHpToMax()`（0.33.0）。改數值時，`SettlementTest`、`GameRepositoryTest` 和 `AppFlowTest` 裡的「HP 50/50」都要跟著改。 |
+| HP | `domain/Settlement.kt` 的 `EconomyRules`：最高 HP 50 起，每級加 5～20、越高加越多（`HpRules.gain`；Lv10 = 97、Lv100 = 1,239，0.36.0 起），新島 HP 50。0.28.0～0.29.1 曾經是 60 起，使用者要求改回 50（0.30.0）。舊存檔的 HP 可能超過新上限，所以 `GameViewModel.applyHunger()` 會先呼叫 `repo.clampHpToMax()`（0.33.0）。改數值時，`SettlementTest`、`GameRepositoryTest` 和 `AppFlowTest` 裡的「HP 50/50」都要跟著改。 |
 | 升級禮 | `LevelRewards`（`domain/Island.kt`）：每級金幣 30 + 10 × 等級，開拓旗 1 面（5 的倍數級給 3 面）。帳本鍵是 `levelup:<等級>`，每個等級只送一次。測試工具設定等級不送。 |
 | 禮包定價 | `domain/Bundles.kt` 的 `BundlePricing`：內容物照商店價換成金幣價值，用第一個金幣方案換算新台幣，鑽石用第一個鑽石方案換算，相加後 × 0.8，再四捨五入到 5 元。金幣或鑽石方案一改價，禮包價格會自動跟著變。 |
 | 測試工具 | 「允許 1 分鐘專注」和「自由設定等級」從 0.24.0 起預設隱藏。在設定最下方的版本號上點 7 次就會出現。使用者曾以為功能不見了，再被問到時直接這樣回答。 |

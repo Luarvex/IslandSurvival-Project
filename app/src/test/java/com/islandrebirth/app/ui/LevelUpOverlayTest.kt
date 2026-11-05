@@ -37,7 +37,7 @@ class LevelUpOverlayTest {
         assertEquals(6, ui.to)
         assertEquals(LevelRewards.coins(5) + LevelRewards.coins(6), ui.coins)
         assertEquals(LevelRewards.flags(5) + LevelRewards.flags(6), ui.flags) // Lv5 gives 3
-        assertEquals(4, ui.maxHpGain) // +2 per level
+        assertEquals(10, ui.maxHpGain) // +5 at Lv5 and Lv6 (5–20 a level, rising with the level)
     }
 
     @Test

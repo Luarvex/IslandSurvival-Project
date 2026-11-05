@@ -321,8 +321,14 @@ class SettlementTest {
     @Test
     fun `max hp starts at 50 and grows with level`() {
         assertEquals(50, HpRules.max(1))
-        assertEquals(68, HpRules.max(10))
-        assertEquals(248, HpRules.max(100))
+        assertEquals(55, HpRules.max(2)) // +5
+        assertEquals(97, HpRules.max(10))
+        assertEquals(451, HpRules.max(50))
+        assertEquals(1_239, HpRules.max(100))
+        assertEquals(5, HpRules.gain(2))
+        assertEquals(20, HpRules.gain(100))
+        assertTrue((2..100).all { HpRules.gain(it) in 5..20 })
+        assertTrue((3..100).all { HpRules.gain(it) >= HpRules.gain(it - 1) }) // never shrinks
         assertTrue(HpRules.smoking(19, 50) && !HpRules.smoking(20, 50))
         assertTrue(HpRules.onFire(9, 50) && !HpRules.onFire(10, 50))
         // Over the cap (an older save at 100 HP) is brought down to the level's max.

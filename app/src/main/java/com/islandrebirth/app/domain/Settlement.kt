@@ -12,7 +12,9 @@ object EconomyRules {
 
     /** Max HP starts at 50 and grows by 2 per level (Lv100: 248); see [HpRules.max]. */
     const val HP_MAX_START = 50
-    const val HP_MAX_PER_LEVEL = 2
+    /** Max HP gained on reaching a level: 5 at Lv2, rising evenly to 20 at Lv100 (see [HpRules.gain]). */
+    const val HP_GAIN_MIN = 5
+    const val HP_GAIN_MAX = 20
     /** New islands start at full HP (the Lv1 max). */
     const val HP_START = 50
     const val HP_DAILY_FIRST_COMPLETION = 20
@@ -48,8 +50,20 @@ object HpRules {
     const val VIOLATION_STEP = 10
 
     /** Max HP for a level: 50 at Lv1, +1 per level. */
-    fun max(level: Int): Int =
-        EconomyRules.HP_MAX_START + EconomyRules.HP_MAX_PER_LEVEL * (level.coerceIn(1, Progression.MAX_LEVEL) - 1)
+    fun max(level: Int): Int = MAX_BY_LEVEL[level.coerceIn(1, Progression.MAX_LEVEL)]
+
+    /** Max HP added on reaching [level] (≥ 2): 5 at Lv2 up to 20 at Lv100 (Lv10 +6, Lv50 +12). */
+    fun gain(level: Int): Int {
+        val span = EconomyRules.HP_GAIN_MAX - EconomyRules.HP_GAIN_MIN
+        return EconomyRules.HP_GAIN_MIN + span * (level.coerceIn(2, Progression.MAX_LEVEL) - 2) / (Progression.MAX_LEVEL - 2)
+    }
+
+    /** Lv1 = 50, then each level adds [gain]: Lv10 = 97, Lv50 = 451, Lv100 = 1,239. */
+    private val MAX_BY_LEVEL: IntArray = IntArray(Progression.MAX_LEVEL + 1).also { a ->
+        a[0] = EconomyRules.HP_MAX_START
+        a[1] = EconomyRules.HP_MAX_START
+        for (l in 2..Progression.MAX_LEVEL) a[l] = a[l - 1] + gain(l)
+    }
 
     fun smoking(hp: Int, max: Int): Boolean = hp * 100 < max * EconomyRules.HP_SMOKE_PERCENT
     fun onFire(hp: Int, max: Int): Boolean = hp * 100 < max * EconomyRules.HP_FIRE_PERCENT

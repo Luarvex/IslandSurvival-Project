@@ -75,6 +75,7 @@ import com.islandrebirth.app.ui.AchievementsScreen
 import com.islandrebirth.app.ui.Adaptive
 import com.islandrebirth.app.ui.ReadableWidth
 import com.islandrebirth.app.ui.isWideWindow
+import com.islandrebirth.app.ui.LevelUpOverlay
 import com.islandrebirth.app.ui.CollectionScreen
 import com.islandrebirth.app.ui.Spacing
 import com.islandrebirth.app.ui.Tab
@@ -164,6 +165,7 @@ private fun AppRoot(vm: GameViewModel) {
             else -> TabsScaffold(vm)
         }
         StoreDialogs(vm)
+        vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
         if (active == null && route == Route.Tabs) com.islandrebirth.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }

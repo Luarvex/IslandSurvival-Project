@@ -94,8 +94,8 @@ class GameRepositoryTest {
         assertEquals(before.coins + 47, p.coins)
         assertEquals(14, p.focusMinutesToday)
         assertEquals(31, p.xp)
-        // Start 60 + 20 daily + 2 completion − 10 first violation, capped at the Lv1 max of 60.
-        assertEquals(60, p.hp)
+        // Start 50 + 20 daily + 2 completion − 10 first violation, capped at the Lv1 max of 50.
+        assertEquals(50, p.hp)
         assertTrue(repo.unsettledSessions().isEmpty())
     }
 
@@ -479,13 +479,13 @@ class GameRepositoryTest {
     @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
-        // 20 h to reach the Lv1 cap, then HP 60 lasts 60 more minutes.
+        // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
         val r1 = repo.applyHunger(t0.wallMs + 20 * hour + 20 * 60_000L)
         assertEquals(20, r1.hpLoss)
-        assertEquals(40, repo.player.first().hp)
+        assertEquals(30, repo.player.first().hp)
         assertTrue(r1.burned.isEmpty())
         val r2 = repo.applyHunger(t0.wallMs + 21 * hour)
-        assertEquals(40, r2.hpLoss)
+        assertEquals(30, r2.hpLoss)
         assertEquals(0, repo.player.first().hp)
         assertEquals(25, r2.burned.size)
         assertEquals(25, repo.damagedTiles.first().size)

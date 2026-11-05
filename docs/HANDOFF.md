@@ -6,8 +6,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.29.1`（versionCode 43） |
-| 發布 | GitHub Releases 已發到 [v0.29.1](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
+| 版本 | `0.30.0`（versionCode 44） |
+| 發布 | GitHub Releases 已發到 [v0.30.0](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
 | 測試 | 2026-11-05 在 0.29.0 實測：211 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功 |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
 | 真機驗收 | **還沒做**。PLAN 第 13 節的真機清單全部未勾，封印守護、偵測、各廠牌背景存活都只在模擬器和 Robolectric 測過 |
@@ -99,6 +99,12 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - ColorOS 17 實機測試：0.29.0 的封印守護目前沒有問題。
 - 專注計時圈原本 16dp 粗、預設波長、固定 `success` 綠，使用者覺得太粗太密很醜。已改細、改疏，並改成主題主色。
 - 「允許 1 分鐘專注」「自由設定等級」不見了：這是 0.24.0 起的設計（測試工具預設隱藏），在設定最下方的版本號點 7 次就會出現。沒有改程式。
+
+## 5.4 升級動畫與初始 HP（0.30.0）
+
+- 使用者要求初始 HP 回到 50。`EconomyRules.HP_MAX_START`、`HP_START` 改回 50，每級 +2 保留（0.28.0 加的）。0.28.0 改 60 時連帶調整的測試期望值已改回。已經在玩、Lv1 HP 60 的島，下次結算會被壓回上限 50。
+- 升級動畫在 `ui/LevelUpOverlay.kt`，由 `GameViewModel.levelUp` 驅動（結算時用 `LevelUpUi.of(xpBefore, xpAfter)` 算出），蓋在 `AppRoot` 最上層。一次連升多級時，禮物是各級加總。音效沿用原本的 `Sfx.LEVEL_UP`。
+- Robolectric 只拍得到動畫結束的畫面，火花和彈簧效果要在真機上看。
 
 ## 6. 文件裡已知過時的地方
 

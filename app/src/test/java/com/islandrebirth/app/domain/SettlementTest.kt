@@ -43,7 +43,7 @@ class SettlementTest {
 
     @Test
     fun `completion pays xp coins and hp`() {
-        val r = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 60))
+        val r = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 50))
         assertEquals(25, r.effectiveMinutes)
         assertEquals(60, r.xp) // 50 × 1.21 for a 25-minute session
         assertEquals(91, r.coins) // 75 × 1.21
@@ -56,22 +56,22 @@ class SettlementTest {
         val p = oldPlayer.copy(lastDailyBonusDate = today.minusDays(1), hp = 20)
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
         assertEquals(91, r.coins) // the daily coin bonus moved to the daily chest
-        assertEquals(20 + 10, r.hpDelta) // 25 min → 6 HP with the length bonus, ×1.67 at HP 20 of 60
+        assertEquals(20 + 10, r.hpDelta) // 25 min → 6 HP with the length bonus, ×1.6 at HP 20 of 50
         assertEquals(today, r.newPlayer.lastDailyBonusDate)
     }
 
     @Test
     fun `long sessions heal more`() {
         val r = settle(session(FocusStatus.COMPLETED, 45), player = oldPlayer.copy(hp = 20))
-        assertEquals(20, r.hpDelta) // 9 × 1.375 = 12, × 1.67
+        assertEquals(19, r.hpDelta) // 9 × 1.375 = 12, × 1.6
     }
 
     @Test
     fun `low hp recovers faster`() {
-        val high = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 55))
+        val high = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 45))
         val low = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 5))
-        assertEquals(5, high.hpDelta) // 6 × 1.08 = 7, capped at the Lv1 max of 60
-        assertEquals(12, low.hpDelta) // 6 × 1.92
+        assertEquals(5, high.hpDelta) // 6 × 1.1 = 7, capped at the Lv1 max of 50
+        assertEquals(11, low.hpDelta) // 6 × 1.9
         assertTrue(low.notes.any { "加成" in it })
     }
 
@@ -79,7 +79,7 @@ class SettlementTest {
     fun `violations cost hp and effective minutes`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120)), player = oldPlayer.copy(hp = 40))
         assertEquals(23, r.effectiveMinutes)
-        assertEquals(7 - 10, r.hpDelta) // heal 5 × 1.33, first violation −10
+        assertEquals(6 - 10, r.hpDelta) // heal 5 × 1.2, first violation −10
         assertEquals(1, r.penalized.size)
     }
 
@@ -88,27 +88,27 @@ class SettlementTest {
         val v = (0 until 4).map { violation(30, at = it * 60_000L) }
         val r = settle(session(FocusStatus.COMPLETED, 25), v, player = oldPlayer.copy(hp = 40))
         assertEquals(2, r.penalized.size)
-        assertEquals(7 - 10 - 20, r.hpDelta) // the second violation costs double
+        assertEquals(6 - 10 - 20, r.hpDelta) // the second violation costs double
     }
 
     @Test
     fun `low confidence violations never cost hp`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120, Confidence.LOW)), player = oldPlayer.copy(hp = 40))
-        assertEquals(8, r.hpDelta) // 6 × 1.33
+        assertEquals(7, r.hpDelta)
         assertEquals(25, r.effectiveMinutes)
     }
 
     @Test
     fun `no monitoring means no penalty`() {
         val r = settle(session(FocusStatus.COMPLETED, 25), listOf(violation(120)), player = oldPlayer.copy(hp = 40), monitoring = false)
-        assertEquals(8, r.hpDelta)
+        assertEquals(7, r.hpDelta)
         assertTrue(r.penalized.isEmpty())
     }
 
     @Test
     fun `clock change disables penalties but keeps rewards`() {
         val r = settle(session(FocusStatus.COMPLETED, 25, clockChanged = true), listOf(violation(120)), player = oldPlayer.copy(hp = 40))
-        assertEquals(8, r.hpDelta)
+        assertEquals(7, r.hpDelta)
         assertEquals(60, r.xp)
     }
 
@@ -306,14 +306,14 @@ class SettlementTest {
     }
 
     @Test
-    fun `max hp starts at 60 and grows with level`() {
-        assertEquals(60, HpRules.max(1))
-        assertEquals(78, HpRules.max(10))
-        assertEquals(258, HpRules.max(100))
+    fun `max hp starts at 50 and grows with level`() {
+        assertEquals(50, HpRules.max(1))
+        assertEquals(68, HpRules.max(10))
+        assertEquals(248, HpRules.max(100))
         assertTrue(HpRules.smoking(19, 50) && !HpRules.smoking(20, 50))
         assertTrue(HpRules.onFire(9, 50) && !HpRules.onFire(10, 50))
         // Over the cap (an older save at 100 HP) is brought down to the level's max.
-        assertEquals(60, settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 100)).newPlayer.hp)
+        assertEquals(50, settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 100)).newPlayer.hp)
     }
 
     @Test

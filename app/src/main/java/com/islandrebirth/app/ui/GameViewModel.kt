@@ -878,6 +878,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         shortSessions = v && devTools
     }
 
+    /** The level-up celebration on screen, if any (set when a settlement reaches a new level). */
+    var levelUp by mutableStateOf<LevelUpUi?>(null)
+
+    fun dismissLevelUp() {
+        levelUp = null
+    }
+
     /** Seven taps on the version line show the test tools. */
     fun tapVersion() {
         if (devTools) return
@@ -1050,8 +1057,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val xpBefore = player.value?.xp
         val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
-        val leveledUp = xpBefore != null &&
-            Progression.levelFor(xpBefore + (settled.xpGained ?: 0)) > Progression.levelFor(xpBefore)
+        val levelUpUi = xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }
+        val leveledUp = levelUpUi != null
+        if (levelUpUi != null) levelUp = levelUpUi
         Sounds.play(
             when {
                 settled.disaster -> Sfx.FIRE

@@ -10,11 +10,11 @@ object EconomyRules {
     const val START_DIAMONDS = 0
     // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).
 
-    /** Max HP starts at 60 and grows by 2 per level (Lv100: 258); see [HpRules.max]. */
-    const val HP_MAX_START = 60
+    /** Max HP starts at 50 and grows by 2 per level (Lv100: 248); see [HpRules.max]. */
+    const val HP_MAX_START = 50
     const val HP_MAX_PER_LEVEL = 2
     /** New islands start at full HP (the Lv1 max). */
-    const val HP_START = 60
+    const val HP_START = 50
     const val HP_DAILY_FIRST_COMPLETION = 20
     const val MAX_PENALIZED_VIOLATIONS = 2
     // Healing, violation and abandon amounts: see HpRules.

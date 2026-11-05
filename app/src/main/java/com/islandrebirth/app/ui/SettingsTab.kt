@@ -252,10 +252,18 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        if (vm.inAppUpdate) item(key = "update") { UpdateCard(vm) }
+
         item(key = "privacy") {
             AppCard {
                 SectionTitle("隱私")
-                HelpText("沒有網路權限，資料只存在手機。封印守護只知道哪個 App 在前景，不讀畫面內容。")
+                HelpText(
+                    if (vm.inAppUpdate) {
+                        "資料只存在手機。測試版只為了檢查和下載更新連到 GitHub，不會傳送任何遊戲資料。封印守護只知道哪個 App 在前景，不讀畫面內容。"
+                    } else {
+                        "沒有網路權限，資料只存在手機。封印守護只知道哪個 App 在前景，不讀畫面內容。"
+                    },
+                )
             }
         }
 

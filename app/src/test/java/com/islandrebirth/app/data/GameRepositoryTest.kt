@@ -477,6 +477,15 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `hp above the level's max comes down to it`() = runBlocking {
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(hp = 60)) // a save from when Lv1 allowed 60
+        assertTrue(repo.clampHpToMax())
+        assertEquals(50, repo.player.first().hp)
+        assertFalse(repo.clampHpToMax()) // nothing to do the second time
+    }
+
+    @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
         // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.

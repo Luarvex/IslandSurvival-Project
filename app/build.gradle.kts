@@ -13,8 +13,11 @@ android {
         applicationId = "com.islandrebirth.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "0.32.1"
+        versionCode = 50
+        versionName = "0.33.0"
+        // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
+        buildConfigField("boolean", "IN_APP_UPDATE", "true")
+        buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")
     }
 
     // Test builds (debug and release) share one key committed to the repo, so every new test
@@ -36,6 +39,14 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("test")
         }
+        // For a future store upload: no in-app updater, and src/store/AndroidManifest.xml removes
+        // the network and install permissions, so the app is fully offline again. Unsigned here.
+        create("store") {
+            initWith(getByName("release"))
+            signingConfig = null
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "IN_APP_UPDATE", "false")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -50,6 +61,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     lint {
         // The LiveData check shipped with newer lifecycle libraries (pulled in by material3

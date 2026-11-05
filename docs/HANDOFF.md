@@ -6,13 +6,13 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.32.1`（versionCode 49） |
-| 發布 | GitHub Releases 測試版 pre-release；0.31.0 的發布狀態以 Releases 頁為準 |
-| 測試 | 2026-11-05 在 `ce5432f` 實測：214 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功；`main` 的 CI 綠燈 |
+| 版本 | `0.33.0`（versionCode 50） |
+| 發布 | GitHub Releases 測試版 pre-release；0.31.0 的 CI 曾卡在模擬器步驟，發布狀態以 Releases 頁為準。用 GitHub MCP 的 `list_releases` 確認 |
+| 測試 | 2026-11-05 在 0.33.0 實測：230 個單元／Room／Robolectric 測試全過，`assembleRelease` 和 `assembleStore` 都成功 |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
-開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。**開工前一定先 `git fetch origin main`。**
+開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0（App 內更新）原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
 
 ## 2. 在雲端容器裡建置與測試
 
@@ -59,8 +59,9 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - 只改文件、沒改 `versionName` 的推送，CI 照樣會跑，但不會發新版。
 - workflow 沒有設 `concurrency`。連續推兩個版本時，兩次 CI 會各自跑完、各自發版，不會互相取消。
 - 使用者常在 CI 跑完前就去看 Releases。回報「已推送」和「已發布」要分開說。
+- 容器裡沒有 `gh` CLI 可以查 CI。要確認有沒有發版，用 GitHub MCP 的 `actions_list`（`list_workflow_runs`，branch 填 `main`）看 `conclusion`，再用 `list_releases` 看 tag 有沒有出現。
 - 推送偶爾會遇到 GitHub 回 `Internal Server Error`，退避重試就好。寫重試迴圈時要看 `git push` 的結束碼，不要用 grep 判斷：`[remote rejected] main -> main` 這行也含有「main -> main」。
-- 這個 session 的開發分支是 `ccr-757c7ea5-jo142d`。使用者要求「推 main」時，是在確認 fast-forward 後用 `git push origin HEAD:main`。
+- 平常只推自己的開發分支。使用者明確說「推 main」時，先 `git fetch origin main` 確認可以 fast-forward；不行的話，表示另一個 session 也在推，先從 `origin/main` 重新套用自己的改動、重新編版本號、重跑測試，再推。
 
 ## 4. 技術決策與踩過的坑
 
@@ -82,7 +83,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 | 主題 | 說明 |
 | --- | --- |
-| 前景偵測的讀取範圍 | `ForegroundTracker` 以「最新一筆 resumed 事件的時間 − 5 秒」當查詢起點，最多回看 10 分鐘，不跟著時鐘走。以前用「現在 − 2 秒」，ColorOS 晚寫入的事件會被永遠跳過，導致快速回主畫面再打開就能繞過封印（0.28.1 修正）。事件來源抽成 `EventSource`，`ForegroundTrackerTest` 用假資料模擬延遲寫入。 |
+| 前景偵測的讀取範圍 | `ForegroundTracker` 以「最新一筆 resumed 事件的時間 − 5 秒」當查詢起點，最多回看 10 分鐘，不跟著時鐘走。以前用「現在 − 2 秒」，ColorOS 晚寫入的事件會被永遠跳過，導致快速回主畫面再打開就能繞過封印（0.29.0 修正；0.28.1 只在分支上，沒有單獨發版）。事件來源抽成 `EventSource`，`ForegroundTrackerTest` 用假資料模擬延遲寫入。 |
 | 防止滑掉 App | 封印生效期間（專注中或睡眠時段，待命不算），`RecentsGuard` 用 `AppTask.setExcludeFromRecents(true)` 把 App 從最近任務藏起來，每 10 次輪詢重新套用一次。限制：App 正在前景時，Android 仍會在最近任務顯示它自己的卡片。 |
 | 守護被殺後復活 | `onTaskRemoved` 和 `onDestroy` 時如果 `FocusGuard.wanted()` 還是 true，就用 `setAndAllowWhileIdle` 排一個約 1 秒後的鬧鐘，交給 `GuardBootReceiver` 呼叫 `FocusGuard.sync()`。這不是精確鬧鐘，可能被延後。如果系統把滑掉當成強制停止，鬧鐘也會被清掉，這時只能靠上一條。 |
 | 為什麼不改成獨立行程 | `BlockStateStore` 用 SharedPreferences 跨元件傳狀態，跨行程會讀到快取的舊值，Room 也要另外處理。風險比效益大，所以沒做。 |
@@ -96,7 +97,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 進度圈 | `ProgressRing`（`ui/Components.kt`）是 M3 的 `CircularWavyProgressIndicator`：預設 8dp、波長 44dp、振幅 0.5。專注中的計時圈是 10dp、主題主色（暫停時用 `hpWarn`）。另有 `fraction: () -> Float` 的版本，在繪製階段才讀進度。 |
 | 計時圈絲滑化 | `RunningScreen` 的邏輯計時仍是 500ms 一次（`vm.tick()`）。計時圈另外每一影格讀 `SystemClock.elapsedRealtime()`，從上次計時往後內插，限制在 [0, remaining]。暫停或「移除動畫」時就跟著邏輯計時走。 |
 | 升級動畫 | `ui/LevelUpOverlay.kt`，由 `GameViewModel.levelUp` 驅動，蓋在 `AppRoot` 最上層。結算時用 `LevelUpUi.of(xpBefore, xpAfter)` 算出新等級和各級禮物總和。測試工具調高等級時用 `withGifts = false`，只顯示 HP 上限的變化。光芒和數字用固定亮金色 `#FFCF4D`，因為背後一定是暗色遮罩。「移除動畫」開啟時直接顯示，不播動畫。音效是 `Sfx.LEVEL_UP`。 |
-| 琥珀主題 | `ui/Theme.kt` 的 `AmberLight` / `AmberDark`：`secondaryContainer` 已從薄荷綠改成琥珀色（淺色 `#FFDDB5`、深色 `#6A3B0E`）。`secondary` 本身仍是綠色，使用者沒有要求改。 |
+| 琥珀主題與綠色 | `ui/Theme.kt` 的 `AmberLight` / `AmberDark`：`secondaryContainer` 已從薄荷綠改成琥珀色（淺色 `#FFDDB5`、深色 `#6A3B0E`）。`secondary` 本身仍是綠色，使用者沒有要求改。`GameTokens.success`（固定綠色）仍用在今日目標達成時的進度圈、結算頁的今日進度條、封印權限的勾選圖示和付款成功頁；使用者嫌過計時圈的綠色醜，這些地方要不要改還沒問過。 |
 | Material 圖示 | 介面圖示（`Glyph`）的路徑資料直接寫在 `ui/MaterialSymbols.kt`，沒有引入好幾 MB 的 `material-icons-extended`。新增圖示時，先用瀏覽器把 SVG 路徑畫出來確認形狀。遊戲數值、道具、建築用的是 `ui/PixelIcons.kt` 的像素 `Badge`。 |
 | 主題配色 | `ui/Palettes.kt`：琥珀就是原版手調色票，其餘 8 種用 CIELAB 色調依 M3 規則產生。`PalettesTest` 檢查每種配色的淺色和深色，文字對比都 ≥ 4.5:1，新增配色時這個測試會擋。 |
 | 音效 | `res/raw/sfx_*.ogg` 全部由 `tools/generate_sfx.py` 合成（numpy + ffmpeg），沒有外部素材，重跑會產生位元組完全相同的檔案。播放音量在 `platform/Sounds.kt` 的 `Sfx.volume` 調整。 |
@@ -105,10 +106,24 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 | 主題 | 說明 |
 | --- | --- |
-| HP | `domain/Settlement.kt` 的 `EconomyRules`：最高 HP 50 起、每級 +2（Lv10 = 68、Lv100 = 248），新島 HP 50。0.28.0～0.29.1 曾經是 60 起，使用者要求改回 50（0.30.0）。改數值時，`SettlementTest`、`GameRepositoryTest` 和 `AppFlowTest` 裡的「HP 50/50」都要跟著改。 |
+| HP | `domain/Settlement.kt` 的 `EconomyRules`：最高 HP 50 起、每級 +2（Lv10 = 68、Lv100 = 248），新島 HP 50。0.28.0～0.29.1 曾經是 60 起，使用者要求改回 50（0.30.0）。舊存檔的 HP 可能超過新上限，所以 `GameViewModel.applyHunger()` 會先呼叫 `repo.clampHpToMax()`（0.33.0）。改數值時，`SettlementTest`、`GameRepositoryTest` 和 `AppFlowTest` 裡的「HP 50/50」都要跟著改。 |
 | 升級禮 | `LevelRewards`（`domain/Island.kt`）：每級金幣 30 + 10 × 等級，開拓旗 1 面（5 的倍數級給 3 面）。帳本鍵是 `levelup:<等級>`，每個等級只送一次。測試工具設定等級不送。 |
 | 禮包定價 | `domain/Bundles.kt` 的 `BundlePricing`：內容物照商店價換成金幣價值，用第一個金幣方案換算新台幣，鑽石用第一個鑽石方案換算，相加後 × 0.8，再四捨五入到 5 元。金幣或鑽石方案一改價，禮包價格會自動跟著變。 |
 | 測試工具 | 「允許 1 分鐘專注」和「自由設定等級」從 0.24.0 起預設隱藏。在設定最下方的版本號上點 7 次就會出現。使用者曾以為功能不見了，再被問到時直接這樣回答。 |
+
+### 4.5 App 內更新（0.33.0，`platform/Updater.kt`、`ui/UpdateCard.kt`）
+
+| 主題 | 說明 |
+| --- | --- |
+| 為什麼要使用者自己貼 token | repo 是私有的，讀 Releases 必須授權。token 不能寫進 APK：任何拿到 APK 的人都能挖出來，進而讀到整個 repo。使用者也明確表示不想把 repo 或發版 repo 公開。所以改成在「設定 → App 更新」貼上自己的 fine-grained token（只給這個 repo 的 Contents: Read）。 |
+| token 存在哪 | `UpdateStore`，存在私有 prefs `updater.xml`。`backup_rules.xml` 和 `data_extraction_rules.xml` 只包含資料庫和 `sleep.xml`，所以 token 不會被備份或轉移到新手機。沒有另外用 Keystore 加密（Robolectric 不支援 AndroidKeyStore）。 |
+| 流程 | `GitHubReleases.releases()` 讀 `/repos/{UPDATE_REPO}/releases?per_page=20`，略過草稿、沒有 `.apk` 的、tag 不是版本號的，取版本最大的那個，比 `BuildConfig.VERSION_NAME` 新才算有更新。下載時先拿 `SHA256SUMS.txt`（CI 每次發版都會附），再下載 APK，邊下載邊算 SHA-256，不符就刪檔報錯。最後用 FileProvider（`cache/updates/`）加上 `ACTION_INSTALL_PACKAGE` 交給系統安裝器。 |
+| 下載的轉址 | 資產 API 會回 302，轉到簽過名的儲存網址。轉過去的那一次**不能**帶 `Authorization`，儲存服務會拒絕第二種授權方式，所以 `UrlConnectionGet` 關掉自動轉址，由 `GitHubReleases.asset()` 自己處理。 |
+| 檢查時機 | `onResume` 時如果有 token，而且距離上次檢查超過 6 小時（`UpdateRules.AUTO_CHECK_EVERY_MS`），就安靜地檢查一次；找到新版才用 snackbar 提示。設定頁的「檢查更新」隨時都能按。 |
+| 安裝權限 | 第一次安裝時，`canRequestPackageInstalls()` 是 false，App 會帶使用者去「安裝不明應用程式」設定頁，回來後要再按一次「安裝」。 |
+| 只在測試版 | `BuildConfig.IN_APP_UPDATE`：`debug`、`release`（CI 發的測試版）是 true。新的 `store` 建置類型是 false，而且 `src/store/AndroidManifest.xml` 用 `tools:node="remove"` 拿掉 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`。用 `aapt2 dump permissions` 驗證過，`store` APK 沒有這兩個權限。`store` 目前沒有簽章，上架前要加正式的簽章設定。 |
+| 簽章 | 測試版都用 repo 裡的同一把測試金鑰，所以下載的新版可以直接覆蓋安裝。換金鑰的話，App 內更新會因為簽章不同而裝不上。 |
+| 測試 | `UpdaterTest` 用假的 `HttpGet`：版本比較、解析 Releases、SHA256SUMS、6 小時規則、轉址時不帶 token、雜湊不符就刪檔、401 的訊息、token 存取。`UpdateCardTest` 檢查設定頁會先要求 token。真的連 GitHub 的部分只能在真機上驗。 |
 
 ## 5. 使用者的決定
 
@@ -129,6 +144,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 帳號 | 要用 Google、電話、Facebook、自訂帳號密碼登入；先給 Supabase SQL（`docs/supabase/`，0.32.0），App 端還沒接 |
 | 小火動畫、App 圖示 | 小火改成像素營火、火數隨 HP 變多；圖示重做（0.31.0，`tools/generate_icon.py`） |
 | 平板 | 要適配，截圖放 README（已做，0.29.0） |
+| App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版 |
 
 ## 6. 還沒在真機上驗證的東西
 
@@ -138,17 +154,21 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
    - 如果還是滑得掉，守護會自己回來嗎？
 2. **其他廠牌**：小米、三星、vivo、華為的背景存活，以及「開了封印 App 卻沒偵測到」。
 3. **平板**：只在 Robolectric（1280×800 橫放、800×1280 直放）看過。旋轉時的狀態、導覽列的觸控手感都還沒驗。
-4. **動畫與音效**：升級畫面的火花和彈簧效果、計時圈的波紋和絲滑程度（0.30.1）、音效好不好聽、購買數量視窗的樣子。
+4. **App 內更新**：用真的 fine-grained token 從 0.33.0 更新到下一版，確認檢查、下載、驗證、安裝權限頁、覆蓋安裝後進度保留。0.33.0 本身要先手動安裝一次。
+5. **動畫與音效**：升級畫面的火花和彈簧效果、計時圈的波紋和絲滑程度（0.30.1）、音效好不好聽、購買數量視窗的樣子。
 
 ## 7. 文件裡已知過時的地方
 
 - PLAN 第 2 節「目前進度」還停在 0.6.0、97 個測試的描述，表格裡也還有「無障礙封鎖」。0.22.0 已經移除無障礙服務，改成封印守護（前景服務 + 使用情況存取 + 懸浮窗）。
-- PLAN 第 13 節的自動化測試數量（97）和測試類別表已經過時，目前是 214 個。
+- PLAN 第 2b 節說底部分頁是「島嶼、今日、專注、收藏、設定」，現在是「島嶼、今日、背包、商店、設定」，專注改從島嶼畫面的按鈕進入（0.22.0），平板上改成左側導覽列（0.29.0）。
+- PLAN 第 6c 節的睡眠模式還寫著「需開啟封鎖模式的無障礙服務」，現在靠的是封印守護。
+- PLAN 第 13 節的自動化測試數量（97）和測試類別表已經過時，目前是 230 個。
 - 下一位整理 PLAN 時，建議以各版 release notes 為準，把這兩節重寫。
 
 ## 8. 建議的下一步
 
 1. **真機驗收**：照第 6 節和 PLAN 第 13 節逐項實測。封印守護在各廠牌上的背景存活，是 P1 進 P2 的關卡。
-2. **整理 PLAN**：重寫第 2、13 節（見第 7 節）。
-3. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
-4. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。
+2. **整理 PLAN**：重寫第 7 節列出的段落。
+3. **問使用者**：其他地方的 `success` 綠色要不要也改成主題色（見 4.3「琥珀主題與綠色」）。
+4. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
+5. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。

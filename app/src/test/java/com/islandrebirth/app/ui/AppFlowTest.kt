@@ -129,7 +129,8 @@ class AppFlowTest : FlowTestBase("") {
 
     @Test
     fun a_fullFocusLoopThroughEveryTab() {
-        waitTag("island-map")
+        // The first test of the run also warms Robolectric up and creates the database: allow longer.
+        waitTag("island-map", 30_000)
         waitText("Lv 1")
         shot("1_island")
 

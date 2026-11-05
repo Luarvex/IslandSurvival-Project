@@ -645,11 +645,14 @@ class GameRepositoryTest {
         val morning = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         repeat(3) { completeSession(45, morning + it * 2 * hour) }
 
+        // Focus adds points as it settles: 135 minutes → 27 steps of 5 → 81.
+        assertEquals(81, repo.focusPassToday(today))
+        assertEquals(81, repo.passPoints(month))
         // Daily quests add points.
         val done = DailyQuests.forDate(today).filter { DailyQuests.progress(it, repo.dayDigest(today)).done }
         assertTrue(done.isNotEmpty())
         done.forEach { repo.claimQuest(it, today, morning + 8 * hour) }
-        assertEquals(done.size * com.islandsurvival.app.domain.MonthlyPass.QUEST_POINTS, repo.passPoints(month))
+        assertEquals(81 + done.size * com.islandsurvival.app.domain.MonthlyPass.QUEST_POINTS, repo.passPoints(month))
 
         // This week (from Monday 11/2) asks for three 45-minute sessions, among others.
         val goal = com.islandsurvival.app.domain.WeeklyGoal.LONG
@@ -682,6 +685,22 @@ class GameRepositoryTest {
         assertEquals(5, repo.claimAllPass(month, morning).size) // free 2–3, 豪華 1–3
         assertEquals(setOf(1, 2, 3), repo.passClaimed(month, true))
         assertTrue(repo.claimAllPass(month, morning).isEmpty())
+
+        // Further tiers bring XP (with its level-up gifts), buildings and permanent bonuses.
+        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 1_200, reason = "TEST", sessionId = null,
+            idempotencyKey = "pass-pt:$month:test2", createdAtMs = morning))
+        val p0 = repo.player.first()
+        val bag = repo.inventory.first().values.sum()
+        val gifts = repo.claimAllPass(month, morning)
+        val all = gifts.reduce { a, b -> a + b }
+        val p1 = repo.player.first()
+        assertEquals(3, all.maxHp) // free tier 10 +1, 豪華 tier 10 +2
+        assertEquals(10, all.hungerCap) // 豪華 tier 15
+        assertEquals(p0.maxHpBonus + 3, p1.maxHpBonus)
+        assertEquals(p0.hungerCapBonus + 10, p1.hungerCapBonus)
+        assertTrue(p1.xp >= p0.xp + all.xp)
+        assertEquals(2, all.buildings.size) // 豪華 tier 15
+        assertEquals(bag + all.buildings.size, repo.inventory.first().values.sum())
         // Next month starts over.
         assertEquals(0, repo.passPoints(month.plusMonths(1)))
         assertFalse(repo.passPremium(month.plusMonths(1)))
@@ -693,5 +712,24 @@ class GameRepositoryTest {
         assertFalse(repo.passPremium(month))
         repo.subscribe("tok-member", t0.wallMs)
         assertTrue(repo.passPremium(month))
+    }
+
+    @Test
+    fun `admins are topped up and admin or glory accounts get the premium pass`() = runBlocking {
+        repo.adminTopUp()
+        val p = repo.player.first()
+        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.coins)
+        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.diamonds)
+        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.flags)
+        assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
+        // Topping up again changes nothing (it only fills what was spent).
+        repo.adminTopUp()
+        assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
+
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
+        assertFalse(repo.passPremium(month))
+        repo.markRolePass(month, t0.wallMs)
+        assertTrue(repo.passPremium(month))
+        assertFalse(repo.passPremium(month.plusMonths(1)))
     }
 }

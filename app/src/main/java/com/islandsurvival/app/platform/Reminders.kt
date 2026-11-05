@@ -81,7 +81,7 @@ object Reminders {
         if (dao.activeSession() != null) return@withContext null // hunger is paused while focusing
         val p = dao.player()?.toDomain() ?: return@withContext null
         val level = Progression.levelFor(p.xp)
-        HungerRules.outlook(p.hunger, p.hp, nowMs, level, p.restUntilMs, p.subscribed(nowMs)) to p.hp
+        HungerRules.outlook(p.hunger, p.hp, nowMs, level, p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus) to p.hp
     }
 
     /** Re-plans the hunger alarms from the saved state (call after anything that changes hunger). */

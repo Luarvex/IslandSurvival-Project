@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -168,15 +171,15 @@ fun IsoIslandView(
     val scale = camera.scale
     val pan = camera.pan
 
-    val tLive by rememberInfiniteTransition(label = "iso").animateFloat(
+    // Animation clocks are read only while drawing, so a frame redraws the map without
+    // recomposing it.
+    val tState = rememberInfiniteTransition(label = "iso").animateFloat(
         0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "t",
     )
-    val t = if (animate) tLive else 0.25f // reduced motion: a still frame
     // A slow clock for clouds, mist and birds drifting across the sky.
-    val driftLive by rememberInfiniteTransition(label = "drift").animateFloat(
+    val driftState = rememberInfiniteTransition(label = "drift").animateFloat(
         0f, 1f, infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart), label = "d",
     )
-    val drift = if (animate) driftLive else 0.3f
 
     // Wildfire: a front sweeps diagonally across the burned tiles; each one catches fire,
     // flares up, turns brown and smokes. Reduced motion skips straight to the result.
@@ -190,7 +193,6 @@ fun IsoIslandView(
         }
         fireDone()
     }
-    val fireP = if (fire != null && animate) fireProgress.value else 1f
     val ignite = remember(fire) { fire?.let(::fireSchedule).orEmpty() }
 
     // Only the territory is drawn; the ring of claimable land appears in expand mode only.
@@ -212,10 +214,67 @@ fun IsoIslandView(
         walkers.mapIndexed { i, w -> w to com.islandsurvival.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31 + i) }
             .filter { it.second.isNotEmpty() }
     }
-    val walkLive by rememberInfiniteTransition(label = "walk").animateFloat(
+    val walkState = rememberInfiniteTransition(label = "walk").animateFloat(
         0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Restart), label = "w",
     )
-    val walkT = if (animate) walkLive else 0.2f
+
+    // Performance: land, floors and buildings only change when the island does, so they are
+    // recorded once into a layer and replayed every frame; only the moving bits are drawn live.
+    val staticLayer = rememberGraphicsLayer()
+    val recorded = remember { arrayOfNulls<Any>(7) }
+    val damagedTiles = remember(sorted) { sorted.filter { it.owned && it.damaged } }
+    val fireSpots = remember(sorted) {
+        sorted.filter { it.owned && !it.damaged }.sortedBy { ((it.x * 73_856_093) xor (it.y * 19_349_663)) and 0xFFFF }.take(4)
+    }
+    val hut = remember(buildings) { buildings.firstOrNull { it.type == BuildingType.HUT } }
+    val lights = remember(buildings) { buildings.filter { BuildingCategory.of(it.type) == BuildingCategory.LIGHT } }
+    val ringTiles = remember(sorted) { sorted.filter { !it.owned } }
+    // Where the recorded content sits in world space (buildings stand up to a tile above their tile).
+    val bounds = remember(sorted, geo) {
+        if (sorted.isEmpty()) {
+            androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 1f)
+        } else {
+            val cs = sorted.map { geo.center(it.x, it.y, 0f) }
+            androidx.compose.ui.geometry.Rect(
+                cs.minOf { it.x } - geo.w, cs.minOf { it.y } - geo.ownedElev - geo.w * 1.6f,
+                cs.maxOf { it.x } + geo.w, cs.maxOf { it.y } + geo.ownedElev + geo.w,
+            )
+        }
+    }
+
+    /** Land, floors, the build grid, claimable tiles and buildings ([burnAt] for the wildfire). */
+    fun DrawScope.drawLand(burnAt: (WorldTile) -> Float?, liveT: Float, strokeScale: Float) {
+        for (tile in sorted) {
+            val odd = (tile.x + tile.y) % 2 != 0
+            if (tile.owned) {
+                val local = burnAt(tile)
+                val burn = if (tile.damaged) (local ?: 1f).coerceIn(0f, 1f) else 0f
+                drawBlock(geo, tile, odd, liveT, burn)
+                floorByTile[tile.tile]?.let { f ->
+                    val c = geo.center(tile.x, tile.y, geo.ownedElev)
+                    with(FloorTextures) { drawFloor(f.type, c, geo.w) }
+                    if (burn > 0f) drawDiamond(c, geo.w, if (odd) IsoColors.burntTopOdd else IsoColors.burntTop, alpha = 0.75f * burn)
+                    if (f.id == highlightId && byTile[tile.tile] == null) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / strokeScale)
+                }
+                if (mode == IsoMode.BUILD) {
+                    drawDiamond(geo.center(tile.x, tile.y, geo.ownedElev), geo.w, Color.White.copy(alpha = 0.22f), stroke = 1.2f / strokeScale)
+                }
+                byTile[tile.tile]?.let { b ->
+                    val c = geo.center(tile.x, tile.y, geo.ownedElev)
+                    if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / strokeScale)
+                    val s = geo.w * 0.95f
+                    // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
+                    with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+                }
+            } else {
+                // A claimable tile next to the territory (expand mode only); its pulse is drawn live.
+                val c = geo.center(tile.x, tile.y, 0f)
+                drawDiamond(c, geo.w, IsoColors.top(tile.terrain, odd).copy(alpha = 0.78f))
+                drawDiamond(c, geo.w, Color.White.copy(alpha = 0.08f), stroke = 1f / strokeScale)
+                drawFlag(c, geo.w)
+            }
+        }
+    }
 
     Canvas(
         modifier
@@ -244,65 +303,67 @@ fun IsoIslandView(
                 )
             },
     ) {
+        val t = if (animate) tState.value else 0.25f // reduced motion: a still frame
+        val drift = if (animate) driftState.value else 0.3f
+        val walkT = if (animate) walkState.value else 0.2f
+        val fireP = if (fire != null && animate) fireProgress.value else 1f
         drawSea(t, phase)
         if (scale == 0f) return@Canvas
-        // Where each walker is right now, filed under the tile it stands on (so buildings in
-        // front of it still cover it).
-        val walkersOn = HashMap<Tile, MutableList<Triple<WalkerSprite, Offset, Boolean>>>()
-        routes.forEachIndexed { i, (w, route) ->
-            val (fx, fy, right) = com.islandsurvival.app.domain.WalkerRules.position(route, walkT * 3f + i * 0.37f)
-            val ground = Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev + geo.w * 0.05f)
-            walkersOn.getOrPut(Tile(kotlin.math.round(fx).toInt(), kotlin.math.round(fy).toInt())) { mutableListOf() }
-                .add(Triple(w, ground, right))
-        }
         withTransform({
             translate(pan.x, pan.y)
             scale(scale, scale, pivot = Offset.Zero)
         }) {
-            for (tile in sorted) {
-                val odd = (tile.x + tile.y) % 2 != 0
-                if (tile.owned) {
-                    // 0 = still burning toward it, 0..1 = on fire, ≥1 = burned out.
-                    val local = ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN }
-                    val burn = if (tile.damaged) (local ?: 1f).coerceIn(0f, 1f) else 0f
-                    drawBlock(geo, tile, odd, t, burn)
-                    floorByTile[tile.tile]?.let { f ->
-                        val c = geo.center(tile.x, tile.y, geo.ownedElev)
-                        with(FloorTextures) { drawFloor(f.type, c, geo.w) }
-                        if (burn > 0f) drawDiamond(c, geo.w, if (odd) IsoColors.burntTopOdd else IsoColors.burntTop, alpha = 0.75f * burn)
-                        if (f.id == highlightId && byTile[tile.tile] == null) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / scale)
+            val burning = ignite.isNotEmpty() && fireP < 1f
+            if (burning) {
+                // A wildfire sweeping across: tiles change every frame, so draw them live.
+                drawLand({ tile -> ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN } }, t, scale)
+                for (tile in sorted) {
+                    val local = ignite[tile.tile]?.let { (fireP - it) / FIRE_BURN } ?: continue
+                    drawWildfire(geo, tile, local, t)
+                }
+            } else {
+                val key = arrayOf<Any?>(sorted, floorByTile, byTile, mode, highlightId, geo, scale)
+                if ((0 until 7).any { recorded[it] !== key[it] && recorded[it] != key[it] }) {
+                    staticLayer.record(
+                        this,
+                        layoutDirection,
+                        IntSize(kotlin.math.ceil(bounds.width).toInt().coerceAtLeast(1), kotlin.math.ceil(bounds.height).toInt().coerceAtLeast(1)),
+                    ) {
+                        translate(-bounds.left, -bounds.top) { drawLand({ null }, 0.25f, scale) }
                     }
-                    if (mode == IsoMode.BUILD) {
-                        drawDiamond(geo.center(tile.x, tile.y, geo.ownedElev), geo.w, Color.White.copy(alpha = 0.22f), stroke = 1.2f / scale)
-                    }
-                    byTile[tile.tile]?.let { b ->
-                        val c = geo.center(tile.x, tile.y, geo.ownedElev)
-                        if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / scale)
-                        val s = geo.w * 0.95f
-                        // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
-                        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
-                    }
-                    walkersOn[tile.tile]?.forEach { (w, ground, right) ->
-                        val step = ((t * 6f) % 1f) > 0.5f
-                        val bob = if (step) geo.w * 0.02f else 0f
-                        drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right)
-                    }
-                    if (local != null) drawWildfire(geo, tile, local, t)
-                } else {
-                    // A claimable tile next to the territory (expand mode only).
-                    val c = geo.center(tile.x, tile.y, 0f)
-                    drawDiamond(c, geo.w, IsoColors.top(tile.terrain, odd).copy(alpha = 0.78f))
-                    drawDiamond(c, geo.w, Color.White.copy(alpha = 0.08f), stroke = 1f / scale)
-                    val pulse = 0.45f + 0.55f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
-                    drawDiamond(c, geo.w, IslandColors.Sand.copy(alpha = pulse), stroke = 3f / scale)
-                    drawFlag(c, geo.w)
+                    key.copyInto(recorded)
+                }
+                translate(bounds.left, bounds.top) { drawLayer(staticLayer) }
+                // Embers glowing on burnt land.
+                for (tile in damagedTiles) drawEmber(geo, tile, t)
+            }
+            // Walkers, then any building just in front of them again so it still covers them.
+            routes.forEachIndexed { i, (w, route) ->
+                val (fx, fy, right) = com.islandsurvival.app.domain.WalkerRules.position(route, walkT * 3f + i * 0.37f)
+                val ground = Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev + geo.w * 0.05f)
+                val step = ((t * 6f) % 1f) > 0.5f
+                val bob = if (step) geo.w * 0.02f else 0f
+                drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right)
+                val wx = kotlin.math.round(fx).toInt()
+                val wy = kotlin.math.round(fy).toInt()
+                for ((dx, dy) in FRONT) {
+                    val b = byTile[Tile(wx + dx, wy + dy)] ?: continue
+                    val c = geo.center(b.x, b.y, geo.ownedElev)
+                    val s = geo.w * 0.95f
+                    with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+                }
+            }
+            if (ringTiles.isNotEmpty()) {
+                val pulse = 0.45f + 0.55f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
+                for (tile in ringTiles) {
+                    drawDiamond(geo.center(tile.x, tile.y, 0f), geo.w, IslandColors.Sand.copy(alpha = pulse), stroke = 3f / scale)
                 }
             }
             highlightTile?.let { h ->
                 val pulse = 0.55f + 0.45f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
                 drawDiamond(geo.center(h.x, h.y, geo.ownedElev), geo.w, Color(0xFFFFEB3B).copy(alpha = pulse), stroke = 3f / scale)
             }
-            drawHpEffects(geo, buildings, sorted, hp, maxHp, t)
+            drawHpEffects(geo, hut, fireSpots, hp, maxHp, t)
         }
         // Time of day: each phase has its own light, sky and life over the island.
         drawPhaseScenery(phase, t, drift)
@@ -312,8 +373,7 @@ fun IsoIslandView(
                 translate(pan.x, pan.y)
                 scale(scale, scale, pivot = Offset.Zero)
             }) {
-                for (b in buildings) {
-                    if (BuildingCategory.of(b.type) != BuildingCategory.LIGHT) continue
+                for (b in lights) {
                     val c = geo.center(b.x, b.y, geo.ownedElev)
                     val flicker = 0.85f + 0.15f * (if (((t * 3 + b.x * 0.37f) % 1f) > 0.5f) 1f else 0f)
                     drawCircle(Color(0xFFFFE08A), radius = geo.w * 0.7f, center = Offset(c.x, c.y - geo.w * 0.45f), alpha = glowAlpha * 0.35f * flicker)
@@ -558,9 +618,18 @@ private fun DrawScope.drawBurntTop(c: Offset, w: Float, tile: WorldTile, odd: Bo
         val oy = ((tile.x * 7 + tile.y * 11 + k * 3) % 5 - 2) * w / 24f
         drawRect(IsoColors.char, Offset(c.x + ox, c.y + oy), Size(w / 14f, w / 22f), alpha = 0.7f)
     }
+}
+
+/** The one ember on burnt land, glowing on and off (drawn every frame over the recorded land). */
+private fun DrawScope.drawEmber(geo: IsoGeometry, tile: WorldTile, t: Float) {
+    val w = geo.w
+    val c = geo.center(tile.x, tile.y, geo.ownedElev)
     val glow = if (((t * 2 + tile.x * 0.3f + tile.y * 0.17f) % 1f) > 0.7f) 0.9f else 0.25f
     drawRect(IsoColors.ember, Offset(c.x + ((tile.x * 3 + tile.y) % 5 - 2) * w / 16f, c.y), Size(w / 20f, w / 20f), alpha = glow)
 }
+
+/** Tiles in front of a walker, whose buildings can cover it. */
+private val FRONT = listOf(1 to 0, 0 to 1, 1 to 1)
 
 private fun DrawScope.drawTerrainDetail(c: Offset, w: Float, tile: WorldTile) {
     when (tile.terrain) {
@@ -603,9 +672,8 @@ private fun DrawScope.drawFlag(c: Offset, w: Float) {
     }, Color(0xFFE53935))
 }
 
-private fun DrawScope.drawHpEffects(geo: IsoGeometry, buildings: List<PlacedBuilding>, tiles: List<WorldTile>, hp: Int, maxHp: Int, t: Float) {
+private fun DrawScope.drawHpEffects(geo: IsoGeometry, hut: PlacedBuilding?, fireSpots: List<WorldTile>, hp: Int, maxHp: Int, t: Float) {
     val w = geo.w
-    val hut = buildings.firstOrNull { it.type == BuildingType.HUT }
     if (HpRules.smoking(hp, maxHp) && hut != null) {
         // Soft puffs from the chimney: they swell, drift right and fade.
         val c = geo.center(hut.x, hut.y, geo.ownedElev)
@@ -622,8 +690,7 @@ private fun DrawScope.drawHpEffects(geo: IsoGeometry, buildings: List<PlacedBuil
         // Small fires: more of them the lower the HP (1 just under the line, up to 4 near 0).
         val ratio = hp.toFloat() / maxHp.coerceAtLeast(1)
         val count = (1 + ((com.islandsurvival.app.domain.EconomyRules.HP_FIRE_PERCENT / 100f - ratio) / 0.05f).toInt()).coerceIn(1, 4)
-        tiles.filter { it.owned && !it.damaged }
-            .sortedBy { ((it.x * 73_856_093) xor (it.y * 19_349_663)) and 0xFFFF }
+        fireSpots
             .take(count)
             .forEachIndexed { i, tile -> drawSmallFire(geo.center(tile.x, tile.y, geo.ownedElev), w, t, i) }
     }

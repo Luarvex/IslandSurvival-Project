@@ -11,14 +11,31 @@ data class PassGift(
     val coins: Int = 0,
     val diamonds: Int = 0,
     val flags: Int = 0,
+    val xp: Int = 0,
+    /** Permanent extra max HP. */
+    val maxHp: Int = 0,
+    /** Permanent extra hunger cap (more time before starving). */
+    val hungerCap: Int = 0,
     val items: List<Pair<ShopItem, Int>> = emptyList(),
+    /** A building pack: these go into the bag. */
+    val buildings: List<BuildingType> = emptyList(),
 ) {
     fun lines(): List<String> = buildList {
-        if (coins > 0) add("金幣 ×$coins")
+        if (buildings.isNotEmpty()) add("建物禮包：" + buildings.joinToString("、") { it.label })
+        if (maxHp > 0) add("最大 HP +$maxHp（永久）")
+        if (hungerCap > 0) add("飢餓上限 +$hungerCap（永久）")
         if (diamonds > 0) add("鑽石 ×$diamonds")
+        if (xp > 0) add("經驗值 +$xp")
+        if (coins > 0) add("金幣 ×$coins")
         if (flags > 0) add("開拓旗 ×$flags")
         items.forEach { (item, n) -> add("${item.label} ×$n") }
     }
+
+    operator fun plus(o: PassGift) = PassGift(
+        coins + o.coins, diamonds + o.diamonds, flags + o.flags, xp + o.xp, maxHp + o.maxHp, hungerCap + o.hungerCap,
+        (items + o.items).groupBy({ it.first }, { it.second }).map { (item, n) -> item to n.sum() },
+        buildings + o.buildings,
+    )
 }
 
 /**
@@ -33,6 +50,15 @@ object MonthlyPass {
     const val PREMIUM_PRICE_TWD = 200
     const val PREMIUM_PRODUCT = "pass_premium"
 
+    /** Focus earns points too: 3 for every 5 minutes focused today, at most 200 a day. */
+    const val FOCUS_STEP_MINUTES = 5
+    const val FOCUS_STEP_POINTS = 3
+    const val FOCUS_DAILY_MAX = 200
+
+    /** Points today's [minutesToday] of focus are worth. */
+    fun focusPoints(minutesToday: Int): Int =
+        (minutesToday.coerceAtLeast(0) / FOCUS_STEP_MINUTES * FOCUS_STEP_POINTS).coerceAtMost(FOCUS_DAILY_MAX)
+
     /** Points for each daily quest, and for finishing all three. */
     const val QUEST_POINTS = 15
     const val ALL_QUESTS_POINTS = 30
@@ -46,37 +72,90 @@ object MonthlyPass {
 
     fun daysLeft(today: LocalDate): Int = season(today).atEndOfMonth().toEpochDay().toInt() - today.toEpochDay().toInt() + 1
 
-    private val FREE_ITEMS = listOf(ShopItem.POTION_SMALL, ShopItem.RICEBALL, ShopItem.FERTILIZER_SMALL, ShopItem.FOCUS_TEA)
+    /** Items get better further along: tiers 1–15, 16–35, 36–50. */
+    private val FREE_ITEMS = listOf(
+        listOf(ShopItem.POTION_SMALL, ShopItem.RICEBALL, ShopItem.FERTILIZER_SMALL, ShopItem.FOCUS_TEA),
+        listOf(ShopItem.BENTO, ShopItem.POTION_MEDIUM, ShopItem.COIN_MAGNET, ShopItem.LUCKY_CLOVER),
+        listOf(ShopItem.CAKE, ShopItem.XP_BOOK, ShopItem.FLAG_COUPON, ShopItem.VITALITY_DEW),
+    )
     private val PREMIUM_ITEMS = listOf(
-        ShopItem.FOCUS_TEA, ShopItem.FIRE_CHARM, ShopItem.FULLNESS_PILL, ShopItem.COIN_MAGNET,
-        ShopItem.LUCKY_CLOVER, ShopItem.BENTO, ShopItem.XP_BOOK, ShopItem.REST_TICKET,
+        listOf(ShopItem.FOCUS_TEA, ShopItem.FIRE_CHARM, ShopItem.FULLNESS_PILL, ShopItem.COIN_MAGNET),
+        listOf(ShopItem.XP_BOOK, ShopItem.GRIT_BADGE, ShopItem.GUARD_SHIELD, ShopItem.COIN_BOOST),
+        listOf(ShopItem.POTION_LARGE, ShopItem.CAKE, ShopItem.VITALITY_DEW, ShopItem.FLAG_COUPON, ShopItem.REST_TICKET),
     )
 
-    /** The free track: coins and small items, flags every 5 tiers, diamonds every 10. */
-    fun free(tier: Int): PassGift {
-        require(tier in 1..TIERS)
-        return when {
-            tier == TIERS -> PassGift(coins = 500, diamonds = 30, flags = 3)
-            tier % 10 == 0 -> PassGift(diamonds = 10, flags = 2)
-            tier % 5 == 0 -> PassGift(flags = 2)
-            tier % 2 == 1 -> PassGift(coins = 40 + 4 * tier)
-            else -> PassGift(items = listOf(FREE_ITEMS[(tier / 2) % FREE_ITEMS.size] to 1))
-        }
+    private fun band(tier: Int) = when {
+        tier <= 15 -> 0
+        tier <= 35 -> 1
+        else -> 2
     }
 
-    /** 豪華版: more coins and an item on every tier, diamonds every 5, a big final tier. */
-    fun premium(tier: Int): PassGift {
+    private fun itemFor(list: List<List<ShopItem>>, tier: Int): Pair<ShopItem, Int> {
+        val pool = list[band(tier)]
+        return pool[tier % pool.size] to (1 + tier / 15)
+    }
+
+    /** Buildings a pack can hold: ordinary shop buildings (not diamond, member or seasonal ones). */
+    private val PACK_POOL = BuildingType.entries
+        .filter { it.purchasable && it.removable && it.diamondCost == 0 && !it.subscriberOnly && it.season == null }
+        .sortedBy { it.cost }
+
+    /**
+     * [count] different buildings for one tier of one month. Later tiers draw from pricier
+     * buildings; each month has its own picks.
+     */
+    fun buildingPack(tier: Int, count: Int, month: YearMonth): List<BuildingType> {
+        val upTo = (PACK_POOL.size * (0.4 + 0.6 * tier / TIERS)).toInt().coerceIn(count, PACK_POOL.size)
+        val window = PACK_POOL.take(upTo).takeLast(maxOf(count * 4, upTo / 2))
+        return window.shuffled(Random(month.year * 100L + month.monthValue + tier * 7919L)).take(count)
+    }
+
+    /**
+     * The free track grows with the tier: coins on odd tiers, items on even ones, XP every
+     * 5, a little more max HP or hunger cap every 10, building packs at 25 and 45, and
+     * diamonds only in the last few tiers.
+     */
+    fun free(tier: Int, month: YearMonth = YearMonth.of(2026, 1)): PassGift {
         require(tier in 1..TIERS)
-        val item = PREMIUM_ITEMS[tier % PREMIUM_ITEMS.size] to (1 + tier / 20)
-        return when {
-            tier == TIERS -> PassGift(
-                coins = 2_000, diamonds = 200, flags = 5,
-                items = listOf(ShopItem.FLAG_BOX to 2, ShopItem.VACATION_TICKET to 1),
-            )
-            tier % 10 == 0 -> PassGift(coins = 80 + 8 * tier, diamonds = 50, flags = 3, items = listOf(item))
-            tier % 5 == 0 -> PassGift(coins = 80 + 8 * tier, diamonds = 20, flags = 3, items = listOf(item))
-            else -> PassGift(coins = 80 + 8 * tier, items = listOf(item))
+        var g = if (tier % 2 == 1) PassGift(coins = 30 + 6 * tier) else PassGift(items = listOf(itemFor(FREE_ITEMS, tier)))
+        if (tier % 5 == 0) g += PassGift(xp = 40 + 12 * tier, flags = 1 + tier / 25)
+        when (tier) {
+            10, 30 -> g += PassGift(maxHp = 1)
+            20, 40 -> g += PassGift(hungerCap = 5)
+            25 -> g += PassGift(buildings = buildingPack(tier, 1, month))
+            45 -> g += PassGift(buildings = buildingPack(tier, 2, month))
         }
+        if (tier >= 46) g += PassGift(diamonds = if (tier == TIERS) 30 else 5 * (tier - 45))
+        if (tier == TIERS) g += PassGift(coins = 800, flags = 3, maxHp = 2, buildings = buildingPack(tier, 2, month))
+        return g
+    }
+
+    /**
+     * 豪華版: coins and an item on every tier, XP every 3, diamonds every 5, permanent max HP
+     * and hunger cap, building packs at 15, 30, 45 and 50, all growing toward tier 50.
+     */
+    fun premium(tier: Int, month: YearMonth = YearMonth.of(2026, 1)): PassGift {
+        require(tier in 1..TIERS)
+        var g = PassGift(coins = 60 + 12 * tier, items = listOf(itemFor(PREMIUM_ITEMS, tier)))
+        if (tier % 3 == 0) g += PassGift(xp = 80 + 20 * tier)
+        if (tier % 5 == 0) g += PassGift(diamonds = if (tier % 10 == 0) 20 + tier else 10 + tier / 5, flags = 2 + tier / 10)
+        when (tier) {
+            10, 20, 30, 40 -> g += PassGift(maxHp = 2)
+            15, 35 -> g += PassGift(hungerCap = 10)
+        }
+        when (tier) {
+            15 -> g += PassGift(buildings = buildingPack(tier, 2, month))
+            30 -> g += PassGift(buildings = buildingPack(tier, 3, month))
+            45 -> g += PassGift(buildings = buildingPack(tier, 4, month))
+        }
+        if (tier == TIERS) {
+            g += PassGift(
+                coins = 3_000, diamonds = 230, xp = 1_000, maxHp = 3, hungerCap = 20,
+                items = listOf(ShopItem.FLAG_BOX to 2, ShopItem.VACATION_TICKET to 1),
+                buildings = buildingPack(tier, 5, month),
+            )
+        }
+        return g
     }
 }
 

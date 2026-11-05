@@ -74,6 +74,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     // Hidden sections (update, test tools) close their page when they go away.
     if (section == SettingsSection.DEV && !vm.devTools) section = null
     if (section == SettingsSection.UPDATE && !vm.inAppUpdate) section = null
+    if (section == SettingsSection.ADMIN && !vm.role.canAnnounce) section = null
     BackHandler(enabled = section != null) { section = null }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportSave(uri)
@@ -101,7 +102,8 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == null) item(key = "categories") {
             AppCard(Modifier.testTag("settings-categories")) {
                 val visible = SettingsSection.entries.filter {
-                    (it != SettingsSection.UPDATE || vm.inAppUpdate) && (it != SettingsSection.DEV || vm.devTools)
+                    (it != SettingsSection.UPDATE || vm.inAppUpdate) && (it != SettingsSection.DEV || vm.devTools) &&
+                        (it != SettingsSection.ADMIN || vm.role.canAnnounce)
                 }
                 visible.forEachIndexed { i, cat ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -332,6 +334,8 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        if (section == SettingsSection.ADMIN) item(key = "admin") { AdminCard(vm) }
+
         if (section == SettingsSection.DEV) item(key = "dev") {
             AppCard(Modifier.testTag("dev-tools")) {
                 SectionTitle("測試工具") {
@@ -439,6 +443,7 @@ enum class SettingsSection(val title: String, val glyph: Glyph) {
     DATA("存檔", Glyph.CHEST),
     UPDATE("App 更新", Glyph.PHONE),
     ABOUT("關於", Glyph.GEAR),
+    ADMIN("管理員", Glyph.SHIELD),
     DEV("測試工具", Glyph.HAMMER),
 }
 
@@ -466,6 +471,7 @@ private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int
         SettingsSection.UPDATE -> "檢查和安裝新的測試版" to false
         SettingsSection.ABOUT -> "隱私・版本 ${BuildConfigInfo.versionName(context)}" to false
         SettingsSection.DEV -> "1 分鐘專注、自由設定等級" to false
+        SettingsSection.ADMIN -> "發布公告" to false
     }
 
 @Composable

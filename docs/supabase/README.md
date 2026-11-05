@@ -98,6 +98,33 @@ googleWebClientId=1234567890-xxxx.apps.googleusercontent.com
 
 登入資訊存在這支手機的 `cloud` SharedPreferences，不會跟著「匯出存檔」或 Android 備份帶走。
 
-## 4. 之後要做的事
+## 4. 身份組與公告（0.42.0 起）
+
+1. **SQL Editor → New query**，把 [`roles.sql`](roles.sql) 整份貼上，按 **Run**（要先跑過 `schema.sql`；可以重複執行）。
+   - 它會在 `profiles` 加上 `role`（`admin`／`glory`／`default`），並且讓玩家**不能改自己的身份組**。
+   - 新增 `announcements` 公告表：所有人都能讀（沒登入也可以），只有 Admin 能發、改、刪。
+   - 已經在 PostgreSQL 16 上實測：一般玩家改自己的 role 會被擋、一般玩家發公告會被擋、Admin 可以發、沒登入也讀得到。
+2. 給人身份組：在 SQL Editor 執行（App 裡沒辦法改，只有你在後台能改）：
+
+```sql
+-- 用 Google 信箱
+update public.profiles set role = 'admin' where id = (select id from auth.users where email = '你的信箱@gmail.com');
+-- 用帳號密碼的帳號
+update public.profiles set role = 'glory' where username = 'alice_01';
+-- 改回一般
+update public.profiles set role = 'default' where username = 'alice_01';
+-- 看誰有身份組
+select p.username, u.email, p.role from public.profiles p join auth.users u on u.id = p.id where p.role <> 'default';
+```
+
+3. 對方重新打開 App（或重新登入）就會生效。
+
+| 身份組 | 權限 |
+| --- | --- |
+| Admin | 設定 → 管理員：發公告、刪公告；金幣、鑽石、開拓旗和道具自動補滿；每個月都有豪華通行證 |
+| Glory | 每個月的豪華通行證免費 |
+| 一般（default） | 一般權限 |
+
+## 5. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

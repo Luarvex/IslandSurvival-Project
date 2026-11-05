@@ -170,6 +170,8 @@ data class PassUi(
     val daysLeft: Int,
     val goals: List<WeeklyGoalUi>,
     val daysToRefresh: Int,
+    /** Points from today's focus, out of [MonthlyPass.FOCUS_DAILY_MAX]. */
+    val focusToday: Int = 0,
 ) {
     val tier: Int get() = MonthlyPass.tier(points)
     val claimable: Int get() = (1..tier).count { it !in freeClaimed } + if (premium) (1..tier).count { it !in premiumClaimed } else 0
@@ -587,6 +589,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             showLogin = cloudConfigured && !cloudStore.signedIn && !dev.skipLogin
             ready = true
             if (!showLogin) afterLogin()
+            refreshRoleAndNews()
             refresh()
             refreshDaily()
             // Hunger keeps rising while the app is open; check it every minute.
@@ -1162,6 +1165,47 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val googleReady: Boolean get() = com.islandsurvival.app.platform.CloudConfig.googleReady
     var cloudSignedIn by mutableStateOf(cloudStore.signedIn); private set
 
+    /** The account's 身份組 (DEFAULT when not signed in). */
+    var role by mutableStateOf(com.islandsurvival.app.domain.Role.from(cloudStore.role)); private set
+
+    /** Admins' announcements, newest first (the last ones read, so they show offline too). */
+    var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
+
+    /** Reads the role and the announcements from the server; offline keeps the saved ones. */
+    fun refreshRoleAndNews() = viewModelScope.launch {
+        if (!cloudConfigured) return@launch
+        runCatching { cloud.fetchAnnouncements() }.onSuccess {
+            cloudStore.announcements = it
+            announcements = com.islandsurvival.app.platform.CloudClient.parseAnnouncements(it)
+        }
+        if (cloudStore.signedIn) {
+            runCatching { cloud.fetchRole() }.onSuccess {
+                cloudStore.role = it
+                role = com.islandsurvival.app.domain.Role.from(it)
+            }
+        }
+        refreshDaily()
+    }
+
+    fun postAnnouncement(title: String, body: String, done: () -> Unit) {
+        com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
+            message = it
+            return
+        }
+        cloudTask {
+            cloud.postAnnouncement(title.trim(), body.trim())
+            message = "公告已發布"
+            done()
+            refreshRoleAndNews()
+        }
+    }
+
+    fun deleteAnnouncement(id: Long) = cloudTask {
+        cloud.deleteAnnouncement(id)
+        message = "公告已刪除"
+        refreshRoleAndNews()
+    }
+
     /** The 今日 page's bookmark tab. */
     var todaySection by mutableStateOf(TodaySection.OVERVIEW)
 
@@ -1239,12 +1283,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = cloudTask {
         cloud.signOut()
         cloudConflict = null
+        role = com.islandsurvival.app.domain.Role.DEFAULT
         message = "已登出，島嶼還留在這支手機上"
     }
 
     /** Right after signing in: upload, download, or ask, depending on both islands. */
     private suspend fun afterSignIn() {
         refreshCloudState()
+        refreshRoleAndNews()
         val save = cloud.fetchSave()
         when (com.islandsurvival.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save)) {
             com.islandsurvival.app.domain.FirstSync.UPLOAD -> upload(expected = save?.revision ?: 0)
@@ -1805,6 +1851,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshDaily() = viewModelScope.launch { loadDaily() }
 
     private suspend fun loadDaily() {
+        if (role.unlimited) repo.adminTopUp()
         bundlesBought = BundleShop.BUNDLES.associate { it.id to repo.bundlesBought(it) }
         paidBefore = repo.paidPurchases()
         val today = LocalDate.now()
@@ -1852,6 +1899,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadPass(today: LocalDate) {
         val month = MonthlyPass.season(today)
         if (subscribed()) repo.markMemberPass(month, System.currentTimeMillis())
+        if (role.freePremiumPass) repo.markRolePass(month, System.currentTimeMillis())
         val week = repo.weekDigest(today)
         val weekClaimed = repo.weeklyClaimed(today)
         pass = PassUi(
@@ -1865,6 +1913,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 WeeklyGoalUi(WeeklyGoals.progress(it, week), it.name in weekClaimed)
             },
             daysToRefresh = WeeklyGoals.daysToRefresh(today),
+            focusToday = repo.focusPassToday(today),
         )
     }
 
@@ -1879,27 +1928,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claimPassTier(tier: Int, premium: Boolean) = viewModelScope.launch {
         val p = pass ?: return@launch
+        val xpBefore = player.value?.xp
         val gift = repo.claimPassTier(p.month, tier, premium, System.currentTimeMillis())
-        if (gift != null) {
-            Sounds.play(Sfx.CHEST)
-            passReward = gift.lines()
-        }
+        if (gift != null) showPassGift(gift, xpBefore)
         loadPass(LocalDate.now())
     }
 
     fun claimAllPass() = viewModelScope.launch {
         val p = pass ?: return@launch
+        val xpBefore = player.value?.xp
         val gifts = repo.claimAllPass(p.month, System.currentTimeMillis())
-        if (gifts.isNotEmpty()) {
-            Sounds.play(Sfx.CHEST)
-            passReward = com.islandsurvival.app.domain.PassGift(
-                coins = gifts.sumOf { it.coins },
-                diamonds = gifts.sumOf { it.diamonds },
-                flags = gifts.sumOf { it.flags },
-                items = gifts.flatMap { it.items }.groupBy({ it.first }, { it.second }).map { (item, n) -> item to n.sum() },
-            ).lines()
-        }
+        if (gifts.isNotEmpty()) showPassGift(gifts.reduce { a, b -> a + b }, xpBefore)
         loadPass(LocalDate.now())
+    }
+
+    /** The reward dialog, then the level-up celebration if the XP was enough. */
+    private fun showPassGift(gift: com.islandsurvival.app.domain.PassGift, xpBefore: Int?) {
+        Sounds.play(Sfx.CHEST)
+        passReward = gift.lines()
+        val levelItems = repo.takeLevelUps().flatMap { it.items }
+        val up = xpBefore?.takeIf { gift.xp > 0 }?.let { LevelUpUi.of(it, it + gift.xp) }?.copy(items = levelItems)
+        if (up != null) {
+            levelUp = up
+            queueStories(com.islandsurvival.app.domain.StoryChapter.reached(up.from, up.to))
+        }
     }
 
     fun buyPassPremium() = requestPurchase(Purchase.PassPremium)

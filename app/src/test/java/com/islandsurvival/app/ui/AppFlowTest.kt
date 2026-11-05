@@ -86,13 +86,21 @@ abstract class FlowTestBase(
     protected fun openSettings(section: String) {
         waitTag("settings-categories")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-cat-$section"))
-        rule.onNodeWithTag("settings-cat-$section").performClick()
-        waitTag("settings-back")
+        tapUntil("settings-cat-$section", "settings-back")
     }
 
     /** Back from a settings page to the category list. */
     protected fun settingsBack() {
-        rule.onNodeWithContentDescription("返回").performClick()
+        repeat(5) {
+            if (rule.onAllNodesWithTag("settings-categories").fetchSemanticsNodes().isNotEmpty()) return
+            rule.onNodeWithContentDescription("返回").performClick()
+            try {
+                rule.waitUntilAtLeastOneExists(hasTestTag("settings-categories"), 2_000)
+                return
+            } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+                // try again
+            }
+        }
         waitTag("settings-categories")
     }
 

@@ -6,7 +6,7 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.32.0`（versionCode 48） |
+| 版本 | `0.32.1`（versionCode 49） |
 | 發布 | GitHub Releases 測試版 pre-release；0.31.0 的發布狀態以 Releases 頁為準 |
 | 測試 | 2026-11-05 在 `ce5432f` 實測：214 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功；`main` 的 CI 綠燈 |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |

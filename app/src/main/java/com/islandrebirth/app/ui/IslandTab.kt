@@ -167,62 +167,68 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Surface(color = game.mapScrim, shape = MaterialTheme.shapes.medium) {
-                Row(
+                // The island's name on its own line, then level, HP and hunger side by side so
+                // their labels and bars line up.
+                Column(
                     Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm).semantics(mergeDescendants = true) {},
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Text(
-                            vm.shownIslandName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("island-name"),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BadgeIcon(Badge.STAR, contentDescription = null, size = IconSize.sm)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text("Lv $level", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                            if (vm.subscribed()) {
+                    Text(
+                        vm.shownIslandName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("island-name"),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BadgeIcon(Badge.STAR, contentDescription = null, size = IconSize.sm)
                                 Spacer(Modifier.width(Spacing.xs))
-                                BadgeIcon(Badge.CROWN, contentDescription = "會員", size = IconSize.sm)
+                                Text("Lv $level", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                if (vm.subscribed()) {
+                                    Spacer(Modifier.width(Spacing.xs))
+                                    BadgeIcon(Badge.CROWN, contentDescription = "會員", size = IconSize.sm)
+                                }
                             }
+                            LinearMeter(Progression.progress(p.xp), IslandColors.Sand, height = 6.dp)
                         }
-                        LinearMeter(Progression.progress(p.xp), IslandColors.Sand, height = 6.dp)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BadgeIcon(Badge.HEART, contentDescription = null, size = IconSize.sm)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text("HP ${p.hp}/$maxHp", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BadgeIcon(Badge.HEART, contentDescription = null, size = IconSize.sm)
+                                Spacer(Modifier.width(Spacing.xs))
+                                Text("HP ${p.hp}/$maxHp", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                            }
+                            LinearMeter(
+                                (p.hp / maxHp.toFloat()).coerceIn(0f, 1f),
+                                when {
+                                    HpRules.onFire(p.hp, maxHp) -> IslandColors.Hp
+                                    HpRules.smoking(p.hp, maxHp) -> IslandColors.Warn
+                                    else -> IslandColors.HpOk
+                                },
+                                height = 6.dp,
+                            )
                         }
-                        LinearMeter(
-                            (p.hp / maxHp.toFloat()).coerceIn(0f, 1f),
-                            when {
-                                HpRules.onFire(p.hp, maxHp) -> IslandColors.Hp
-                                HpRules.smoking(p.hp, maxHp) -> IslandColors.Warn
-                                else -> IslandColors.HpOk
-                            },
-                            height = 6.dp,
-                        )
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BadgeIcon(Badge.FOOD, contentDescription = null, size = IconSize.sm)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text("飢餓 ${p.hunger.hunger}/$hungerMax", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BadgeIcon(Badge.FOOD, contentDescription = null, size = IconSize.sm)
+                                Spacer(Modifier.width(Spacing.xs))
+                                Text("飢餓 ${p.hunger.hunger}/$hungerMax", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                            }
+                            LinearMeter(
+                                p.hunger.hunger / hungerMax.toFloat(),
+                                when {
+                                    starving -> IslandColors.Hp
+                                    p.hunger.hunger * 10 >= hungerMax * 8 -> IslandColors.Warn
+                                    else -> IslandColors.HpOk
+                                },
+                                height = 6.dp,
+                            )
                         }
-                        LinearMeter(
-                            p.hunger.hunger / hungerMax.toFloat(),
-                            when {
-                                starving -> IslandColors.Hp
-                                p.hunger.hunger * 10 >= hungerMax * 8 -> IslandColors.Warn
-                                else -> IslandColors.HpOk
-                            },
-                            height = 6.dp,
-                        )
                     }
                 }
             }

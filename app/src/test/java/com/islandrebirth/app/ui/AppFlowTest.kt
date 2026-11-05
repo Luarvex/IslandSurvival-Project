@@ -43,7 +43,7 @@ abstract class FlowTestBase(
             val ctx = ApplicationProvider.getApplicationContext<Context>()
             com.islandrebirth.app.data.GameDatabase.resetForTests()
             ctx.deleteDatabase("island.db")
-            ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().clear().putBoolean("short_sessions", true).commit()
+            ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().clear().putBoolean("short_sessions", true).putBoolean("tools_visible", true).commit()
             // Most flows start on the island; OnboardingFlowTest covers the first-launch setup.
             ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).commit()
             org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
@@ -160,6 +160,15 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("apply-level").performClick()
         waitText("等級設為 Lv13")
         shot("9e_settings_level")
+
+        // Test tools hide, and come back after seven taps on the version line.
+        rule.onNodeWithTag("hide-dev-tools").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("dev-tools").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("version"))
+        repeat(7) { rule.onNodeWithTag("version").performClick() }
+        waitText("已顯示測試工具")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("export-save"))
+        waitText("匯出存檔")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasText("外觀與音效"))
 
         // Picking a colour theme switches dynamic colour off and is remembered.

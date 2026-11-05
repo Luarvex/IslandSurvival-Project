@@ -65,6 +65,8 @@ import com.islandrebirth.app.platform.PurchaseOutcome
 import com.islandrebirth.app.platform.FocusSync
 import com.islandrebirth.app.platform.DevPrefs
 import com.islandrebirth.app.platform.FocusNotifications
+import com.islandrebirth.app.platform.Reminders
+import com.islandrebirth.app.data.Backup
 import com.islandrebirth.app.platform.InstalledApp
 import com.islandrebirth.app.platform.InstalledApps
 import com.islandrebirth.app.platform.UsageAccess
@@ -222,7 +224,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** How sealing works on this phone (method, skin, what is still missing). */
     var blockerPlan by mutableStateOf(BlockerPlanner.plan(DeviceInfo.rom, BlockerGrants())); private set
-    var shortSessions by mutableStateOf(dev.shortSessions); private set
+    /** Test tools are shown (seven taps on the version line); the 1-minute session needs them on. */
+    var devTools by mutableStateOf(dev.toolsVisible); private set
+    var shortSessions by mutableStateOf(dev.toolsVisible && dev.shortSessions); private set
+    var hungerReminder by mutableStateOf(uiPrefs.hungerReminder); private set
+    private var versionTaps = 0
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var soundOn by mutableStateOf(uiPrefs.sound); private set
     var palette by mutableStateOf(ThemePalette.from(uiPrefs.palette)); private set
@@ -344,6 +350,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val r = repo.applyHunger(System.currentTimeMillis())
         if (r.burned.isNotEmpty()) pendingFire = r.burned.toSet()
         if (r.hpLoss > 0) message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"
+        Reminders.rescheduleHunger(getApplication())
+    }
+
+    /** The app went to the background: plan the island's reminders from the latest state. */
+    fun onStop() {
+        if (!ready) return
+        viewModelScope.launch { if (active == null) Reminders.rescheduleHunger(getApplication()) else Reminders.cancelHunger(getApplication()) }
+    }
+
+    fun updateHungerReminder(v: Boolean) {
+        uiPrefs.hungerReminder = v
+        hungerReminder = v
+        viewModelScope.launch { Reminders.rescheduleHunger(getApplication()) }
     }
 
     // ---- Shop, bag and paid products -------------------------------------------------------
@@ -424,6 +443,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 c.message
             }
             if (c == ItemCheck.OK && item.kind == ItemKind.VACATION) loadDaily()
+            if (c == ItemCheck.OK) Reminders.rescheduleHunger(getApplication())
         }
     }
 
@@ -537,6 +557,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun usageSettingsIntent() = usage.settingsIntent()
 
     fun onResume() {
+        Reminders.dismissHunger(getApplication())
         refreshPermissions()
         onboarded = uiPrefs.onboarded
         if (ready) {
@@ -591,7 +612,88 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateShortSessions(v: Boolean) {
         dev.shortSessions = v
-        shortSessions = v
+        shortSessions = v && devTools
+    }
+
+    /** Seven taps on the version line show the test tools. */
+    fun tapVersion() {
+        if (devTools) return
+        versionTaps++
+        if (versionTaps >= 7) {
+            versionTaps = 0
+            dev.toolsVisible = true
+            devTools = true
+            shortSessions = dev.shortSessions
+            message = "已顯示測試工具"
+        }
+    }
+
+    /** Hides the test tools again and turns the 1-minute session off. */
+    fun hideDevTools() {
+        dev.toolsVisible = false
+        dev.shortSessions = false
+        devTools = false
+        shortSessions = false
+    }
+
+    // ---- Save file (export / import) ---------------------------------------------------
+
+    /** Writes the whole save to [uri] (a file the player picked). */
+    fun exportSave(uri: android.net.Uri) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val json = Backup.export(GameDatabase.get(app), app, com.islandrebirth.app.BuildConfigInfo.versionName(app), System.currentTimeMillis())
+                app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            }.isSuccess
+        }
+        message = if (ok) "存檔已匯出，換手機時用「匯入存檔」就能接著玩" else "匯出失敗，請換個位置再試一次"
+    }
+
+    /** Replaces the whole save with the file at [uri]. */
+    fun importSave(uri: android.net.Uri) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        var imported = false
+        sessionLock.withLock {
+            if (repo.activeSession() != null) {
+                message = "專注進行中，結束後再匯入"
+                return@withLock
+            }
+            val result = withContext(Dispatchers.IO) {
+                val json = runCatching {
+                    app.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+                if (json == null) Backup.ImportResult.Failed("讀不到這個檔案") else Backup.import(GameDatabase.get(app), app, json)
+            }
+            when (result) {
+                is Backup.ImportResult.Failed -> message = result.reason
+                Backup.ImportResult.Ok -> {
+                    reloadPrefs()
+                    exitBuildMode()
+                    route = Route.Tabs
+                    tab = Tab.ISLAND
+                    message = "存檔已匯入"
+                    imported = true
+                }
+            }
+        }
+        if (imported) {
+            FocusGuard.sync(app)
+            refresh()
+            loadDaily()
+            Reminders.rescheduleHunger(app)
+        }
+    }
+
+    /** Settings that live outside the database, read again after an import. */
+    private fun reloadPrefs() {
+        dynamicColor = uiPrefs.dynamicColor
+        soundOn = uiPrefs.sound
+        palette = ThemePalette.from(uiPrefs.palette)
+        hungerReminder = uiPrefs.hungerReminder
+        sleepEnabled = sleepStore.enabled
+        sleepStart = sleepStore.startMin
+        sleepEnd = sleepStore.endMin
     }
 
     fun toast(msg: String) {
@@ -629,6 +731,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val s = FocusEngine.start(minutes, now)
             val id = repo.insertSession(s)
             publish(s.copy(id = id))
+            Reminders.cancelHunger(getApplication())
             Sounds.play(Sfx.FOCUS_START)
             buildMode = false
             expandMode = false
@@ -691,6 +794,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         FocusNotifications.cancelCompletion(getApplication())
         publish(null)
+        Reminders.rescheduleHunger(getApplication())
         loadDaily() // before showing the result, so "today's progress" is already up to date
         if (showResult) route = Route.Result(s.id)
     }
@@ -1119,6 +1223,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { repo.clearAll(System.currentTimeMillis()) }
             dev.clear()
             shortSessions = false
+            devTools = false
             publish(null)
             exitBuildMode()
             route = Route.Tabs
@@ -1126,5 +1231,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             message = "所有資料已清除"
         }
         refreshDaily()
+        Reminders.rescheduleHunger(getApplication())
     }
 }

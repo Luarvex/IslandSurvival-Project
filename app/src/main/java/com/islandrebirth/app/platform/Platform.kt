@@ -282,6 +282,11 @@ class FocusAlarmReceiver : BroadcastReceiver() {
 
 class DevPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("dev", Context.MODE_PRIVATE)
+
+    /** The test tools card in settings is hidden until the version line is tapped seven times. */
+    var toolsVisible: Boolean
+        get() = prefs.getBoolean("tools_visible", false)
+        set(v) = prefs.edit().putBoolean("tools_visible", v).apply()
     var shortSessions: Boolean
         get() = prefs.getBoolean("short_sessions", false)
         set(v) = prefs.edit().putBoolean("short_sessions", v).apply()
@@ -303,6 +308,11 @@ class UiPrefs(context: Context) {
     var sound: Boolean
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()
+
+    /** Hunger reminders (島嶼提醒 channel); on by default. */
+    var hungerReminder: Boolean
+        get() = prefs.getBoolean("hunger_reminder", true)
+        set(v) = prefs.edit().putBoolean("hunger_reminder", v).apply()
 
     /** False until the first-launch permission setup has been finished or skipped. */
     var onboarded: Boolean

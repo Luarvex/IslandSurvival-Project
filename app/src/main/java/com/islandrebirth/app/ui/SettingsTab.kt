@@ -1,6 +1,9 @@
 package com.islandrebirth.app.ui
 
 import androidx.compose.material3.FilledTonalButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -63,6 +66,13 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val blocked by vm.blockedApps.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmImport by remember { mutableStateOf(false) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.exportSave(uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importSave(uri)
+    }
     val success = LocalGameTokens.current.success
     val error = MaterialTheme.colorScheme.error
 
@@ -104,6 +114,22 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     selected = vm.palette.takeUnless { vm.dynamicColor && dynamicColorAvailable },
                     onSelect = vm::selectPalette,
                 )
+            }
+        }
+
+        item(key = "reminders") {
+            AppCard(Modifier.testTag("reminder-settings")) {
+                SectionTitle("提醒")
+                ListRow(
+                    title = "飢餓提醒",
+                    supporting = if (vm.hungerReminder) "島嶼餓了、快撐不住時通知你" else "已關閉",
+                    glyph = Glyph.BELL,
+                    modifier = Modifier
+                        .toggleable(value = vm.hungerReminder, onValueChange = vm::updateHungerReminder, role = Role.Switch)
+                        .testTag("hunger-reminder"),
+                    trailing = { Switch(checked = vm.hungerReminder, onCheckedChange = null) },
+                )
+                if (!vm.canNotify) HelpText("通知還沒開啟，到下方「完成提醒通知」開啟", color = error)
             }
         }
 
@@ -193,9 +219,11 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        item(key = "dev") {
-            AppCard {
-                SectionTitle("測試工具")
+        if (vm.devTools) item(key = "dev") {
+            AppCard(Modifier.testTag("dev-tools")) {
+                SectionTitle("測試工具") {
+                    TextButton(onClick = vm::hideDevTools, modifier = Modifier.heightIn(min = TouchTarget).testTag("hide-dev-tools")) { Text("隱藏") }
+                }
                 ListRow(
                     title = "允許 1 分鐘專注",
                     supporting = "方便試玩完整流程；結算頁也會顯示偵測診斷",
@@ -227,6 +255,19 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         item(key = "data") {
             AppCard {
                 SectionTitle("資料")
+                HelpText("存檔可以匯出成一個檔案，換手機或重裝後再匯入，就能接著玩。")
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(
+                        onClick = { exportLauncher.launch("孤島求生存檔-${java.time.LocalDate.now()}.json") },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("export-save"),
+                    ) { Text("匯出存檔") }
+                    FilledTonalButton(
+                        onClick = { confirmImport = true },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("import-save"),
+                    ) { Text("匯入存檔") }
+                }
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
@@ -235,9 +276,33 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(Spacing.sm))
                     Text("清除所有資料", color = error)
                 }
-                HelpText("版本 ${BuildConfigInfo.versionName(context)}")
+                Text(
+                    "版本 ${BuildConfigInfo.versionName(context)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable(onClickLabel = null, onClick = vm::tapVersion)
+                        .padding(vertical = Spacing.xs)
+                        .testTag("version"),
+                )
             }
         }
+    }
+
+    if (confirmImport) {
+        AlertDialog(
+            onDismissRequest = { confirmImport = false },
+            title = { Text("匯入存檔？") },
+            text = { Text("目前的島嶼和進度會被存檔的內容取代。建議先匯出一份目前的存檔。") },
+            confirmButton = {
+                TextButton(onClick = { confirmImport = false; importLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-import")) {
+                    Text("選擇檔案")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmImport = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+            },
+        )
     }
 
     if (confirmClear) {

@@ -1,0 +1,147 @@
+package com.islandrebirth.app.platform
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.islandrebirth.app.MainActivity
+import com.islandrebirth.app.R
+import com.islandrebirth.app.data.GameDatabase
+import com.islandrebirth.app.data.toDomain
+import com.islandrebirth.app.domain.HungerOutlook
+import com.islandrebirth.app.domain.HungerRules
+import com.islandrebirth.app.domain.Progression
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Island reminders (their own notification channel, separate from "focus finished"):
+ * - hunger: once when the island starts starving, once more shortly before starvation would empty
+ *   its HP. Both are computed from the saved state and re-checked when the alarm fires, so a
+ *   session or a meal in between silences them. Paused while a focus session runs.
+ *
+ * Alarms are inexact (no exact-alarm permission); a few minutes late is fine.
+ */
+object Reminders {
+    const val CHANNEL_ID = "reminders"
+    internal const val ACTION_HUNGER_FULL = "com.islandrebirth.app.reminder.HUNGER_FULL"
+    internal const val ACTION_HUNGER_DANGER = "com.islandrebirth.app.reminder.HUNGER_DANGER"
+    private const val NOTIFICATION_HUNGER = 1101
+    private const val RC_HUNGER_FULL = 2101
+    private const val RC_HUNGER_DANGER = 2102
+
+    /** The second hunger reminder comes this long before HP would run out. */
+    const val DANGER_LEAD_MS = 30 * 60_000L
+    private const val SLACK_MS = 5 * 60_000L
+
+    fun createChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "島嶼提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "島嶼餓了、快撐不住時提醒你；可以在設定裡關掉"
+            },
+        )
+    }
+
+    private fun pending(context: Context, action: String, rc: Int) = PendingIntent.getBroadcast(
+        context, rc, Intent(context, ReminderReceiver::class.java).setAction(action),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    fun cancelHunger(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        am.cancel(pending(context, ACTION_HUNGER_FULL, RC_HUNGER_FULL))
+        am.cancel(pending(context, ACTION_HUNGER_DANGER, RC_HUNGER_DANGER))
+    }
+
+    /** Removes a hunger notification already shown (the player is back on the island). */
+    fun dismissHunger(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_HUNGER)
+    }
+
+    /** The island's hunger outlook from the saved state, or null when no reminder applies now. */
+    private suspend fun outlook(context: Context, nowMs: Long): Pair<HungerOutlook, Int>? = withContext(Dispatchers.IO) {
+        val dao = GameDatabase.get(context).dao()
+        if (dao.activeSession() != null) return@withContext null // hunger is paused while focusing
+        val p = dao.player()?.toDomain() ?: return@withContext null
+        val level = Progression.levelFor(p.xp)
+        HungerRules.outlook(p.hunger, p.hp, nowMs, level, p.restUntilMs, p.subscribed(nowMs)) to p.hp
+    }
+
+    /** Re-plans the hunger alarms from the saved state (call after anything that changes hunger). */
+    suspend fun rescheduleHunger(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        cancelHunger(context)
+        if (!UiPrefs(context).hungerReminder) return
+        val (o, hp) = outlook(context, nowMs) ?: return
+        val am = context.getSystemService(AlarmManager::class.java)
+        if (o.fullAtMs > nowMs + 60_000L) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.fullAtMs, pending(context, ACTION_HUNGER_FULL, RC_HUNGER_FULL))
+        }
+        val dangerAt = o.zeroHpAtMs - DANGER_LEAD_MS
+        if (hp > 0 && dangerAt > nowMs + 60_000L) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dangerAt, pending(context, ACTION_HUNGER_DANGER, RC_HUNGER_DANGER))
+        }
+    }
+
+    internal suspend fun onAlarm(context: Context, action: String?) {
+        if (!UiPrefs(context).hungerReminder) return
+        val now = System.currentTimeMillis()
+        val (o, hp) = outlook(context, now) ?: return
+        when (action) {
+            ACTION_HUNGER_FULL ->
+                if (o.fullAtMs <= now + SLACK_MS && hp > 0) {
+                    show(context, "島嶼餓了", "完成一場專注就能餵飽它")
+                }
+            ACTION_HUNGER_DANGER ->
+                if (hp > 0 && o.zeroHpAtMs - now <= DANGER_LEAD_MS + SLACK_MS) {
+                    show(context, "島嶼快撐不住了", "再不專注，大火就要燒起來了")
+                }
+        }
+    }
+
+    private fun show(context: Context, title: String, text: String) {
+        if (!FocusNotifications.canNotify(context)) return
+        val open = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_HUNGER, n)
+        } catch (_: SecurityException) {
+            // Permission revoked between the check and the call.
+        }
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val app = context.applicationContext
+        val done = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            try {
+                when (intent?.action) {
+                    Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Reminders.rescheduleHunger(app)
+                    else -> Reminders.onAlarm(app, intent?.action)
+                }
+            } finally {
+                done.finish()
+            }
+        }
+    }
+}

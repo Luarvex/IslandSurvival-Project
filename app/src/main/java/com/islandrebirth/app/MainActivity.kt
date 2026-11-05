@@ -67,6 +67,7 @@ class IslandApp : Application() {
     override fun onCreate() {
         super.onCreate()
         FocusNotifications.createChannel(this)
+        com.islandrebirth.app.platform.Reminders.createChannel(this)
         Sounds.init(this)
     }
 }
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(vm: GameViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onStop() }
 
     if (!vm.ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }

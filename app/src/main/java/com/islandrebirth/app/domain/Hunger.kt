@@ -76,4 +76,33 @@ object HungerRules {
         else s.copy(hunger = (s.hunger - focusedMinutes * FEED_PER_MINUTE).coerceAtLeast(0), starveCarryMs = 0)
 
     fun starving(s: HungerState, level: Int): Boolean = s.hunger >= max(level)
+
+    /**
+     * When, if nothing changes from [nowMs] on, the island becomes starving ([HungerOutlook.fullAtMs])
+     * and when starvation would bring [hp] to 0 ([HungerOutlook.zeroHpAtMs]). Used to schedule the
+     * hunger reminders; both are ≥ [nowMs].
+     */
+    fun outlook(s: HungerState, hp: Int, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false): HungerOutlook {
+        val tick = advance(s, nowMs, level, restUntilMs, slow)
+        val st = tick.state
+        val hpNow = (hp - tick.hpLoss).coerceAtLeast(0)
+        val cap = max(level)
+        val msPerPoint = if (slow) MS_PER_POINT * 2 else MS_PER_POINT
+        val fullAt: Long
+        val carry: Long
+        if (st.hunger >= cap) {
+            fullAt = nowMs
+            carry = st.starveCarryMs
+        } else {
+            val start = maxOf(st.updatedAtMs, restUntilMs)
+            fullAt = maxOf(nowMs, start + (cap - st.hunger) * msPerPoint)
+            carry = 0L
+        }
+        val ticks = (hpNow + STARVE_HP - 1) / STARVE_HP
+        val zeroAt = if (hpNow <= 0) fullAt else maxOf(fullAt, fullAt + ticks * STARVE_INTERVAL_MS - carry)
+        return HungerOutlook(fullAt, zeroAt)
+    }
 }
+
+/** See [HungerRules.outlook]. */
+data class HungerOutlook(val fullAtMs: Long, val zeroHpAtMs: Long)

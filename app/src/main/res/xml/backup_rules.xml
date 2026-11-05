@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the island and sleep settings go with the phone's backup. Not the
+     guard's live state, the test tools or first-launch setup (a new phone grants permissions again). -->
+<full-backup-content>
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="sleep.xml" />
+</full-backup-content>

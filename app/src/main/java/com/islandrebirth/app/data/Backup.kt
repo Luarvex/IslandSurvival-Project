@@ -1,0 +1,158 @@
+package com.islandrebirth.app.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * A save file: every game table plus the settings worth carrying to a new phone, as one JSON
+ * document the player keeps wherever they like (no network). Importing replaces the whole save.
+ *
+ * Older saves import into the current database: columns the file doesn't have get their defaults
+ * (every column added by a migration has one) and columns the database no longer has are skipped.
+ */
+object Backup {
+    const val APP = "islandrebirth"
+    const val FORMAT = 1
+
+    /** Game tables, in an order that keeps references valid. */
+    val TABLES = listOf("player", "blocked_app", "focus_session", "focus_event", "building", "tile", "ledger", "inventory")
+
+    /** SharedPreferences carried along. Not "block_state" (live guard state) or "dev" (test tools). */
+    private val PREFS = listOf("sleep", "ui")
+
+    /** Keys that describe this phone rather than the game; a new phone sets them up again. */
+    private val DEVICE_KEYS = setOf("onboarded")
+
+    sealed interface ImportResult {
+        data object Ok : ImportResult
+        data class Failed(val reason: String) : ImportResult
+    }
+
+    fun export(db: GameDatabase, context: Context, versionName: String, nowMs: Long): String {
+        val sql = db.openHelper.readableDatabase
+        val tables = JSONObject()
+        for (t in TABLES) {
+            val rows = JSONArray()
+            sql.query("SELECT * FROM `$t`").use { c ->
+                while (c.moveToNext()) {
+                    val row = JSONObject()
+                    for (i in 0 until c.columnCount) {
+                        row.put(
+                            c.getColumnName(i),
+                            when (c.getType(i)) {
+                                Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
+                                Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
+                                Cursor.FIELD_TYPE_FLOAT -> c.getDouble(i)
+                                else -> c.getString(i)
+                            },
+                        )
+                    }
+                    rows.put(row)
+                }
+            }
+            tables.put(t, rows)
+        }
+        val prefs = JSONObject()
+        for (name in PREFS) {
+            val out = JSONObject()
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (k, v) ->
+                if (k in DEVICE_KEYS) return@forEach
+                val typed = when (v) {
+                    is Boolean -> JSONObject().put("t", "b").put("v", v)
+                    is Int -> JSONObject().put("t", "i").put("v", v)
+                    is Long -> JSONObject().put("t", "l").put("v", v)
+                    is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                    is String -> JSONObject().put("t", "s").put("v", v)
+                    is Set<*> -> JSONObject().put("t", "ss").put("v", JSONArray(v.map { it.toString() }))
+                    else -> null
+                }
+                if (typed != null) out.put(k, typed)
+            }
+            prefs.put(name, out)
+        }
+        return JSONObject()
+            .put("app", APP)
+            .put("format", FORMAT)
+            .put("dbVersion", sql.version)
+            .put("appVersion", versionName)
+            .put("exportedAtMs", nowMs)
+            .put("tables", tables)
+            .put("prefs", prefs)
+            .toString()
+    }
+
+    /** Replaces the save with [json]. All or nothing: on any problem the current save is kept. */
+    fun import(db: GameDatabase, context: Context, json: String): ImportResult {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return ImportResult.Failed("這不是孤島求生的存檔")
+        if (root.optString("app") != APP) return ImportResult.Failed("這不是孤島求生的存檔")
+        if (root.optInt("format", 0) !in 1..FORMAT) return ImportResult.Failed("存檔格式太新，請先更新 App")
+        val sql = db.openHelper.writableDatabase
+        if (root.optInt("dbVersion", Int.MAX_VALUE) > sql.version) return ImportResult.Failed("存檔來自較新的版本，請先更新 App")
+        val tables = root.optJSONObject("tables") ?: return ImportResult.Failed("存檔內容不完整")
+        if ((tables.optJSONArray("player")?.length() ?: 0) == 0) return ImportResult.Failed("存檔內容不完整")
+
+        val ok = runCatching {
+            db.runInTransaction(Runnable {
+                for (t in TABLES) {
+                    val columns = columnsOf(db, t)
+                    sql.execSQL("DELETE FROM `$t`")
+                    val rows = tables.optJSONArray(t) ?: continue
+                    for (r in 0 until rows.length()) {
+                        val row = rows.getJSONObject(r)
+                        val cv = ContentValues()
+                        for (key in row.keys()) {
+                            if (key !in columns) continue
+                            when (val v = row.get(key)) {
+                                JSONObject.NULL -> cv.putNull(key)
+                                is Boolean -> cv.put(key, if (v) 1 else 0)
+                                is Int -> cv.put(key, v.toLong())
+                                is Long -> cv.put(key, v)
+                                is Double -> cv.put(key, v)
+                                is Number -> cv.put(key, v.toLong())
+                                else -> cv.put(key, v.toString())
+                            }
+                        }
+                        sql.insert(t, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE, cv)
+                    }
+                }
+            })
+        }.isSuccess
+        if (!ok) return ImportResult.Failed("存檔讀取失敗，原本的進度沒有變動")
+
+        val prefs = root.optJSONObject("prefs")
+        for (name in PREFS) {
+            val p = prefs?.optJSONObject(name) ?: continue
+            val keep = context.getSharedPreferences(name, Context.MODE_PRIVATE).all.filterKeys { it in DEVICE_KEYS }
+            val e = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            keep.forEach { (k, v) -> if (v is Boolean) e.putBoolean(k, v) }
+            for (k in p.keys()) {
+                val o = p.optJSONObject(k) ?: continue
+                when (o.optString("t")) {
+                    "b" -> e.putBoolean(k, o.optBoolean("v"))
+                    "i" -> e.putInt(k, o.optInt("v"))
+                    "l" -> e.putLong(k, o.optLong("v"))
+                    "f" -> e.putFloat(k, o.optDouble("v").toFloat())
+                    "s" -> e.putString(k, o.optString("v"))
+                    "ss" -> {
+                        val a = o.optJSONArray("v") ?: JSONArray()
+                        e.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet())
+                    }
+                }
+            }
+            e.commit()
+        }
+        return ImportResult.Ok
+    }
+
+    private fun columnsOf(db: GameDatabase, table: String): Set<String> {
+        val out = mutableSetOf<String>()
+        db.openHelper.readableDatabase.query("PRAGMA table_info(`$table`)").use { c ->
+            val name = c.getColumnIndexOrThrow("name")
+            while (c.moveToNext()) out += c.getString(name)
+        }
+        return out
+    }
+}

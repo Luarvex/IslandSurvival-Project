@@ -16,6 +16,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import com.islandsurvival.app.domain.BuildingType
@@ -376,19 +383,44 @@ object Sprites {
             drawFence(piece, topLeft, size, alpha)
             return
         }
-        val rows = sprites[type] ?: return
+        val bmp = bitmapOf(type) ?: return
+        // One scaled image instead of up to 144 squares: pixel art stays sharp (no filtering).
         val px = size / 12f
-        rows.forEachIndexed { y, row ->
-            row.forEachIndexed { x, c ->
-                val color = palette[c] ?: return@forEachIndexed
-                drawRect(
-                    color = color,
-                    topLeft = Offset(topLeft.x + x * px, topLeft.y + y * px),
-                    size = Size(px + 0.6f, px + 0.6f),
+        translate(topLeft.x, topLeft.y) {
+            scale(px, px, pivot = Offset.Zero) {
+                drawImage(
+                    bmp,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(bmp.width, bmp.height),
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(bmp.width, bmp.height),
                     alpha = alpha,
+                    filterQuality = FilterQuality.None,
                 )
             }
         }
+    }
+
+    /** Each sprite drawn once into a tiny bitmap (1 pixel per art pixel), kept for good. */
+    private val bitmaps = java.util.concurrent.ConcurrentHashMap<BuildingType, ImageBitmap>()
+
+    fun bitmapOf(type: BuildingType): ImageBitmap? {
+        bitmaps[type]?.let { return it }
+        val rows = sprites[type] ?: return null
+        val w = rows.maxOf { it.length }.coerceAtLeast(1)
+        val h = rows.size.coerceAtLeast(1)
+        val bmp = ImageBitmap(w, h)
+        val canvas = androidx.compose.ui.graphics.Canvas(bmp)
+        val paint = Paint()
+        rows.forEachIndexed { y, row ->
+            row.forEachIndexed { x, c ->
+                val color = palette[c] ?: return@forEachIndexed
+                paint.color = color
+                canvas.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 1f, paint)
+            }
+        }
+        bitmaps[type] = bmp
+        return bmp
     }
 
     /**

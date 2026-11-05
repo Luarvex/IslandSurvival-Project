@@ -69,12 +69,6 @@ fun AccountCard(vm: GameViewModel) {
                         if (vm.cloudLastSync > 0) "・上次同步 ${syncTime.format(Date(vm.cloudLastSync))}" else "・還沒同步",
                     glyph = Glyph.VERIFIED,
                 )
-                Text(
-                    "身份組：${vm.role.label}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (vm.role == com.islandsurvival.app.domain.Role.DEFAULT) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("account-role"),
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = vm::uploadNow,

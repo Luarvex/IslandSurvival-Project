@@ -452,7 +452,7 @@ private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int
     when (cat) {
         SettingsSection.ACCOUNT -> when {
             !vm.cloudConfigured -> "雲端功能尚未設定" to false
-            vm.cloudSignedIn -> "已登入・身份組 ${vm.role.label}" to false
+            vm.cloudSignedIn -> "已登入，島嶼會備份到雲端" to false
             else -> "還沒登入" to false
         }
         SettingsSection.ISLAND -> "${vm.shownIslandName}・改名、故事回顧、新手教學" to false

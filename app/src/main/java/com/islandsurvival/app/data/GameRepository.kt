@@ -64,6 +64,8 @@ import com.islandsurvival.app.domain.Violation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -74,10 +76,14 @@ class GameRepository(private val db: GameDatabase) {
     private val dao = db.dao()
 
     val player: Flow<PlayerState> = dao.observePlayer().filterNotNull().map { it.toDomain() }
+    // Mapped off the main thread, and only passed on when something really changed (the map
+    // redraws its recorded layer for every new list).
     val buildings: Flow<List<PlacedBuilding>> = dao.observeBuildings().map { list -> list.mapNotNull { it.toDomain() } }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).distinctUntilChanged()
     val damagedTiles: Flow<Set<Tile>> = dao.observeTiles().map { t -> t.filter { it.damaged && it.owned }.map { Tile(it.x, it.y) }.toSet() }
     /** The territory (owned tiles only; the rest of the world is derived from coordinates). */
     val world: Flow<List<WorldTile>> = dao.observeTiles().map { list -> list.filter { it.owned }.map { it.toWorldTile() } }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).distinctUntilChanged()
     val blockedApps: Flow<List<BlockedAppEntity>> = dao.observeBlockedApps()
     val inventory: Flow<Map<BuildingType, Int>> = dao.observeInventory().map { list ->
         list.mapNotNull { e -> runCatching { BuildingType.valueOf(e.type) }.getOrNull()?.let { it to e.count } }.toMap()

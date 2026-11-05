@@ -87,7 +87,6 @@ fun AdminCard(vm: GameViewModel) {
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("announce-post"),
         ) { Text("發布") }
-        HelpText("身份為 Admin：金幣、鑽石、開拓旗和道具會自動補滿，每個月都有豪華通行證。")
     }
     if (vm.announcements.isNotEmpty()) {
         AppCard {

@@ -9,6 +9,7 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.35.0 | 開啟 Google 登入：填入 Google Cloud 專案 Island Survival 的網頁用戶端 ID（`googleWebClientId`）；Android 用戶端以測試簽章 SHA-1 註冊 |
 | App 0.34.0 | 帳號與雲端存檔（Supabase）：Google 登入（Credential Manager）與帳號密碼登入／註冊；登入後依兩邊的島自動上傳、下載或讓玩家選；離開 App 時自動備份（至多每 5 分鐘）；設定頁「帳號與雲端存檔」；上架版（store）也保留網路權限（只有登入後用到）；連線資訊放 `gradle.properties` |
 | App 0.33.1 | App 內更新改成每次 App 回到前景都檢查（相隔至少 1 分鐘，避免從系統設定頁切回來時重複查詢）；同一個新版本每次啟動只提示一次 |
 | App 0.33.0 | App 內更新（只在測試版）：設定頁貼上使用者自己的 GitHub fine-grained token（只存在本機、不備份），讀私有 repo 的 Releases，下載最新 APK、比對 SHA256SUMS 後交給系統安裝；開 App 時最多每 6 小時自動檢查一次。測試版新增 INTERNET 與 REQUEST_INSTALL_PACKAGES 權限，新的 `store` 建置類型會移除兩者並關閉更新功能。另外，回到前景時，HP 超過目前等級上限的存檔會先壓回上限 |

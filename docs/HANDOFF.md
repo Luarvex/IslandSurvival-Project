@@ -179,6 +179,6 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 ## 0.34.0：帳號與雲端存檔（另一個 session 加上）
 
 - 設定頁「帳號與雲端存檔」：Google（`platform/GoogleSignIn.kt`）與帳號密碼（帳號換成 `<帳號>@users.islandrebirth.app` 的假信箱）。Supabase 直接走 REST（`platform/Cloud.kt`），沒有 SDK。
-- 連線資訊在根目錄 `gradle.properties`：`supabaseUrl`、`supabaseAnonKey`（publishable key）、`googleWebClientId`（還沒填）。service_role / secret key 絕對不要放進來。
+- 連線資訊在根目錄 `gradle.properties`：`supabaseUrl`、`supabaseAnonKey`（publishable key）、`googleWebClientId`（0.35.0 填入，Google Cloud 專案 `island-survival-513809`）。service_role / secret key 絕對不要放進來。
 - 上架版（store）原本拿掉網路權限；0.34.0 起保留網路（雲端存檔要用），只拿掉安裝 APK 的權限。
 - 後端 SQL 與登入設定：`docs/supabase/`。這個雲端容器的網路連不到 supabase.co，後端只能靠真機測。

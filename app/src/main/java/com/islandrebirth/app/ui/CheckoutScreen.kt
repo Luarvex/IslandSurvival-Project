@@ -146,13 +146,13 @@ fun CheckoutScreen(vm: GameViewModel) {
         when {
             result != null -> CheckoutReceipt(product, PAY_METHODS[method], result) { vm.finishCheckout() }
             processing -> CheckoutProcessing(product.price, step)
-            else -> CheckoutForm(product, method, onMethod = { method = it }, onPay = { processing = true })
+            else -> CheckoutForm(product, method, onMethod = { method = it }, onPay = { processing = true }, discount = com.islandrebirth.app.domain.FirstPurchase.label(vm.paidBefore))
         }
     }
 }
 
 @Composable
-private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit, onPay: () -> Unit) {
+private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit, onPay: () -> Unit, discount: String? = null) {
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f),
@@ -179,7 +179,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
             item(key = "summary") {
                 AppCard {
                     SectionTitle("訂單摘要")
-                    val discount = com.islandrebirth.app.domain.FirstPurchase.label(vm.paidBefore)
+
                     PriceLine(product.name, "NT\$${product.price}")
                     if (discount != null) PriceLine(discount, "已折扣")
                     PriceLine("稅金與手續費", "NT\$0")

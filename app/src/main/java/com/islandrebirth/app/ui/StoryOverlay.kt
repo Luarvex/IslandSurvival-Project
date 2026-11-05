@@ -216,7 +216,7 @@ private fun DrawScope.px(x: Float, y: Float, w: Float, h: Float, c: Color, a: Fl
     drawRect(c, Offset(x * u, y * u), Size(w * u + 0.5f, h * u + 0.5f), alpha = a.coerceIn(0f, 1f))
 }
 
-private fun DrawScope.sky(vararg bands: Color, horizon: Float = 40f) {
+private fun DrawScope.sky(bands: List<Color>, horizon: Float = 40f) {
     val h = horizon / bands.size
     bands.forEachIndexed { i, c -> px(0f, i * h, 96f, h + 0.5f, c) }
 }
@@ -285,7 +285,7 @@ private fun DrawScope.flame(x: Float, y: Float, t: Float, seed: Int, scale: Floa
 // ---- Scenes ------------------------------------------------------------------------------
 
 private fun DrawScope.storm(t: Float, s: Float) {
-    sky(Color(0xFF141B2B), Color(0xFF1C2638), Color(0xFF253247), Color(0xFF2E3D55))
+    sky(listOf(Color(0xFF141B2B), Color(0xFF1C2638), Color(0xFF253247), Color(0xFF2E3D55)))
     // Lightning: a flash for a moment each loop, and a bolt.
     val flash = if (t in 0.02f..0.08f) 1f - (t - 0.02f) / 0.06f else 0f
     if (flash > 0f) {
@@ -314,7 +314,7 @@ private fun DrawScope.storm(t: Float, s: Float) {
 }
 
 private fun DrawScope.shore(t: Float) {
-    sky(Color(0xFF5B6FA8), Color(0xFF9A88B8), Color(0xFFE6A2A0), Color(0xFFF6C39A))
+    sky(listOf(Color(0xFF5B6FA8), Color(0xFF9A88B8), Color(0xFFE6A2A0), Color(0xFFF6C39A)))
     px(14f, 30f, 10f, 10f, Color(0xFFFFE08A)) // rising sun
     sea(t, foamAlpha = 0.4f)
     island(52f, 36f, 40f, palm = true, hut = 1)
@@ -331,7 +331,7 @@ private fun DrawScope.shore(t: Float) {
 }
 
 private fun DrawScope.spirit(t: Float) {
-    sky(Color(0xFF060E1F), Color(0xFF0B1A33), Color(0xFF12284A), Color(0xFF173356))
+    sky(listOf(Color(0xFF060E1F), Color(0xFF0B1A33), Color(0xFF12284A), Color(0xFF173356)))
     stars(t)
     sea(t, deep = Color(0xFF0D2A45), light = Color(0xFF143A5E), foamAlpha = 0.25f)
     island(48f, 36f, 44f, palm = true, hut = 1)
@@ -354,7 +354,7 @@ private fun DrawScope.spirit(t: Float) {
 }
 
 private fun DrawScope.embers(t: Float) {
-    sky(Color(0xFF2A1022), Color(0xFF4A1A26), Color(0xFF7A2A26), Color(0xFFB2442A))
+    sky(listOf(Color(0xFF2A1022), Color(0xFF4A1A26), Color(0xFF7A2A26), Color(0xFFB2442A)))
     sea(t, deep = Color(0xFF3A1E2A), light = Color(0xFF5A2A30), foam = Color(0xFFFF9E80), foamAlpha = 0.3f)
     island(48f, 36f, 46f, palm = true, hut = 1)
     flame(34f, 36f, t, 0)
@@ -368,7 +368,7 @@ private fun DrawScope.embers(t: Float) {
 }
 
 private fun DrawScope.naming(t: Float) {
-    sky(Color(0xFF4FA3E0), Color(0xFF6DB6E8), Color(0xFF8CC8EF), Color(0xFFB4DDF5))
+    sky(listOf(Color(0xFF4FA3E0), Color(0xFF6DB6E8), Color(0xFF8CC8EF), Color(0xFFB4DDF5)))
     px(74f, 6f, 8f, 8f, Color(0xFFFFD54F))
     sea(t)
     island(48f, 34f, 48f, palm = true, hut = 2)
@@ -379,7 +379,7 @@ private fun DrawScope.naming(t: Float) {
 }
 
 private fun DrawScope.ship(t: Float, s: Float) {
-    sky(Color(0xFF6FB4E6), Color(0xFF92C8EC), Color(0xFFBFE0F3), Color(0xFFF2E3C2))
+    sky(listOf(Color(0xFF6FB4E6), Color(0xFF92C8EC), Color(0xFFBFE0F3), Color(0xFFF2E3C2)))
     sea(t)
     island(22f, 36f, 34f, palm = true, hut = 2)
     // The boat sails in from the right
@@ -394,7 +394,7 @@ private fun DrawScope.ship(t: Float, s: Float) {
 }
 
 private fun DrawScope.festival(t: Float, s: Float) {
-    sky(Color(0xFF0A1530), Color(0xFF14244A), Color(0xFF1F3563), Color(0xFF2C4A7E))
+    sky(listOf(Color(0xFF0A1530), Color(0xFF14244A), Color(0xFF1F3563), Color(0xFF2C4A7E)))
     stars(t, 14)
     sea(t, deep = Color(0xFF0E2A48), light = Color(0xFF173E66), foamAlpha = 0.25f)
     island(48f, 36f, 62f, palm = true, hut = 2, lush = true)
@@ -413,7 +413,7 @@ private fun DrawScope.festival(t: Float, s: Float) {
 }
 
 private fun DrawScope.lighthouse(t: Float, s: Float) {
-    sky(Color(0xFF07122A), Color(0xFF0C1C3C), Color(0xFF12284F), Color(0xFF173360))
+    sky(listOf(Color(0xFF07122A), Color(0xFF0C1C3C), Color(0xFF12284F), Color(0xFF173360)))
     stars(t, 16)
     sea(t, deep = Color(0xFF0C2440), light = Color(0xFF12345A), foamAlpha = 0.25f)
     island(30f, 36f, 40f, palm = false, hut = 0)
@@ -446,7 +446,7 @@ private fun DrawScope.lighthouse(t: Float, s: Float) {
 }
 
 private fun DrawScope.whale(t: Float, s: Float) {
-    sky(Color(0xFF050B1A), Color(0xFF0A1630), Color(0xFF0F2246), Color(0xFF142D58))
+    sky(listOf(Color(0xFF050B1A), Color(0xFF0A1630), Color(0xFF0F2246), Color(0xFF142D58)))
     stars(t, 24)
     px(76f, 6f, 7f, 7f, Color(0xFFFFF8E1)) // moon
     px(78f, 7f, 2f, 2f, Color(0xFFE0D7B8))
@@ -472,7 +472,7 @@ private fun DrawScope.whale(t: Float, s: Float) {
 }
 
 private fun DrawScope.sunrise(t: Float, s: Float) {
-    sky(Color(0xFF3E5DA8), Color(0xFF7D86C4), Color(0xFFE59BA0), Color(0xFFFFC08A))
+    sky(listOf(Color(0xFF3E5DA8), Color(0xFF7D86C4), Color(0xFFE59BA0), Color(0xFFFFC08A)))
     val sunY = 34f - s * 8f
     val u = u()
     drawCircle(Color(0xFFFFE08A), radius = 9f * u, center = Offset(70f * u, (sunY + 4f) * u), alpha = 0.3f)
@@ -490,7 +490,7 @@ private fun DrawScope.sunrise(t: Float, s: Float) {
 }
 
 private fun DrawScope.farewell(t: Float, s: Float) {
-    sky(Color(0xFF1B1F4A), Color(0xFF3B2F6B), Color(0xFF8A4B7A), Color(0xFFE08A6A))
+    sky(listOf(Color(0xFF1B1F4A), Color(0xFF3B2F6B), Color(0xFF8A4B7A), Color(0xFFE08A6A)))
     sea(t, deep = Color(0xFF2A2F5A), light = Color(0xFF3B4378), foam = Color(0xFFFFCCBC), foamAlpha = 0.4f)
     island(48f, 36f, 40f, palm = true, hut = 2, lush = true)
     // Fireworks

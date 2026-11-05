@@ -44,6 +44,8 @@ class BackupTest {
         ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putString("palette", "OCEAN").commit()
         ctx.getSharedPreferences("sleep", Context.MODE_PRIVATE).edit().putBoolean("enabled", true).putInt("start", 1380).commit()
 
+        val buildingsBefore = dao.buildings().map { it.type }.sorted()
+        assertTrue(BuildingType.PALM.name in buildingsBefore) // the hut is there from the start too
         val json = Backup.export(db, ctx, "0.24.0", t0)
         val root = JSONObject(json)
         assertEquals(Backup.APP, root.getString("app"))
@@ -61,7 +63,7 @@ class BackupTest {
         assertEquals(7, p.diamonds)
         assertEquals(900, p.xp)
         assertEquals(4, p.streakCount)
-        assertEquals(listOf(BuildingType.PALM.name), dao.buildings().map { it.type })
+        assertEquals(buildingsBefore, dao.buildings().map { it.type }.sorted())
         assertEquals(1234, repo.player.first().coins) // observers see the new save
         assertEquals("OCEAN", ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("palette", null))
         assertEquals(1380, ctx.getSharedPreferences("sleep", Context.MODE_PRIVATE).getInt("start", 0))

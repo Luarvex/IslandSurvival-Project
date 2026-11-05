@@ -60,6 +60,13 @@ android {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            // Show why a test failed right in the CI log (the HTML report isn't reachable from here).
+            test.testLogging {
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStackTraces = true
+                showCauses = true
+            }
             // Optional: point Robolectric at a Maven mirror (e.g. when Maven Central rate-limits CI).
             System.getenv("ROBOLECTRIC_REPO_URL")?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
             System.getenv("SCREENSHOT_DIR")?.let { test.environment("SCREENSHOT_DIR", it) }

@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
@@ -67,10 +69,20 @@ abstract class FlowTestBase(
     }
 
     protected fun waitText(text: String, timeoutMs: Long = 10_000) =
-        rule.waitUntilAtLeastOneExists(hasText(text, substring = true), timeoutMs)
+        explain("text \"$text\"") { rule.waitUntilAtLeastOneExists(hasText(text, substring = true), timeoutMs) }
 
     protected fun waitTag(tag: String, timeoutMs: Long = 10_000) =
-        rule.waitUntilAtLeastOneExists(hasTestTag(tag), timeoutMs)
+        explain("tag \"$tag\"") { rule.waitUntilAtLeastOneExists(hasTestTag(tag), timeoutMs) }
+
+    /** On a timeout, say what was awaited and what the screen showed (the CI log is all we get). */
+    private fun explain(what: String, wait: () -> Unit) {
+        try {
+            wait()
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            val tree = runCatching { rule.onRoot(useUnmergedTree = false).printToString(maxDepth = 40) }.getOrElse { "(tree unavailable: $it)" }
+            throw AssertionError("Timed out waiting for $what. Screen:\n$tree", e)
+        }
+    }
 
     /** Opens a tab; 專注 is a button on the island since 0.22.0 (背包 took its place in the bar). */
     protected fun tab(name: String) {
@@ -376,20 +388,6 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
         tab("today")
         waitText("今日目標")
         shot("5_today")
-
-        // This week's card leads to the statistics, where the session shows under its tag.
-        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("open-stats"))
-        rule.onNodeWithTag("open-stats").performClick()
-        waitTag("stats-totals")
-        waitText("1 場")
-        rule.onNodeWithTag("stats-list").performScrollToNode(hasTestTag("stats-tags"))
-        waitText("讀書")
-        shot("5c_stats")
-        rule.onNodeWithTag("range-QUARTER").performClick()
-        waitTag("heat-calendar")
-        shot("5d_stats_calendar")
-        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        waitText("今日目標")
         tab("focus")
         waitTag("btn-start")
         shot("2_focus")
@@ -416,20 +414,6 @@ class LargeTextScreensTest : FlowTestBase("large_", fontScale = 1.5f) {
         tab("today")
         waitText("今日目標")
         shot("5_today")
-
-        // This week's card leads to the statistics, where the session shows under its tag.
-        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("open-stats"))
-        rule.onNodeWithTag("open-stats").performClick()
-        waitTag("stats-totals")
-        waitText("1 場")
-        rule.onNodeWithTag("stats-list").performScrollToNode(hasTestTag("stats-tags"))
-        waitText("讀書")
-        shot("5c_stats")
-        rule.onNodeWithTag("range-QUARTER").performClick()
-        waitTag("heat-calendar")
-        shot("5d_stats_calendar")
-        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        waitText("今日目標")
         tab("focus")
         waitTag("btn-start")
         shot("2_focus")

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">孤島求生</string>
+    <string name="app_name">孤島生存</string>
     <string name="widget_description">今天的專注進度、連續天數，一鍵開始專注</string>
 </resources>

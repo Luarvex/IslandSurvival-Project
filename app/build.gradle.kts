@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.islandrebirth.app"
+    namespace = "com.islandsurvival.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.islandrebirth.app"
+        applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 54

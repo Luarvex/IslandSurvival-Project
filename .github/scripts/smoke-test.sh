@@ -3,7 +3,7 @@
 # and fails if the app crashes. Screenshots go to smoke/.
 set -euo pipefail
 APK="$1"
-PKG=com.islandrebirth.app
+PKG=com.islandsurvival.app
 mkdir -p smoke
 
 adb install -r "$APK"

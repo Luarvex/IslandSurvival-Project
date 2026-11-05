@@ -31,7 +31,7 @@
 
 1. 到 [Google Cloud Console](https://console.cloud.google.com) → **APIs & Services → Credentials**：
    - 建一個 **Web application** 的 OAuth client。它的 Client ID 和 Secret 填進 Supabase 的 Google provider。
-   - 再建一個 **Android** 的 OAuth client：套件名稱 `com.islandrebirth.app`，SHA-1 填下面的測試簽章。
+   - 再建一個 **Android** 的 OAuth client：套件名稱 `com.islandsurvival.app`，SHA-1 填下面的測試簽章。
 2. 在 Supabase 的 Google provider 把 Web client ID 加進 **Authorized Client IDs**。App 用 Android 的 Credential Manager 拿到 ID token 後，用 `signInWithIdToken` 登入，不用跳瀏覽器。
 
 測試簽章（`app/signing/test.keystore`）：
@@ -48,7 +48,7 @@ SHA-256: 6F:63:42:AE:B9:9F:9E:E5:1A:7D:63:26:B2:3D:B2:16:A7:85:3F:21:C3:6E:51:63
 1. 到 [Meta for Developers](https://developers.facebook.com) 建一個 App，加入 **Facebook 登入**。
 2. App ID 和 App Secret 填進 Supabase 的 Facebook provider。
 3. 在 Meta 後台的 **有效的 OAuth 重新導向 URI** 填 Supabase 給的 Callback URL（`https://<專案>.supabase.co/auth/v1/callback`）。
-4. Android 平台設定：套件名稱 `com.islandrebirth.app`，金鑰雜湊用上面 SHA-1 的 Base64 版本（`ZEbJ1dNUzyeeqvx6y4XsbXO14D4=`）。
+4. Android 平台設定：套件名稱 `com.islandsurvival.app`，金鑰雜湊用上面 SHA-1 的 Base64 版本（`ZEbJ1dNUzyeeqvx6y4XsbXO14D4=`）。
 
 ### 電話號碼
 
@@ -61,12 +61,12 @@ SHA-256: 6F:63:42:AE:B9:9F:9E:E5:1A:7D:63:26:B2:3D:B2:16:A7:85:3F:21:C3:6E:51:63
 Supabase 的密碼登入是用 Email。要讓玩家只輸入「帳號 + 密碼」，App 把帳號換成一個固定格式的假 Email：
 
 ```
-帳號 alice_01  →  alice_01@users.islandrebirth.app
+帳號 alice_01  →  alice_01@users.islandsurvival.app
 ```
 
 1. 打開 **Email** provider，**關掉 Confirm email**（這個假信箱收不到信）。
 2. 註冊時，App 先呼叫 `username_available('alice_01')`，可以用的話再
-   `signUp({ email: 'alice_01@users.islandrebirth.app', password, options: { data: { username: 'alice_01' } } })`。
+   `signUp({ email: 'alice_01@users.islandsurvival.app', password, options: { data: { username: 'alice_01' } } })`。
    資料庫的觸發器會把 `alice_01` 寫進 `profiles.username`。
 3. 登入時用同樣的換算呼叫 `signInWithPassword`。
 4. 帳號規則：3～20 個英文小寫、數字或底線（大寫會自動轉小寫）。

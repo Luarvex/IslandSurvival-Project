@@ -35,13 +35,13 @@ jobs:
         run: |
           ./gradlew --no-daemon assembleRelease
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/island-rebirth-${{ steps.version.outputs.version }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/island-survival-${{ steps.version.outputs.version }}.apk"
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: island-rebirth-apk
+          name: island-survival-apk
           path: dist/
 
       - name: Unit tests
@@ -62,7 +62,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: island-rebirth-apk
+          name: island-survival-apk
           path: dist
 
       - name: Enable KVM
@@ -79,7 +79,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: .github/scripts/smoke-test.sh dist/island-rebirth-${{ needs.build.outputs.version }}.apk
+          script: .github/scripts/smoke-test.sh dist/island-survival-${{ needs.build.outputs.version }}.apk
 
       - name: Upload screenshots
         if: always()
@@ -99,7 +99,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: island-rebirth-apk
+          name: island-survival-apk
           path: dist
 
       - name: Publish pre-release
@@ -118,6 +118,6 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
             --prerelease \
-            --title "孤島求生 ${VERSION}（測試版）" \
+            --title "孤島生存 ${VERSION}（測試版）" \
             --notes-file "$notes" \
             dist/*.apk dist/SHA256SUMS.txt

@@ -1,4 +1,4 @@
--- 孤島求生 Island Rebirth · Supabase schema
+-- 孤島生存 Island Survival · Supabase schema
 -- Run the whole file once in Supabase → SQL Editor → New query → Run.
 -- Safe to run again: everything uses IF NOT EXISTS / OR REPLACE / DROP ... IF EXISTS.
 --

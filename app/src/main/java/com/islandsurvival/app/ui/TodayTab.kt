@@ -1,0 +1,283 @@
+package com.islandsurvival.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.islandsurvival.app.domain.DailyQuests
+import com.islandsurvival.app.domain.DailyRules
+import com.islandsurvival.app.domain.DriftLoot
+import com.islandsurvival.app.domain.FocusStatus
+import com.islandsurvival.app.domain.StreakRules
+import com.islandsurvival.app.domain.Territory
+import java.text.SimpleDateFormat
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
+
+private val dayTitle = DateTimeFormatter.ofPattern("M 月 d 日 EEEE", Locale.TAIWAN)
+private val recordTime = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
+
+/** Today tab: daily goal, chest, streak, quests and recent sessions. */
+@Composable
+fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
+    val d = vm.daily
+    val recent by vm.recentSessions.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        modifier.fillMaxSize().testTag("today-list"),
+        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        item { ScreenHeader("今日", d?.today?.format(dayTitle), modifier = Modifier.bleed(Spacing.lg)) }
+        if (d == null) return@LazyColumn
+        item(key = "sleep") { SleepRewardCard(vm) }
+        item(key = "newbie") { NewbieCard(vm) }
+        item(key = "goal") { GoalCard(vm, d) }
+        item(key = "streak") { StreakCard(d) }
+        item(key = "week-stats") { WeekStatsCard(vm) }
+        item(key = "village") { VillageCard(vm) }
+        item(key = "progress") { ProgressCard(vm) }
+        item(key = "quests") { QuestsCard(vm, d) }
+        item(key = "ad") { AdCard(vm) }
+        item(key = "phase") { DayPhaseCard(vm) }
+        item(key = "mine") { MineCard(vm, d.today) }
+        item(key = "member-daily") { MemberDailyCard(vm) }
+        item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }
+        if (recent.isEmpty()) {
+            item { HelpText("還沒有紀錄") }
+        }
+        items(recent, key = { it.id }) { s ->
+            val status = FocusStatus.valueOf(s.status)
+            AppCard(
+                Modifier
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clickable(onClickLabel = "看這次的結算") { vm.route = Route.Result(s.id) }
+                    .testTag("record-${s.id}"),
+            ) {
+                ListRow(
+                    title = "${statusLabel(status)}・${s.effectiveMinutes ?: 0}/${s.targetMinutes} 分" +
+                        (com.islandsurvival.app.domain.FocusTag.from(s.tag)?.let { "・${it.label}" } ?: ""),
+                    supporting = recordTime.format(Date(s.wallStartMs)) +
+                        "　XP ${signed(s.xpGained ?: 0)}　金幣 ${signed(s.coinsGained ?: 0)}　HP ${signed(s.hpDelta ?: 0)}",
+                    glyph = if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) Glyph.CHECK else Glyph.HOURGLASS,
+                    glyphTint = if (status == FocusStatus.COMPLETED) LocalGameTokens.current.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    vm.chestReward?.let { item -> ChestDialog(item.label, item) { vm.chestReward = null } }
+}
+
+@Composable
+private fun GoalCard(vm: GameViewModel, d: DailyUi) {
+    val game = LocalGameTokens.current
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+            ProgressRing(
+                fraction = d.minutes / d.goal.toFloat(),
+                color = if (d.goalReached) game.success else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(104.dp).semantics { stateDescription = "今日已專注 ${d.minutes} 分鐘，目標 ${d.goal} 分鐘" },
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${d.minutes}", style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)
+                    Text("/ ${d.goal} 分", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text("今日目標", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (d.goalReached) "已達成！今天的島已經收成了" else "還差 ${d.goal - d.minutes} 分鐘",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        when {
+            d.goalReached && !d.chestOpened -> Button(
+                onClick = vm::openChest,
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("btn-chest"),
+            ) {
+                BadgeIcon(Badge.CHEST, contentDescription = null)
+                Spacer(Modifier.width(Spacing.sm))
+                Text("打開今日寶箱")
+            }
+            d.chestOpened -> HelpText("今日寶箱已開啟，明天再來")
+            else -> HelpText("達成目標開寶箱")
+        }
+    }
+}
+
+@Composable
+private fun StreakCard(d: DailyUi) {
+    val game = LocalGameTokens.current
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Box(
+                Modifier.size(56.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) { BadgeIcon(Badge.FLAME, contentDescription = null, size = IconSize.xl) }
+            Column(Modifier.weight(1f)) {
+                Text("連續 ${d.streak.count} 天", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    when {
+                        d.vacationToday -> "今天休假：不算進連續，也不會中斷"
+                        d.reachedToday -> "今天已經算進去了"
+                        else -> "今天完成任一每日任務就能延續"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            StatPill(Badge.STAR, "最佳 ${d.streak.best}", "最佳紀錄")
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .heightIn(min = 32.dp).padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlyphIcon(Glyph.TICKET, contentDescription = "休息券", size = IconSize.md, tint = MaterialTheme.colorScheme.tertiary)
+                Spacer(Modifier.width(Spacing.sm))
+                Text("休息券 ${d.streak.restTickets}", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        StreakRules.nextMilestone(d.streak.count)?.let { (days, type) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                SpriteIcon(type, Modifier.size(40.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text("連續 $days 天得到「${type.label}」", style = MaterialTheme.typography.bodyMedium)
+                    LinearMeter(d.streak.count / days.toFloat(), game.flame)
+                }
+            }
+        }
+        HelpText("每天做完一個每日任務 +1；沒空就用休假券。")
+    }
+}
+
+@Composable
+private fun QuestsCard(vm: GameViewModel, d: DailyUi) {
+    AppCard {
+        SectionTitle("今日任務") {
+            Text(
+                "${d.quests.count { it.claimed }}/${d.quests.size}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        d.quests.forEachIndexed { i, q ->
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        q.progress.type.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (q.claimed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LinearMeter(q.progress.shown / q.progress.type.target.toFloat(), MaterialTheme.colorScheme.secondary, Modifier.width(72.dp), height = 6.dp)
+                        Text(
+                            "  ${q.progress.shown}/${q.progress.type.target}　",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        BadgeIcon(Badge.COIN, contentDescription = "金幣", size = IconSize.sm)
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text("${q.progress.type.reward}", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.width(Spacing.sm))
+                        BadgeIcon(Badge.FLAG, contentDescription = "開拓旗", size = IconSize.sm)
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text("${Territory.FLAGS_PER_QUEST}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                when {
+                    q.claimed -> GlyphIcon(Glyph.CHECK, contentDescription = "已領取", tint = LocalGameTokens.current.success)
+                    q.progress.done -> FilledTonalButton(
+                        onClick = { vm.claimQuest(q.progress.type) },
+                        modifier = Modifier.heightIn(min = TouchTarget),
+                    ) { Text("領取") }
+                    else -> Spacer(Modifier.width(1.dp))
+                }
+            }
+        }
+        if (d.allQuestsClaimed && !d.bonusClaimed) {
+            Button(
+                onClick = vm::claimQuestBonus,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
+            ) { Text("全部完成！領取 ${DailyQuests.ALL_DONE_BONUS} 金幣＋${Territory.FLAGS_ALL_QUESTS} 面開拓旗") }
+        } else if (d.bonusClaimed) {
+            HelpText("今日任務全清")
+        }
+    }
+}
+
+@Composable
+fun ChestDialog(name: String, item: com.islandsurvival.app.domain.BuildingType, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("今日寶箱") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.size(112.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) { SpriteIcon(item, Modifier.size(84.dp)) }
+                Spacer(Modifier.size(Spacing.md))
+                Text("撿到了「$name」！", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BadgeIcon(Badge.COIN, contentDescription = null, size = IconSize.sm)
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text("+${DailyRules.CHEST_COINS} 金幣", style = MaterialTheme.typography.bodyLarge)
+                }
+                Spacer(Modifier.size(Spacing.sm))
+                HelpText("已放進背包", Modifier.padding(bottom = Spacing.xs))
+                Text(
+                    "機率：" + DriftLoot.TABLE.joinToString("、") { "${it.first.label} ${DriftLoot.percent(it.first)}%" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text("收下") } },
+    )
+}

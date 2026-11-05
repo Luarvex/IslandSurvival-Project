@@ -1,6 +1,6 @@
-# 孤島重生｜UI 設計系統
+# 孤島生存｜UI 設計系統
 
-> 0.13.0 起介面改用 **Material 3 Expressive**（`MaterialExpressiveTheme`、`MotionScheme.expressive()`；`material3` 1.5.0-alpha18）。0.11.0 起為 Material Design 3：Material You 動態配色、M3 字級與圓角、M3 元件與 Material 圖示。0.6.0 起的介面規範。以 [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) skill 產生方向，再依產品調整。程式碼位置：`app/src/main/java/com/islandrebirth/app/ui/Theme.kt`、`MaterialSymbols.kt`、`PixelIcons.kt`、`Components.kt`。
+> 0.13.0 起介面改用 **Material 3 Expressive**（`MaterialExpressiveTheme`、`MotionScheme.expressive()`；`material3` 1.5.0-alpha18）。0.11.0 起為 Material Design 3：Material You 動態配色、M3 字級與圓角、M3 元件與 Material 圖示。0.6.0 起的介面規範。以 [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) skill 產生方向，再依產品調整。程式碼位置：`app/src/main/java/com/islandsurvival/app/ui/Theme.kt`、`MaterialSymbols.kt`、`PixelIcons.kt`、`Components.kt`。
 
 ## 方向
 

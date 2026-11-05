@@ -6,8 +6,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.29.0`（versionCode 42） |
-| 發布 | GitHub Releases 已發到 [v0.29.0](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
+| 版本 | `0.29.1`（versionCode 43） |
+| 發布 | GitHub Releases 已發到 [v0.29.1](https://github.com/fyi100630/game/releases)（測試版 pre-release） |
 | 測試 | 2026-11-05 在 0.29.0 實測：211 個單元／Room／Robolectric 測試全過，`assembleRelease` 成功 |
 | 名稱 | App 已改名「孤島求生」（0.17.0），程式套件名仍是 `com.islandrebirth.app` |
 | 真機驗收 | **還沒做**。PLAN 第 13 節的真機清單全部未勾，封印守護、偵測、各廠牌背景存活都只在模擬器和 Robolectric 測過 |
@@ -93,6 +93,12 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - 封印畫面（懸浮窗）的內容也限制寬度，天空背景仍是滿版。
 - `TabletScreensTest`（1280×800 橫放）和 `TabletPortraitScreensTest`（800×1280 直放）負責拍平板截圖，並檢查左側導覽列存在。README 的平板截圖橫向縮成 720px 寬。
 - 只在 Robolectric 看過，沒有在實體平板上看過。
+
+## 5.3 使用者回報（0.29.1）
+
+- ColorOS 17 實機測試：0.29.0 的封印守護目前沒有問題。
+- 專注計時圈原本 16dp 粗、預設波長、固定 `success` 綠，使用者覺得太粗太密很醜。已改細、改疏，並改成主題主色。
+- 「允許 1 分鐘專注」「自由設定等級」不見了：這是 0.24.0 起的設計（測試工具預設隱藏），在設定最下方的版本號點 7 次就會出現。沒有改程式。
 
 ## 6. 文件裡已知過時的地方
 

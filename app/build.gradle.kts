@@ -13,8 +13,8 @@ android {
         applicationId = "com.islandrebirth.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "0.29.0"
+        versionCode = 43
+        versionName = "0.29.1"
     }
 
     // Test builds (debug and release) share one key committed to the repo, so every new test

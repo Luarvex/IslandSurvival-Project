@@ -112,8 +112,9 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         }
         ProgressRing(
             fraction = 1f - remaining.toFloat() / session.targetMs,
-            color = if (paused) game.hpWarn else game.success,
-            stroke = 16.dp,
+            // The theme's main colour while running (not the success green), amber-orange when paused.
+            color = if (paused) game.hpWarn else MaterialTheme.colorScheme.primary,
+            stroke = 10.dp,
             modifier = Modifier.size(264.dp).semantics { stateDescription = "剩餘 ${formatMs(remaining)}" },
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

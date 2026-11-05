@@ -208,8 +208,10 @@ fun ProgressRing(
     fraction: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    stroke: Dp = 10.dp,
+    stroke: Dp = 8.dp,
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    /** Length of one ripple; long and shallow so the ring reads as a calm line, not a chain of beads. */
+    wavelength: Dp = 44.dp,
     content: @Composable () -> Unit = {},
 ) {
     val px = with(LocalDensity.current) { stroke.toPx() }
@@ -221,7 +223,8 @@ fun ProgressRing(
             trackColor = track,
             stroke = Stroke(width = px, cap = StrokeCap.Round),
             trackStroke = Stroke(width = px, cap = StrokeCap.Round),
-            amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else 1f },
+            amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else 0.5f },
+            wavelength = wavelength,
             modifier = Modifier.fillMaxSize(),
         )
         content()

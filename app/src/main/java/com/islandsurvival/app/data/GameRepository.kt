@@ -189,20 +189,7 @@ class GameRepository(private val db: GameDatabase) {
         val np = result.newPlayer
         dao.updatePlayer(np.copy(harvestCoins = HarvestRules.after(np.harvestCoins, if (completed) result.effectiveMinutes else 0, stalls)).toEntity())
         // Level-up gifts, once per level ever.
-        val levelNotes = mutableListOf<String>()
-        val gifts = mutableListOf<LevelUpGift>()
-        for (level in LevelRewards.reached(player.xp, np.xp)) {
-            val coins = LevelRewards.coins(level)
-            val flags = LevelRewards.flags(level)
-            val items = LevelRewards.items(level, player.createdAtMs)
-            if (addCoins(coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
-                addFlags(flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
-                items.forEach { (item, n) -> addItem(item, n) }
-                levelNotes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags、" + items.joinToString("、") { (item, n) -> "${item.label} ×$n" }
-                gifts += LevelUpGift(level, coins, flags, items)
-            }
-        }
-        if (gifts.isNotEmpty()) pendingLevelUps = pendingLevelUps + gifts
+        val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs)
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -229,6 +216,28 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Level-ups from settlements not yet celebrated on screen. */
     @Volatile private var pendingLevelUps: List<LevelUpGift> = emptyList()
+
+    /**
+     * Gives the gifts of every level reached between [fromXp] and [toXp] (once per level ever)
+     * and queues them for the level-up animation. Returns one line per level for the result page.
+     */
+    private suspend fun grantLevelUps(fromXp: Int, toXp: Int, createdAtMs: Long, nowMs: Long): List<String> {
+        val notes = mutableListOf<String>()
+        val gifts = mutableListOf<LevelUpGift>()
+        for (level in LevelRewards.reached(fromXp, toXp)) {
+            val coins = LevelRewards.coins(level)
+            val flags = LevelRewards.flags(level)
+            val items = LevelRewards.items(level, createdAtMs)
+            if (addCoins(coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
+                addFlags(flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
+                items.forEach { (item, n) -> addItem(item, n) }
+                notes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags、" + items.joinToString("、") { (item, n) -> "${item.label} ×$n" }
+                gifts += LevelUpGift(level, coins, flags, items)
+            }
+        }
+        if (gifts.isNotEmpty()) pendingLevelUps = pendingLevelUps + gifts
+        return notes
+    }
 
     fun takeLevelUps(): List<LevelUpGift> = pendingLevelUps.also { pendingLevelUps = emptyList() }
 
@@ -317,7 +326,7 @@ class GameRepository(private val db: GameDatabase) {
         val penalized = dao.events(e.sessionId).filter { it.type == "VIOLATION" && it.penalized }.sortedBy { it.startMs }
         val k = penalized.indexOfFirst { it.id == eventId } + 1
         val p = dao.player()!!.toDomain()
-        val refund = AppealRules.refund(k.coerceAtLeast(1), p.hp, HpRules.max(Progression.levelFor(p.xp)))
+        val refund = AppealRules.refund(k.coerceAtLeast(1), p.hp, p.maxHp())
         dao.insertLedger(
             LedgerEntity(currency = "HP", delta = refund, reason = AppealRules.LEDGER_REASON, sessionId = e.sessionId,
                 idempotencyKey = AppealRules.key(eventId), createdAtMs = nowMs),
@@ -422,7 +431,7 @@ class GameRepository(private val db: GameDatabase) {
      */
     suspend fun clampHpToMax(): Boolean = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction false
-        val max = HpRules.max(Progression.levelFor(p.xp))
+        val max = p.maxHp()
         if (p.hp <= max) return@withTransaction false
         dao.updatePlayer(p.copy(hp = max).toEntity())
         true
@@ -430,7 +439,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction HungerResult(0, emptyList())
-        val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs))
+        val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
         if (tick.state == p.hunger) return@withTransaction HungerResult(0, emptyList())
         var newHp = (p.hp - tick.hpLoss).coerceAtLeast(0)
         if (newHp == 0 && p.hp > 0 && itemCount(ShopItem.FIRE_CHARM) > 0) {
@@ -750,7 +759,7 @@ class GameRepository(private val db: GameDatabase) {
             if (p.restUntilMs > nowMs) return@withTransaction ItemCheck.ALREADY_RESTING
             if (p.streak.restTickets <= 0) return@withTransaction ItemCheck.NONE_OWNED
             // Hunger up to now first, so the pause starts now.
-            val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs))
+            val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
             dao.updatePlayer(
                 p.copy(
@@ -778,7 +787,7 @@ class GameRepository(private val db: GameDatabase) {
         }
         val next = when (item.kind) {
             ItemKind.HEAL -> {
-                val max = HpRules.max(Progression.levelFor(p.xp))
+                val max = p.maxHp()
                 if (p.hp >= max) return@withTransaction ItemCheck.HP_FULL
                 // Healing grows with max HP, like everything else that moves HP (LevelScale).
                 p.copy(hp = (p.hp + LevelScale.hp(item.power, Progression.levelFor(p.xp))).coerceAtMost(max))
@@ -791,7 +800,7 @@ class GameRepository(private val db: GameDatabase) {
             ItemKind.BUFF -> p.copy(buffs = Buffs.activate(p.buffs, item.buff!!, nowMs))
             ItemKind.FULL -> {
                 // Hunger up to now, then no hunger for the pill's hours.
-                val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs))
+                val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
                 p.copy(
                     hunger = tick.state,
                     hp = (p.hp - tick.hpLoss).coerceAtLeast(0),
@@ -799,7 +808,7 @@ class GameRepository(private val db: GameDatabase) {
                 )
             }
             ItemKind.ELIXIR -> {
-                val max = HpRules.max(Progression.levelFor(p.xp))
+                val max = p.maxHp()
                 if (p.hp >= max && p.hunger.hunger <= 0) return@withTransaction ItemCheck.NOTHING_TO_DO
                 p.copy(hp = (p.hp + LevelScale.hp(item.power, Progression.levelFor(p.xp))).coerceAtMost(max), hunger = HungerRules.eat(p.hunger, item.power, Progression.levelFor(p.xp)))
             }
@@ -849,7 +858,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun setLevel(level: Int) = db.withTransaction {
         val p = dao.player()!!.toDomain()
         val target = level.coerceIn(1, Progression.MAX_LEVEL)
-        dao.updatePlayer(p.copy(xp = Progression.xpForLevel(target), hp = p.hp.coerceAtMost(HpRules.max(target))).toEntity())
+        dao.updatePlayer(p.copy(xp = Progression.xpForLevel(target), hp = p.hp.coerceAtMost(p.maxHp(target))).toEntity())
     }
 
     // ---- Newbie quests, ads, membership ---------------------------------------------------
@@ -968,10 +977,23 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = passClaimPrefix(month, premium) + tier, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction null
-        val gift = if (premium) MonthlyPass.premium(tier) else MonthlyPass.free(tier)
+        val gift = if (premium) MonthlyPass.premium(tier, month) else MonthlyPass.free(tier, month)
         val p = dao.player()!!.toDomain()
-        dao.updatePlayer(p.copy(coins = p.coins + gift.coins, diamonds = p.diamonds + gift.diamonds, flags = p.flags + gift.flags).toEntity())
+        dao.updatePlayer(
+            p.copy(
+                coins = p.coins + gift.coins,
+                diamonds = p.diamonds + gift.diamonds,
+                flags = p.flags + gift.flags,
+                xp = p.xp + gift.xp,
+                // More max HP comes filled in.
+                maxHpBonus = p.maxHpBonus + gift.maxHp,
+                hp = p.hp + gift.maxHp,
+                hungerCapBonus = p.hungerCapBonus + gift.hungerCap,
+            ).toEntity(),
+        )
         gift.items.forEach { (item, n) -> giveItem(item, n) }
+        gift.buildings.forEach { addInventory(it, +1, countAsObtained = true) }
+        if (gift.xp > 0) grantLevelUps(p.xp, p.xp + gift.xp, p.createdAtMs, nowMs)
         gift
     }
 

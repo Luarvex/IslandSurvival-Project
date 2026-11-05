@@ -1879,27 +1879,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claimPassTier(tier: Int, premium: Boolean) = viewModelScope.launch {
         val p = pass ?: return@launch
+        val xpBefore = player.value?.xp
         val gift = repo.claimPassTier(p.month, tier, premium, System.currentTimeMillis())
-        if (gift != null) {
-            Sounds.play(Sfx.CHEST)
-            passReward = gift.lines()
-        }
+        if (gift != null) showPassGift(gift, xpBefore)
         loadPass(LocalDate.now())
     }
 
     fun claimAllPass() = viewModelScope.launch {
         val p = pass ?: return@launch
+        val xpBefore = player.value?.xp
         val gifts = repo.claimAllPass(p.month, System.currentTimeMillis())
-        if (gifts.isNotEmpty()) {
-            Sounds.play(Sfx.CHEST)
-            passReward = com.islandsurvival.app.domain.PassGift(
-                coins = gifts.sumOf { it.coins },
-                diamonds = gifts.sumOf { it.diamonds },
-                flags = gifts.sumOf { it.flags },
-                items = gifts.flatMap { it.items }.groupBy({ it.first }, { it.second }).map { (item, n) -> item to n.sum() },
-            ).lines()
-        }
+        if (gifts.isNotEmpty()) showPassGift(gifts.reduce { a, b -> a + b }, xpBefore)
         loadPass(LocalDate.now())
+    }
+
+    /** The reward dialog, then the level-up celebration if the XP was enough. */
+    private fun showPassGift(gift: com.islandsurvival.app.domain.PassGift, xpBefore: Int?) {
+        Sounds.play(Sfx.CHEST)
+        passReward = gift.lines()
+        val levelItems = repo.takeLevelUps().flatMap { it.items }
+        val up = xpBefore?.takeIf { gift.xp > 0 }?.let { LevelUpUi.of(it, it + gift.xp) }?.copy(items = levelItems)
+        if (up != null) {
+            levelUp = up
+            queueStories(com.islandsurvival.app.domain.StoryChapter.reached(up.from, up.to))
+        }
     }
 
     fun buyPassPremium() = requestPurchase(Purchase.PassPremium)

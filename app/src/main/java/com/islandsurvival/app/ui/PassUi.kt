@@ -87,7 +87,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("pass-buy-premium"),
             ) { Text("開通豪華版　NT\$${vm.priceOf(MonthlyPass.PREMIUM_PRICE_TWD)}") }
-            HelpText("豪華版每一階都多一份更豐富的獎勵，已經達到的階級開通後馬上可以領。島主月卡已包含豪華版。")
+            HelpText("豪華版每一階都多一份更豐富的獎勵：更多鑽石、建物禮包、永久提高最大 HP 和飢餓上限。已經達到的階級開通後馬上可以領。島主月卡已包含豪華版。")
         }
         if (pass.claimable > 0) {
             FilledTonalButton(
@@ -155,7 +155,7 @@ private fun PassTierCard(vm: GameViewModel, pass: PassUi, tier: Int) {
             }
             Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                TrackRewards("免費", MonthlyPass.free(tier))
+                TrackRewards("免費", MonthlyPass.free(tier, pass.month))
                 TrackAction(reached, tier in pass.freeClaimed, owned = true, tag = "pass-free-$tier") { vm.claimPassTier(tier, false) }
             }
             Spacer(Modifier.width(Spacing.sm))
@@ -167,7 +167,7 @@ private fun PassTierCard(vm: GameViewModel, pass: PassUi, tier: Int) {
                     .padding(Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                TrackRewards("豪華", MonthlyPass.premium(tier))
+                TrackRewards("豪華", MonthlyPass.premium(tier, pass.month))
                 TrackAction(reached, tier in pass.premiumClaimed, owned = pass.premium, tag = "pass-plus-$tier") { vm.claimPassTier(tier, true) }
             }
         }
@@ -202,7 +202,7 @@ fun PassRewardDialog(lines: List<String>, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.testTag("pass-reward")) {
                 lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
-                HelpText("道具已放進背包")
+                HelpText("道具和建物已放進背包")
             }
         },
         confirmButton = {

@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LedgerEntity::class,
         InventoryEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -26,6 +26,14 @@ abstract class GameDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: GameDatabase? = null
+
+        /** v9 → v10: permanent max HP and hunger cap bonuses from the monthly pass. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `maxHpBonus` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `player` ADD COLUMN `hungerCapBonus` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         /** v8 → v9: stalls earn coins into a till. */
         val MIGRATION_8_9 = object : Migration(8, 9) {
@@ -103,7 +111,7 @@ abstract class GameDatabase : RoomDatabase() {
 
         fun get(context: Context): GameDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GameDatabase::class.java, "island.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
                 .also { instance = it }
         }

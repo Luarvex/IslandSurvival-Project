@@ -122,7 +122,13 @@ data class PlayerState(
     val buffs: Map<BuffType, BuffState> = emptyMap(),
     /** Coins the stalls earned, waiting to be collected ([HarvestRules]). */
     val harvestCoins: Int = 0,
+    /** Permanent extra max HP and hunger cap from the monthly pass. */
+    val maxHpBonus: Int = 0,
+    val hungerCapBonus: Int = 0,
 ) {
+    /** Max HP: the level's ([HpRules.max]) plus the pass bonus. */
+    fun maxHp(level: Int = Progression.levelFor(xp)): Int = HpRules.max(level) + maxHpBonus
+
     fun buff(type: BuffType, nowMs: Long): Boolean = Buffs.active(buffs, type, nowMs)
 
     fun subscribed(nowMs: Long): Boolean = Subscription.active(subscriptionUntilMs, nowMs)
@@ -207,7 +213,7 @@ object Settlement {
         val notes = mutableListOf<String>()
         val subscribed = p.subscribed(nowMs)
         val levelBefore = Progression.levelFor(p.xp)
-        val maxHp = HpRules.max(levelBefore)
+        val maxHp = p.maxHp(levelBefore)
         val phase = DayPhase.at(session.wallStartMs, zone)
         val completed = session.status == FocusStatus.COMPLETED
 
@@ -226,7 +232,7 @@ object Settlement {
         // Hunger: it rises until the session starts, pauses while focusing, the session feeds
         // the island (completed or unverified), then it rises again from the session's end.
         val sessionEnd = (session.endWallMs ?: nowMs).coerceIn(session.wallStartMs, maxOf(session.wallStartMs, nowMs))
-        val beforeSession = HungerRules.advance(p.hunger, session.wallStartMs, levelBefore, p.restUntilMs, subscribed)
+        val beforeSession = HungerRules.advance(p.hunger, session.wallStartMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus)
         var hungerState = beforeSession.state
         if (hungerState.updatedAtMs < sessionEnd) hungerState = hungerState.copy(updatedAtMs = sessionEnd)
         val fed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
@@ -235,7 +241,7 @@ object Settlement {
             val feedMinutes = if (phase == DayPhase.DAY) effectiveMinutes * 3 / 2 else effectiveMinutes
             hungerState = HungerRules.feed(hungerState, feedMinutes, levelBefore)
         }
-        val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed)
+        val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus)
         p = p.copy(hunger = afterSession.state)
         val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
         if (hungerHpLoss > 0) notes += "太久沒專注，島嶼餓壞了：HP −$hungerHpLoss"

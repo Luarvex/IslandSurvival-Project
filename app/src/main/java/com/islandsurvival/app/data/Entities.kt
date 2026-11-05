@@ -42,6 +42,9 @@ data class PlayerEntity(
     @ColumnInfo(defaultValue = "") val buffs: String = "",
     // v9: stall takings waiting to be collected
     @ColumnInfo(defaultValue = "0") val harvestCoins: Int = 0,
+    // v10: permanent bonuses from the monthly pass
+    @ColumnInfo(defaultValue = "0") val maxHpBonus: Int = 0,
+    @ColumnInfo(defaultValue = "0") val hungerCapBonus: Int = 0,
 )
 
 @Entity(tableName = "focus_session", indices = [Index("status")])

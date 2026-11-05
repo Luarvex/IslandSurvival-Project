@@ -90,9 +90,9 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val blocked = remember(owned, damaged) { Territory.blockedByBurnt(owned, damaged).size }
     val game = LocalGameTokens.current
     val level = Progression.levelFor(p.xp)
-    val hungerMax = HungerRules.max(level)
-    val maxHp = HpRules.max(level)
-    val starving = HungerRules.starving(p.hunger, level)
+    val hungerMax = HungerRules.max(level) + p.hungerCapBonus
+    val maxHp = p.maxHp(level)
+    val starving = HungerRules.starving(p.hunger, level, p.hungerCapBonus)
     val camera = rememberIsoCamera()
     var phase by remember { mutableStateOf(vm.dayPhase()) }
     LaunchedEffect(Unit) {

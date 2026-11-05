@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -210,6 +211,9 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("hide-dev-tools").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("dev-tools").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("version"))
+        // The "等級設為" snackbar sits right over the version line until it times out.
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("等級設為 Lv13").fetchSemanticsNodes().isEmpty() }
         repeat(7) {
             rule.onNodeWithTag("version").performClick()
             rule.mainClock.advanceTimeBy(400) // separate taps, not one gesture

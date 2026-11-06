@@ -24,7 +24,7 @@ class StoryTest {
         val levels = StoryChapter.entries.filter { it.level > 0 }.map { it.level }
         assertEquals((5..Progression.MAX_LEVEL step 5).toList(), levels)
         assertEquals(StoryChapter.entries.sortedBy { it.level }, StoryChapter.entries)
-        StoryChapter.entries.forEach { assertTrue("${it.name} has a story", it.pages.size >= 2) }
+        StoryChapter.entries.forEach { assertTrue("${it.name} has a full story", it.pages.size >= 4) }
         // Chapter numbers run on without gaps; the last is the ending.
         val numbered = StoryChapter.entries.filter { it.level in 1 until Progression.MAX_LEVEL }
         assertEquals(19, numbered.size)

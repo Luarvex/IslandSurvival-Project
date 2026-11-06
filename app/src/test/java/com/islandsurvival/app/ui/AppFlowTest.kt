@@ -263,6 +263,13 @@ class AppFlowTest : FlowTestBase("") {
         shot("9e_settings_level")
         rule.onNodeWithTag("level-up-ok", useUnmergedTree = true).performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("level-up").fetchSemanticsNodes().isEmpty() }
+        // Every chapter passed on the way plays next, in order: Lv5's, then Lv10's.
+        waitTag("story")
+        waitText("第一章：第一片綠")
+        rule.onNodeWithTag("story-skip").performClick()
+        waitText("第二章：遠方的船")
+        rule.onNodeWithTag("story-skip").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("story").fetchSemanticsNodes().isEmpty() }
 
         // Test tools hide, and come back after seven taps on the version line.
         rule.onNodeWithTag("hide-dev-tools").performClick()

@@ -47,7 +47,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.toShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -395,7 +394,7 @@ fun QuantityStepper(
 /**
  * Material 3 Expressive grouped list, as in Android 16's settings: each row is its own tile, a
  * little apart from the next; the group's first and last tiles are rounder at the outer ends.
- * The icon sits in a tonal, playfully shaped container ([iconShape], a MaterialShapes polygon).
+ * Icons share a circular container and the theme's primary tone.
  */
 @Composable
 fun ExpressiveListGroup(title: String?, modifier: Modifier = Modifier, content: @Composable ExpressiveGroupScope.() -> Unit) {
@@ -418,12 +417,10 @@ class ExpressiveGroupScope {
         title: String,
         supporting: String?,
         glyph: Glyph,
-        iconShape: androidx.graphics.shapes.RoundedPolygon,
         first: Boolean,
         last: Boolean,
         modifier: Modifier = Modifier,
         attention: Boolean = false,
-        tone: Int = 0,
         onClick: () -> Unit,
     ) {
         val c = MaterialTheme.colorScheme
@@ -433,12 +430,8 @@ class ExpressiveGroupScope {
             topStart = if (first) big else small, topEnd = if (first) big else small,
             bottomStart = if (last) big else small, bottomEnd = if (last) big else small,
         )
-        val (container, onContainer) = when {
-            attention -> c.errorContainer to c.onErrorContainer
-            tone % 3 == 0 -> c.primaryContainer to c.onPrimaryContainer
-            tone % 3 == 1 -> c.secondaryContainer to c.onSecondaryContainer
-            else -> c.tertiaryContainer to c.onTertiaryContainer
-        }
+        val container = c.primaryContainer
+        val onContainer = c.onPrimaryContainer
         Surface(
             onClick = onClick,
             shape = shape,
@@ -451,7 +444,7 @@ class ExpressiveGroupScope {
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 Box(
-                    Modifier.size(44.dp).clip(iconShape.toShape()).background(container),
+                    Modifier.size(44.dp).clip(CircleShape).background(container),
                     contentAlignment = Alignment.Center,
                 ) { GlyphIcon(glyph, contentDescription = null, tint = onContainer, size = IconSize.md) }
                 Column(Modifier.weight(1f)) {

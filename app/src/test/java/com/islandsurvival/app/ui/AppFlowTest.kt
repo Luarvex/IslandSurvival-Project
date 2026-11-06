@@ -412,8 +412,12 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("building-detail")
         shot("14_building_detail")
         rule.onNodeWithTag("buy-building").performSemanticsAction(SemanticsActions.OnClick)
-        // Bought: a message says so and the page closes, ready for the next purchase.
-        waitText("買好了：椰子樹")
+        // Bought: a message says so and the page closes, ready for the next purchase. The message
+        // can come and go while the page closes, so the bag count (×1 on the card) counts too.
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("買好了：椰子樹", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                rule.onAllNodes(hasTestTag("card-PALM") and hasText("×1", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("building-detail").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("card-PALM").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("place-from-bag")

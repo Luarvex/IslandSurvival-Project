@@ -12,9 +12,9 @@ class CloudClientTest {
     @Test
     fun `error bodies from auth and the database read as their codes`() {
         // Auth (GoTrue)
-        val auth = CloudClient.errorCode("""{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}""", 400)
-        assertEquals("invalid_credentials", auth)
-        assertEquals("帳號或密碼不對", AccountRules.message(auth))
+        val auth = CloudClient.errorCode("""{"code":429,"error_code":"over_request_rate_limit","msg":"Request rate limit reached"}""", 429)
+        assertEquals("over_request_rate_limit", auth)
+        assertEquals("嘗試太多次了，等一下再試", AccountRules.message(auth))
         // PostgREST: a RAISE in save_game()
         val db = CloudClient.errorCode("""{"code":"P0001","details":null,"hint":null,"message":"save_conflict"}""", 400)
         assertEquals("save_conflict", db)

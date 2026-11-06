@@ -60,13 +60,30 @@ class IsoCameraState {
     var pan by mutableStateOf(Offset.Zero)
     var viewport by mutableStateOf(IntSize.Zero)
 
+    private var topObstruction = 0f
+    private var bottomObstruction = 0f
+    val visibleCentre: Offset
+        get() {
+            val top = topObstruction.coerceIn(0f, viewport.height.toFloat())
+            val bottom = (viewport.height - bottomObstruction).coerceIn(top, viewport.height.toFloat())
+            return Offset(viewport.width / 2f, (top + bottom) / 2f)
+        }
+
+    /** Preserve the point being viewed and the user's zoom when a panel opens or folds. */
+    fun setObstructions(top: Float, bottom: Float) {
+        val before = visibleCentre
+        topObstruction = top.coerceAtLeast(0f)
+        bottomObstruction = bottom.coerceAtLeast(0f)
+        if (scale != 0f) pan += visibleCentre - before
+    }
+
     fun reset() {
         if (viewport.width == 0) return
         val w = viewport.width / VIEW_TILES
         scale = DEFAULT_SCALE
         val c = IslandRules.START_MIN + IslandRules.START_MAX // x + y of the starting island's centre
         val focus = Offset(0f, c * w / 4f - w * 0.22f)
-        pan = Offset(viewport.width / 2f, viewport.height / 2f) - focus * scale
+        pan = visibleCentre - focus * scale
     }
 
     /** When the zoom last changed (System.nanoTime); not state, so it never recomposes. */
@@ -76,7 +93,7 @@ class IsoCameraState {
     /** The zoom is still changing (a pinch in progress, or a button tap just now). */
     fun zooming(now: Long = System.nanoTime()): Boolean = now - lastZoomNanos < ZOOM_SETTLE_NANOS
 
-    fun zoomBy(factor: Float, centroid: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
+    fun zoomBy(factor: Float, centroid: Offset = visibleCentre) {
         if (scale == 0f) return
         if (factor != 1f) lastZoomNanos = System.nanoTime()
         val ns = (scale * factor).coerceIn(MIN_SCALE, MAX_SCALE)

@@ -41,6 +41,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -163,6 +167,7 @@ private fun AppRoot(vm: GameViewModel) {
         return
     }
 
+    var islandBottomHeight by remember { mutableStateOf(0.dp) }
     val active = vm.active
     // Predictable back: page → tab, mode → map, tab → island, island → leave.
     BackHandler(enabled = active == null && vm.canHandleBack()) { vm.back() }
@@ -180,7 +185,7 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
             route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
-            else -> TabsScaffold(vm)
+            else -> TabsScaffold(vm) { islandBottomHeight = it }
         }
         StoreDialogs(vm)
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
@@ -188,12 +193,12 @@ private fun AppRoot(vm: GameViewModel) {
         // A story chapter waits until the level-up celebration is closed.
         if (vm.levelUp == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
         if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
-        Toast(vm)
+        Toast(vm, if (active == null && route == Route.Tabs && vm.tab == Tab.ISLAND) islandBottomHeight else 0.dp)
     }
 }
 
 @Composable
-private fun TabsScaffold(vm: GameViewModel) {
+private fun TabsScaffold(vm: GameViewModel, onIslandBottomHeight: (Dp) -> Unit) {
     val wide = isWideWindow()
     Scaffold(
         bottomBar = { if (!wide) TabBar(vm) },
@@ -203,10 +208,10 @@ private fun TabsScaffold(vm: GameViewModel) {
             // Tablet: the tabs move to a rail on the start side; the page gets the full height.
             Row(Modifier.fillMaxSize()) {
                 TabRail(vm)
-                Box(Modifier.weight(1f).padding(padding.withoutStart())) { TabPages(vm, wide = true) }
+                Box(Modifier.weight(1f).padding(padding.withoutStart())) { TabPages(vm, wide = true, onIslandBottomHeight = onIslandBottomHeight) }
             }
         } else {
-            Box(Modifier.padding(padding)) { TabPages(vm, wide = false) }
+            Box(Modifier.padding(padding)) { TabPages(vm, wide = false, onIslandBottomHeight = onIslandBottomHeight) }
         }
     }
 }
@@ -219,7 +224,7 @@ private fun PaddingValues.withoutStart(): PaddingValues {
 }
 
 @Composable
-private fun TabPages(vm: GameViewModel, wide: Boolean) {
+private fun TabPages(vm: GameViewModel, wide: Boolean, onIslandBottomHeight: (Dp) -> Unit) {
     val reduced = LocalReducedMotion.current
     Crossfade(
         targetState = vm.tab,
@@ -228,7 +233,7 @@ private fun TabPages(vm: GameViewModel, wide: Boolean) {
     ) { tab ->
         when (tab) {
             // The map and the shop's grid use all the room they get.
-            Tab.ISLAND -> IslandTab(vm)
+            Tab.ISLAND -> IslandTab(vm, onBottomHeight = onIslandBottomHeight)
             Tab.SHOP -> ShopTab(vm)
             Tab.TODAY -> ReadableWidth { TodayTab(vm) }
             Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
@@ -287,7 +292,7 @@ private fun TabRail(vm: GameViewModel) {
 
 /** Short messages as a Material 3 snackbar above the navigation bar. */
 @Composable
-private fun Toast(vm: GameViewModel) {
+private fun Toast(vm: GameViewModel, overlayHeight: Dp = 0.dp) {
     val host = remember { SnackbarHostState() }
     val msg = vm.message
     LaunchedEffect(msg) {
@@ -300,7 +305,7 @@ private fun Toast(vm: GameViewModel) {
     }
     // Above the bottom bar on a phone; a tablet's rail leaves the bottom free.
     val bottom = if (isWideWindow()) Spacing.lg else 80.dp
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = bottom + overlayHeight), contentAlignment = Alignment.BottomCenter) {
         SnackbarHost(host, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }

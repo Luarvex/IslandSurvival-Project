@@ -29,6 +29,40 @@ class IsoCameraTest {
     }
 
     @Test
+    fun `opening a panel keeps the viewed world point and zoom`() {
+        val c = camera()
+        c.setObstructions(180f, 72f)
+        c.pan += Offset(80f, -30f)
+        c.zoomBy(1.4f)
+        val zoom = c.scale
+        val point = (c.visibleCentre - c.pan) / c.scale
+        c.setObstructions(180f, 400f)
+        assertEquals(Offset(500f, 340f), c.visibleCentre)
+        val after = (c.visibleCentre - c.pan) / c.scale
+        assertEquals(point.x, after.x, 0.01f)
+        assertEquals(point.y, after.y, 0.01f)
+        assertEquals(zoom, c.scale, 0.001f)
+        c.setObstructions(180f, 72f)
+        val folded = (c.visibleCentre - c.pan) / c.scale
+        assertEquals(point.x, folded.x, 0.01f)
+        assertEquals(point.y, folded.y, 0.01f)
+    }
+
+    @Test
+    fun `reset and button zoom use the unobstructed map centre`() {
+        val c = camera()
+        val oldPan = c.pan
+        c.setObstructions(180f, 400f)
+        c.reset()
+        assertEquals(oldPan.y - 110f, c.pan.y, 0.01f)
+        val point = (c.visibleCentre - c.pan) / c.scale
+        c.zoomBy(1.4f)
+        val after = (c.visibleCentre - c.pan) / c.scale
+        assertEquals(point.x, after.x, 0.01f)
+        assertEquals(point.y, after.y, 0.01f)
+    }
+
+    @Test
     fun `recentre restores the default view`() {
         val c = camera()
         val start = c.pan

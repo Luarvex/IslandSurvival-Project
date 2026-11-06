@@ -1,6 +1,13 @@
 package com.islandsurvival.app.ui
 
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.OutlinedIconButton
@@ -35,10 +42,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButtonDefaults
@@ -83,7 +86,7 @@ import com.islandsurvival.app.domain.Territory
 /** Island tab: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
+fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, onBottomHeight: (Dp) -> Unit = {}) {
     val player by vm.player.collectAsStateWithLifecycle()
     val buildings by vm.buildings.collectAsStateWithLifecycle()
     val world by vm.world.collectAsStateWithLifecycle()
@@ -98,6 +101,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val maxHp = p.maxHp(level)
     val starving = HungerRules.starving(p.hunger, level, p.hungerCapBonus)
     val camera = rememberIsoCamera()
+    val density = LocalDensity.current
+    var hudHeight by remember { mutableIntStateOf(0) }
+    var bottomHeight by remember { mutableIntStateOf(0) }
+    LaunchedEffect(hudHeight, bottomHeight) {
+        camera.setObstructions(hudHeight.toFloat(), bottomHeight.toFloat())
+        onBottomHeight(with(density) { bottomHeight.toDp() })
+    }
     var phase by remember { mutableStateOf(vm.dayPhase()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -112,7 +122,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val sheetIn = if (reduced) EnterTransition.None else slideInVertically { it } + fadeIn()
     val sheetOut = if (reduced) ExitTransition.None else slideOutVertically { it } + fadeOut()
 
-    Box(modifier.fillMaxSize().background(IslandColors.OceanDeep)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(IslandColors.OceanDeep)) {
+        val panelMaxHeight = maxHeight * 0.5f
         IsoIslandView(
             world = world,
             buildings = buildings,
@@ -151,7 +162,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         // Button alternatives to pinch / drag / double-tap
         Column(
-            Modifier.align(Alignment.TopEnd).padding(top = 152.dp, end = Spacing.md),
+            Modifier.align(Alignment.TopEnd).padding(top = with(density) { hudHeight.toDp() } + Spacing.sm, end = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             MapButton(Glyph.PLUS, "放大地圖", enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
@@ -167,7 +178,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         // HUD: level + XP, HP, coins, flags (on a scrim so it reads over the map)
         Column(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(Spacing.md),
+            Modifier.align(Alignment.TopStart).fillMaxWidth().onSizeChanged { hudHeight = it.height }.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Surface(color = game.mapScrim, shape = MaterialTheme.shapes.medium) {
@@ -277,48 +288,47 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
 
         // Bottom: mode buttons, or the build / expand panel
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomHeight = it.height }) {
             AnimatedVisibility(
                 visible = !vm.buildMode && !vm.expandMode && vm.fertilizing == null,
                 enter = if (reduced) EnterTransition.None else fadeIn(),
                 exit = if (reduced) ExitTransition.None else fadeOut(),
             ) {
-                Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Expressive floating toolbar: build (開拓 is one of its tools) and focus.
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-                        modifier = Modifier.testTag("island-toolbar"),
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+                        .testTag("island-toolbar"),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(
+                        onClick = vm::enterBuildMode,
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("btn-build"),
                     ) {
-                        ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
-                        ToolbarAction("專注", { GlyphIcon(Glyph.HOURGLASS, contentDescription = null) }, "btn-focus") { vm.selectTab(Tab.FOCUS) }
+                        GlyphIcon(Glyph.HAMMER, contentDescription = null)
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text("建造")
+                    }
+                    Button(
+                        onClick = { vm.selectTab(Tab.FOCUS) },
+                        modifier = Modifier.heightIn(min = 56.dp).testTag("btn-focus"),
+                        contentPadding = PaddingValues(horizontal = Spacing.lg),
+                    ) {
+                        GlyphIcon(Glyph.HOURGLASS, contentDescription = null)
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text("去專注", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
-            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) {
+            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut,
+                modifier = Modifier.heightIn(max = panelMaxHeight).verticalScroll(rememberScrollState())) {
                 BuildSheet(vm, p.coins, p.diamonds, level, p.flags, frontier.size, blocked)
             }
             val fert = vm.fertilizing
-            AnimatedVisibility(visible = fert != null, enter = sheetIn, exit = sheetOut) {
+            AnimatedVisibility(visible = fert != null, enter = sheetIn, exit = sheetOut,
+                modifier = Modifier.heightIn(max = panelMaxHeight).verticalScroll(rememberScrollState())) {
                 if (fert != null) BottomSheetCard { FertilizeSheetContent(vm, fert) }
             }
         }
-    }
-}
-
-/** One labelled action inside the island's floating toolbar (shape morphs when pressed). */
-@Composable
-private fun ToolbarAction(label: String, icon: @Composable () -> Unit, tag: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        shapes = ButtonDefaults.shapes(),
-        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
-        contentPadding = PaddingValues(horizontal = Spacing.md),
-        modifier = Modifier.heightIn(min = TouchTarget).testTag(tag),
-    ) {
-        icon()
-        Spacer(Modifier.width(Spacing.sm))
-        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 

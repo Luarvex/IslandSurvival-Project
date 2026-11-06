@@ -402,22 +402,22 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
             })
             return@BottomSheetCard
         }
-        // Tools in one scrolling row, the balance that matters beside them.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                items(BuildTool.entries, key = { "t-${it.name}" }) { tool ->
-                    FilterChip(
-                        selected = vm.buildTool == tool,
-                        onClick = { vm.selectTool(tool) },
-                        label = { Text(tool.label) },
-                        modifier = Modifier.testTag("tool-${tool.name}"),
-                    )
-                }
+        // Tools get the whole row, so the last one (開拓) is never pushed out of sight.
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            items(BuildTool.entries, key = { "t-${it.name}" }) { tool ->
+                FilterChip(
+                    selected = vm.buildTool == tool,
+                    onClick = { vm.selectTool(tool) },
+                    label = { Text(tool.label) },
+                    modifier = Modifier.testTag("tool-${tool.name}"),
+                )
             }
-            if (expanding) StatPill(Badge.FLAG, "$flags", "開拓旗") else StatPill(Badge.COIN, "$coins", "金幣")
         }
+        // The hint, with the balance that matters for this tool beside it.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         HelpText(
-            when (vm.buildTool) {
+            modifier = Modifier.weight(1f),
+            text = when (vm.buildTool) {
                 BuildTool.PLACE -> "選背包裡的建築，再點空地"
                 BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地"
                 BuildTool.REMOVE -> "點建築收回背包"
@@ -426,6 +426,8 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
             },
             color = if (expanding && flags == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (expanding) StatPill(Badge.FLAG, "$flags", "開拓旗") else StatPill(Badge.COIN, "$coins", "金幣")
+        }
         if (expanding && blocked > 0) {
             HelpText("焦土旁的 $blocked 格不能開拓", color = MaterialTheme.colorScheme.error)
         }

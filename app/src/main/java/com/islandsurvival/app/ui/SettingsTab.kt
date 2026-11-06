@@ -148,7 +148,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         ) { Text(ch.title) }
                     }
                 }
-                HelpText("升到 Lv 10、25、50、75 和 100 時，島上會發生新的故事。")
+                HelpText("升級時會解鎖新章節")
                 OutlinedButton(
                     onClick = { vm.startTutorial(force = true) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("replay-tutorial"),
@@ -170,7 +170,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         ) { Text("$m 分") }
                     }
                 }
-                HelpText("超過目標後收益會變少，分散到每天比一次刷很久划算。")
+                HelpText("超過目標後收益遞減")
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ListRow(
                     title = "封印的 App",
@@ -215,7 +215,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.testTag("sleep-switch"),
                     )
                 }
-                HelpText("睡眠時間擋下所有 App（電話、鬧鐘、桌面、設定除外）。整晚沒開，隔天領金幣。")
+                HelpText("睡覺時擋下 App（電話、鬧鐘除外），整晚沒開隔天領金幣")
                 SleepTimeRow("睡覺", vm.sleepStart, onMinus = { vm.adjustSleep(true, -30) }, onPlus = { vm.adjustSleep(true, 30) })
                 SleepTimeRow("起床", vm.sleepEnd, onMinus = { vm.adjustSleep(false, -30) }, onPlus = { vm.adjustSleep(false, 30) })
                 val hours = com.islandsurvival.app.domain.SleepRules.durationMinutes(vm.sleepStart, vm.sleepEnd) / 60.0
@@ -292,7 +292,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == SettingsSection.DATA) item(key = "data") {
             AppCard {
                 SectionTitle("存檔")
-                HelpText("島嶼存在這支手機上。換手機或重裝時，用 Google 登入，島會從雲端存檔回來。")
+                HelpText("換手機時用 Google 登入，島會從雲端回來")
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
@@ -310,9 +310,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             AppCard {
                 SectionTitle("隱私與版本")
                 HelpText(
-                    "島嶼存在這支手機上，不登入就不會傳送任何遊戲資料。登入後只會把存檔備份到雲端（只有你看得到）。" +
-                        (if (vm.inAppUpdate) "測試版另外會連到 GitHub 檢查和下載更新。" else "") +
-                        "封印守護只知道哪個 App 在前景，不讀畫面內容。",
+                    "不登入就不傳任何資料；登入後只備份存檔。封印守護不讀畫面內容。",
                 )
                 val privacy = com.islandsurvival.app.BuildConfig.PRIVACY_URL
                 if (privacy.isNotBlank()) {
@@ -365,7 +363,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 val current = player?.let { com.islandsurvival.app.domain.Progression.levelFor(it.xp) } ?: 1
                 var level by remember(current) { mutableIntStateOf(current) }
                 Text("自由設定等級", style = MaterialTheme.typography.bodyLarge)
-                HelpText("直接跳到指定等級（目前 Lv$current），方便試玩高等級的建築和道具。")
+                HelpText("目前 Lv$current")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     QuantityStepper(level, { level = it }, 1..com.islandsurvival.app.domain.Progression.MAX_LEVEL, tag = "level")
                     Spacer(Modifier.weight(1f))
@@ -413,7 +411,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("清除所有資料？") },
-            text = { Text("島嶼、領土、等級、金幣、收藏、紀錄與封印清單都會被刪除，無法復原。") },
+            text = { Text("這支手機上的所有遊戲資料都會刪除，無法復原。") },
             confirmButton = {
                 TextButton(onClick = { confirmClear = false; vm.clearAllData() }, modifier = Modifier.heightIn(min = TouchTarget)) {
                     Text("清除", color = error)
@@ -572,8 +570,7 @@ private fun ReportProblemDialog(onClose: () -> Unit) {
         title = { Text("回報問題") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                HelpText("寫下發生了什麼、在哪個畫面、做了什麼動作。送出時會附上 App 版本和手機型號" +
-                    (if (crashes > 0) "，以及最近一次閃退的紀錄" else "") + "，用你選的 App（信箱、LINE…）傳出去。")
+                HelpText("會附上版本、機型" + (if (crashes > 0) "和最近一次閃退紀錄" else "") + "。")
                 androidx.compose.material3.OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(1_000) },

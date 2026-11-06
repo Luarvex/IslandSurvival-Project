@@ -69,7 +69,18 @@ jobs:
           path: play/
 
       - name: Unit tests
+        env:
+          # The UI tests save a screenshot of each screen here, for reviewing the UI.
+          SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
         run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: ignore
 
       - name: Upload test report
         if: failure()

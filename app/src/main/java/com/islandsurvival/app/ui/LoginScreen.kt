@@ -130,7 +130,7 @@ fun LoginScreen(vm: GameViewModel) {
                 Text("先不登入，直接玩", color = Paper.copy(alpha = 0.8f), fontSize = 15.sp)
             }
             Text(
-                "不登入也能完整遊玩，島嶼只存在這支手機；之後可以在設定登入，把島備份到雲端。",
+                "不登入也能完整遊玩，之後可在設定登入備份",
                 color = Paper.copy(alpha = 0.5f),
                 fontSize = 12.sp,
                 modifier = Modifier.widthIn(max = 420.dp),

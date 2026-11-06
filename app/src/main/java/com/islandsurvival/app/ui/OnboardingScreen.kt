@@ -79,7 +79,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "先開好下面三個權限，App 才能提醒你、幫你擋住分心的 App。每一項都可以之後再到「設定」改。",
+                        "開好三個權限，App 才能提醒你、擋住分心 App。之後也能在設定改。",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -136,7 +136,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                 ) {
                     GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(Spacing.sm))
-                    HelpText("島嶼存在你的手機上；只有登入帳號後，才會把存檔備份到雲端。")
+                    HelpText("資料存在手機上，登入後才備份到雲端")
                 }
             }
         }

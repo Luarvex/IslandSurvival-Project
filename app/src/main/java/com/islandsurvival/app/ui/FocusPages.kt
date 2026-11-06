@@ -197,7 +197,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             text = {
                 val remaining = FocusRewards.remainingMinutes(FocusEngine.activeMs(session, vm.now()), session.targetMs)
                 Text(
-                    "還剩 $remaining 分鐘。現在放棄會扣 HP 和金幣，剩下的時間越多扣越多，已專注的時間只給部分 XP。\n\n如果是真的有急事，請改用「緊急退出」，不會扣分。",
+                    "還剩 $remaining 分鐘，放棄會扣 HP 和金幣。\n真的有急事請用「緊急退出」。",
                 )
             },
             confirmButton = {
@@ -219,9 +219,9 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             text = {
                 Column {
                     if (emergencyLeft <= 0) {
-                        Text("今天的緊急退出次數已用完（每天 ${EconomyRules.EMERGENCY_PER_DAY} 次）。如需離開，請使用「放棄」。")
+                        Text("今天的緊急退出用完了，只能「放棄」。")
                     } else {
-                        Text("不扣 HP，但本場不發獎勵。今天還剩 $emergencyLeft 次。請選擇原因：")
+                        Text("不扣分也沒獎勵，今天剩 $emergencyLeft 次。原因：")
                         Spacer(Modifier.size(Spacing.sm))
                         emergencyReasons.forEach { r ->
                             Row(
@@ -318,7 +318,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                     AppCard(color = MaterialTheme.colorScheme.errorContainer) {
                         Text("大火燒過了整座島", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                         Text(
-                            "HP 歸零，大火燒過整座島，所有土地都燒焦了。建築和收藏都還在；回到島上看看，完成專注或花金幣就能修復。",
+                            "HP 歸零，整座島燒焦了。建築都還在，專注或花金幣就能修復。",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
@@ -439,7 +439,7 @@ fun AppPickerScreen(vm: GameViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
         )
         HelpText(
-            "只會知道這些 App 何時在前景，不讀取內容、訊息或畫面。",
+            "只看哪個 App 在前景，不讀內容",
             Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         )
         if (apps == null) {

@@ -70,7 +70,7 @@ fun GuardSetupDialog(vm: GameViewModel, onDismiss: () -> Unit) {
         title = { Text("開啟封印守護") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                HelpText("專注和睡覺時，打開封印的 App 會被封印畫面蓋住。只知道哪個 App 在前景，不讀內容。")
+                HelpText("專注和睡覺時擋住封印的 App，不讀畫面內容")
                 BlockerSetupContent(vm)
             }
         },

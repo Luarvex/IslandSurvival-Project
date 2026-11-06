@@ -270,7 +270,7 @@ private fun TagsCard(s: StatsSummary) {
         SectionTitle("專注在做什麼")
         val withTime = s.byTag.filter { it.minutes > 0 }
         if (withTime.isEmpty()) {
-            HelpText("開始專注前可以選一個標籤，這裡就會分類統計")
+            HelpText("專注時選標籤，這裡會分類統計")
             return@AppCard
         }
         val top = withTime.maxOf { it.minutes }

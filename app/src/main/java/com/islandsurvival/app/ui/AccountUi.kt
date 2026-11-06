@@ -49,7 +49,7 @@ fun AccountCard(vm: GameViewModel) {
         when {
             !vm.cloudConfigured -> HelpText("雲端功能尚未設定。不登入也可以照常離線玩。")
             !vm.cloudSignedIn -> {
-                HelpText("登入後，島嶼會備份到雲端；換手機時登入同一個帳號就能拿回來。不登入也可以照常玩。")
+                HelpText("登入後島嶼會備份到雲端，不登入也能玩")
                 if (vm.googleReady) {
                     Button(
                         onClick = { vm.signInWithGoogle(context) },
@@ -80,7 +80,7 @@ fun AccountCard(vm: GameViewModel) {
                         modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("cloud-download"),
                     ) { Text("從雲端載入") }
                 }
-                HelpText("離開 App 時也會自動備份。")
+                HelpText("離開 App 時自動備份")
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 PlayerIdSection(vm)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -120,8 +120,8 @@ private fun ResetDataDialog(vm: GameViewModel, onClose: () -> Unit) {
         title = { Text("重設遊戲資料？") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("島嶼、等級、金幣、道具、紀錄會全部清空，雲端存檔也一起清除，從新的島重新開始，無法復原。")
-                HelpText("帳號、玩家 ID、好友和推薦碼會保留。")
+                Text("島嶼和雲端存檔全部清空，從新島開始，無法復原。")
+                HelpText("帳號、好友、推薦碼保留")
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it.take(4) },
@@ -151,8 +151,8 @@ private fun DeleteAccountDialog(vm: GameViewModel, onClose: () -> Unit) {
         title = { Text("刪除帳號？") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("帳號和雲端上的資料會永久刪除，無法復原：雲端存檔、玩家 ID、好友、禮物、推薦碼。")
-                HelpText("這支手機上的島嶼不會刪除，可以繼續離線玩；要清掉請到 設定 → 存檔。")
+                Text("帳號和所有雲端資料永久刪除，無法復原。")
+                HelpText("手機上的島嶼會保留")
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it.take(4) },
@@ -193,7 +193,7 @@ fun CloudChoiceDialog(vm: GameViewModel) {
                 )
                 Text("這支手機目前的資料", style = MaterialTheme.typography.titleSmall)
                 Text(vm.localSummary(), style = MaterialTheme.typography.bodyLarge)
-                HelpText("沒選的那一份會被覆蓋（帳號會保留最近 10 個舊版本）。")
+                HelpText("另一份會被覆蓋")
             }
         },
         confirmButton = {

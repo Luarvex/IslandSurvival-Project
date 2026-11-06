@@ -37,7 +37,7 @@ fun ReferralSection(vm: GameViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.testTag("referral")) {
         Text("推薦碼", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
         if (r == null) {
-            HelpText("連上網路後會顯示你的推薦碼。")
+            HelpText("連上網路後顯示")
             return@Column
         }
         Text(
@@ -45,10 +45,7 @@ fun ReferralSection(vm: GameViewModel) {
             style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
             modifier = Modifier.testTag("referral-code"),
         )
-        HelpText(
-            "已推薦 ${r.count} 人註冊・已得 ${r.claimed} 鑽石。" + com.islandsurvival.app.domain.ReferralRules.nextStep(r.count),
-        )
-        HelpText("朋友第一次用 Google 登入時，在登入頁填你的推薦碼就算數。")
+        HelpText("已推薦 ${r.count} 人・得 ${r.claimed} 鑽石。" + com.islandsurvival.app.domain.ReferralRules.nextStep(r.count))
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { editing = true },
@@ -100,9 +97,9 @@ fun PlayerIdSection(vm: GameViewModel) {
         val name = vm.myUsername
         if (name != null) {
             Text("@$name", style = androidx.compose.material3.MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("player-id-value"))
-            HelpText("朋友用這個 ID 加你好友。設定後不能更改。")
+            HelpText("朋友用它加你好友")
         } else {
-            HelpText("設定一個 ID，朋友才能找到你、加你好友。設定後就不能更改。")
+            HelpText("朋友用它找你，設定後不能更改")
             OutlinedButton(
                 onClick = { editing = true },
                 enabled = !vm.cloudBusy,

@@ -66,7 +66,7 @@ fun AdminCard(vm: GameViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
     AppCard(Modifier.testTag("admin-settings")) {
         SectionTitle("發布公告")
-        HelpText("所有玩家都會在「今日」頁看到。")
+        HelpText("所有玩家會在「今日」看到")
         OutlinedTextField(
             value = title,
             onValueChange = { if (it.length <= AnnouncementRules.TITLE_MAX + 5) title = it },

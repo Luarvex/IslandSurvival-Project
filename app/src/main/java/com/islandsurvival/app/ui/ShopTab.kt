@@ -804,7 +804,7 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
             val pass = vm.pass
             AppCard(Modifier.testTag("shop-pass")) {
                 SectionTitle("豪華通行證") { BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md) }
-                HelpText("只要這個月的通行證多一條更豐富的獎勵，可以單獨開通。島主月卡已經包含。")
+                HelpText("本月通行證的豪華獎勵，月卡已包含")
                 if (pass?.premium == true) {
                     Text("本月已開通", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {

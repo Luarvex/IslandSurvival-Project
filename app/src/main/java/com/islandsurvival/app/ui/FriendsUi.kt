@@ -53,7 +53,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
     if (!vm.cloudSignedIn) {
         AppCard(Modifier.testTag("friends")) {
             SectionTitle("好友")
-            HelpText("登入後就能加好友：參觀彼此的島、互送物資，還能邀請好友來你的島一起建造。")
+            HelpText("登入後可加好友：參觀、送禮、一起建造。")
             Button(onClick = onSignIn, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) { Text("去登入") }
         }
         return
@@ -77,7 +77,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("friend-add"),
             ) { Text("邀請") }
         }
-        HelpText(if (vm.myUsername == null) "先到 設定 → 帳號 設定你的玩家 ID，朋友才能找到你。輸入對方的玩家 ID，對方接受後你們就是好友。" else "輸入對方的玩家 ID（你的是 @${vm.myUsername}）。對方接受後，你們就是好友。")
+        HelpText(if (vm.myUsername == null) "先到 設定 → 帳號 設定你的玩家 ID" else "你的玩家 ID：@${vm.myUsername}")
         vm.friendsError?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
     }
 
@@ -109,7 +109,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         SectionTitle("我的好友（${accepted.size}）") {
             TextButton(onClick = vm::loadFriends, enabled = !vm.friendsLoading) { Text("重新整理") }
         }
-        if (accepted.isEmpty()) HelpText("還沒有好友。從上面輸入玩家 ID 邀請朋友吧！")
+        if (accepted.isEmpty()) HelpText("還沒有好友")
         accepted.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FriendRow(vm, f, onGift = { giftTo = f }, onRemove = { removing = f })
@@ -196,7 +196,7 @@ private fun GiftDialog(vm: GameViewModel, f: Friend, onDismiss: () -> Unit) {
                     HelpText(if (item == null) "金幣不夠" else "背包裡沒有", color = MaterialTheme.colorScheme.error)
                 } else {
                     QuantityStepper(amount.coerceIn(1, max), { amount = it }, 1..max, tag = "gift")
-                    HelpText("每天最多送 ${GiftRules.PER_DAY} 次；金幣一次最多 ${GiftRules.MAX_COINS}，道具一次最多 ${GiftRules.MAX_ITEMS} 個。對方下次打開 App 就會收到。")
+                    HelpText("每天 ${GiftRules.PER_DAY} 次，對方下次打開 App 收到。")
                 }
             }
         },
@@ -244,11 +244,11 @@ fun VisitScreen(vm: GameViewModel) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     if (!island.canBuild) {
-                        HelpText("這是 ${f.name} 最近一次備份到雲端的島。對方在好友頁打開「讓他來我的島一起建造」，你就能在這裡幫忙蓋。")
+                        HelpText("${f.name} 最近備份的島。對方開放一起建造後，你就能幫忙蓋。")
                     } else {
                         val bag = com.islandsurvival.app.domain.BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
                         HelpText(
-                            if (vm.visitBuilding == null) "選一個背包裡的建築，再點對方的空地。建築會從你的背包送出。"
+                            if (vm.visitBuilding == null) "選一個背包建築，再點空地"
                             else "點空地放下「${vm.visitBuilding!!.label}」",
                         )
                         if (bag.isEmpty()) {

@@ -220,7 +220,7 @@ private fun StreakCard(d: DailyUi) {
                 }
             }
         }
-        HelpText("每天做完一個每日任務 +1；沒空就用休假券。")
+        HelpText("每天做完一個任務 +1，沒空用休假券")
     }
 }
 

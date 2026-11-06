@@ -61,7 +61,7 @@ fun UpdateCard(vm: GameViewModel) {
             }
             is UpdateState.Ready -> {
                 Text("${u.release.version} 已下載", style = MaterialTheme.typography.titleMedium)
-                HelpText("安裝後進度會保留。第一次安裝時，系統會要你允許「孤島求生」安裝應用程式。")
+                HelpText("進度會保留。第一次要允許安裝。")
                 Button(
                     onClick = vm::installUpdate,
                     shapes = ButtonDefaults.shapes(),
@@ -89,9 +89,8 @@ fun UpdateCard(vm: GameViewModel) {
 private fun TokenForm(vm: GameViewModel) {
     var token by rememberSaveable { mutableStateOf("") }
     HelpText(
-        "測試版會從 GitHub 的私有 repo 下載新版。請到 GitHub → Settings → Developer settings → " +
-            "Fine-grained tokens 產生一個只對這個 repo 有「Contents: Read」權限的 token，貼在下面。" +
-            "Token 只存在這支手機，不會備份，也不會傳給 GitHub 以外的地方。",
+        "貼上只對這個 repo 有「Contents: Read」權限的 GitHub token（Settings → Developer settings → " +
+            "Fine-grained tokens）。只存在這支手機。",
     )
     OutlinedTextField(
         value = token,

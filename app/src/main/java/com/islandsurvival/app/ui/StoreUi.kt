@@ -137,7 +137,7 @@ fun StoreDialogs(vm: GameViewModel) {
         AlertDialog(
             onDismissRequest = vm::cancelAd,
             title = { Text("廣告") },
-            text = { Text("（測試版用這個視窗代替廣告影片。）\n\n看完可以領取：金幣 +${AdReward.COINS}、開拓旗 +${AdReward.FLAGS}。每天一次。") },
+            text = { Text("（測試版：代替廣告影片）\n金幣 +${AdReward.COINS}、開拓旗 +${AdReward.FLAGS}，每天一次。") },
             confirmButton = {
                 TextButton(onClick = { vm.finishAd() }, modifier = Modifier.testTag("finish-ad")) { Text("看完了，領取獎勵") }
             },
@@ -262,7 +262,7 @@ fun NewbieCard(vm: GameViewModel) {
             }
         }
         HelpText(
-            "全部完成可以領取休息券、鑽石、金幣和新手道具",
+            "全部完成領新手禮",
         )
         Button(
             onClick = vm::claimNewbie,
@@ -298,8 +298,8 @@ fun AdCard(vm: GameViewModel) {
     AppCard {
         SectionTitle("看廣告領獎勵")
         HelpText(
-            if (member) "會員免看廣告，獎勵也更多"
-            else "每天一次，可以領金幣和開拓旗",
+            if (member) "會員免看廣告，獎勵加倍"
+            else "每天一次",
         )
         FilledTonalButton(
             onClick = vm::watchAd,

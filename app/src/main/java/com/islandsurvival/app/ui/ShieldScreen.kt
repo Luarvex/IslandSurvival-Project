@@ -191,7 +191,7 @@ fun ShieldScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
                     ) { Text("一定要使用", fontSize = 15.sp) }
                     Text(
-                        "只是打開不會扣分；一定要使用的話，這場專注會失敗",
+                        "打開不扣分；一定要用，這場專注就失敗",
                         fontSize = 12.sp,
                         color = Color.White.copy(alpha = 0.5f),
                         textAlign = TextAlign.Center,
@@ -199,7 +199,7 @@ fun ShieldScreen(
                     )
                 } else {
                     Text(
-                        "確定要使用 ${state.appLabel}？這場專注會失敗，HP 和金幣都會扣。",
+                        "使用 ${state.appLabel}？這場專注會失敗並扣分。",
                         fontSize = 14.sp,
                         color = Color.White,
                         textAlign = TextAlign.Center,
@@ -404,7 +404,7 @@ fun SleepShieldScreen(
             Text("睡眠模式 $window", fontSize = 16.sp, color = Color.White.copy(alpha = 0.8f))
             Spacer(Modifier.height(16.dp))
             Text(
-                "今晚都不打開 App，明天起床簽到可以領睡眠獎勵。",
+                "今晚不打開 App，明早可領睡眠獎勵",
                 fontSize = 16.sp, color = Star, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(32.dp))

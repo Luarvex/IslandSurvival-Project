@@ -97,7 +97,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         steps = (FocusRules.MAX_MINUTES - 5) / 5 - 1,
                         modifier = Modifier.semantics { stateDescription = "$minutes 分鐘" },
                     )
-                    HelpText("新手建議 15～30 分鐘；自訂時長永遠免費。")
+                    HelpText("新手建議 15～30 分鐘")
                 }
             }
 
@@ -185,10 +185,10 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     }
                     AnimatedVisibility(showRules) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            HelpText("完成：得到 XP、金幣，回復 HP；越久越多。")
-                            HelpText("每日任務做完一個，連續天數 +1；達成今日目標開寶箱。")
-                            HelpText("飢餓：不專注會變餓，太餓扣 HP；專注能餵飽。")
-                            HelpText("放棄：剩越多扣越多；緊急退出不扣分也沒獎勵。")
+                            HelpText("完成：XP、金幣、回 HP，越久越多")
+                            HelpText("每日任務：做完一個，連續天數 +1")
+                            HelpText("飢餓：不專注會變餓，太餓扣 HP")
+                            HelpText("放棄會扣分；緊急退出不扣分也沒獎勵")
                         }
                     }
                 }

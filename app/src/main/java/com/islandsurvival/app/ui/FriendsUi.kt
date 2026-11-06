@@ -65,7 +65,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.trim().lowercase().take(20) },
-                label = { Text("對方的帳號") },
+                label = { Text("對方的玩家 ID") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 modifier = Modifier.weight(1f).testTag("friend-username"),
@@ -77,7 +77,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("friend-add"),
             ) { Text("邀請") }
         }
-        HelpText("輸入對方登入用的帳號。對方接受後，你們就是好友。")
+        HelpText(if (vm.myUsername == null) "先到 設定 → 帳號 設定你的玩家 ID，朋友才能找到你。輸入對方的玩家 ID，對方接受後你們就是好友。" else "輸入對方的玩家 ID（你的是 @${vm.myUsername}）。對方接受後，你們就是好友。")
         vm.friendsError?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
     }
 
@@ -109,7 +109,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         SectionTitle("我的好友（${accepted.size}）") {
             TextButton(onClick = vm::loadFriends, enabled = !vm.friendsLoading) { Text("重新整理") }
         }
-        if (accepted.isEmpty()) HelpText("還沒有好友。從上面輸入帳號邀請朋友吧！")
+        if (accepted.isEmpty()) HelpText("還沒有好友。從上面輸入玩家 ID 邀請朋友吧！")
         accepted.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FriendRow(vm, f, onGift = { giftTo = f }, onRemove = { removing = f })

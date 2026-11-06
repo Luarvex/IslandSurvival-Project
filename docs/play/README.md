@@ -2,17 +2,19 @@
 
 這個資料夾是送審要用的所有資料。**App 這邊已經做好的**列在第 1 節；**你要在網站上做的**照第 2～6 節的順序做。
 
-## 1. App 已經準備好的（0.48.0）
+## 1. App 已經準備好的（0.49.0）
 
 | 項目 | 說明 |
 | --- | --- |
 | 商店版建置 | `./gradlew bundleStore` 產生 AAB。CI 每次都會建一份（Actions → 該次執行 → Artifacts → `island-survival-play-aab`） |
 | 商店版內容 | 沒有模擬付款（儲值、禮包、月卡、豪華通行證單買都不顯示）、沒有模擬廣告、沒有測試工具、沒有 App 內更新、沒有「安裝未知 App」權限 |
 | 權限 | 移除 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（Play 限制用途），改帶玩家到系統設定 |
-| 刪除帳號 | 設定 → 帳號與雲端存檔 → 刪除帳號（伺服器：`docs/supabase/account_delete.sql`） |
+| 帳號 | **只用 Google 登入**（0.49.0 起拿掉帳號密碼註冊、忘記密碼、安全提問）。登入後設定一次**玩家 ID**，好友用它找人 |
+| 刪除帳號／重設遊戲資料 | 設定 → 帳號與雲端存檔：刪除帳號（帳號和雲端資料全刪），或重設遊戲資料（只清島嶼和雲端存檔，帳號、好友、推薦碼保留）。伺服器：`docs/supabase/account_delete.sql` |
+| 匯出／匯入存檔 | **已移除**（存檔檔案可以被改過再匯入）。換手機改用 Google 登入取回雲端存檔 |
 | 回報問題 | 設定 → 關於 → 回報問題：附上版本、機型、最近一次閃退紀錄，玩家自己選擇用什麼 App 傳 |
 | 隱私權政策連結 | 設定 → 關於 → 隱私權政策（`gradle.properties` 的 `privacyPolicyUrl` 填了才會出現） |
-| 推薦碼 | 防刷：朋友升到 Lv5 才算、同一支手機只算一次、推薦人自己的手機不算、最多 20 人（`docs/supabase/referral.sql`） |
+| 推薦碼 | 新的 Google 帳號第一次登入時在登入頁填邀請碼（伺服器只接受建立 1 小時內的帳號）；每個 Google 帳號只算一次、不能填自己的；滿 2 人 100 鑽石，之後每人 75，沒有上限（`docs/supabase/referral.sql`） |
 
 測試版（GitHub pre-release 的 APK）**照舊**有模擬付款、廣告和測試工具，方便測試。
 
@@ -20,8 +22,9 @@
 
 SQL Editor 依序執行（都可以重複跑）：
 
-1. `docs/supabase/account_delete.sql`（刪除帳號）
-2. `docs/supabase/referral.sql`（推薦碼）
+1. `docs/supabase/account_delete.sql`（刪除帳號、重設遊戲資料）
+2. `docs/supabase/referral.sql`（推薦碼、玩家 ID）
+3. **Authentication → Sign In / Providers → Email**：關掉（不再用帳號密碼登入）。舊的帳號密碼帳號會登入不了，要改用 Google 登入
 
 `schema.sql`、`roles.sql`、`account.sql`、`friends.sql` 之前跑過就不用再跑。
 

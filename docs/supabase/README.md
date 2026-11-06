@@ -157,12 +157,17 @@ select p.username, u.email, p.role from public.profiles p join auth.users u on u
 
 所有資料表都開了 Row Level Security，只能讀到自己相關的資料，也不能直接寫入，只能透過上面的函式。這份 SQL 在 PostgreSQL 16 上實測過：加好友（含雙方同時邀請）、非好友參觀被擋、送禮上限、每份禮只領一次、沒被邀請不能共建、解除好友時清掉建造邀請、直接寫入資料表被拒。
 
-## 7. 刪除帳號與推薦碼（0.48.0 起）
+## 7. 只用 Google 登入、刪除帳號與推薦碼（0.48.0／0.49.0 起）
+
+0.49.0 起 App **只提供 Google 登入**。`account.sql`（帳號密碼、安全提問）已經不需要；**Authentication → Sign In / Providers → Email** 可以關掉。
 
 SQL Editor 依序執行（都可以重複跑）：
 
-- [`account_delete.sql`](account_delete.sql)：`delete_account()`，登入的玩家刪除自己的帳號；雲端存檔、好友、安全提問、推薦紀錄都會一起刪掉（外鍵 on delete cascade）。已在 PostgreSQL 16 實測：只刪自己、沒登入不能呼叫。
-- [`referral.sql`](referral.sql)：推薦碼。每個帳號自訂推薦碼；新帳號只在註冊時（伺服器限註冊後 1 小時內）填一次邀請碼。推薦人在有效推薦滿 2 人時得 100 鑽石，之後每人 75，最多算 20 人。**有效**＝對方的雲端存檔到 Lv5；同一支手機（App 送來的手機識別碼雜湊）對同一個推薦碼只算一次；推薦人自己用過的手機不算。已在 PostgreSQL 16 實測上述每一條。
+- [`account_delete.sql`](account_delete.sql)：`delete_account()` 刪除自己的帳號（雲端存檔、好友、推薦紀錄一起刪，外鍵 on delete cascade）；`reset_my_data()` 只清空自己的雲端存檔與歷史，帳號保留。已在 PostgreSQL 16 實測。
+- [`referral.sql`](referral.sql)：玩家 ID 與推薦碼。
+  - `set_username()`：Google 帳號沒有帳號名稱，玩家設定一次玩家 ID（好友用它找人），設定後不能改；`my_profile()` 一次讀回玩家 ID 和身分組。
+  - 推薦碼：每個帳號自訂；新帳號第一次 Google 登入時填一次邀請碼（伺服器只接受建立 1 小時內的帳號），每個 Google 帳號算一次、不能填自己的。滿 2 人 100 鑽石，之後每人 75，沒有上限。伺服器記錄已發多少，App 只領差額。
+  - 會清掉 0.48.0 版的手機識別碼表和欄位。已在 PostgreSQL 16 實測（含從 0.48.0 版升級）。
 
 ## 8. 之後要做的事
 

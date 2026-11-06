@@ -40,9 +40,8 @@ import java.util.Locale
 @Composable
 fun AccountCard(vm: GameViewModel) {
     val context = LocalContext.current
-    var changing by remember { mutableStateOf(false) }
-    var recovery by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
     AppCard(Modifier.testTag("account-settings")) {
         SectionTitle("帳號與雲端存檔") {
             if (vm.cloudBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -59,16 +58,11 @@ fun AccountCard(vm: GameViewModel) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sign-in-google"),
                     ) { Text("用 Google 登入") }
                 }
-                OutlinedButton(
-                    onClick = vm::openLoginPage,
-                    enabled = !vm.cloudBusy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sign-in-password"),
-                ) { Text("帳號密碼登入／註冊") }
             }
             else -> {
                 ListRow(
                     title = vm.cloudLabel ?: "已登入",
-                    supporting = (if (vm.cloudProvider == "google") "Google 帳號" else "帳號密碼") +
+                    supporting = "Google 帳號" +
                         if (vm.cloudLastSync > 0) "・上次同步 ${syncTime.format(Date(vm.cloudLastSync))}" else "・還沒同步",
                     glyph = Glyph.VERIFIED,
                 )
@@ -87,24 +81,16 @@ fun AccountCard(vm: GameViewModel) {
                     ) { Text("從雲端載入") }
                 }
                 HelpText("離開 App 時也會自動備份。")
-                if (vm.cloudProvider != "google") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { changing = true },
-                            enabled = !vm.cloudBusy,
-                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("change-password"),
-                        ) { Text("更改密碼") }
-                        OutlinedButton(
-                            onClick = { recovery = true },
-                            enabled = !vm.cloudBusy,
-                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("set-recovery"),
-                        ) { Text("安全提問") }
-                    }
-                    HelpText("忘記密碼時，可以在登入頁用安全提問重設。帳號註冊後不能更改。")
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PlayerIdSection(vm)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ReferralSection(vm)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                OutlinedButton(
+                    onClick = { resetting = true },
+                    enabled = !vm.cloudBusy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("reset-account-data"),
+                ) { Text("重設遊戲資料", color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = vm::signOut,
@@ -121,9 +107,39 @@ fun AccountCard(vm: GameViewModel) {
             }
         }
     }
-    if (changing) ChangePasswordDialog(vm) { changing = false }
-    if (recovery) RecoveryDialog(vm) { recovery = false }
     if (deleting) DeleteAccountDialog(vm) { deleting = false }
+    if (resetting) ResetDataDialog(vm) { resetting = false }
+}
+
+/** 重設遊戲資料: the island starts over (here and in the cloud); the account stays. */
+@Composable
+private fun ResetDataDialog(vm: GameViewModel, onClose: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("重設遊戲資料？") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text("島嶼、等級、金幣、道具、紀錄會全部清空，雲端存檔也一起清除，從新的島重新開始，無法復原。")
+                HelpText("帳號、玩家 ID、好友和推薦碼會保留。")
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it.take(4) },
+                    singleLine = true,
+                    label = { Text("輸入「重設」確認") },
+                    modifier = Modifier.fillMaxWidth().testTag("reset-data-confirm-text"),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { vm.resetAccountData(onClose) },
+                enabled = typed.trim() == "重設" && !vm.cloudBusy,
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("reset-data-confirm"),
+            ) { Text("重設", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") } },
+    )
 }
 
 /** 刪除帳號: explains what goes, then asks to type 刪除 before the button works. */
@@ -135,7 +151,7 @@ private fun DeleteAccountDialog(vm: GameViewModel, onClose: () -> Unit) {
         title = { Text("刪除帳號？") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("帳號和雲端上的資料會永久刪除，無法復原：雲端存檔、好友、禮物、安全提問。")
+                Text("帳號和雲端上的資料會永久刪除，無法復原：雲端存檔、玩家 ID、好友、禮物、推薦碼。")
                 HelpText("這支手機上的島嶼不會刪除，可以繼續離線玩；要清掉請到 設定 → 存檔。")
                 OutlinedTextField(
                     value = typed,

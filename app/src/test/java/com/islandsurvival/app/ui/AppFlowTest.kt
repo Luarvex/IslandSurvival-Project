@@ -280,7 +280,7 @@ class AppFlowTest : FlowTestBase("") {
         settingsBack()
         waitTag("settings-cat-DEV")
         openSettings("DATA")
-        waitTag("export-save")
+        waitText("清除所有資料")
         settingsBack()
         openSettings("APPEARANCE")
 
@@ -593,19 +593,9 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
         waitText("先不登入，直接玩")
         if (com.islandsurvival.app.platform.CloudConfig.googleReady) waitTag("login-google")
         shot("0_login")
-        // The username form switches between signing in and registering.
-        if (rule.onAllNodesWithTag("login-show-password").fetchSemanticsNodes().isNotEmpty()) {
-            rule.onNodeWithTag("login-show-password").performClick()
-        }
-        // Signing in offers 忘記密碼.
-        waitTag("login-forgot")
-        rule.onNodeWithTag("login-mode-register").performClick()
-        waitText("註冊並登入")
-        // Registering asks for a nickname, the password twice and a security question.
-        waitTag("login-display-name")
-        waitTag("login-confirm")
-        waitTag("login-question")
-        shot("0_login_register")
+        // Google only: an optional invite code for a new account, and no username form.
+        if (com.islandsurvival.app.platform.CloudConfig.googleReady) waitTag("login-invite")
+        assertTrue(rule.onAllNodesWithText("註冊並登入").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag("login-skip").performScrollTo().performClick()
         waitTag("story")
     }

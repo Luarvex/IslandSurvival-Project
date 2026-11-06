@@ -94,72 +94,6 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- Auth -----------------------------------------------------------------------
 
-    /**
-     * Creates a 帳號密碼 account and signs in. The username can't be changed later. Returns false
-     * when the account was made but its security question could not be saved (the player can set
-     * it again in 設定).
-     */
-    suspend fun signUp(username: String, password: String, displayName: String, question: String, answer: String): Boolean {
-        val available = rpc("username_available", JSONObject().put("name", username), auth = false)
-        if (available.trim() != "true") throw CloudException("username_taken")
-        val body = JSONObject()
-            .put("email", AccountRules.emailFor(username))
-            .put("password", password)
-            .put("data", JSONObject().put("username", username).put("display_name", displayName.trim()))
-        val json = JSONObject(call("POST", "/auth/v1/signup", body.toString(), auth = false))
-        if (!json.has("access_token")) throw CloudException("email_not_confirmed")
-        keepSession(json, "email")
-        return runCatching { setRecovery(question, answer) }.isSuccess
-    }
-
-    /** Saves (or replaces) the security question; the server keeps only a hash of the answer. */
-    suspend fun setRecovery(question: String, answer: String) {
-        rpc("set_recovery", JSONObject().put("p_question", question).put("p_answer", AccountRules.normalizeAnswer(answer)), auth = true)
-    }
-
-    /** Changes the password after checking the current one. */
-    suspend fun changePassword(current: String, new: String) {
-        val email = store.email ?: throw CloudException("not_signed_in")
-        try {
-            signInAs(email, current)
-        } catch (e: CloudException) {
-            if ("invalid_credentials" in e.code) throw CloudException("wrong_current_password")
-            throw e
-        }
-        call("PUT", "/auth/v1/user", JSONObject().put("password", new).toString(), auth = true)
-    }
-
-    /** The security question of [username]'s account, or null when it has none. */
-    suspend fun recoveryQuestion(username: String): String? {
-        val text = rpc("recovery_question", JSONObject().put("p_username", username), auth = false).trim()
-        return JSONObject("{\"v\":${text.ifEmpty { "null" }}}").optString("v").takeIf { it.isNotBlank() && it != "null" }
-    }
-
-    /** Forgotten password: a right answer sets [new] (5 wrong answers lock it for 15 minutes). */
-    suspend fun resetPassword(username: String, answer: String, new: String) {
-        val result = rpc(
-            "reset_password",
-            JSONObject().put("p_username", username).put("p_answer", AccountRules.normalizeAnswer(answer)).put("p_new_password", new),
-            auth = false,
-        ).trim().trim('"')
-        if (result != "ok") throw CloudException(result)
-    }
-
-    suspend fun signIn(username: String, password: String) {
-        try {
-            signInAs(AccountRules.emailFor(username), password)
-        } catch (e: CloudException) {
-            // An account made before the rename lives under the old domain.
-            if ("invalid_credentials" !in e.code) throw e
-            signInAs(AccountRules.legacyEmailFor(username), password)
-        }
-    }
-
-    private suspend fun signInAs(email: String, password: String) {
-        val body = JSONObject().put("email", email).put("password", password)
-        keepSession(JSONObject(call("POST", "/auth/v1/token?grant_type=password", body.toString(), auth = false)), "email")
-    }
-
     /** [nonce] is the raw nonce whose SHA-256 went to Google. */
     suspend fun signInWithGoogle(idToken: String, nonce: String) {
         val body = JSONObject().put("provider", "google").put("id_token", idToken).put("nonce", nonce)
@@ -168,23 +102,22 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- 推薦碼 -------------------------------------------------------------------------
 
-    // [device] is a hash of this phone (DeviceHash), so a code can't be farmed from one phone.
-    suspend fun setReferralCode(code: String, device: String) {
-        rpc("set_referral_code", JSONObject().put("p_code", code).put("p_device", device), auth = true)
+    suspend fun setReferralCode(code: String) {
+        rpc("set_referral_code", JSONObject().put("p_code", code), auth = true)
     }
 
-    suspend fun redeemReferral(code: String, device: String) {
-        rpc("redeem_referral", JSONObject().put("p_code", code).put("p_device", device), auth = true)
+    /** Only works for an account created within the last hour (the server checks). */
+    suspend fun redeemReferral(code: String) {
+        rpc("redeem_referral", JSONObject().put("p_code", code), auth = true)
     }
 
-    suspend fun referralStatus(device: String): com.islandsurvival.app.domain.ReferralStatus? {
-        val text = rpc("referral_status", JSONObject().put("p_device", device), auth = true).trim()
+    suspend fun referralStatus(): com.islandsurvival.app.domain.ReferralStatus? {
+        val text = rpc("referral_status", JSONObject(), auth = true).trim()
         if (text.isEmpty() || text == "null") return null
         val j = JSONObject(text)
         return com.islandsurvival.app.domain.ReferralStatus(
             code = j.optString("code").takeIf { it.isNotBlank() && it != "null" },
             count = j.optInt("count"),
-            qualified = j.optInt("qualified"),
             earned = j.optInt("earned"),
             claimed = j.optInt("claimed"),
             redeemed = j.optBoolean("redeemed"),
@@ -192,8 +125,29 @@ class CloudClient(private val store: CloudStore) {
     }
 
     /** Diamonds earned and not yet handed out (the server marks them handed out). */
-    suspend fun claimReferralRewards(device: String): Int =
-        rpc("claim_referral_rewards", JSONObject().put("p_device", device), auth = true).trim().toIntOrNull() ?: 0
+    suspend fun claimReferralRewards(): Int =
+        rpc("claim_referral_rewards", JSONObject(), auth = true).trim().toIntOrNull() ?: 0
+
+    // ---- 玩家 ID ---------------------------------------------------------------------------
+
+    /** Your 玩家 ID (null until set) and role key. */
+    suspend fun myProfile(): Pair<String?, String> {
+        val text = rpc("my_profile", JSONObject(), auth = true).trim()
+        if (text.isEmpty() || text == "null") return null to "default"
+        val j = JSONObject(text)
+        return j.optString("username").takeIf { it.isNotBlank() && it != "null" } to j.optString("role", "default")
+    }
+
+    /** Sets your 玩家 ID once; it can't be changed afterwards. */
+    suspend fun setUsername(name: String) {
+        rpc("set_username", JSONObject().put("p_name", name), auth = true)
+    }
+
+    /** Clears the account's cloud save (and its history); the account itself stays. */
+    suspend fun resetMyData() {
+        rpc("reset_my_data", JSONObject(), auth = true)
+        store.syncedRevision = 0
+    }
 
     /** Deletes the signed-in account and everything stored with it on the server, then signs out here. */
     suspend fun deleteAccount() {

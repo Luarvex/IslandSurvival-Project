@@ -20,11 +20,9 @@ class ReferralTest {
         assertEquals(100, ReferralRules.earned(2))
         assertEquals(175, ReferralRules.earned(3))
         assertEquals(100 + 8 * 75, ReferralRules.earned(10))
-        assertEquals(1_450, ReferralRules.earned(20)) // counts at most 20
-        assertEquals(1_450, ReferralRules.earned(50))
-        assertEquals("再 1 位朋友升到 Lv 5，就能拿 100 鑽石", ReferralRules.nextStep(1))
-        assertEquals("不能用推薦人自己的手機填他的邀請碼", AccountRules.message("own_device"))
+        assertEquals(100 + 48 * 75, ReferralRules.earned(50)) // no limit
+        assertEquals("再推薦 1 人註冊，就能拿 100 鑽石", ReferralRules.nextStep(1))
         assertEquals("不能填自己的推薦碼", AccountRules.message("own_code"))
-        assertEquals("邀請碼只能在註冊時填寫", AccountRules.message("too_late"))
+        assertEquals("邀請碼只能在第一次登入、建立帳號時填寫", AccountRules.message("too_late"))
     }
 }

@@ -1088,34 +1088,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         shortSessions = false
     }
 
-    // ---- Save file (export / import) ---------------------------------------------------
-
-    /** Writes the whole save to [uri] (a file the player picked). */
-    fun exportSave(uri: android.net.Uri) = viewModelScope.launch {
-        val app = getApplication<Application>()
-        val ok = withContext(Dispatchers.IO) {
-            runCatching {
-                val json = Backup.export(GameDatabase.get(app), app, com.islandsurvival.app.BuildConfigInfo.versionName(app), System.currentTimeMillis())
-                app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-            }.isSuccess
-        }
-        message = if (ok) "存檔已匯出，換手機時用「匯入存檔」就能接著玩" else "匯出失敗，請換個位置再試一次"
-    }
-
-    /** Replaces the whole save with the file at [uri]. */
-    fun importSave(uri: android.net.Uri) = viewModelScope.launch {
-        val app = getApplication<Application>()
-        val json = withContext(Dispatchers.IO) {
-            runCatching { app.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-        }
-        if (json == null) {
-            message = "讀不到這個檔案"
-            return@launch
-        }
-        if (applySave(json)) message = "存檔已匯入"
-    }
-
-    /** Replaces the island with a save's JSON (a file or the cloud). False when it couldn't. */
+    /** Replaces the island with a cloud save's JSON. False when it couldn't. */
     private suspend fun applySave(json: String): Boolean {
         val app = getApplication<Application>()
         var imported = false
@@ -1372,6 +1345,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Admins' announcements, newest first (the last ones read, so they show offline too). */
     var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
 
+    /** Your 玩家 ID (friends search for it); null until set or read. */
+    var myUsername by mutableStateOf<String?>(null); private set
+
+    fun setUsername(raw: String, done: () -> Unit) {
+        val name = com.islandsurvival.app.domain.AccountRules.cleanUsername(raw)
+        if (name == null) {
+            message = "玩家 ID 要是 ${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}"
+            return
+        }
+        cloudTask {
+            cloud.setUsername(name)
+            myUsername = name
+            message = "玩家 ID 已設定：$name"
+            done()
+        }
+    }
+
     /** 推薦碼: your code and how it has done (null until read, or when signed out). */
     var referral by mutableStateOf<com.islandsurvival.app.domain.ReferralStatus?>(null); private set
 
@@ -1382,9 +1372,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         runCatching {
-            val device = com.islandsurvival.app.platform.DeviceHash.of(getApplication())
-            val claimed = cloud.claimReferralRewards(device)
-            val status = cloud.referralStatus(device)
+            val claimed = cloud.claimReferralRewards()
+            val status = cloud.referralStatus()
             referral = status
             if (claimed > 0 && status != null && repo.grantReferralDiamonds(claimed, status.claimed, System.currentTimeMillis())) {
                 Sounds.play(Sfx.COIN)
@@ -1400,7 +1389,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         cloudTask {
-            cloud.setReferralCode(code, com.islandsurvival.app.platform.DeviceHash.of(getApplication()))
+            cloud.setReferralCode(code)
             message = "推薦碼已設定：$code"
             refreshReferral()
             done()
@@ -1416,10 +1405,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshReferral()
         if (cloudStore.signedIn) {
-            runCatching { cloud.fetchRole() }.onSuccess {
-                cloudStore.role = it
-                role = com.islandsurvival.app.domain.Role.from(it)
+            runCatching { cloud.myProfile() }.onSuccess { (name, key) ->
+                myUsername = name
+                cloudStore.role = key
+                role = com.islandsurvival.app.domain.Role.from(key)
             }
+        } else {
+            myUsername = null
         }
         refreshDaily()
     }
@@ -1480,119 +1472,27 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun signUpWithPassword(rawUsername: String, displayName: String, password: String, confirm: String, question: String?, answer: String, inviteCode: String = "") {
-        val rules = com.islandsurvival.app.domain.AccountRules
-        rules.signUpProblem(rawUsername, displayName, password, confirm, question, answer)?.let {
-            message = it
-            return
-        }
-        val username = rules.cleanUsername(rawUsername)!!
-        cloudTask {
-            val recoverySaved = cloud.signUp(username, password, displayName, question!!, answer)
-            message = if (recoverySaved) "註冊完成，已登入 $username" else "註冊完成，已登入 $username；安全提問沒存到，請到 設定 → 帳號 重新設定"
-            if (inviteCode.isNotBlank()) {
-                runCatching { cloud.redeemReferral(inviteCode.trim(), com.islandsurvival.app.platform.DeviceHash.of(getApplication())) }
-                    .onFailure { e -> message = "註冊完成，但邀請碼沒有生效：" + com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
-            }
-            afterSignIn()
-            leaveLoginPage()
-        }
-    }
-
-    /** From 設定: open the sign-in page (sign in or register with a username). */
-    fun openLoginPage() {
-        showLogin = true
-    }
-
-    fun changePassword(current: String, new: String, confirm: String, done: () -> Unit) {
-        if (current.isEmpty()) {
-            message = "請輸入目前的密碼"
-            return
-        }
-        com.islandsurvival.app.domain.AccountRules.newPasswordProblem(new, confirm)?.let {
-            message = it
-            return
-        }
-        if (new == current) {
-            message = "新密碼不能和原本的一樣"
-            return
-        }
-        cloudTask {
-            cloud.changePassword(current, new)
-            message = "密碼已更改"
-            done()
-        }
-    }
-
-    fun setRecovery(question: String?, answer: String, done: () -> Unit) {
-        val rules = com.islandsurvival.app.domain.AccountRules
-        when {
-            question == null -> message = "請選一個安全提問"
-            rules.normalizeAnswer(answer).length < rules.ANSWER_MIN -> message = "答案至少 ${rules.ANSWER_MIN} 個字"
-            else -> cloudTask {
-                cloud.setRecovery(question, answer)
-                message = "安全提問已設定"
-                done()
-            }
-        }
-    }
-
-    /** 忘記密碼, step 1: the account's security question (null until loaded). */
-    var recoveryQuestion by mutableStateOf<String?>(null); private set
-
-    fun loadRecoveryQuestion(rawUsername: String) {
-        val username = com.islandsurvival.app.domain.AccountRules.cleanUsername(rawUsername)
-        if (username == null) {
-            message = "帳號要是 ${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}"
-            return
-        }
-        cloudTask {
-            val q = cloud.recoveryQuestion(username)
-            if (q == null) message = com.islandsurvival.app.domain.AccountRules.message("no_recovery") else recoveryQuestion = q
-        }
-    }
-
-    fun clearRecovery() {
-        recoveryQuestion = null
-    }
-
-    /** 忘記密碼, step 2: the right answer sets the new password; then sign in with it. */
-    fun resetPassword(rawUsername: String, answer: String, new: String, confirm: String, done: () -> Unit) {
-        val rules = com.islandsurvival.app.domain.AccountRules
-        val username = rules.cleanUsername(rawUsername) ?: return
-        rules.newPasswordProblem(new, confirm)?.let {
-            message = it
-            return
-        }
-        cloudTask {
-            cloud.resetPassword(username, answer, new)
-            recoveryQuestion = null
-            message = "密碼已重設，請用新密碼登入"
-            done()
-        }
-    }
-
-    fun signInWithPassword(rawUsername: String, password: String) {
-        val username = com.islandsurvival.app.domain.AccountRules.cleanUsername(rawUsername)
-        if (username == null || password.isEmpty()) {
-            message = "請輸入帳號和密碼"
-            return
-        }
-        cloudTask {
-            cloud.signIn(username, password)
-            message = "已登入 $username"
-            afterSignIn()
-            leaveLoginPage()
-        }
-    }
-
     /** [activity] shows Google's account picker. */
-    fun signInWithGoogle(activity: android.content.Context) = cloudTask {
+    fun signInWithGoogle(activity: android.content.Context, inviteCode: String = "") = cloudTask {
         val (idToken, nonce) = com.islandsurvival.app.platform.GoogleSignIn.idToken(activity) ?: return@cloudTask
         cloud.signInWithGoogle(idToken, nonce)
         message = "已用 Google 登入"
+        // A friend's code counts only for a brand-new account; the server says if it's too late.
+        if (inviteCode.isNotBlank()) {
+            runCatching { cloud.redeemReferral(inviteCode.trim()) }
+                .onSuccess { message = "已用 Google 登入，邀請碼已生效" }
+                .onFailure { e -> message = "已用 Google 登入，但邀請碼沒有生效：" + com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
+        }
         afterSignIn()
         leaveLoginPage()
+    }
+
+    /** 重設遊戲資料: a fresh island here and in the cloud; the account, friends and codes stay. */
+    fun resetAccountData(done: () -> Unit) = cloudTask {
+        cloud.resetMyData()
+        clearAllData().join()
+        message = "遊戲資料已重設，從新的島開始；帳號、好友和推薦碼都還在"
+        done()
     }
 
     /** 刪除帳號: the account and its cloud data go; the island stays on this phone. */
@@ -1609,6 +1509,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cloudConflict = null
         role = com.islandsurvival.app.domain.Role.DEFAULT
         referral = null
+        myUsername = null
         message = "已登出，島嶼還留在這支手機上"
     }
 

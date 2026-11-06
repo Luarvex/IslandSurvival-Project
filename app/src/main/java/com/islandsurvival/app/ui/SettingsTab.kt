@@ -67,7 +67,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val blocked by vm.blockedApps.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
-    var confirmImport by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     // Kept in the view model so the open page survives a trip to the app picker.
@@ -76,12 +75,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     if (section == SettingsSection.DEV && !vm.devTools) section = null
     if (section == SettingsSection.ADMIN && !vm.role.canAnnounce) section = null
     BackHandler(enabled = section != null) { section = null }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) vm.exportSave(uri)
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importSave(uri)
-    }
     val success = LocalGameTokens.current.success
     val error = MaterialTheme.colorScheme.error
 
@@ -299,19 +292,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == SettingsSection.DATA) item(key = "data") {
             AppCard {
                 SectionTitle("存檔")
-                HelpText("存檔可以匯出成一個檔案，換手機或重裝後再匯入，就能接著玩。")
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(
-                        onClick = { exportLauncher.launch("孤島求生存檔-${java.time.LocalDate.now()}.json") },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("export-save"),
-                    ) { Text("匯出存檔") }
-                    FilledTonalButton(
-                        onClick = { confirmImport = true },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("import-save"),
-                    ) { Text("匯入存檔") }
-                }
+                HelpText("島嶼存在這支手機上。換手機或重裝時，用 Google 登入，島會從雲端存檔回來。")
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
@@ -424,22 +405,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             },
             dismissButton = {
                 TextButton(onClick = { renaming = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
-            },
-        )
-    }
-
-    if (confirmImport) {
-        AlertDialog(
-            onDismissRequest = { confirmImport = false },
-            title = { Text("匯入存檔？") },
-            text = { Text("目前的島嶼和進度會被存檔的內容取代。建議先匯出一份目前的存檔。") },
-            confirmButton = {
-                TextButton(onClick = { confirmImport = false; importLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-import")) {
-                    Text("選擇檔案")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmImport = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
             },
         )
     }

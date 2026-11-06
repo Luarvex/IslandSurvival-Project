@@ -6,8 +6,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.47.0`（versionCode 67）。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | GitHub Releases 已發到 [v0.47.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0；v0.46.0 也沒有單獨發布（CI 偶發失敗後，使用者要求和好友功能一起發），內容併入 v0.47.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
+| 版本 | `0.47.1`（versionCode 68）。0.36.0 改了套件名稱，見下方「名稱」 |
+| 發布 | 0.47.1 為圓形單色設定圖示修正版，由 CI 建置、測試及發布 pre-release。前版 GitHub Releases 已發到 [v0.47.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0；v0.46.0 也沒有單獨發布（CI 偶發失敗後，使用者要求和好友功能一起發），內容併入 v0.47.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
 | 測試 | 2026-11-06 在 0.47.0 實測：269 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過）；`assembleRelease` 另外單獨跑，成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
@@ -138,7 +138,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 劇情 | `domain/Story.kt`：每 5 級一章（Lv5～95 共 19 章）＋ Lv100 終章，序章另計。章節的 enum 名稱存進 `ui` prefs 的 `story_seen`，**既有名稱不能改**（SHIP、FESTIVAL、LIGHTHOUSE、WHALE、ENDING 保留，只改了標題的章數）。新場景在 `ui/StoryOverlay.kt` 最後（RAINBOW、FOREST、MARKET、CAVE、METEOR），沿用 96×64 像素畫布。`StoryScenesTest` 會檢查每個場景都有章節用到，並拍新場景截圖。 |
 | 劇情排隊 | `GameViewModel.queueStories`：一次解鎖超過 2 章（例如測試工具跳級、大量經驗）只播最新一章，其他章到設定的故事回顧看。 |
 | 建造面板 | `IslandTab.BuildSheet`：工具一行（`LazyRow`）＋資源、說明、`BuildActions`（上一步／下一步是 `OutlinedIconButton`，旁邊是「完成」）。把手（`sheet-handle`）可以收合，收合後只剩目前工具＋`BuildActions`（`build-folded`）。測試 tag 都沿用原本的（`tool-*`、`build-undo`、`expand-undo`、`build-done`）。 |
-| 設定頁 | 首頁用 `Components.ExpressiveListGroup`：`SettingsSection` 多了 `group`（`SettingsGroup` 四組）和 `shape`（`MaterialShapes` 的多邊形，用 `toShape()` 裁圖示底色）。各分類頁內還是原本的 `AppCard` + `ListRow`，要更徹底的 Expressive 化可以從這裡繼續。 |
+| 設定頁 | 首頁用 `Components.ExpressiveListGroup`：`SettingsSection` 多了 `group`（`SettingsGroup` 四組）；0.47.1 移除各分類的 `shape`，圖示底統一 `CircleShape` 與 `primaryContainer`／`onPrimaryContainer`。各分類頁內還是原本的 `AppCard` + `ListRow`，要更徹底的 Expressive 化可以從這裡繼續。 |
 | 測試小坑 | `AppFlowTest.a_fullFocusLoopThroughEveryTab` 是整輪第一個流程測試，要負責暖機，偶爾會在 30 秒內等不到島嶼畫面。單獨重跑會過；碰到時先重跑確認，不要直接放寬或略過。 |
 
 ### 4.4e 好友（0.47.0）

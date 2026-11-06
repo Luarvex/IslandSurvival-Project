@@ -99,7 +99,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
 
         if (section == null) item(key = "categories") {
-            // Material 3 Expressive: grouped tiles, each icon in its own shape and tone.
+            // Grouped tiles with consistent circular icons in the theme's primary tone.
             Column(Modifier.testTag("settings-categories"), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 val visible = SettingsSection.entries.filter {
                     (it != SettingsSection.DEV || vm.devTools) && (it != SettingsSection.ADMIN || vm.role.canAnnounce)
@@ -114,11 +114,9 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                                 title = cat.title,
                                 supporting = summary,
                                 glyph = cat.glyph,
-                                iconShape = cat.shape,
                                 first = i == 0,
                                 last = i == cats.lastIndex,
                                 attention = warn,
-                                tone = cat.ordinal,
                                 modifier = Modifier.testTag("settings-cat-${cat.name}"),
                                 onClick = { section = cat },
                             )
@@ -467,22 +465,6 @@ enum class SettingsSection(val title: String, val glyph: Glyph, val group: Setti
     DEV("測試工具", Glyph.HAMMER, SettingsGroup.MORE),
     ;
 
-    /** The Expressive shape behind the category's icon. */
-    val shape: androidx.graphics.shapes.RoundedPolygon
-        get() = when (this) {
-            ACCOUNT -> androidx.compose.material3.MaterialShapes.Cookie9Sided
-            ISLAND -> androidx.compose.material3.MaterialShapes.Clover4Leaf
-            FRIENDS -> androidx.compose.material3.MaterialShapes.Heart
-            FOCUS -> androidx.compose.material3.MaterialShapes.Sunny
-            PERMISSIONS -> androidx.compose.material3.MaterialShapes.Pentagon
-            SLEEP -> androidx.compose.material3.MaterialShapes.Cookie6Sided
-            REMINDERS -> androidx.compose.material3.MaterialShapes.SoftBurst
-            APPEARANCE -> androidx.compose.material3.MaterialShapes.Flower
-            DATA -> androidx.compose.material3.MaterialShapes.Cookie4Sided
-            ABOUT -> androidx.compose.material3.MaterialShapes.Circle
-            ADMIN -> androidx.compose.material3.MaterialShapes.Gem
-            DEV -> androidx.compose.material3.MaterialShapes.Slanted
-        }
 }
 
 /** One line under each category, and whether it needs attention. */

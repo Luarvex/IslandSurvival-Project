@@ -775,4 +775,20 @@ class GameRepositoryTest {
         assertTrue(repo.passPremium(month))
         assertFalse(repo.passPremium(month.plusMonths(1)))
     }
+
+    @Test
+    fun `admins get every tier of the month's pass without claiming`() = runBlocking {
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
+        val gifts = repo.adminFillPass(month, t0.wallMs)
+        val tiers = com.islandsurvival.app.domain.MonthlyPass.TIERS
+        assertEquals(2 * tiers, gifts.size) // free and 豪華 for every tier
+        assertTrue(repo.passPremium(month))
+        assertEquals(tiers, com.islandsurvival.app.domain.MonthlyPass.tier(repo.passPoints(month)))
+        assertEquals((1..tiers).toSet(), repo.passClaimed(month, false))
+        assertEquals((1..tiers).toSet(), repo.passClaimed(month, true))
+        assertTrue(repo.adminFillPass(month, t0.wallMs + 1).isEmpty()) // nothing twice
+        assertEquals(tiers * com.islandsurvival.app.domain.MonthlyPass.POINTS_PER_TIER, repo.passPoints(month))
+        // A new month fills again.
+        assertEquals(2 * tiers, repo.adminFillPass(month.plusMonths(1), t0.wallMs + 2).size)
+    }
 }

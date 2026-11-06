@@ -2157,6 +2157,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val month = MonthlyPass.season(today)
         if (subscribed()) repo.markMemberPass(month, System.currentTimeMillis())
         if (role.freePremiumPass) repo.markRolePass(month, System.currentTimeMillis())
+        if (role.unlimited) {
+            // Admins: the whole month's pass, both tracks, claimed without a tap.
+            val gifts = repo.adminFillPass(month, System.currentTimeMillis())
+            if (gifts.isNotEmpty()) {
+                repo.takeLevelUps() // no level-up celebration for these
+                repo.adminTopUp()
+                message = "本月通行證 ${MonthlyPass.TIERS} 階獎勵已自動領取"
+            }
+        }
         val week = repo.weekDigest(today)
         val weekClaimed = repo.weeklyClaimed(today)
         pass = PassUi(

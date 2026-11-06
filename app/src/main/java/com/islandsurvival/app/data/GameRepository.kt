@@ -1052,6 +1052,18 @@ class GameRepository(private val db: GameDatabase) {
         )
     }
 
+    /**
+     * Admins' unlimited pass: 豪華版 on, the month's points filled to the last tier, and every
+     * tier on both tracks claimed. Returns what was claimed now (empty when already done).
+     */
+    suspend fun adminFillPass(month: YearMonth, nowMs: Long): List<PassGift> {
+        markRolePass(month, nowMs)
+        val full = MonthlyPass.TIERS * MonthlyPass.POINTS_PER_TIER
+        val missing = full - passPoints(month)
+        if (missing > 0) addPassPoints(missing, month, "admin:$nowMs", nowMs)
+        return claimAllPass(month, nowMs)
+    }
+
     /** Admins' "unlimited" resources: coins, diamonds, flags and every bag item topped up. */
     suspend fun adminTopUp() = db.withTransaction {
         val p = dao.player()!!.toDomain()

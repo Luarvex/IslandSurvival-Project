@@ -585,7 +585,7 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, paidBefore: Int, conten
             Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.TopEnd) {
                 bundle.tag?.let { InfoChip(it) }
             }
-            BadgeIcon(Badge.GIFT, contentDescription = null, size = 44.dp)
+            BadgeArt(ShopArt.bundle(bundle.id), size = 56.dp, modifier = Modifier.testTag("bundle-art-${bundle.id}"))
             Text(bundle.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
             Text(
                 bundle.blurb,
@@ -657,7 +657,7 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
                     Box(
                         Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(c.primaryContainer),
                         contentAlignment = Alignment.Center,
-                    ) { BadgeIcon(Badge.GIFT, contentDescription = null, size = 64.dp) }
+                    ) { BadgeArt(ShopArt.bundle(bundle.id), size = 64.dp) }
                     Text(bundle.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text(bundle.blurb, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
                     bundle.tag?.let { InfoChip(it) }
@@ -730,7 +730,8 @@ private fun CoinPackCard(pack: CoinPack, paidBefore: Int, onBuy: () -> Unit) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
                 pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
             }
-            BadgeIcon(Badge.COIN, contentDescription = null, size = 48.dp)
+            val level = ShopArt.levelFor(CoinShop.PACKS.indexOf(pack), CoinShop.PACKS.size)
+            BadgeArt(ShopArt.pile(Badge.COIN, level), size = 64.dp, modifier = Modifier.testTag("pack-art-${pack.id}"))
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
                 if (pack.bonus > 0) "${formatAmount(pack.coins)} + 加贈 ${formatAmount(pack.bonus)}" else "金幣",
@@ -750,7 +751,8 @@ private fun PackCard(pack: DiamondPack, paidBefore: Int, onBuy: () -> Unit) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
                 pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
             }
-            BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 48.dp)
+            val level = ShopArt.levelFor(DiamondShop.PACKS.indexOf(pack), DiamondShop.PACKS.size)
+            BadgeArt(ShopArt.pile(Badge.DIAMOND, level), size = 64.dp, modifier = Modifier.testTag("pack-art-${pack.id}"))
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(if (pack.bonus > 0) "${pack.diamonds} + 加贈 ${pack.bonus}" else "鑽石", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {

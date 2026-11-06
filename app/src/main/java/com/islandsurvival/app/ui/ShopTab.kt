@@ -469,9 +469,9 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
         items(ShopItem.entries, key = { it.name }) { item ->
             val locked = level < item.unlockLevel
             val owned = when (item.kind) {
-                ItemKind.FLAG -> "目前 ${p.flags} 面"
-                ItemKind.REST -> "目前 ${p.streak.restTickets} 張"
-                else -> "背包 ×${items[item] ?: 0}"
+                ItemKind.FLAG -> "目前 ${"%,d".format(p.flags)} 面"
+                ItemKind.REST -> "目前 ${"%,d".format(p.streak.restTickets)} 張"
+                else -> "背包 ×${"%,d".format(items[item] ?: 0)}"
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(Spacing.md).alpha(if (locked) 0.6f else 1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -482,11 +482,13 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                         ) { BadgeIcon(itemBadge(item), contentDescription = null, size = 32.dp) }
                         Spacer(Modifier.width(Spacing.sm))
                         Column(Modifier.weight(1f)) {
-                            Text(item.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                            Text(owned, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(owned, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Text(item.description, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 3)
+                    // Always two lines (the whole text is in the buy dialog), so every card in a row
+                    // is the same height and the prices and buttons line up.
+                    Text(item.description, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PriceChip(
                             ItemRules.price(item, member), Currency.COINS,

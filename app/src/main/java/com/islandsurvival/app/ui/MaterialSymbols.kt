@@ -142,6 +142,14 @@ object MaterialSymbols {
             "l6.59,-6.59L18,9l-8,8z",
     )
 
+    /** Two people: friends. */
+    val People = icon(
+        "People",
+        "M16,11c1.66,0 2.99,-1.34 2.99,-3S17.66,5 16,5c-1.66,0 -3,1.34 -3,3s1.34,3 3,3zM8,11c1.66,0 2.99,-1.34 2.99,-3" +
+            "S9.66,5 8,5C6.34,5 5,6.34 5,8s1.34,3 3,3zM8,13c-2.33,0 -7,1.17 -7,3.5L1,19h14v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5z" +
+            "M16,13c-0.29,0 -0.62,0.02 -0.97,0.05 1.16,0.84 1.97,1.97 1.97,3.45L17,19h6v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5z",
+    )
+
     private fun icon(name: String, path: String, autoMirror: Boolean = false): ImageVector =
         ImageVector.Builder(
             name = name,
@@ -185,6 +193,7 @@ enum class Glyph(val symbol: ImageVector) {
     CARD(MaterialSymbols.CreditCard),
     WALLET(MaterialSymbols.Wallet),
     PHONE(MaterialSymbols.Smartphone),
+    PEOPLE(MaterialSymbols.People),
     VERIFIED(MaterialSymbols.VerifiedUser),
 }
 

@@ -6,9 +6,9 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.46.0`（versionCode 66）。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.47.0`（versionCode 67）。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | GitHub Releases 已發到 [v0.45.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
-| 測試 | 2026-11-06 在 0.46.0 實測：262 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過），`assembleRelease` 成功 |
+| 測試 | 2026-11-06 在 0.47.0 實測：269 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過）；`assembleRelease` 另外單獨跑，成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
@@ -141,6 +141,16 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 設定頁 | 首頁用 `Components.ExpressiveListGroup`：`SettingsSection` 多了 `group`（`SettingsGroup` 四組）和 `shape`（`MaterialShapes` 的多邊形，用 `toShape()` 裁圖示底色）。各分類頁內還是原本的 `AppCard` + `ListRow`，要更徹底的 Expressive 化可以從這裡繼續。 |
 | 測試小坑 | `AppFlowTest.a_fullFocusLoopThroughEveryTab` 是整輪第一個流程測試，要負責暖機，偶爾會在 30 秒內等不到島嶼畫面。單獨重跑會過；碰到時先重跑確認，不要直接放寬或略過。 |
 
+### 4.4e 好友（0.47.0）
+
+| 主題 | 說明 |
+| --- | --- |
+| 伺服器 | `docs/supabase/friends.sql`（說明在 `docs/supabase/README.md` 第 6 節）。**要使用者自己在 Supabase SQL Editor 執行**，session 碰不到他們的資料庫。所有寫入都走 security definer 函式，資料表只開放讀自己的資料。在本機 PostgreSQL 16（`/usr/lib/postgresql/16/bin`）用假的 `auth.uid()` 跑過情境測試；postgres 使用者進不了 scratchpad，暫時資料庫放在 `/var/lib/postgresql/<名稱>`，測完要停掉並刪除。 |
+| App | `domain/Friends.kt`（資料、送禮上限、錯誤訊息）、`platform/Cloud.kt` 的 Friends 區塊（RPC 和解析）、`GameRepository` 的 Friends 區塊（`takeForGift`／`refundGift`／`receiveGift`／`takeBuildingForFriend`／`applyContribution`，收禮和共建都用 server id 當帳本鍵，只會處理一次）、`ui/FriendsUi.kt`（好友頁、送禮視窗、參觀頁）、`Route.Visit`。 |
+| 流程 | 送禮與共建都是**先扣本機、伺服器失敗再退回**。收禮與好友蓋的建築在 `onResume` 的 `collectFromFriends()` 領取。參觀看的是對方最近一次雲端存檔（離開 App 時最多每 5 分鐘自動上傳一次）。 |
+| 限制 | 本機扣款可被竄改（測試版可接受）；要防作弊得把資源搬到伺服器。共建是非同步的：好友蓋的東西要等主人下次開 App 才出現在主人的島上，主人剛好在同一格蓋了東西時會放進背包。 |
+| 測試 | `FriendsParsingTest`（伺服器 JSON）、`GameRepositoryTest` 的兩個好友測試、`FriendsFlowTest`（未登入只顯示登入卡片；參觀頁用 `openVisitForTest` 直接餵島嶼資料）。真的連 Supabase 的部分要使用者執行 SQL 後在真機驗。 |
+
 ### 4.5 App 內更新（0.33.0，`platform/Updater.kt`、`ui/UpdateCard.kt`）
 
 | 主題 | 說明 |
@@ -182,6 +192,8 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 劇情 | 量太少，要每幾級就有一段（0.46.0：每 5 級一章） |
 | 建造面板 | 太擋，要滑來滑去才能放（0.46.0：精簡＋可收合） |
 | 設定頁 | 要 M3 Expressive（0.46.0：首頁分組） |
+| 好友 | 參觀島嶼、送物資、邀請一起建造（0.47.0）；0.46.0 不單獨發，和 0.47.0 一起發 |
+| 道具頁 | 需要優化（0.47.0：固定行數、千分位、對齊） |
 | App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版；每次打開 App 都要檢查（0.33.1） |
 
 ## 6. 還沒在真機上驗證的東西

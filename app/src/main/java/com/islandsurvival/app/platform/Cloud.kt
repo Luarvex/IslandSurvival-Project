@@ -251,6 +251,51 @@ class CloudClient(private val store: CloudStore) {
         call("DELETE", "/rest/v1/announcements?id=eq.$id", null, auth = true)
     }
 
+    // ---- Friends (docs/supabase/friends.sql) -----------------------------------------
+
+    /** "requested", "accepted" (they had asked you) or "already". */
+    suspend fun sendFriendRequest(username: String): String =
+        rpc("send_friend_request", JSONObject().put("p_username", username.trim()), auth = true).trim().trim('"')
+
+    suspend fun respondFriendRequest(from: String, accept: Boolean) {
+        rpc("respond_friend_request", JSONObject().put("p_from", from).put("p_accept", accept), auth = true)
+    }
+
+    suspend fun removeFriend(friend: String) {
+        rpc("remove_friend", JSONObject().put("p_friend", friend), auth = true)
+    }
+
+    suspend fun listFriends(): List<com.islandsurvival.app.domain.Friend> =
+        parseFriends(rpc("list_friends", JSONObject(), auth = true))
+
+    suspend fun visitIsland(friend: String): com.islandsurvival.app.domain.VisitedIsland =
+        parseVisit(rpc("visit_island", JSONObject().put("p_friend", friend), auth = true))
+
+    /** Coins ([item] null) or [amount] of an item. */
+    suspend fun sendGift(to: String, item: com.islandsurvival.app.domain.ShopItem?, amount: Int) {
+        val body = JSONObject().put("p_to", to)
+            .put("p_kind", if (item == null) "coins" else "item")
+            .put("p_item", item?.name ?: JSONObject.NULL)
+            .put("p_amount", amount)
+        rpc("send_gift", body, auth = true)
+    }
+
+    /** Gifts waiting for the player; the server marks them claimed in the same call. */
+    suspend fun claimGifts(): List<com.islandsurvival.app.domain.FriendGift> =
+        parseGifts(rpc("claim_gifts", JSONObject(), auth = true))
+
+    suspend fun setBuildInvite(friend: String, allow: Boolean) {
+        rpc("set_build_invite", JSONObject().put("p_friend", friend).put("p_allow", allow), auth = true)
+    }
+
+    suspend fun contributeBuilding(owner: String, type: com.islandsurvival.app.domain.BuildingType, x: Int, y: Int) {
+        rpc("contribute_building", JSONObject().put("p_owner", owner).put("p_building", type.name).put("p_x", x).put("p_y", y), auth = true)
+    }
+
+    /** Buildings friends placed on the player's island; marked applied in the same call. */
+    suspend fun claimContributions(): List<com.islandsurvival.app.domain.Contribution> =
+        parseContributions(rpc("claim_contributions", JSONObject(), auth = true))
+
     // ---- HTTP -----------------------------------------------------------------------
 
     private suspend fun rpc(name: String, body: JSONObject, auth: Boolean): String =
@@ -299,6 +344,89 @@ class CloudClient(private val store: CloudStore) {
                     body = r.optString("body"),
                     createdAt = r.optString("created_at"),
                 )
+            }
+        }
+
+        private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).ifBlank { null }
+
+        fun parseFriends(json: String): List<com.islandsurvival.app.domain.Friend> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.Friend(
+                    userId = r.optString("user_id"),
+                    username = r.str("username"),
+                    name = r.str("name") ?: r.str("username") ?: "島主",
+                    islandName = r.str("island_name"),
+                    level = r.optInt("level", 1),
+                    status = r.optString("status", "pending"),
+                    incoming = r.optBoolean("incoming"),
+                    iCanBuild = r.optBoolean("i_can_build"),
+                    theyCanBuild = r.optBoolean("they_can_build"),
+                    saveUpdatedAt = r.str("save_updated_at"),
+                )
+            }
+        }
+
+        /** A visit: the land and buildings rows exactly as the save file has them. */
+        fun parseVisit(json: String): com.islandsurvival.app.domain.VisitedIsland {
+            val r = JSONObject(json)
+            val tiles = r.optJSONArray("tile") ?: JSONArray()
+            val buildings = r.optJSONArray("building") ?: JSONArray()
+            fun flag(o: JSONObject, k: String, default: Boolean) = when (val v = o.opt(k)) {
+                is Boolean -> v
+                is Number -> v.toInt() != 0
+                else -> default
+            }
+            return com.islandsurvival.app.domain.VisitedIsland(
+                name = r.str("name") ?: "島主",
+                islandName = r.str("island_name"),
+                level = r.optInt("level", 1),
+                tiles = (0 until tiles.length()).mapNotNull { i ->
+                    val t = tiles.optJSONObject(i) ?: return@mapNotNull null
+                    com.islandsurvival.app.domain.WorldTile(
+                        x = t.optInt("x"), y = t.optInt("y"),
+                        terrain = runCatching { com.islandsurvival.app.domain.Terrain.valueOf(t.optString("terrain")) }
+                            .getOrDefault(com.islandsurvival.app.domain.Terrain.GRASS),
+                        owned = flag(t, "owned", true),
+                        damaged = flag(t, "damaged", false),
+                    )
+                }.filter { it.owned },
+                buildings = (0 until buildings.length()).mapNotNull { i ->
+                    val b = buildings.optJSONObject(i) ?: return@mapNotNull null
+                    val type = runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(b.optString("type")) }.getOrNull()
+                        ?: return@mapNotNull null // a building this version doesn't know
+                    com.islandsurvival.app.domain.PlacedBuilding(b.optLong("id"), type, b.optInt("x"), b.optInt("y"), flag(b, "flipped", false))
+                },
+                canBuild = r.optBoolean("can_build"),
+            )
+        }
+
+        fun parseGifts(json: String): List<com.islandsurvival.app.domain.FriendGift> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val amount = r.optInt("amount")
+                if (amount <= 0) return@mapNotNull null
+                val item = r.str("item")?.let { name -> runCatching { com.islandsurvival.app.domain.ShopItem.valueOf(name) }.getOrNull() }
+                if (r.optString("kind") == "item" && item == null) return@mapNotNull null
+                com.islandsurvival.app.domain.FriendGift(
+                    id = r.optLong("id"),
+                    from = r.str("sender_name") ?: "好友",
+                    coins = if (item == null) amount else 0,
+                    item = item,
+                    amount = amount,
+                )
+            }
+        }
+
+        fun parseContributions(json: String): List<com.islandsurvival.app.domain.Contribution> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val type = runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(r.optString("building")) }.getOrNull()
+                    ?: return@mapNotNull null
+                com.islandsurvival.app.domain.Contribution(r.optLong("id"), r.str("builder_name") ?: "好友", type, r.optInt("x"), r.optInt("y"))
             }
         }
 

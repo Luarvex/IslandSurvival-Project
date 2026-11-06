@@ -138,6 +138,25 @@ select p.username, u.email, p.role from public.profiles p join auth.users u on u
 
 忘記密碼也可以由你在後台處理：**Authentication → Users** 找到 `<帳號>@users.islandsurvival.app` → **⋯ → Reset password／Send password recovery**（假信箱收不到信，所以用「直接設定新密碼」較實際）。
 
-## 6. 之後要做的事
+## 6. 好友（0.47.0 起）
+
+**SQL Editor → New query**，把 [`friends.sql`](friends.sql) 整份貼上，按 **Run**（要先跑過 `schema.sql`；可以重複執行）。還沒執行時，App 的好友頁會顯示「好友功能尚未啟用」，其他功能不受影響。
+
+| 名稱 | 用途 |
+| --- | --- |
+| `friendships` | 好友關係，一對一筆；`pending` 等對方接受，`accepted` 是好友 |
+| `build_invites` | 主人允許哪些好友來自己的島蓋東西 |
+| `gifts` | 送出的禮物（金幣或道具），收禮者的 App 領取後標記已領 |
+| `build_contributions` | 好友蓋在你島上的建築，你的 App 下次開啟時套用並標記 |
+| `send_friend_request(username)` | 用帳號邀請；對方早就邀請過你的話直接成為好友 |
+| `respond_friend_request(from, accept)`、`remove_friend(friend)` | 接受／拒絕、解除好友（建造邀請一起取消） |
+| `list_friends()` | 好友與邀請清單，含等級、島名、雙方的建造權限 |
+| `visit_island(friend)` | 好友最近一次雲端存檔裡的地塊和建築（只有好友能看） |
+| `send_gift(to, kind, item, amount)`、`claim_gifts()` | 送禮（金幣一次 ≤ 1,000、道具一次 ≤ 10、每天 10 次）、領禮（每份只能領一次） |
+| `set_build_invite(friend, allow)`、`contribute_building(owner, building, x, y)`、`claim_contributions()` | 共建：開關權限、蓋建築（主人最多 100 筆待處理）、主人領取 |
+
+所有資料表都開了 Row Level Security，只能讀到自己相關的資料，也不能直接寫入，只能透過上面的函式。這份 SQL 在 PostgreSQL 16 上實測過：加好友（含雙方同時邀請）、非好友參觀被擋、送禮上限、每份禮只領一次、沒被邀請不能共建、解除好友時清掉建造邀請、直接寫入資料表被拒。
+
+## 7. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

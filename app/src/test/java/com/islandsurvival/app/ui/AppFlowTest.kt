@@ -675,3 +675,37 @@ class UpdateCardTest : FlowTestBase("") {
         shot("9g_settings_update")
     }
 }
+
+/** Friends: the page asks to sign in first; a visit shows the friend's island and, when invited, your bag. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class FriendsFlowTest : FlowTestBase("") {
+
+    @Test
+    fun friendsPageAndAVisit() {
+        waitTag("island-map")
+        tab("settings")
+        openSettings("FRIENDS")
+        waitText("去登入")
+        shot("9h_settings_friends")
+
+        val vm = rule.activity.let { androidx.lifecycle.ViewModelProvider(it)[GameViewModel::class.java] }
+        val tiles = (0..8).flatMap { x -> (0..8).map { y -> com.islandsurvival.app.domain.WorldTile(x, y, com.islandsurvival.app.domain.Terrain.GRASS, owned = true, damaged = false) } }
+        val buildings = listOf(
+            com.islandsurvival.app.domain.PlacedBuilding(1, com.islandsurvival.app.domain.BuildingType.HUT, 4, 4),
+            com.islandsurvival.app.domain.PlacedBuilding(2, com.islandsurvival.app.domain.BuildingType.PALM, 2, 3),
+            com.islandsurvival.app.domain.PlacedBuilding(3, com.islandsurvival.app.domain.BuildingType.BENCH, 6, 5),
+        )
+        val friend = com.islandsurvival.app.domain.Friend("b", "bob", "鮑伯", "鮑伯島", 37, "accepted", false, true, false, null)
+        rule.runOnUiThread {
+            vm.openVisitForTest(friend, com.islandsurvival.app.domain.VisitedIsland("鮑伯", "鮑伯島", 37, tiles, buildings, canBuild = true))
+        }
+        waitTag("visit-map")
+        waitText("「鮑伯島」")
+        waitText("背包裡還沒有建築") // invited, but nothing in this new island's bag yet
+        shot("16_visit")
+        rule.onNodeWithText("回到我的島").performClick()
+        waitTag("island-map")
+    }
+}

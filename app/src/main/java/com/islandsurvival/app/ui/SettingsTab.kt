@@ -130,6 +130,10 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         if (section == SettingsSection.ACCOUNT) item(key = "account") { AccountCard(vm) }
 
+        if (section == SettingsSection.FRIENDS) item(key = "friends") {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) { FriendsCard(vm, onSignIn = { section = SettingsSection.ACCOUNT }) }
+        }
+
         if (section == SettingsSection.ISLAND) item(key = "island") {
             AppCard(Modifier.testTag("island-settings")) {
                 SectionTitle("我的島")
@@ -451,6 +455,7 @@ enum class SettingsGroup(val title: String) {
 enum class SettingsSection(val title: String, val glyph: Glyph, val group: SettingsGroup) {
     ACCOUNT("帳號與雲端存檔", Glyph.VERIFIED, SettingsGroup.YOU),
     ISLAND("我的島", Glyph.ISLAND, SettingsGroup.YOU),
+    FRIENDS("好友", Glyph.PEOPLE, SettingsGroup.YOU),
     FOCUS("專注", Glyph.HOURGLASS, SettingsGroup.FOCUS),
     PERMISSIONS("權限", Glyph.SHIELD, SettingsGroup.FOCUS),
     SLEEP("睡眠模式", Glyph.CALENDAR, SettingsGroup.FOCUS),
@@ -467,6 +472,7 @@ enum class SettingsSection(val title: String, val glyph: Glyph, val group: Setti
         get() = when (this) {
             ACCOUNT -> androidx.compose.material3.MaterialShapes.Cookie9Sided
             ISLAND -> androidx.compose.material3.MaterialShapes.Clover4Leaf
+            FRIENDS -> androidx.compose.material3.MaterialShapes.Heart
             FOCUS -> androidx.compose.material3.MaterialShapes.Sunny
             PERMISSIONS -> androidx.compose.material3.MaterialShapes.Pentagon
             SLEEP -> androidx.compose.material3.MaterialShapes.Cookie6Sided
@@ -488,6 +494,11 @@ private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int
             else -> "還沒登入" to false
         }
         SettingsSection.ISLAND -> "${vm.shownIslandName}・改名、故事回顧、新手教學" to false
+        SettingsSection.FRIENDS -> when {
+            !vm.cloudSignedIn -> "登入後就能加好友" to false
+            vm.friends.any { it.incoming } -> "有 ${vm.friends.count { it.incoming }} 個好友邀請" to true
+            else -> "參觀、送禮、一起建造" + (vm.friends.count { it.accepted }.takeIf { it > 0 }?.let { "・$it 位好友" } ?: "") to false
+        }
         SettingsSection.FOCUS -> "每日目標 ${vm.daily?.goal ?: DailyRules.DEFAULT_GOAL} 分・" +
             (if (sealed == 0) "還沒選封印的 App" else "封印 $sealed 個 App") to false
         SettingsSection.PERMISSIONS ->

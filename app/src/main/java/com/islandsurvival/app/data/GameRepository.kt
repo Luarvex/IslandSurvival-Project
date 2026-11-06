@@ -28,6 +28,8 @@ import com.islandsurvival.app.domain.FocusTag
 import com.islandsurvival.app.domain.SessionRecord
 import com.islandsurvival.app.domain.HungerRules
 import com.islandsurvival.app.domain.HpRules
+import com.islandsurvival.app.domain.Contribution
+import com.islandsurvival.app.domain.FriendGift
 import com.islandsurvival.app.domain.Wildfire
 import com.islandsurvival.app.domain.BuildingCategory
 import com.islandsurvival.app.domain.BuffType
@@ -442,6 +444,76 @@ class GameRepository(private val db: GameDatabase) {
         if (p.hp <= max) return@withTransaction false
         dao.updatePlayer(p.copy(hp = max).toEntity())
         true
+    }
+
+    // ---- Friends (0.47.0) ------------------------------------------------------------
+
+    /**
+     * Takes a gift's worth from the player before it is sent: [amount] coins, or [amount] of
+     * [item] from the bag. False (and nothing taken) when there isn't enough.
+     */
+    suspend fun takeForGift(item: ShopItem?, amount: Int, nowMs: Long): Boolean = db.withTransaction {
+        val p = dao.player()?.toDomain() ?: return@withTransaction false
+        if (item == null) {
+            if (p.coins < amount) return@withTransaction false
+            dao.insertLedger(LedgerEntity(currency = "COINS", delta = -amount, reason = "GIFT_OUT", sessionId = null, idempotencyKey = "giftout:${UUID.randomUUID()}", createdAtMs = nowMs))
+            dao.updatePlayer(p.copy(coins = p.coins - amount).toEntity())
+        } else {
+            if (itemCount(item) < amount) return@withTransaction false
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = -amount, reason = "GIFT_OUT_${item.name}", sessionId = null, idempotencyKey = "giftout:${UUID.randomUUID()}", createdAtMs = nowMs))
+            addItem(item, -amount)
+        }
+        true
+    }
+
+    /** Puts back what [takeForGift] took when sending the gift failed. */
+    suspend fun refundGift(item: ShopItem?, amount: Int, nowMs: Long) = db.withTransaction {
+        if (item == null) {
+            addCoins(amount, "GIFT_REFUND", "giftrefund:${UUID.randomUUID()}", nowMs)
+        } else {
+            addItem(item, amount)
+        }
+    }
+
+    /** A friend's gift, paid once per gift (its server id is the ledger key). */
+    suspend fun receiveGift(g: FriendGift, nowMs: Long): Boolean = db.withTransaction {
+        val item = g.item
+        if (item == null) return@withTransaction addCoins(g.coins, "GIFT_IN", "gift:${g.id}", nowMs)
+        val id = dao.insertLedger(LedgerEntity(currency = "ITEM", delta = g.amount, reason = "GIFT_IN_${item.name}", sessionId = null, idempotencyKey = "gift:${g.id}", createdAtMs = nowMs))
+        if (id == -1L) return@withTransaction false
+        giveItem(item, g.amount)
+        true
+    }
+
+    /** Takes one [type] out of the bag, to place it on a friend's island. */
+    suspend fun takeBuildingForFriend(type: BuildingType): Boolean = db.withTransaction {
+        if ((dao.inventory(type.name)?.count ?: 0) <= 0) return@withTransaction false
+        addInventory(type, -1, countAsObtained = false)
+        true
+    }
+
+    suspend fun returnBuildingToBag(type: BuildingType) = db.withTransaction { addInventory(type, 1, countAsObtained = false) }
+
+    /** What happened to a friend's building: placed on its tile, or put in the bag. */
+    enum class ContributionResult { PLACED, TO_BAG, ALREADY }
+
+    /**
+     * A building a friend placed on this island: on its tile when that is still free land,
+     * otherwise into the bag. Once per contribution (its server id is the ledger key).
+     */
+    suspend fun applyContribution(c: Contribution, nowMs: Long): ContributionResult = db.withTransaction {
+        val id = dao.insertLedger(LedgerEntity(currency = "ITEM", delta = 1, reason = "FRIEND_BUILT_${c.type.name}", sessionId = null, idempotencyKey = "contrib:${c.id}", createdAtMs = nowMs))
+        if (id == -1L) return@withTransaction ContributionResult.ALREADY
+        val (_, buildings, damaged) = islandState()
+        val free = Tile(c.x, c.y) in ownedLand() && Tile(c.x, c.y) !in damaged &&
+            !IslandRules.occupied(c.x, c.y, buildings, null, c.type)
+        if (free) {
+            dao.insertBuilding(BuildingEntity(type = c.type.name, x = c.x, y = c.y, createdAtMs = nowMs))
+            ContributionResult.PLACED
+        } else {
+            addInventory(c.type, 1, countAsObtained = true)
+            ContributionResult.TO_BAG
+        }
     }
 
     suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {

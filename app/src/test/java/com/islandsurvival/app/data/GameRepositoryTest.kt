@@ -488,6 +488,49 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `friend gifts are paid once and sending one takes it from you`() = runBlocking {
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(coins = 100))
+        // Sending: taken first, refused when there isn't enough, put back on failure.
+        assertFalse(repo.takeForGift(null, 500, t0.wallMs))
+        assertTrue(repo.takeForGift(null, 60, t0.wallMs))
+        assertEquals(40, repo.player.first().coins)
+        repo.refundGift(null, 60, t0.wallMs)
+        assertEquals(100, repo.player.first().coins)
+        assertFalse(repo.takeForGift(com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 1, t0.wallMs)) // none in the bag
+        // Receiving: each gift once.
+        val coins = com.islandsurvival.app.domain.FriendGift(11, "愛麗絲", 300, null, 300)
+        assertTrue(repo.receiveGift(coins, t0.wallMs))
+        assertFalse(repo.receiveGift(coins, t0.wallMs))
+        assertEquals(400, repo.player.first().coins)
+        val potion = com.islandsurvival.app.domain.FriendGift(12, "愛麗絲", 0, com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 3)
+        assertTrue(repo.receiveGift(potion, t0.wallMs))
+        assertTrue(repo.takeForGift(com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 3, t0.wallMs))
+        assertFalse(repo.takeForGift(com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 1, t0.wallMs))
+    }
+
+    @Test
+    fun `a friend's building goes on its tile when free, otherwise into the bag`() = runBlocking {
+        val owned = db.dao().tiles().filter { it.owned }.map { com.islandsurvival.app.domain.Tile(it.x, it.y) }
+        val taken = db.dao().buildings().map { com.islandsurvival.app.domain.Tile(it.x, it.y) }.toSet()
+        val free = owned.first { it !in taken }
+        val c1 = com.islandsurvival.app.domain.Contribution(21, "愛麗絲", BuildingType.PALM, free.x, free.y)
+        assertEquals(GameRepository.ContributionResult.PLACED, repo.applyContribution(c1, t0.wallMs))
+        assertEquals(GameRepository.ContributionResult.ALREADY, repo.applyContribution(c1, t0.wallMs))
+        // The same tile again (now taken), and a tile outside the island: both go to the bag.
+        val c2 = com.islandsurvival.app.domain.Contribution(22, "愛麗絲", BuildingType.PALM, free.x, free.y)
+        val c3 = com.islandsurvival.app.domain.Contribution(23, "愛麗絲", BuildingType.BENCH, 400, 400)
+        assertEquals(GameRepository.ContributionResult.TO_BAG, repo.applyContribution(c2, t0.wallMs))
+        assertEquals(GameRepository.ContributionResult.TO_BAG, repo.applyContribution(c3, t0.wallMs))
+        assertEquals(1, db.dao().inventory(BuildingType.PALM.name)?.count)
+        // Taking one out to build on a friend's island, and putting it back.
+        assertTrue(repo.takeBuildingForFriend(BuildingType.PALM))
+        assertFalse(repo.takeBuildingForFriend(BuildingType.PALM))
+        repo.returnBuildingToBag(BuildingType.PALM)
+        assertEquals(1, db.dao().inventory(BuildingType.PALM.name)?.count)
+    }
+
+    @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
         // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.

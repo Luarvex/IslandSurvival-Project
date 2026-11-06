@@ -108,6 +108,8 @@ enum class Tab(val label: String, val glyph: Glyph, val inBar: Boolean = true) {
 /** Full-screen pages shown above the tabs (no tab bar). */
 sealed interface Route {
     data object Tabs : Route
+    /** A friend's island (see GameViewModel.visitFriend). */
+    data object Visit : Route
     data class AppPicker(val from: Tab) : Route
     data class Result(val sessionId: Long) : Route
     /** Simulated payment page for a paid product. */
@@ -842,6 +844,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { applyHunger() }
         }
         autoCheckForUpdate()
+        collectFromFriends()
     }
 
     fun refreshPermissions() {
@@ -1167,6 +1170,183 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val cloudConfigured: Boolean get() = com.islandsurvival.app.platform.CloudConfig.configured
     val googleReady: Boolean get() = com.islandsurvival.app.platform.CloudConfig.googleReady
     var cloudSignedIn by mutableStateOf(cloudStore.signedIn); private set
+
+    // ---- Friends (0.47.0; server side: docs/supabase/friends.sql) -----------------------
+
+    var friends by mutableStateOf<List<com.islandsurvival.app.domain.Friend>>(emptyList()); private set
+    var friendsLoading by mutableStateOf(false); private set
+    var friendsError by mutableStateOf<String?>(null); private set
+    /** The friend whose island is open on the visit page, and the island once loaded. */
+    var visiting by mutableStateOf<com.islandsurvival.app.domain.Friend?>(null); private set
+    var visitIsland by mutableStateOf<com.islandsurvival.app.domain.VisitedIsland?>(null); private set
+    var visitError by mutableStateOf<String?>(null); private set
+    /** The building picked from the bag to place on the friend's island (co-building). */
+    var visitBuilding by mutableStateOf<BuildingType?>(null)
+    private var friendsBusy = false
+
+    private fun friendError(e: Throwable): String =
+        com.islandsurvival.app.domain.FriendErrors.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: (e.message ?: "error"))
+
+    /** Runs one friends call with the loading flag and a readable error. */
+    private fun friendTask(block: suspend () -> Unit) {
+        if (friendsBusy) return
+        friendsBusy = true
+        friendsLoading = true
+        viewModelScope.launch {
+            try {
+                block()
+                friendsError = null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                friendsError = friendError(e)
+                message = friendsError
+            } finally {
+                friendsBusy = false
+                friendsLoading = false
+            }
+        }
+    }
+
+    fun loadFriends() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        friendTask { friends = cloud.listFriends() }
+    }
+
+    fun addFriend(username: String) {
+        val name = username.trim()
+        if (name.isEmpty()) return
+        friendTask {
+            message = when (cloud.sendFriendRequest(name)) {
+                "accepted" -> "你們成為好友了"
+                "already" -> "已經是好友，或邀請還在等對方回覆"
+                else -> "已送出好友邀請，等對方接受"
+            }
+            friends = cloud.listFriends()
+        }
+    }
+
+    fun answerFriend(f: com.islandsurvival.app.domain.Friend, accept: Boolean) = friendTask {
+        cloud.respondFriendRequest(f.userId, accept)
+        message = if (accept) "你和 ${f.name} 成為好友了" else "已拒絕邀請"
+        friends = cloud.listFriends()
+    }
+
+    fun removeFriend(f: com.islandsurvival.app.domain.Friend) = friendTask {
+        cloud.removeFriend(f.userId)
+        message = if (f.accepted) "已解除好友" else "已取消邀請"
+        friends = cloud.listFriends()
+    }
+
+    /** Lets [f] build on this island (or stops it). */
+    fun inviteToBuild(f: com.islandsurvival.app.domain.Friend, allow: Boolean) = friendTask {
+        cloud.setBuildInvite(f.userId, allow)
+        message = if (allow) "已邀請 ${f.name} 來你的島一起建造" else "已取消 ${f.name} 的建造權限"
+        friends = cloud.listFriends()
+    }
+
+    /** Coins ([item] null) or items for [f]: taken from you first, put back if sending fails. */
+    fun sendGift(f: com.islandsurvival.app.domain.Friend, item: com.islandsurvival.app.domain.ShopItem?, amount: Int) = friendTask {
+        val now = System.currentTimeMillis()
+        if (!repo.takeForGift(item, amount, now)) {
+            message = if (item == null) "金幣不夠" else "背包裡的${item.label}不夠"
+            return@friendTask
+        }
+        try {
+            cloud.sendGift(f.userId, item, amount)
+        } catch (e: Exception) {
+            repo.refundGift(item, amount, now)
+            throw e
+        }
+        Sounds.play(Sfx.COIN)
+        message = "已送給 ${f.name}：" + (if (item == null) "金幣 $amount" else "${item.label} ×$amount")
+    }
+
+    fun visitFriend(f: com.islandsurvival.app.domain.Friend) {
+        visiting = f
+        visitIsland = null
+        visitError = null
+        visitBuilding = null
+        route = Route.Visit
+        viewModelScope.launch {
+            runCatching { cloud.visitIsland(f.userId) }
+                .onSuccess { visitIsland = it }
+                .onFailure { visitError = friendError(it) }
+        }
+    }
+
+    /** Tests: opens the visit page on an island given directly (no server). */
+    @androidx.annotation.VisibleForTesting
+    internal fun openVisitForTest(f: com.islandsurvival.app.domain.Friend, island: com.islandsurvival.app.domain.VisitedIsland) {
+        visiting = f
+        visitIsland = island
+        visitError = null
+        visitBuilding = null
+        route = Route.Visit
+    }
+
+    /** Leaves the visit: back to the friends page, or ([home]) to your own island. */
+    fun closeVisit(home: Boolean = false) {
+        visiting = null
+        visitIsland = null
+        visitBuilding = null
+        route = Route.Tabs
+        if (home) selectTab(Tab.ISLAND)
+    }
+
+    /** Co-building: puts the picked building from your bag on the friend's island. */
+    fun buildOnFriendIsland(x: Int, y: Int) {
+        val f = visiting ?: return
+        val island = visitIsland ?: return
+        val type = visitBuilding ?: run { message = "先從下面選一個背包裡的建築"; return }
+        if (!island.canBuild) return
+        val tile = island.tiles.firstOrNull { it.x == x && it.y == y }
+        if (tile == null || tile.damaged) { message = "只能蓋在對方的空地上"; return }
+        if (com.islandsurvival.app.domain.IslandRules.occupied(x, y, island.buildings, null, type)) { message = "這格已經有建築"; return }
+        friendTask {
+            if (!repo.takeBuildingForFriend(type)) { message = "背包裡沒有${type.label}了"; return@friendTask }
+            try {
+                cloud.contributeBuilding(f.userId, type, x, y)
+            } catch (e: Exception) {
+                repo.returnBuildingToBag(type)
+                throw e
+            }
+            // Shown right away; the friend's app puts it on their island next time it opens.
+            visitIsland = island.copy(buildings = island.buildings + com.islandsurvival.app.domain.PlacedBuilding(-System.nanoTime(), type, x, y))
+            Sounds.play(Sfx.PLACE)
+            message = "已幫 ${f.name} 蓋了${type.label}，對方下次打開 App 就會看到"
+            if ((inventory.value[type] ?: 0) <= 0) visitBuilding = null
+        }
+    }
+
+    /** Gifts and friends' buildings waiting on the server: taken in when the app comes up. */
+    private fun collectFromFriends() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val gifts = runCatching { cloud.claimGifts() }.getOrDefault(emptyList())
+            val got = gifts.filter { repo.receiveGift(it, now) }
+            val built = runCatching { cloud.claimContributions() }.getOrDefault(emptyList())
+            var placed = 0
+            var bagged = 0
+            built.forEach {
+                when (repo.applyContribution(it, now)) {
+                    com.islandsurvival.app.data.GameRepository.ContributionResult.PLACED -> placed++
+                    com.islandsurvival.app.data.GameRepository.ContributionResult.TO_BAG -> bagged++
+                    else -> Unit
+                }
+            }
+            val lines = buildList {
+                if (got.isNotEmpty()) add("收到 ${got.map { it.from }.distinct().joinToString("、")} 的禮物：" + got.joinToString("、") { g -> g.item?.let { "${it.label} ×${g.amount}" } ?: "金幣 ${g.coins}" })
+                if (placed + bagged > 0) add("${built.map { it.from }.distinct().joinToString("、")} 幫你蓋了 ${placed + bagged} 棟建築" + (if (bagged > 0) "（$bagged 棟原位置被佔用，放進背包）" else ""))
+            }
+            if (lines.isNotEmpty()) {
+                Sounds.play(Sfx.ITEM)
+                message = lines.joinToString("\n")
+                refresh()
+            }
+        }
+    }
 
     /** The account's 身份組 (DEFAULT when not signed in). */
     var role by mutableStateOf(com.islandsurvival.app.domain.Role.from(cloudStore.role)); private set

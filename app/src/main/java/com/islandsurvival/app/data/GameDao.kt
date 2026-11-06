@@ -121,6 +121,9 @@ interface GameDao {
     @Query("SELECT idempotencyKey FROM ledger WHERE idempotencyKey LIKE :prefix || '%'")
     suspend fun ledgerKeysWithPrefix(prefix: String): List<String>
 
+    @Query("DELETE FROM ledger WHERE idempotencyKey LIKE :prefix || '%'")
+    suspend fun deleteLedgerWithPrefix(prefix: String)
+
     @Query("SELECT COUNT(*) FROM ledger WHERE (reason LIKE 'BUY_%' OR reason LIKE 'PLACE_%') AND createdAtMs >= :fromMs AND createdAtMs < :toMs")
     suspend fun placedBetween(fromMs: Long, toMs: Long): Int
 

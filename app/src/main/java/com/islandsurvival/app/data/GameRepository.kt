@@ -1053,15 +1053,38 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /**
-     * Admins' unlimited pass: 豪華版 on, the month's points filled to the last tier, and every
-     * tier on both tracks claimed. Returns what was claimed now (empty when already done).
+     * 0.47.3 filled admins' pass to tier 50 and claimed everything; that was a misunderstanding
+     * (admins get 豪華版, not the rewards). This takes it back once: the filled points and the
+     * month's claims go, so the pass shows real progress again, and the permanent max HP and
+     * hunger cap those claims gave are removed. XP, items and coins stay. Returns true if it ran.
      */
-    suspend fun adminFillPass(month: YearMonth, nowMs: Long): List<PassGift> {
-        markRolePass(month, nowMs)
-        val full = MonthlyPass.TIERS * MonthlyPass.POINTS_PER_TIER
-        val missing = full - passPoints(month)
-        if (missing > 0) addPassPoints(missing, month, "admin:$nowMs", nowMs)
-        return claimAllPass(month, nowMs)
+    suspend fun undoAdminFill(): Boolean = db.withTransaction {
+        val months = dao.ledgerKeysWithPrefix("pass-pt:")
+            .filter { ":admin:" in it }
+            .mapNotNull { it.split(':').getOrNull(1) }
+            .distinct()
+        if (months.isEmpty()) return@withTransaction false
+        var maxHp = 0
+        var hungerCap = 0
+        for (m in months) {
+            val month = runCatching { YearMonth.parse(m) }.getOrNull() ?: continue
+            passClaimed(month, false).forEach { t ->
+                MonthlyPass.free(t, month).let { maxHp += it.maxHp; hungerCap += it.hungerCap }
+            }
+            passClaimed(month, true).forEach { t ->
+                MonthlyPass.premium(t, month).let { maxHp += it.maxHp; hungerCap += it.hungerCap }
+            }
+            dao.deleteLedgerWithPrefix("pass-pt:$m:admin:")
+            dao.deleteLedgerWithPrefix("pass-free:$m:")
+            dao.deleteLedgerWithPrefix("pass-plus:$m:")
+        }
+        val p = dao.player()!!.toDomain()
+        val np = p.copy(
+            maxHpBonus = (p.maxHpBonus - maxHp).coerceAtLeast(0),
+            hungerCapBonus = (p.hungerCapBonus - hungerCap).coerceAtLeast(0),
+        )
+        dao.updatePlayer(np.copy(hp = np.hp.coerceAtMost(np.maxHp())).toEntity())
+        true
     }
 
     /** Admins' "unlimited" resources: coins, diamonds, flags and every bag item topped up. */

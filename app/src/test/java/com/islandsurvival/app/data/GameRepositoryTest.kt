@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -777,18 +778,33 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `admins get every tier of the month's pass without claiming`() = runBlocking {
+    fun `the admin auto-fill of 0473 is taken back once, leaving real progress`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
-        val gifts = repo.adminFillPass(month, t0.wallMs)
-        val tiers = com.islandsurvival.app.domain.MonthlyPass.TIERS
-        assertEquals(2 * tiers, gifts.size) // free and 豪華 for every tier
-        assertTrue(repo.passPremium(month))
-        assertEquals(tiers, com.islandsurvival.app.domain.MonthlyPass.tier(repo.passPoints(month)))
-        assertEquals((1..tiers).toSet(), repo.passClaimed(month, false))
-        assertEquals((1..tiers).toSet(), repo.passClaimed(month, true))
-        assertTrue(repo.adminFillPass(month, t0.wallMs + 1).isEmpty()) // nothing twice
-        assertEquals(tiers * com.islandsurvival.app.domain.MonthlyPass.POINTS_PER_TIER, repo.passPoints(month))
-        // A new month fills again.
-        assertEquals(2 * tiers, repo.adminFillPass(month.plusMonths(1), t0.wallMs + 2).size)
+        val dao = db.dao()
+        // Real progress: 250 points from quests, tiers 1 and 2 claimed on the free track.
+        dao.insertLedger(LedgerEntity(currency = "PASS", delta = 250, reason = "TEST", sessionId = null,
+            idempotencyKey = "pass-pt:$month:quest:test", createdAtMs = t0.wallMs))
+        repo.claimPassTier(month, 1, false, t0.wallMs)
+        repo.claimPassTier(month, 2, false, t0.wallMs)
+        // What 0.47.3 did on top: points to tier 50 and every tier claimed.
+        dao.insertLedger(LedgerEntity(currency = "PASS", delta = 4_750, reason = "PASS_POINTS", sessionId = null,
+            idempotencyKey = "pass-pt:$month:admin:1", createdAtMs = t0.wallMs))
+        repo.markRolePass(month, t0.wallMs)
+        repo.claimAllPass(month, t0.wallMs)
+        val filled = repo.player.first()
+        assertTrue(filled.maxHpBonus > 0 && filled.hungerCapBonus > 0)
+
+        assertTrue(repo.undoAdminFill())
+        assertEquals(250, repo.passPoints(month)) // the quests' points stay
+        assertTrue(repo.passClaimed(month, false).isEmpty())
+        assertTrue(repo.passClaimed(month, true).isEmpty())
+        assertTrue(repo.passPremium(month)) // 豪華版 stays on
+        val after = repo.player.first()
+        assertEquals(0, after.maxHpBonus)
+        assertEquals(0, after.hungerCapBonus)
+        assertTrue(after.hp <= after.maxHp())
+        assertFalse(repo.undoAdminFill()) // only once
+        // Tier 2 can be claimed again from the real points.
+        assertNotNull(repo.claimPassTier(month, 2, true, t0.wallMs))
     }
 }

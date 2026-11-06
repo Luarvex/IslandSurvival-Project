@@ -304,7 +304,8 @@ private fun Toast(vm: GameViewModel) {
         }
     }
     val reduced = com.islandsurvival.app.ui.LocalReducedMotion.current
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = Spacing.sm), contentAlignment = Alignment.TopCenter) {
+    // Just below the screen titles, so the title of the page stays readable.
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 64.dp), contentAlignment = Alignment.TopCenter) {
         SnackbarHost(host, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("toast")) { data ->
             // Drops in from above the screen's top edge.
             val drop = remember(data) { androidx.compose.animation.core.Animatable(if (reduced) 0f else 1f) }

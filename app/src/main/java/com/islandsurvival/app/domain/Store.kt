@@ -82,7 +82,7 @@ enum class ShopItem(
             ItemKind.BUFF -> buff?.description.orEmpty()
             ItemKind.FULL -> "一段時間內不會飢餓"
             ItemKind.ELIXIR -> "回復 HP，也消除飢餓"
-            ItemKind.VACATION -> "今天休假：不用做每日任務，連續天數也不會中斷（今天不算進連續）"
+            ItemKind.VACATION -> "今天不做任務，連續天數也不中斷"
         }
 
     val isBuffItem: Boolean get() = kind == ItemKind.BUFF || kind == ItemKind.FULL

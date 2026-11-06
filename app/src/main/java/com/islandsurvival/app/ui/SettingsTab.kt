@@ -476,7 +476,7 @@ private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int
             "晚間提醒".takeIf { vm.eveningReminder },
         ).let { if (it.isEmpty()) "都已關閉" else it.joinToString("、") + "開啟中" } to false
         SettingsSection.APPEARANCE -> (if (vm.soundOn) "音效開" else "音效關") + "・配色" to false
-        SettingsSection.DATA -> "匯出、匯入、清除資料" to false
+        SettingsSection.DATA -> "清除這支手機的資料" to false
         SettingsSection.ABOUT -> when (val u = vm.update) {
             is UpdateState.Available -> "有新版本 ${u.release.version}，點這裡更新" to true
             is UpdateState.Ready -> "${u.release.version} 已下載，點這裡安裝" to true

@@ -6,7 +6,7 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.49.1`（versionCode 75）。上架準備見 `docs/play/README.md`。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.50.0`（versionCode 76）。上架準備見 `docs/play/README.md`。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | 0.47.1 為圓形單色設定圖示修正版，由 CI 建置、測試及發布 pre-release。前版 GitHub Releases 已發到 [v0.47.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0；v0.46.0 也沒有單獨發布（CI 偶發失敗後，使用者要求和好友功能一起發），內容併入 v0.47.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
 | 測試 | 2026-11-06 在 0.47.0 實測：269 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過）；`assembleRelease` 另外單獨跑，成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
@@ -43,7 +43,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 - SDK 安裝約 1～2 分鐘，完整測試加 release 建置約 3～5 分鐘。
 - 只跑部分測試：加 `--tests '*TabletScreensTest*'` 這類參數。
-- 截圖會輸出到 `SCREENSHOT_DIR`。README 用的手機截圖縮成 360 px 寬，平板橫放截圖縮成 720 px 寬，放進 `docs/screenshots/`。
+- 截圖會輸出到 `SCREENSHOT_DIR`。CI 每次也會把截圖上傳成 `screenshots` artifact（Actions → 該次執行 → Artifacts），可以直接看現在的畫面。README 用的手機截圖縮成 360 px 寬，平板橫放截圖縮成 720 px 寬，放進 `docs/screenshots/`。
 - 建置日誌裡會出現一段 ASM 的 `java.lang.NegativeArraySizeException`（`Frame.merge`），不影響結果，結束碼仍是 0，可以忽略。
 - GitHub CI 不需要這些設定，它直接連 Maven Central。
 

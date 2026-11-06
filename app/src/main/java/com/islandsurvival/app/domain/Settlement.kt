@@ -266,7 +266,7 @@ object Settlement {
             xp += LevelScale.xp(if (completed) FocusRewards.boosted(r.xp, minutes) else r.xp, levelBefore)
             coins += LevelScale.coins(if (completed) FocusRewards.boosted(r.coins, minutes) else r.coins, levelBefore)
             if (r.farOver) {
-                notes += "今天已經專注很久了，獎勵會變少。好好休息，明天再來收成！"
+                notes += "今天專注很久了，獎勵變少，明天再來！"
             } else if (r.overGoal) {
                 notes += "超過今日目標的時間，金幣會變少"
             }
@@ -315,7 +315,7 @@ object Settlement {
 
             FocusStatus.UNVERIFIED -> {
                 focusTime(effectiveMinutes)
-                notes += "專注期間裝置重開機，時間無法完整驗證：只發基本獎勵，不影響 HP"
+                notes += "專注中手機重開機，只發基本獎勵，不影響 HP"
             }
 
             FocusStatus.ABANDONED -> {
@@ -406,7 +406,7 @@ object Settlement {
         }
 
         if (!monitoringAvailable) {
-            notes += "未開啟「使用情況存取」或未設定黑名單，本次沒有監測，不會扣 HP"
+            notes += "這場沒有監測封印 App，不會扣 HP"
         } else if (session.clockChanged && violations.isNotEmpty()) {
             notes += "專注期間系統時間被更改，違規紀錄僅供參考，不扣 HP"
         }

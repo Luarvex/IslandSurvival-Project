@@ -533,8 +533,8 @@ private fun DiamondsSection(vm: GameViewModel) {
                     BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 32.dp)
                     Spacer(Modifier.width(Spacing.md))
                     Text(
-                        (com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let { "$it：所有付費商品都打折（第一次 75 折、第二次 8 折）。" } ?: "") +
-                            "免費鑽石：每週一完成專注挖礦坑，就有機會挖到。",
+                        (com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let { "$it，全部付費商品適用。" } ?: "") +
+                            "每週一專注挖礦也能拿鑽石。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )

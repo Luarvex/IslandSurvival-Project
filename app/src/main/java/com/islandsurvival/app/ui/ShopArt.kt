@@ -42,7 +42,7 @@ object ShopArt {
         1 -> rows(base, listOf(2, 1), 0.46f)
         2 -> rows(base, listOf(3, 2, 1), 0.37f)
         3 -> rows(base, listOf(4, 3, 2, 1), 0.3f)
-        4 -> listOf(ArtPart(Badge.CHEST, 0.08f, 0.16f, 0.84f)) + rows(base, listOf(3, 2), 0.3f, bottom = 0.44f)
+        4 -> listOf(ArtPart(Badge.CHEST, 0.08f, 0.16f, 0.84f)) + rows(base, listOf(3, 2), 0.3f, bottom = 0.46f)
         // The biggest: a chest behind, overflowing into a heap in front, and sparkles.
         else -> listOf(ArtPart(Badge.CHEST, 0.17f, 0.06f, 0.66f)) + rows(base, listOf(5, 4, 3), 0.25f) +
             listOf(ArtPart(Badge.STAR, 0.0f, 0.0f, 0.24f), ArtPart(Badge.STAR, 0.8f, 0.04f, 0.2f))
@@ -61,8 +61,9 @@ object ShopArt {
      * Upper rows are drawn first so the front of the pile covers them.
      */
     private fun rows(base: Badge, counts: List<Int>, c: Float, bottom: Float = 0.97f): List<ArtPart> {
-        val step = c * 0.78f
         return counts.mapIndexed { r, k ->
+            // Overlap a little more when a wide row would not fit the picture.
+            val step = if (k > 1) minOf(c * 0.78f, (1f - c) / (k - 1)) else 0f
             val width = c + (k - 1) * step
             val x0 = (1f - width) / 2f
             val y = bottom - c - r * c * 0.5f

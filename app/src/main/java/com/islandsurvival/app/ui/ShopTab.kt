@@ -777,12 +777,15 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                 Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     BadgeIcon(Badge.CROWN, contentDescription = null, size = 56.dp)
                     Text("島主月卡", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(
-                        "NT\$${vm.priceOf(Subscription.PRICE_TWD)} / 30 天" +
-                            (com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let { "（$it，原價 NT\$${Subscription.PRICE_TWD}）" } ?: ""),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PriceText(Subscription.PRICE_TWD, vm.paidBefore, big = true)
+                            Text(" / 30 天", style = MaterialTheme.typography.titleMedium)
+                        }
+                        com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let {
+                            Text(it, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                     if (active) {
                         Text("會員有效至 ${formatDate(p.subscriptionUntilMs)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
@@ -811,7 +814,11 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                     OutlinedButton(
                         onClick = vm::buyPassPremium,
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("shop-buy-pass"),
-                    ) { Text("單買本月豪華通行證　NT\$${vm.priceOf(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD)}") }
+                    ) {
+                        Text("單買本月豪華通行證")
+                        Spacer(Modifier.width(Spacing.sm))
+                        PriceText(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD, vm.paidBefore)
+                    }
                 }
             }
         }
@@ -830,7 +837,7 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
 
 /** A price after the first-purchase discount, with the full price struck through when discounted. */
 @Composable
-private fun PriceText(base: Int, paidBefore: Int, big: Boolean = false) {
+fun PriceText(base: Int, paidBefore: Int, big: Boolean = false) {
     val price = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (price != base) {

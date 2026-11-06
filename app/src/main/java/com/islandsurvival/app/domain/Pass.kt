@@ -47,7 +47,8 @@ data class PassGift(
 object MonthlyPass {
     const val TIERS = 50
     const val POINTS_PER_TIER = 100
-    const val PREMIUM_PRICE_TWD = 200
+    /** NT$250 (0.50.1; was 200). First-purchase discounts apply. */
+    const val PREMIUM_PRICE_TWD = 250
     const val PREMIUM_PRODUCT = "pass_premium"
 
     /** Focus earns points too: 3 for every 5 minutes focused today, at most 200 a day. */

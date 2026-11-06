@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -285,7 +286,10 @@ private fun TabRail(vm: GameViewModel) {
     }
 }
 
-/** Short messages as a Material 3 snackbar above the navigation bar. */
+/**
+ * Short messages as a Material 3 snackbar at the top of the screen, sliding down, so it never
+ * covers the build sheet or the tab bar at the bottom.
+ */
 @Composable
 private fun Toast(vm: GameViewModel) {
     val host = remember { SnackbarHostState() }
@@ -298,10 +302,21 @@ private fun Toast(vm: GameViewModel) {
             if (vm.message == msg) vm.message = null
         }
     }
-    // Above the bottom bar on a phone; a tablet's rail leaves the bottom free.
-    val bottom = if (isWideWindow()) Spacing.lg else 80.dp
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
-        SnackbarHost(host, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    val reduced = com.islandsurvival.app.ui.LocalReducedMotion.current
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = Spacing.sm), contentAlignment = Alignment.TopCenter) {
+        SnackbarHost(host, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("toast")) { data ->
+            // Drops in from above the screen's top edge.
+            val drop = remember(data) { androidx.compose.animation.core.Animatable(if (reduced) 0f else 1f) }
+            LaunchedEffect(data) {
+                drop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 400f))
+            }
+            androidx.compose.material3.Snackbar(
+                data,
+                modifier = Modifier.graphicsLayer {
+                    translationY = -drop.value * (size.height + 48.dp.toPx())
+                },
+            )
+        }
     }
 }
 

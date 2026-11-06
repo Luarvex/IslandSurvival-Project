@@ -190,6 +190,11 @@ fun IsoIslandView(
         0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "t",
     )
     // A slow clock for clouds, mist and birds drifting across the sky.
+    // The sea's own slow clock: everything on it turns a whole number of times per loop, so the
+    // restart is invisible and the water just keeps flowing.
+    val seaState = rememberInfiniteTransition(label = "sea").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(SEA_LOOP_MS, easing = LinearEasing), RepeatMode.Restart), label = "s",
+    )
     val driftState = rememberInfiniteTransition(label = "drift").animateFloat(
         0f, 1f, infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart), label = "d",
     )
@@ -327,9 +332,10 @@ fun IsoIslandView(
         val drift = if (animate) driftState.value else 0.3f
         val walkT = if (animate) walkState.value else 0.2f
         val fireP = if (fire != null && animate) fireProgress.value else 1f
+        val sea = if (animate) seaState.value else 0.3f
         val scale = camera.scale
         val pan = camera.pan
-        drawSea(t, phase)
+        drawSea(sea, phase)
         if (scale == 0f) return@Canvas
         // The part of the world on screen, with room for buildings standing above their tile.
         val view = androidx.compose.ui.geometry.Rect(
@@ -492,19 +498,53 @@ private fun seaColors(phase: DayPhase): List<Color> = when (phase) {
     DayPhase.LATE_NIGHT -> listOf(Color(0xFF040A1C), Color(0xFF0A1633), Color(0xFF0F2244))
 }
 
-private fun DrawScope.drawSea(t: Float, phase: DayPhase = DayPhase.DAY) {
+/** One loop of the sea clock; every motion on the water repeats a whole number of times in it. */
+private const val SEA_LOOP_MS = 60_000
+
+/**
+ * The sea, flowing: soft swells rolling across, and foam streaks drifting with the current and
+ * bobbing on them. [s] is the sea clock (0..1 over [SEA_LOOP_MS]); each motion turns a whole
+ * number of times per loop, so it never jumps when the clock starts over.
+ */
+private fun DrawScope.drawSea(s: Float, phase: DayPhase = DayPhase.DAY) {
     drawRect(Brush.verticalGradient(seaColors(phase)))
     val foamAlpha = when (phase) {
         DayPhase.NIGHT -> 0.2f
         DayPhase.LATE_NIGHT -> 0.12f
         else -> 0.35f
     }
-    val px = size.width / 96f
+    val w = size.width
+    val h = size.height
+    val px = w / 96f
+    val tau = (2 * Math.PI).toFloat()
+    // Swells: faint wavy lines rolling sideways, each band at its own pace.
+    val swell = Path()
+    for (j in 0 until 7) {
+        val y0 = h * (j + 0.5f) / 7f
+        val laps = 3 + j % 3 // whole turns per loop
+        val dir = if (j % 2 == 0) 1f else -1f
+        val wave = w / (1.6f + (j % 3) * 0.4f)
+        val amp = px * (0.8f + (j % 2) * 0.5f)
+        swell.reset()
+        var x = 0f
+        while (x <= w + px * 4) {
+            val y = y0 + amp * kotlin.math.sin(tau * (x / wave + dir * s * laps))
+            if (x == 0f) swell.moveTo(x, y) else swell.lineTo(x, y)
+            x += px * 4
+        }
+        drawPath(swell, IsoColors.foam, alpha = foamAlpha * 0.35f, style = Stroke(width = px * 0.5f))
+    }
+    // Foam: streaks carried by the current (one or two laps a loop), riding the swell.
+    val period = w + px * 20
     for (i in 0 until 26) {
-        val period = size.width + px * 20
-        val x = ((i * 53 % 97) / 97f * size.width + t * px * 18 * (if (i % 2 == 0) 1 else -1) + period) % period - px * 10
-        val y = (i * 37 % 89) / 89f * size.height
-        drawRect(IsoColors.foam, Offset(x, y), Size(px * 5, px * 0.8f), alpha = foamAlpha)
+        val laps = 1 + i % 2
+        val dir = if (i % 2 == 0) 1f else -1f
+        val start = (i * 53 % 97) / 97f * period
+        val x = ((start + dir * s * laps * period) % period + period) % period - px * 10
+        val y0 = (i * 37 % 89) / 89f * h
+        val bob = px * 0.9f * kotlin.math.sin(tau * (s * (4 + i % 3) + i * 0.17f))
+        val shimmer = 0.75f + 0.25f * kotlin.math.sin(tau * (s * (5 + i % 4) + i * 0.31f))
+        drawRect(IsoColors.foam, Offset(x, y0 + bob), Size(px * 5, px * 0.8f), alpha = foamAlpha * shimmer)
     }
 }
 

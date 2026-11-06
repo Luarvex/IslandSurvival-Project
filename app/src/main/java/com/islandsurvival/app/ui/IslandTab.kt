@@ -276,8 +276,10 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // Bottom: mode buttons, or the build / expand panel
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        // Bottom: mode buttons, or the build / expand panel. They share one spot (a Box, not a
+        // Column), so the toolbar fading back in doesn't sit on top of the sheet sliding away
+        // and then drop down once it has gone.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             AnimatedVisibility(
                 visible = !vm.buildMode && !vm.expandMode && vm.fertilizing == null,
                 enter = if (reduced) EnterTransition.None else fadeIn(),

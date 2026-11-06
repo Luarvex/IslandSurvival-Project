@@ -9,6 +9,7 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.48.0 | 上架準備（清單見 `docs/play/README.md`）：刪除帳號（設定 → 帳號，輸入「刪除」確認；`docs/supabase/account_delete.sql` 的 `delete_account()` 刪 auth.users，資料一併 cascade）；回報問題（`platform/CrashLog.kt` 在 `IslandApp` 裝未捕捉例外處理，手機上留最近 3 筆；設定 → 關於 → 回報問題，附版本、機型與最近閃退，用玩家選的 App 傳出）；隱私權政策連結（`gradle.properties` `privacyPolicyUrl`）；推薦碼（`domain/Referral.kt`、`docs/supabase/referral.sql`：自訂 4～16 字推薦碼，只在註冊時填一次邀請碼〔伺服器限 1 小時內〕，有效推薦＝對方雲端存檔 Lv5、同一手機雜湊〔`platform/DeviceHash.kt`，ANDROID_ID 的 SHA-256〕對同一推薦碼只算一次、推薦人用過的手機不算；滿 2 人 100 鑽石、之後每人 75、最多 20 人；伺服器記錄已發數量，App 啟動時自動領取，帳本 `referral:<累計>`）；商店版 buildType `store`：`PAYMENTS`／`ADS`／`DEV_TOOLS` 皆 false（不顯示儲值、月卡分頁、付費禮包、豪華通行證購買、會員限定篩選、看廣告，測試工具打不開），上傳金鑰從 `keystore.properties` 或 CI secrets 讀取，CI 每次建 `bundleStore` AAB；移除 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，電池步驟改開系統的最佳化清單 |
 | App 0.47.5 | 建造面板：工具列（放置／移動／移除／修復／開拓）獨佔一整行，金幣（開拓時是開拓旗）移到下一行提示文字的右邊；原本餘額放在工具列右側，窄螢幕上把「開拓」擠出畫面，看起來像開拓功能不見了 |
 | App 0.47.4 | 撤回 0.47.3（誤解需求：Admin 應該只是自動擁有豪華版，獎勵仍要累積點數領取）。`adminFillPass()` 移除；`GameRepository.undoAdminFill()` 在載入時執行一次：找出帳本裡 `pass-pt:<月>:admin:*` 的月份，刪掉那些補上的點數和該月兩條線的領取紀錄（`pass-free`／`pass-plus`），並扣回那些領取給的永久最大 HP 和飢餓上限；經驗值、等級、道具、金幣保留。之後再執行不會有作用 |
 | App 0.47.3 | Admin 的通行證：每次載入今日資料時 `GameRepository.adminFillPass()` 打開豪華版、把當月點數補到 50 階（帳本 `pass-pt:<月>:admin:<時間>`），並自動領取兩條線全部 50 階；有領到東西時顯示一次提示，不播升級動畫，領完再補滿資源。每月 1 號新的一季同樣自動補滿 |

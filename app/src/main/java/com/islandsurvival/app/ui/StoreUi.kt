@@ -293,6 +293,7 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
 
 @Composable
 fun AdCard(vm: GameViewModel) {
+    if (!vm.ads) return
     val member = vm.subscribed()
     AppCard {
         SectionTitle("看廣告領獎勵")

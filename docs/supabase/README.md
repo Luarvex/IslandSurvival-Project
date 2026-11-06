@@ -157,6 +157,13 @@ select p.username, u.email, p.role from public.profiles p join auth.users u on u
 
 所有資料表都開了 Row Level Security，只能讀到自己相關的資料，也不能直接寫入，只能透過上面的函式。這份 SQL 在 PostgreSQL 16 上實測過：加好友（含雙方同時邀請）、非好友參觀被擋、送禮上限、每份禮只領一次、沒被邀請不能共建、解除好友時清掉建造邀請、直接寫入資料表被拒。
 
-## 7. 之後要做的事
+## 7. 刪除帳號與推薦碼（0.48.0 起）
+
+SQL Editor 依序執行（都可以重複跑）：
+
+- [`account_delete.sql`](account_delete.sql)：`delete_account()`，登入的玩家刪除自己的帳號；雲端存檔、好友、安全提問、推薦紀錄都會一起刪掉（外鍵 on delete cascade）。已在 PostgreSQL 16 實測：只刪自己、沒登入不能呼叫。
+- [`referral.sql`](referral.sql)：推薦碼。每個帳號自訂推薦碼；新帳號只在註冊時（伺服器限註冊後 1 小時內）填一次邀請碼。推薦人在有效推薦滿 2 人時得 100 鑽石，之後每人 75，最多算 20 人。**有效**＝對方的雲端存檔到 Lv5；同一支手機（App 送來的手機識別碼雜湊）對同一個推薦碼只算一次；推薦人自己用過的手機不算。已在 PostgreSQL 16 實測上述每一條。
+
+## 8. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

@@ -95,8 +95,10 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val level = Progression.levelFor(p.xp)
     Column(modifier.fillMaxSize()) {
         ShopHeader(p, level, vm.subscribed())
-        PrimaryTabRow(selectedTabIndex = vm.shopSection.ordinal, modifier = Modifier.testTag("shop-sections")) {
-            ShopSection.entries.forEach { s ->
+        val sections = vm.shopSections
+        if (vm.shopSection !in sections) vm.shopSection = ShopSection.BUILDINGS
+        PrimaryTabRow(selectedTabIndex = sections.indexOf(vm.shopSection).coerceAtLeast(0), modifier = Modifier.testTag("shop-sections")) {
+            sections.forEach { s ->
                 M3Tab(
                     selected = vm.shopSection == s,
                     onClick = { vm.shopSection = s },
@@ -169,7 +171,7 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            items(BuildingFilter.ALL, key = { it.label }) { f ->
+            items(vm.buildingFilters, key = { it.label }) { f ->
                 FilterChip(
                     selected = filter == f,
                     onClick = { vm.buildingFilter = f },

@@ -1087,6 +1087,19 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
+    /** 推薦碼 diamonds, once per claim ([key] is the server's handed-out total after it). */
+    suspend fun grantReferralDiamonds(amount: Int, key: Int, nowMs: Long): Boolean = db.withTransaction {
+        if (amount <= 0) return@withTransaction false
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "DIAMONDS", delta = amount, reason = "REFERRAL", sessionId = null,
+                idempotencyKey = "referral:$key", createdAtMs = nowMs),
+        )
+        if (id == -1L) return@withTransaction false
+        val p = dao.player()!!.toDomain()
+        dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
+        true
+    }
+
     /** Admins' "unlimited" resources: coins, diamonds, flags and every bag item topped up. */
     suspend fun adminTopUp() = db.withTransaction {
         val p = dao.player()!!.toDomain()

@@ -94,10 +94,9 @@ object BlockerSetup {
                 add(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg")))
                 add(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
             }
-            BlockerStep.BATTERY -> listOf(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$pkg")),
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-            )
+            // The battery-optimization list (the direct per-app prompt needs a permission Google
+            // Play restricts, so the player picks the app in this list instead).
+            BlockerStep.BATTERY -> listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             BlockerStep.BACKGROUND -> backgroundPages(pkg)
         } + appInfoIntent(context)
         for (intent in tries) {

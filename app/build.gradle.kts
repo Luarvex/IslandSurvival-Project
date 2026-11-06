@@ -13,10 +13,15 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 72
-        versionName = "0.47.5"
+        versionCode = 73
+        versionName = "0.48.0"
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
+        // Test builds: the simulated payment page, the simulated ad and the test tools.
+        // The Play build (store) turns all three off until real billing is in.
+        buildConfigField("boolean", "PAYMENTS", "true")
+        buildConfigField("boolean", "ADS", "true")
+        buildConfigField("boolean", "DEV_TOOLS", "true")
         buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")
 
         // Supabase project and Google sign-in client (gradle.properties; empty = cloud off).
@@ -24,11 +29,34 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"${prop("supabaseUrl")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${prop("supabaseAnonKey")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${prop("googleWebClientId")}\"")
+        // The public privacy-policy page Google Play asks for (gradle.properties privacyPolicyUrl).
+        buildConfigField("String", "PRIVACY_URL", "\"${prop("privacyPolicyUrl")}\"")
     }
 
     // Test builds (debug and release) share one key committed to the repo, so every new test
     // APK installs over the previous one and keeps the player's island. NOT for Play Store use.
+    // Play upload key: never in the repo. Read from keystore.properties (git-ignored, at the
+    // project root) or, on CI, from UPLOAD_* environment variables. Without it the store build
+    // is unsigned. See docs/play/README.md.
+    val upload = java.util.Properties().apply {
+        val f = rootProject.file("keystore.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+        System.getenv("UPLOAD_STORE_FILE")?.let { setProperty("storeFile", it) }
+        System.getenv("UPLOAD_STORE_PASSWORD")?.let { setProperty("storePassword", it) }
+        System.getenv("UPLOAD_KEY_ALIAS")?.let { setProperty("keyAlias", it) }
+        System.getenv("UPLOAD_KEY_PASSWORD")?.let { setProperty("keyPassword", it) }
+    }
+    val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { !upload.getProperty(it).isNullOrBlank() }
+
     signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = rootProject.file(upload.getProperty("storeFile"))
+                storePassword = upload.getProperty("storePassword")
+                keyAlias = upload.getProperty("keyAlias")
+                keyPassword = upload.getProperty("keyPassword")
+            }
+        }
         create("test") {
             storeFile = file("signing/test.keystore")
             storePassword = "islandrebirth-test"
@@ -45,13 +73,17 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("test")
         }
-        // For a future store upload: no in-app updater, and src/store/AndroidManifest.xml removes
-        // the network and install permissions, so the app is fully offline again. Unsigned here.
+        // The Google Play build (./gradlew bundleStore → AAB): no in-app updater (and
+        // src/store/AndroidManifest.xml drops the install permission), no simulated payments,
+        // ads or test tools. Signed with the upload key when one is configured.
         create("store") {
             initWith(getByName("release"))
-            signingConfig = null
+            signingConfig = if (hasUploadKey) signingConfigs.getByName("upload") else null
             matchingFallbacks += "release"
             buildConfigField("boolean", "IN_APP_UPDATE", "false")
+            buildConfigField("boolean", "PAYMENTS", "false")
+            buildConfigField("boolean", "ADS", "false")
+            buildConfigField("boolean", "DEV_TOOLS", "false")
         }
     }
     compileOptions {

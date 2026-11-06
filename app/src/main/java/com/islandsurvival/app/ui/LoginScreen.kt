@@ -71,6 +71,7 @@ fun LoginScreen(vm: GameViewModel) {
     var question by rememberSaveable { mutableStateOf<String?>(null) }
     var answer by rememberSaveable { mutableStateOf("") }
     var forgot by rememberSaveable { mutableStateOf(false) }
+    var invite by rememberSaveable { mutableStateOf("") }
     val busy = vm.cloudBusy
 
     Box(
@@ -189,9 +190,20 @@ fun LoginScreen(vm: GameViewModel) {
                             modifier = Modifier.fillMaxWidth().testTag("login-answer"),
                         )
                     }
+                    if (registering) {
+                        OutlinedTextField(
+                            value = invite,
+                            onValueChange = { invite = it.take(16) },
+                            singleLine = true,
+                            label = { Text("邀請碼（選填）") },
+                            supportingText = { Text("朋友給你的推薦碼；只有註冊時能填") },
+                            colors = fieldColors(),
+                            modifier = Modifier.fillMaxWidth().testTag("login-invite"),
+                        )
+                    }
                     Button(
                         onClick = {
-                            if (registering) vm.signUpWithPassword(username, displayName, password, confirm, question, answer)
+                            if (registering) vm.signUpWithPassword(username, displayName, password, confirm, question, answer, invite)
                             else vm.signInWithPassword(username, password)
                         },
                         enabled = !busy && username.isNotBlank() && password.isNotEmpty(),

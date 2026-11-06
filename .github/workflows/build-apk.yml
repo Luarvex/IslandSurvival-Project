@@ -44,6 +44,30 @@ jobs:
           name: island-survival-apk
           path: dist/
 
+      # The Google Play bundle. Signed only when the upload key is set up as repository secrets
+      # (UPLOAD_KEYSTORE_BASE64, UPLOAD_STORE_PASSWORD, UPLOAD_KEY_ALIAS, UPLOAD_KEY_PASSWORD);
+      # otherwise it is built unsigned, which still proves the store build compiles.
+      - name: Build Google Play bundle
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ]; then
+            echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            export UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks"
+          fi
+          ./gradlew --no-daemon bundleStore
+          mkdir -p play
+          cp app/build/outputs/bundle/store/app-store.aab "play/island-survival-${{ steps.version.outputs.version }}.aab"
+
+      - name: Upload Google Play bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: island-survival-play-aab
+          path: play/
+
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 

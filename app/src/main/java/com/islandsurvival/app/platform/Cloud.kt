@@ -166,6 +166,41 @@ class CloudClient(private val store: CloudStore) {
         keepSession(JSONObject(call("POST", "/auth/v1/token?grant_type=id_token", body.toString(), auth = false)), "google")
     }
 
+    // ---- 推薦碼 -------------------------------------------------------------------------
+
+    // [device] is a hash of this phone (DeviceHash), so a code can't be farmed from one phone.
+    suspend fun setReferralCode(code: String, device: String) {
+        rpc("set_referral_code", JSONObject().put("p_code", code).put("p_device", device), auth = true)
+    }
+
+    suspend fun redeemReferral(code: String, device: String) {
+        rpc("redeem_referral", JSONObject().put("p_code", code).put("p_device", device), auth = true)
+    }
+
+    suspend fun referralStatus(device: String): com.islandsurvival.app.domain.ReferralStatus? {
+        val text = rpc("referral_status", JSONObject().put("p_device", device), auth = true).trim()
+        if (text.isEmpty() || text == "null") return null
+        val j = JSONObject(text)
+        return com.islandsurvival.app.domain.ReferralStatus(
+            code = j.optString("code").takeIf { it.isNotBlank() && it != "null" },
+            count = j.optInt("count"),
+            qualified = j.optInt("qualified"),
+            earned = j.optInt("earned"),
+            claimed = j.optInt("claimed"),
+            redeemed = j.optBoolean("redeemed"),
+        )
+    }
+
+    /** Diamonds earned and not yet handed out (the server marks them handed out). */
+    suspend fun claimReferralRewards(device: String): Int =
+        rpc("claim_referral_rewards", JSONObject().put("p_device", device), auth = true).trim().toIntOrNull() ?: 0
+
+    /** Deletes the signed-in account and everything stored with it on the server, then signs out here. */
+    suspend fun deleteAccount() {
+        rpc("delete_account", JSONObject(), auth = true)
+        store.clear()
+    }
+
     suspend fun signOut() {
         runCatching { call("POST", "/auth/v1/logout", "{}", auth = true) }
         store.clear()

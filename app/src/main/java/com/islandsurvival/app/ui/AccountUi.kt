@@ -2,6 +2,7 @@ package com.islandsurvival.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +42,7 @@ fun AccountCard(vm: GameViewModel) {
     val context = LocalContext.current
     var changing by remember { mutableStateOf(false) }
     var recovery by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     AppCard(Modifier.testTag("account-settings")) {
         SectionTitle("帳號與雲端存檔") {
             if (vm.cloudBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -101,16 +103,58 @@ fun AccountCard(vm: GameViewModel) {
                     HelpText("忘記密碼時，可以在登入頁用安全提問重設。帳號註冊後不能更改。")
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                TextButton(
-                    onClick = vm::signOut,
-                    enabled = !vm.cloudBusy,
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("sign-out"),
-                ) { Text("登出") }
+                ReferralSection(vm)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = vm::signOut,
+                        enabled = !vm.cloudBusy,
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("sign-out"),
+                    ) { Text("登出") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { deleting = true },
+                        enabled = !vm.cloudBusy,
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("delete-account"),
+                    ) { Text("刪除帳號", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     }
     if (changing) ChangePasswordDialog(vm) { changing = false }
     if (recovery) RecoveryDialog(vm) { recovery = false }
+    if (deleting) DeleteAccountDialog(vm) { deleting = false }
+}
+
+/** 刪除帳號: explains what goes, then asks to type 刪除 before the button works. */
+@Composable
+private fun DeleteAccountDialog(vm: GameViewModel, onClose: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("刪除帳號？") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text("帳號和雲端上的資料會永久刪除，無法復原：雲端存檔、好友、禮物、安全提問。")
+                HelpText("這支手機上的島嶼不會刪除，可以繼續離線玩；要清掉請到 設定 → 存檔。")
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it.take(4) },
+                    singleLine = true,
+                    label = { Text("輸入「刪除」確認") },
+                    modifier = Modifier.fillMaxWidth().testTag("delete-account-confirm-text"),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { vm.deleteAccount(onClose) },
+                enabled = typed.trim() == "刪除" && !vm.cloudBusy,
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("delete-account-confirm"),
+            ) { Text("永久刪除", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") } },
+    )
 }
 
 private val syncTime = SimpleDateFormat("M/d HH:mm", Locale.TAIWAN)

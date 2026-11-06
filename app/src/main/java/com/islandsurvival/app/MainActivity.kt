@@ -85,6 +85,7 @@ import com.islandsurvival.app.ui.TodayTab
 class IslandApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.islandsurvival.app.platform.CrashLog.install(this)
         FocusNotifications.createChannel(this)
         com.islandsurvival.app.platform.Reminders.createChannel(this)
         Sounds.init(this)

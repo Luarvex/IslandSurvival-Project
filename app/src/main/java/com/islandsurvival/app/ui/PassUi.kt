@@ -87,7 +87,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
                     modifier = Modifier.testTag("pass-premium-on"),
                 )
             }
-        } else {
+        } else if (vm.payments) {
             Button(
                 onClick = vm::buyPassPremium,
                 shapes = ButtonDefaults.shapes(),
@@ -174,7 +174,7 @@ private fun PassTierCard(vm: GameViewModel, pass: PassUi, tier: Int) {
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 TrackRewards("豪華", MonthlyPass.premium(tier, pass.month))
-                TrackAction(reached, tier in pass.premiumClaimed, owned = pass.premium, tag = "pass-plus-$tier") { vm.claimPassTier(tier, true) }
+                TrackAction(reached, tier in pass.premiumClaimed, owned = pass.premium, tag = "pass-plus-$tier", payments = vm.payments) { vm.claimPassTier(tier, true) }
             }
         }
     }
@@ -187,13 +187,13 @@ private fun ColumnScope.TrackRewards(label: String, gift: PassGift) {
 }
 
 @Composable
-private fun TrackAction(reached: Boolean, claimed: Boolean, owned: Boolean, tag: String, onClaim: () -> Unit) {
+private fun TrackAction(reached: Boolean, claimed: Boolean, owned: Boolean, tag: String, payments: Boolean = true, onClaim: () -> Unit) {
     when {
         claimed -> Text("已領取", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         !owned -> Row(verticalAlignment = Alignment.CenterVertically) {
             GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.sm, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(Spacing.xs))
-            Text("開通豪華版", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (payments) "開通豪華版" else "豪華版", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         reached -> TextButton(onClick = onClaim, modifier = Modifier.heightIn(min = TouchTarget).testTag(tag)) { Text("領取") }
         else -> Unit

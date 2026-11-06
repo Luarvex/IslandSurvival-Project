@@ -479,7 +479,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** How sealing works on this phone (method, skin, what is still missing). */
     var blockerPlan by mutableStateOf(BlockerPlanner.plan(DeviceInfo.rom, BlockerGrants())); private set
     /** Test tools are shown (seven taps on the version line); the 1-minute session needs them on. */
-    var devTools by mutableStateOf(dev.toolsVisible); private set
+    var devTools by mutableStateOf(dev.toolsVisible && com.islandsurvival.app.BuildConfig.DEV_TOOLS); private set
+
+    /** Real-money purchases are offered (test builds: the simulated payment page). */
+    val payments: Boolean get() = com.islandsurvival.app.BuildConfig.PAYMENTS
+
+    /** The rewarded ad is offered (test builds only, simulated). */
+    val ads: Boolean get() = com.islandsurvival.app.BuildConfig.ADS
+
+    /** Shop tabs: 儲值 and 月卡 only where purchases are offered. */
+    val shopSections: List<ShopSection>
+        get() = ShopSection.entries.filter { payments || (it != ShopSection.DIAMONDS && it != ShopSection.MEMBERSHIP) }
+
+    /** Building filters: 會員限定 only where the membership can be bought. */
+    val buildingFilters: List<BuildingFilter>
+        get() = BuildingFilter.ALL.filter { payments || it != BuildingFilter.Member }
     var shortSessions by mutableStateOf(dev.toolsVisible && dev.shortSessions); private set
     var hungerReminder by mutableStateOf(uiPrefs.hungerReminder); private set
     private var versionTaps = 0
@@ -630,7 +644,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private val billing: BillingGateway = MockBilling
 
-    fun openDiamondShop() = openShop(ShopSection.DIAMONDS)
+    fun openDiamondShop() = openShop(if (payments) ShopSection.DIAMONDS else ShopSection.BUILDINGS)
 
     fun openShop(section: ShopSection = ShopSection.BUILDINGS) {
         buildMode = false
@@ -726,6 +740,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the simulated payment page for [p]. */
     fun requestPurchase(p: Purchase) {
+        if (!payments) {
+            message = "這個版本還沒有開放購買"
+            return
+        }
         pendingPurchase = p
         checkoutResult = null
         route = Route.Checkout
@@ -1051,7 +1069,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Seven taps on the version line show the test tools. */
     fun tapVersion() {
-        if (devTools) return
+        if (devTools || !com.islandsurvival.app.BuildConfig.DEV_TOOLS) return
         versionTaps++
         if (versionTaps >= 7) {
             versionTaps = 0
@@ -1354,6 +1372,41 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Admins' announcements, newest first (the last ones read, so they show offline too). */
     var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
 
+    /** 推薦碼: your code and how it has done (null until read, or when signed out). */
+    var referral by mutableStateOf<com.islandsurvival.app.domain.ReferralStatus?>(null); private set
+
+    /** Reads the referral status and hands out any diamonds it has earned. */
+    private suspend fun refreshReferral() {
+        if (!cloudStore.signedIn) {
+            referral = null
+            return
+        }
+        runCatching {
+            val device = com.islandsurvival.app.platform.DeviceHash.of(getApplication())
+            val claimed = cloud.claimReferralRewards(device)
+            val status = cloud.referralStatus(device)
+            referral = status
+            if (claimed > 0 && status != null && repo.grantReferralDiamonds(claimed, status.claimed, System.currentTimeMillis())) {
+                Sounds.play(Sfx.COIN)
+                message = "推薦獎勵：鑽石 +$claimed"
+            }
+        }
+    }
+
+    fun setReferralCode(raw: String, done: () -> Unit) {
+        val code = com.islandsurvival.app.domain.ReferralRules.cleanCode(raw)
+        if (code == null) {
+            message = "推薦碼要是 ${com.islandsurvival.app.domain.ReferralRules.CODE_HINT}"
+            return
+        }
+        cloudTask {
+            cloud.setReferralCode(code, com.islandsurvival.app.platform.DeviceHash.of(getApplication()))
+            message = "推薦碼已設定：$code"
+            refreshReferral()
+            done()
+        }
+    }
+
     /** Reads the role and the announcements from the server; offline keeps the saved ones. */
     fun refreshRoleAndNews() = viewModelScope.launch {
         if (!cloudConfigured) return@launch
@@ -1361,6 +1414,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             cloudStore.announcements = it
             announcements = com.islandsurvival.app.platform.CloudClient.parseAnnouncements(it)
         }
+        refreshReferral()
         if (cloudStore.signedIn) {
             runCatching { cloud.fetchRole() }.onSuccess {
                 cloudStore.role = it
@@ -1426,7 +1480,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun signUpWithPassword(rawUsername: String, displayName: String, password: String, confirm: String, question: String?, answer: String) {
+    fun signUpWithPassword(rawUsername: String, displayName: String, password: String, confirm: String, question: String?, answer: String, inviteCode: String = "") {
         val rules = com.islandsurvival.app.domain.AccountRules
         rules.signUpProblem(rawUsername, displayName, password, confirm, question, answer)?.let {
             message = it
@@ -1436,6 +1490,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cloudTask {
             val recoverySaved = cloud.signUp(username, password, displayName, question!!, answer)
             message = if (recoverySaved) "註冊完成，已登入 $username" else "註冊完成，已登入 $username；安全提問沒存到，請到 設定 → 帳號 重新設定"
+            if (inviteCode.isNotBlank()) {
+                runCatching { cloud.redeemReferral(inviteCode.trim(), com.islandsurvival.app.platform.DeviceHash.of(getApplication())) }
+                    .onFailure { e -> message = "註冊完成，但邀請碼沒有生效：" + com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
+            }
             afterSignIn()
             leaveLoginPage()
         }
@@ -1537,10 +1595,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         leaveLoginPage()
     }
 
+    /** 刪除帳號: the account and its cloud data go; the island stays on this phone. */
+    fun deleteAccount(done: () -> Unit) = cloudTask {
+        cloud.deleteAccount()
+        cloudConflict = null
+        role = com.islandsurvival.app.domain.Role.DEFAULT
+        message = "帳號已刪除，雲端資料已清除；這支手機上的島嶼還在"
+        done()
+    }
+
     fun signOut() = cloudTask {
         cloud.signOut()
         cloudConflict = null
         role = com.islandsurvival.app.domain.Role.DEFAULT
+        referral = null
         message = "已登出，島嶼還留在這支手機上"
     }
 

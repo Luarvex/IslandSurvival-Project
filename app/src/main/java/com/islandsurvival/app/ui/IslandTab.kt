@@ -467,7 +467,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
                 ) { Text("去商店買建築") }
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    items(BuildingFilter.ALL.filter { it != BuildingFilter.Category(BuildingCategory.COLLECTIBLE) }, key = { "f-${it.label}" }) { f ->
+                    items(vm.buildingFilters.filter { it != BuildingFilter.Category(BuildingCategory.COLLECTIBLE) }, key = { "f-${it.label}" }) { f ->
                         FilterChip(
                             selected = filter == f,
                             onClick = { vm.paletteFilter = f },

@@ -63,6 +63,7 @@ object AccountRules {
 
     /** What to tell the player for an error from Supabase (its error code or message). */
     fun message(error: String?): String {
+        ReferralRules.message(error)?.let { return it }
         val e = error.orEmpty().lowercase()
         return when {
             "invalid_credentials" in e || "invalid login credentials" in e -> "帳號或密碼不對"

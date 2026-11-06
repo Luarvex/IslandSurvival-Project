@@ -6,7 +6,7 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.51.0`（versionCode 78）。上架準備見 `docs/play/README.md`。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.52.0`（versionCode 79）。上架準備見 `docs/play/README.md`。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | 0.47.1 為圓形單色設定圖示修正版，由 CI 建置、測試及發布 pre-release。前版 GitHub Releases 已發到 [v0.47.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0；v0.46.0 也沒有單獨發布（CI 偶發失敗後，使用者要求和好友功能一起發），內容併入 v0.47.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
 | 測試 | 2026-11-06 在 0.51.0 本機實測：272 個單元／Room／Robolectric 測試全過（這個 repo 的雲端環境 `fyi100630-game` 開了 dl.google.com、maven.google.com 和 Maven Central 的 Google 鏡像，照第 2 節就能在容器裡建置）。以前： 2026-11-06 在 0.47.0 實測：269 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過）；`assembleRelease` 另外單獨跑，成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
@@ -146,9 +146,9 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 主題 | 說明 |
 | --- | --- |
 | 伺服器 | `docs/supabase/friends.sql`（說明在 `docs/supabase/README.md` 第 6 節）。**要使用者自己在 Supabase SQL Editor 執行**，session 碰不到他們的資料庫。所有寫入都走 security definer 函式，資料表只開放讀自己的資料。在本機 PostgreSQL 16（`/usr/lib/postgresql/16/bin`）用假的 `auth.uid()` 跑過情境測試；postgres 使用者進不了 scratchpad，暫時資料庫放在 `/var/lib/postgresql/<名稱>`，測完要停掉並刪除。 |
-| App | `domain/Friends.kt`（資料、送禮上限、錯誤訊息）、`platform/Cloud.kt` 的 Friends 區塊（RPC 和解析）、`GameRepository` 的 Friends 區塊（`takeForGift`／`refundGift`／`receiveGift`／`takeBuildingForFriend`／`applyContribution`，收禮和共建都用 server id 當帳本鍵，只會處理一次）、`ui/FriendsUi.kt`（好友頁、送禮視窗、參觀頁）、`Route.Visit`。 |
-| 流程 | 送禮與共建都是**先扣本機、伺服器失敗再退回**。收禮與好友蓋的建築在 `onResume` 的 `collectFromFriends()` 領取。參觀看的是對方最近一次雲端存檔（離開 App 時最多每 5 分鐘自動上傳一次）。 |
-| 限制 | 本機扣款可被竄改（測試版可接受）；要防作弊得把資源搬到伺服器。共建是非同步的：好友蓋的東西要等主人下次開 App 才出現在主人的島上，主人剛好在同一格蓋了東西時會放進背包。 |
+| App | `domain/Friends.kt`（資料、`GiftKind`、`GiftRules`（上限、`drawPack` 隨機禮包）、錯誤訊息）、`platform/Cloud.kt` 的 Friends 區塊（RPC 和解析）、`GameRepository` 的 Friends 區塊（`takeForGift`／`refundGift`／`receiveGift`／`recordGiftPurchase`／`giftedPassMonth`／`applyContribution`，收禮用 server id 當帳本鍵，只會處理一次）、`ui/FriendsUi.kt`（好友頁、參觀頁）、`ui/GiftUi.kt`（送禮頁，`Route.Gift`）、`Route.Visit`。 |
+| 流程 | 免費禮物（金幣、鑽石、隨機禮包）**先扣本機、伺服器失敗再退回**，每人每天 1 次由伺服器檢查。付費禮物（月卡、豪華通行證）走結帳頁 `Purchase.Gift`，付款後用付款 token 送出，失敗的存在 `UiPrefs.pendingGifts` 之後重送（伺服器以 token 去重）。收禮在 `onResume` 的 `collectFromFriends()` 領取。參觀看的是對方最近一次雲端存檔（離開 App 時最多每 5 分鐘自動上傳一次），只能看不能蓋（0.52.0 起）。 |
+| 限制 | 本機扣款可被竄改（測試版可接受）；要防作弊得把資源搬到伺服器。付費禮物目前是模擬付款，伺服器沒有驗證收據：正式收費前要在伺服器驗證 Google Play 購買。 |
 | 測試 | `FriendsParsingTest`（伺服器 JSON）、`GameRepositoryTest` 的兩個好友測試、`FriendsFlowTest`（未登入只顯示登入卡片；參觀頁用 `openVisitForTest` 直接餵島嶼資料）。真的連 Supabase 的部分要使用者執行 SQL 後在真機驗。 |
 
 ### 4.5 App 內更新（0.33.0，`platform/Updater.kt`、`ui/UpdateCard.kt`）
@@ -192,7 +192,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 劇情 | 量太少，要每幾級就有一段（0.46.0：每 5 級一章） |
 | 建造面板 | 太擋，要滑來滑去才能放（0.46.0：精簡＋可收合） |
 | 設定頁 | 要 M3 Expressive（0.46.0：首頁分組） |
-| 好友 | 參觀島嶼、送物資、邀請一起建造（0.47.0）；0.46.0 不單獨發，和 0.47.0 一起發 |
+| 好友 | 參觀島嶼、送物資（0.47.0）；0.52.0 送禮改版（免費每天 1 次、付費不限），拿掉共建 |
 | 道具頁 | 需要優化（0.47.0：固定行數、千分位、對齊） |
 | App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版；每次打開 App 都要檢查（0.33.1） |
 

@@ -29,19 +29,29 @@ create table if not exists public.build_invites (
   primary key (owner, guest)
 );
 
--- gifts: coins or an item, claimed by the recipient's app (which then adds them to the save).
+-- gifts, claimed by the recipient's app (which then adds them to the save):
+--   free, one a day per sender: coins, diamonds, or a pack (5 random things from the sender's bag)
+--   paid, no daily limit:       membership (島主月卡 30 天) or pass (豪華通行證), with the purchase token
+-- ('item' is the old one-item gift; kept so earlier rows still read.)
 create table if not exists public.gifts (
   id         bigint generated always as identity primary key,
   sender     uuid not null references auth.users (id) on delete cascade,
   recipient  uuid not null references auth.users (id) on delete cascade,
-  kind       text not null check (kind in ('coins', 'item')),
+  kind       text not null,
   item       text check (item is null or item ~ '^[A-Z0-9_]{1,40}$'),
   amount     int  not null check (amount between 1 and 1000),
   created_at timestamptz not null default now(),
   claimed_at timestamptz
 );
+-- 0.52.0: more kinds, the pack's contents and the purchase token (safe to run again).
+alter table public.gifts add column if not exists items jsonb;
+alter table public.gifts add column if not exists token text;
+alter table public.gifts drop constraint if exists gifts_kind_check;
+alter table public.gifts add constraint gifts_kind_check
+  check (kind in ('coins', 'diamonds', 'pack', 'membership', 'pass', 'item'));
 create index if not exists gifts_recipient on public.gifts (recipient) where claimed_at is null;
 create index if not exists gifts_sender_day on public.gifts (sender, created_at);
+create unique index if not exists gifts_token on public.gifts (token) where token is not null;
 
 -- build_contributions: a building a guest placed on the owner's island; the owner's app
 -- applies it (or puts it in the bag when the tile is taken) and marks it applied.
@@ -209,36 +219,76 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------------------
--- Gifts: up to 10 a day per sender, coins up to 1,000 or an item up to 10 at a time
+-- Gifts: one free gift a day per sender (Taiwan date): coins ≤ 1,000, diamonds ≤ 100, or a
+-- pack of exactly 5 things. Paid gifts (membership, pass) have no limit; each purchase token
+-- can be sent once.
 -- ---------------------------------------------------------------------------------------
-create or replace function public.send_gift(p_to uuid, p_kind text, p_item text, p_amount int)
+drop function if exists public.send_gift(uuid, text, text, int);
+create or replace function public.send_gift(p_to uuid, p_kind text, p_amount int, p_items jsonb, p_token text)
 returns bigint language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
   new_id bigint;
+  total int;
+  today date := (now() at time zone 'Asia/Taipei')::date;
 begin
   if me is null then raise exception 'not_signed_in'; end if;
   if not public.are_friends(me, p_to) then raise exception 'not_friends'; end if;
-  if p_kind = 'coins' then
-    if p_amount not between 1 and 1000 then raise exception 'bad_amount'; end if;
-    p_item := null;
-  elsif p_kind = 'item' then
-    if p_item is null or p_amount not between 1 and 10 then raise exception 'bad_amount'; end if;
+  if p_kind in ('coins', 'diamonds', 'pack') then
+    if p_kind = 'coins' and p_amount not between 1 and 1000 then raise exception 'bad_amount'; end if;
+    if p_kind = 'diamonds' and p_amount not between 1 and 100 then raise exception 'bad_amount'; end if;
+    if p_kind = 'pack' then
+      if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 5 then
+        raise exception 'bad_amount';
+      end if;
+      if exists (
+        select 1 from jsonb_array_elements(p_items) e
+         where coalesce(e->>'item', '') !~ '^[A-Z0-9_]{1,40}$'
+            or jsonb_typeof(e->'n') <> 'number' or (e->>'n')::int not between 1 and 5
+      ) then raise exception 'bad_amount'; end if;
+      select sum((e->>'n')::int) into total from jsonb_array_elements(p_items) e;
+      if total <> 5 then raise exception 'bad_amount'; end if;
+      p_amount := 5;
+    else
+      p_items := null;
+    end if;
+    p_token := null;
+    -- One free gift a day; the lock keeps two at once from both getting through.
+    perform pg_advisory_xact_lock(hashtext('gift:' || me::text));
+    if exists (
+      select 1 from public.gifts
+       where sender = me and kind in ('coins', 'diamonds', 'pack', 'item')
+         and (created_at at time zone 'Asia/Taipei')::date = today
+    ) then raise exception 'gift_limit'; end if;
+  elsif p_kind in ('membership', 'pass') then
+    if p_token is null or length(p_token) not between 1 and 200 then raise exception 'bad_amount'; end if;
+    if exists (select 1 from public.gifts where token = p_token) then raise exception 'gift_sent'; end if;
+    p_amount := 1;
+    p_items := null;
   else
     raise exception 'bad_kind';
   end if;
-  if (select count(*) from public.gifts where sender = me and created_at > now() - interval '1 day') >= 10 then
-    raise exception 'gift_limit';
-  end if;
-  insert into public.gifts (sender, recipient, kind, item, amount) values (me, p_to, p_kind, p_item, p_amount)
+  insert into public.gifts (sender, recipient, kind, amount, items, token)
+  values (me, p_to, p_kind, p_amount, p_items, p_token)
   returning id into new_id;
   return new_id;
 end;
 $$;
 
+-- Whether the caller's free gift for today is still unsent (paid gifts don't count).
+create or replace function public.free_gift_left()
+returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (
+    select 1 from public.gifts
+     where sender = auth.uid() and kind in ('coins', 'diamonds', 'pack', 'item')
+       and (created_at at time zone 'Asia/Taipei')::date = (now() at time zone 'Asia/Taipei')::date
+  );
+$$;
+
 -- The caller's unclaimed gifts, marked claimed in the same step (so each is paid once).
+drop function if exists public.claim_gifts();
 create or replace function public.claim_gifts()
-returns table (id bigint, sender_name text, kind text, item text, amount int)
+returns table (id bigint, sender_name text, kind text, item text, amount int, items jsonb)
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid();
 begin
@@ -247,48 +297,20 @@ begin
     with taken as (
       update public.gifts g set claimed_at = now()
        where g.recipient = me and g.claimed_at is null
-      returning g.id, g.sender, g.kind, g.item, g.amount
+      returning g.id, g.sender, g.kind, g.item, g.amount, g.items
     )
-    select t.id, public.player_name(t.sender), t.kind, t.item, t.amount from taken t order by t.id;
+    select t.id, public.player_name(t.sender), t.kind, t.item, t.amount, t.items from taken t order by t.id;
 end;
 $$;
 
 -- ---------------------------------------------------------------------------------------
--- Building together
+-- Building together: closed in 0.52.0 (friends can only look at each other's islands).
+-- New invites and buildings are no longer taken; buildings placed before still reach their
+-- owner through claim_contributions().
 -- ---------------------------------------------------------------------------------------
-create or replace function public.set_build_invite(p_friend uuid, p_allow boolean)
-returns void language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid();
-begin
-  if me is null then raise exception 'not_signed_in'; end if;
-  if p_allow then
-    if not public.are_friends(me, p_friend) then raise exception 'not_friends'; end if;
-    insert into public.build_invites (owner, guest) values (me, p_friend) on conflict do nothing;
-  else
-    delete from public.build_invites where owner = me and guest = p_friend;
-  end if;
-end;
-$$;
-
--- A guest places one of their own buildings on the owner's island (up to 100 waiting).
-create or replace function public.contribute_building(p_owner uuid, p_building text, p_x int, p_y int)
-returns bigint language plpgsql security definer set search_path = public as $$
-declare
-  me uuid := auth.uid();
-  new_id bigint;
-begin
-  if me is null then raise exception 'not_signed_in'; end if;
-  if not exists (select 1 from public.build_invites where owner = p_owner and guest = me) then
-    raise exception 'not_invited';
-  end if;
-  if (select count(*) from public.build_contributions where owner = p_owner and applied_at is null) >= 100 then
-    raise exception 'too_many_waiting';
-  end if;
-  insert into public.build_contributions (owner, builder, building, x, y) values (p_owner, me, p_building, p_x, p_y)
-  returning id into new_id;
-  return new_id;
-end;
-$$;
+drop function if exists public.set_build_invite(uuid, boolean);
+drop function if exists public.contribute_building(uuid, text, int, int);
+delete from public.build_invites;
 
 -- What friends built on the caller's island since last time, marked applied in the same step.
 create or replace function public.claim_contributions()
@@ -312,8 +334,7 @@ grant execute on function public.respond_friend_request(uuid, boolean)  to authe
 grant execute on function public.remove_friend(uuid)                    to authenticated;
 grant execute on function public.list_friends()                         to authenticated;
 grant execute on function public.visit_island(uuid)                     to authenticated;
-grant execute on function public.send_gift(uuid, text, text, int)       to authenticated;
+grant execute on function public.send_gift(uuid, text, int, jsonb, text) to authenticated;
+grant execute on function public.free_gift_left()                       to authenticated;
 grant execute on function public.claim_gifts()                          to authenticated;
-grant execute on function public.set_build_invite(uuid, boolean)        to authenticated;
-grant execute on function public.contribute_building(uuid, text, int, int) to authenticated;
 grant execute on function public.claim_contributions()                  to authenticated;

@@ -323,6 +323,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getStringSet("story_seen", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("story_seen", v).apply()
 
+    /** Paid gifts bought but not yet on the server ("friendId|KIND|token"); sent again until they go through. */
+    var pendingGifts: Set<String>
+        get() = prefs.getStringSet("pending_gifts", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("pending_gifts", v).apply()
+
     /** The tag picked for the next focus session ([com.islandsurvival.app.domain.FocusTag] name); "" = none. */
     var focusTag: String
         get() = prefs.getString("focus_tag", "") ?: ""

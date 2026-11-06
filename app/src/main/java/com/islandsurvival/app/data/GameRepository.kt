@@ -30,6 +30,7 @@ import com.islandsurvival.app.domain.HungerRules
 import com.islandsurvival.app.domain.HpRules
 import com.islandsurvival.app.domain.Contribution
 import com.islandsurvival.app.domain.FriendGift
+import com.islandsurvival.app.domain.GiftKind
 import com.islandsurvival.app.domain.Wildfire
 import com.islandsurvival.app.domain.BuildingCategory
 import com.islandsurvival.app.domain.BuffType
@@ -452,47 +453,93 @@ class GameRepository(private val db: GameDatabase) {
      * Takes a gift's worth from the player before it is sent: [amount] coins, or [amount] of
      * [item] from the bag. False (and nothing taken) when there isn't enough.
      */
-    suspend fun takeForGift(item: ShopItem?, amount: Int, nowMs: Long): Boolean = db.withTransaction {
+    suspend fun takeForGift(g: FriendGift, nowMs: Long): Boolean = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction false
-        if (item == null) {
-            if (p.coins < amount) return@withTransaction false
-            dao.insertLedger(LedgerEntity(currency = "COINS", delta = -amount, reason = "GIFT_OUT", sessionId = null, idempotencyKey = "giftout:${UUID.randomUUID()}", createdAtMs = nowMs))
-            dao.updatePlayer(p.copy(coins = p.coins - amount).toEntity())
-        } else {
-            if (itemCount(item) < amount) return@withTransaction false
-            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = -amount, reason = "GIFT_OUT_${item.name}", sessionId = null, idempotencyKey = "giftout:${UUID.randomUUID()}", createdAtMs = nowMs))
-            addItem(item, -amount)
+        fun out(currency: String, delta: Int, reason: String) =
+            LedgerEntity(currency = currency, delta = -delta, reason = reason, sessionId = null, idempotencyKey = "giftout:${UUID.randomUUID()}", createdAtMs = nowMs)
+        when (g.kind) {
+            GiftKind.COINS -> {
+                if (g.amount <= 0 || p.coins < g.amount) return@withTransaction false
+                dao.insertLedger(out("COINS", g.amount, "GIFT_OUT"))
+                dao.updatePlayer(p.copy(coins = p.coins - g.amount).toEntity())
+            }
+            GiftKind.DIAMONDS -> {
+                if (g.amount <= 0 || p.diamonds < g.amount) return@withTransaction false
+                dao.insertLedger(out("DIAMONDS", g.amount, "GIFT_OUT"))
+                dao.updatePlayer(p.copy(diamonds = p.diamonds - g.amount).toEntity())
+            }
+            GiftKind.PACK -> {
+                if (g.items.isEmpty() || g.items.any { (item, n) -> n <= 0 || itemCount(item) < n }) return@withTransaction false
+                g.items.forEach { (item, n) ->
+                    dao.insertLedger(out("ITEM", n, "GIFT_OUT_${item.name}"))
+                    addItem(item, -n)
+                }
+            }
+            // Paid gifts are bought, not taken from the save.
+            GiftKind.MEMBERSHIP, GiftKind.PASS -> Unit
         }
         true
     }
 
     /** Puts back what [takeForGift] took when sending the gift failed. */
-    suspend fun refundGift(item: ShopItem?, amount: Int, nowMs: Long) = db.withTransaction {
-        if (item == null) {
-            addCoins(amount, "GIFT_REFUND", "giftrefund:${UUID.randomUUID()}", nowMs)
-        } else {
-            addItem(item, amount)
+    suspend fun refundGift(g: FriendGift, nowMs: Long) = db.withTransaction {
+        when (g.kind) {
+            GiftKind.COINS -> addCoins(g.amount, "GIFT_REFUND", "giftrefund:${UUID.randomUUID()}", nowMs)
+            GiftKind.DIAMONDS -> {
+                dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = g.amount, reason = "GIFT_REFUND", sessionId = null, idempotencyKey = "giftrefund:${UUID.randomUUID()}", createdAtMs = nowMs))
+                val p = dao.player()!!.toDomain()
+                dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
+            }
+            GiftKind.PACK -> g.items.forEach { (item, n) -> addItem(item, n) }
+            GiftKind.MEMBERSHIP, GiftKind.PASS -> Unit
         }
     }
 
-    /** A friend's gift, paid once per gift (its server id is the ledger key). */
+    /** A paid gift was bought: counted like any other purchase (first-purchase discounts). */
+    suspend fun recordGiftPurchase(kind: GiftKind, purchaseToken: String, nowMs: Long): Boolean =
+        dao.insertLedger(
+            LedgerEntity(currency = "GIFT", delta = 0, reason = "GIFT_PAID_${kind.name}", sessionId = null,
+                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
+        ) != -1L
+
+    /**
+     * A friend's gift, paid once per gift (its server id is the ledger key). A gifted pass opens
+     * 豪華版 for this month, or the first month after it that doesn't have it yet.
+     */
     suspend fun receiveGift(g: FriendGift, nowMs: Long): Boolean = db.withTransaction {
-        val item = g.item
-        if (item == null) return@withTransaction addCoins(g.coins, "GIFT_IN", "gift:${g.id}", nowMs)
-        val id = dao.insertLedger(LedgerEntity(currency = "ITEM", delta = g.amount, reason = "GIFT_IN_${item.name}", sessionId = null, idempotencyKey = "gift:${g.id}", createdAtMs = nowMs))
-        if (id == -1L) return@withTransaction false
-        giveItem(item, g.amount)
-        true
+        val key = "gift:${g.id}"
+        when (g.kind) {
+            GiftKind.COINS -> addCoins(g.amount, "GIFT_IN", key, nowMs)
+            GiftKind.DIAMONDS -> {
+                val id = dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = g.amount, reason = "GIFT_IN", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+                if (id == -1L) return@withTransaction false
+                val p = dao.player()!!.toDomain()
+                dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
+                true
+            }
+            GiftKind.PACK -> {
+                val id = dao.insertLedger(LedgerEntity(currency = "ITEM", delta = g.items.sumOf { it.second }, reason = "GIFT_IN_PACK", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+                if (id == -1L) return@withTransaction false
+                g.items.forEach { (item, n) -> giveItem(item, n) }
+                true
+            }
+            // "purchase:gift:<id>": not counted as the player's own purchase.
+            GiftKind.MEMBERSHIP -> subscribe(key, nowMs)
+            GiftKind.PASS -> giftedPassMonth(nowMs).let { month ->
+                dao.insertLedger(
+                    LedgerEntity(currency = "PASS_PREMIUM", delta = 1, reason = "PASS_PREMIUM_$month", sessionId = null,
+                        idempotencyKey = key, createdAtMs = nowMs),
+                ) != -1L
+            }
+        }
     }
 
-    /** Takes one [type] out of the bag, to place it on a friend's island. */
-    suspend fun takeBuildingForFriend(type: BuildingType): Boolean = db.withTransaction {
-        if ((dao.inventory(type.name)?.count ?: 0) <= 0) return@withTransaction false
-        addInventory(type, -1, countAsObtained = false)
-        true
+    /** The month a gifted pass goes to: this one, or the next without 豪華版. */
+    suspend fun giftedPassMonth(nowMs: Long): YearMonth {
+        var month = MonthlyPass.season(java.time.Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate())
+        repeat(24) { if (passPremium(month)) month = month.plusMonths(1) else return month }
+        return month
     }
-
-    suspend fun returnBuildingToBag(type: BuildingType) = db.withTransaction { addInventory(type, 1, countAsObtained = false) }
 
     /** What happened to a friend's building: placed on its tile, or put in the bag. */
     enum class ContributionResult { PLACED, TO_BAG, ALREADY }

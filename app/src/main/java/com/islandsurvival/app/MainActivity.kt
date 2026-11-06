@@ -182,6 +182,7 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
             route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
+            route is Route.Gift -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.GiftScreen(vm) } }
             else -> TabsScaffold(vm)
         }
         StoreDialogs(vm)

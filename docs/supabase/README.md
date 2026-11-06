@@ -145,15 +145,15 @@ select p.username, u.email, p.role from public.profiles p join auth.users u on u
 | 名稱 | 用途 |
 | --- | --- |
 | `friendships` | 好友關係，一對一筆；`pending` 等對方接受，`accepted` 是好友 |
-| `build_invites` | 主人允許哪些好友來自己的島蓋東西 |
-| `gifts` | 送出的禮物（金幣或道具），收禮者的 App 領取後標記已領 |
+| `build_invites` | 舊的共建權限（0.52.0 起不再使用，執行時會清空） |
+| `gifts` | 送出的禮物（金幣、鑽石、隨機禮包、島主月卡、豪華通行證），收禮者的 App 領取後標記已領 |
 | `build_contributions` | 好友蓋在你島上的建築，你的 App 下次開啟時套用並標記 |
 | `send_friend_request(username)` | 用帳號邀請；對方早就邀請過你的話直接成為好友 |
 | `respond_friend_request(from, accept)`、`remove_friend(friend)` | 接受／拒絕、解除好友（建造邀請一起取消） |
 | `list_friends()` | 好友與邀請清單，含等級、島名、雙方的建造權限 |
 | `visit_island(friend)` | 好友最近一次雲端存檔裡的地塊和建築（只有好友能看） |
-| `send_gift(to, kind, item, amount)`、`claim_gifts()` | 送禮（金幣一次 ≤ 1,000、道具一次 ≤ 10、每天 10 次）、領禮（每份只能領一次） |
-| `set_build_invite(friend, allow)`、`contribute_building(owner, building, x, y)`、`claim_contributions()` | 共建：開關權限、蓋建築（主人最多 100 筆待處理）、主人領取 |
+| `send_gift(to, kind, amount, items, token)`、`free_gift_left()`、`claim_gifts()` | 送禮：免費的金幣（≤ 1,000）、鑽石（≤ 100）、隨機禮包（5 樣）每人每天 1 次（台灣日期）；付費的月卡、豪華通行證不限次數，每筆付款只能送一次。領禮：每份只能領一次 |
+| `claim_contributions()` | 0.52.0 起好友只能參觀、不能共建；這支只把以前好友蓋的建築交給主人（`set_build_invite`、`contribute_building` 已移除） |
 
 所有資料表都開了 Row Level Security，只能讀到自己相關的資料，也不能直接寫入，只能透過上面的函式。這份 SQL 在 PostgreSQL 16 上實測過：加好友（含雙方同時邀請）、非好友參觀被擋、送禮上限、每份禮只領一次、沒被邀請不能共建、解除好友時清掉建造邀請、直接寫入資料表被拒。
 

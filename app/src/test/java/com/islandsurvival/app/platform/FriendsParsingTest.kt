@@ -2,6 +2,7 @@ package com.islandsurvival.app.platform
 
 import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.FriendErrors
+import com.islandsurvival.app.domain.GiftKind
 import com.islandsurvival.app.domain.ShopItem
 import com.islandsurvival.app.domain.Terrain
 import org.junit.Assert.assertEquals
@@ -58,15 +59,27 @@ class FriendsParsingTest {
     @Test
     fun `gifts and contributions skip what this version can't use`() {
         val gifts = CloudClient.parseGifts(
-            """[{"id":1,"sender_name":"愛麗絲","kind":"coins","item":null,"amount":500},
+            """[{"id":1,"sender_name":"愛麗絲","kind":"coins","item":null,"amount":500,"items":null},
                 {"id":2,"sender_name":"愛麗絲","kind":"item","item":"POTION_SMALL","amount":3},
-                {"id":3,"sender_name":"愛麗絲","kind":"item","item":"FUTURE_ITEM","amount":1}]""",
+                {"id":3,"sender_name":"愛麗絲","kind":"item","item":"FUTURE_ITEM","amount":1},
+                {"id":4,"sender_name":"愛麗絲","kind":"diamonds","item":null,"amount":30,"items":null},
+                {"id":5,"sender_name":"愛麗絲","kind":"pack","item":null,"amount":5,"items":[{"item":"CAKE","n":3},{"item":"FUTURE_ITEM","n":1},{"item":"BENTO","n":1}]},
+                {"id":6,"sender_name":"愛麗絲","kind":"membership","item":null,"amount":1,"items":null},
+                {"id":7,"sender_name":"愛麗絲","kind":"pass","item":null,"amount":1,"items":null},
+                {"id":8,"sender_name":"愛麗絲","kind":"future_kind","amount":1}]""",
         )
-        assertEquals(2, gifts.size)
-        assertEquals(500, gifts[0].coins)
-        assertNull(gifts[0].item)
-        assertEquals(ShopItem.POTION_SMALL, gifts[1].item)
-        assertEquals(0, gifts[1].coins)
+        assertEquals(listOf(1L, 2L, 4L, 5L, 6L, 7L), gifts.map { it.id })
+        assertEquals(GiftKind.COINS, gifts[0].kind)
+        assertEquals(500, gifts[0].amount)
+        // The old one-item gift reads as a pack of that item.
+        assertEquals(GiftKind.PACK, gifts[1].kind)
+        assertEquals(listOf(ShopItem.POTION_SMALL to 3), gifts[1].items)
+        assertEquals(GiftKind.DIAMONDS, gifts[2].kind)
+        assertEquals(listOf("鑽石 ×30"), gifts[2].lines())
+        // Unknown items in a pack are left out.
+        assertEquals(listOf(ShopItem.CAKE to 3, ShopItem.BENTO to 1), gifts[3].items)
+        assertEquals(GiftKind.MEMBERSHIP, gifts[4].kind)
+        assertEquals(GiftKind.PASS, gifts[5].kind)
         val built = CloudClient.parseContributions(
             """[{"id":7,"builder_name":"愛麗絲","building":"PALM","x":3,"y":3},{"id":8,"building":"NOPE","x":0,"y":0}]""",
         )
@@ -76,9 +89,23 @@ class FriendsParsingTest {
     }
 
     @Test
+    fun `a random pack takes five things from the bag, never more than there are`() {
+        val bag = mapOf(ShopItem.CAKE to 2, ShopItem.BENTO to 1, ShopItem.POTION_SMALL to 10, ShopItem.FLAG_COUPON to 0)
+        repeat(200) { seed ->
+            val pack = com.islandsurvival.app.domain.GiftRules.drawPack(bag, kotlin.random.Random(seed))!!
+            assertEquals(5, pack.sumOf { it.second })
+            pack.forEach { (item, n) -> assertTrue(n <= (bag[item] ?: 0)) }
+            assertEquals(pack.map { it.first }.distinct().size, pack.size)
+        }
+        assertEquals(13, com.islandsurvival.app.domain.GiftRules.packable(bag))
+        assertNull(com.islandsurvival.app.domain.GiftRules.drawPack(mapOf(ShopItem.CAKE to 4)))
+        assertEquals(listOf(ShopItem.CAKE to 5), com.islandsurvival.app.domain.GiftRules.drawPack(mapOf(ShopItem.CAKE to 5)))
+    }
+
+    @Test
     fun `server errors read as plain sentences`() {
         assertEquals("找不到這個帳號", FriendErrors.message("user_not_found"))
-        assertEquals("今天送禮的次數用完了，明天再來", FriendErrors.message("gift_limit"))
+        assertEquals("今天的免費禮物送過了，明天再來", FriendErrors.message("gift_limit"))
         // friends.sql not run yet: PostgREST can't find the function.
         assertTrue(FriendErrors.message("PGRST202").contains("尚未啟用"))
         assertFalse(FriendErrors.message("something_else").isBlank())

@@ -15,6 +15,7 @@ import com.islandsurvival.app.domain.FocusStatus
 import com.islandsurvival.app.domain.PlaceCheck
 import com.islandsurvival.app.domain.ItemCheck
 import com.islandsurvival.app.domain.ShopItem
+import com.islandsurvival.app.domain.GiftKind
 import com.islandsurvival.app.domain.TimeReading
 import com.islandsurvival.app.domain.Violation
 import kotlinx.coroutines.flow.first
@@ -491,23 +492,57 @@ class GameRepositoryTest {
     @Test
     fun `friend gifts are paid once and sending one takes it from you`() = runBlocking {
         val dao = db.dao()
-        dao.updatePlayer(dao.player()!!.copy(coins = 100))
+        dao.updatePlayer(dao.player()!!.copy(coins = 100, diamonds = 20))
+        fun gift(id: Long, kind: GiftKind, amount: Int = 0, items: List<Pair<ShopItem, Int>> = emptyList()) =
+            com.islandsurvival.app.domain.FriendGift(id, "愛麗絲", kind, amount, items)
         // Sending: taken first, refused when there isn't enough, put back on failure.
-        assertFalse(repo.takeForGift(null, 500, t0.wallMs))
-        assertTrue(repo.takeForGift(null, 60, t0.wallMs))
+        assertFalse(repo.takeForGift(gift(0, GiftKind.COINS, 500), t0.wallMs))
+        assertTrue(repo.takeForGift(gift(0, GiftKind.COINS, 60), t0.wallMs))
         assertEquals(40, repo.player.first().coins)
-        repo.refundGift(null, 60, t0.wallMs)
+        repo.refundGift(gift(0, GiftKind.COINS, 60), t0.wallMs)
         assertEquals(100, repo.player.first().coins)
-        assertFalse(repo.takeForGift(com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 1, t0.wallMs)) // none in the bag
+        assertFalse(repo.takeForGift(gift(0, GiftKind.DIAMONDS, 30), t0.wallMs))
+        assertTrue(repo.takeForGift(gift(0, GiftKind.DIAMONDS, 10), t0.wallMs))
+        assertEquals(10, repo.player.first().diamonds)
+        repo.refundGift(gift(0, GiftKind.DIAMONDS, 10), t0.wallMs)
+        assertEquals(20, repo.player.first().diamonds)
+        assertFalse(repo.takeForGift(gift(0, GiftKind.PACK, 1, listOf(ShopItem.POTION_SMALL to 1)), t0.wallMs)) // none in the bag
         // Receiving: each gift once.
-        val coins = com.islandsurvival.app.domain.FriendGift(11, "愛麗絲", 300, null, 300)
+        val coins = gift(11, GiftKind.COINS, 300)
         assertTrue(repo.receiveGift(coins, t0.wallMs))
         assertFalse(repo.receiveGift(coins, t0.wallMs))
         assertEquals(400, repo.player.first().coins)
-        val potion = com.islandsurvival.app.domain.FriendGift(12, "愛麗絲", 0, com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 3)
-        assertTrue(repo.receiveGift(potion, t0.wallMs))
-        assertTrue(repo.takeForGift(com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 3, t0.wallMs))
-        assertFalse(repo.takeForGift(com.islandsurvival.app.domain.ShopItem.POTION_SMALL, 1, t0.wallMs))
+        assertTrue(repo.receiveGift(gift(12, GiftKind.DIAMONDS, 30), t0.wallMs))
+        assertEquals(50, repo.player.first().diamonds)
+        val pack = gift(13, GiftKind.PACK, 5, listOf(ShopItem.POTION_SMALL to 3, ShopItem.CAKE to 2))
+        assertTrue(repo.receiveGift(pack, t0.wallMs))
+        assertFalse(repo.receiveGift(pack, t0.wallMs))
+        // A pack goes out whole, or not at all.
+        assertFalse(repo.takeForGift(gift(0, GiftKind.PACK, 5, listOf(ShopItem.POTION_SMALL to 3, ShopItem.CAKE to 3)), t0.wallMs))
+        assertTrue(repo.takeForGift(gift(0, GiftKind.PACK, 5, listOf(ShopItem.POTION_SMALL to 3, ShopItem.CAKE to 2)), t0.wallMs))
+        assertFalse(repo.takeForGift(gift(0, GiftKind.PACK, 1, listOf(ShopItem.POTION_SMALL to 1)), t0.wallMs))
+    }
+
+    @Test
+    fun `a gifted membership and pass arrive once, and the pass moves to a month without one`() = runBlocking {
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+        val member = com.islandsurvival.app.domain.FriendGift(21, "愛麗絲", GiftKind.MEMBERSHIP, 1)
+        assertTrue(repo.receiveGift(member, t0.wallMs))
+        assertFalse(repo.receiveGift(member, t0.wallMs))
+        assertTrue(repo.player.first().subscribed(t0.wallMs))
+        // A gift isn't the player's own purchase: first-purchase discounts stay.
+        assertEquals(0, repo.paidPurchases())
+        // The membership already gave this month's 豪華版, so a gifted pass goes to next month.
+        assertTrue(repo.passPremium(month))
+        assertFalse(repo.passPremium(month.plusMonths(1)))
+        assertTrue(repo.receiveGift(com.islandsurvival.app.domain.FriendGift(22, "愛麗絲", GiftKind.PASS, 1), t0.wallMs))
+        assertTrue(repo.passPremium(month.plusMonths(1)))
+        assertTrue(repo.receiveGift(com.islandsurvival.app.domain.FriendGift(23, "愛麗絲", GiftKind.PASS, 1), t0.wallMs))
+        assertTrue(repo.passPremium(month.plusMonths(2)))
+        // Buying one for a friend counts as a purchase.
+        assertTrue(repo.recordGiftPurchase(GiftKind.PASS, "tok-gift", t0.wallMs))
+        assertFalse(repo.recordGiftPurchase(GiftKind.PASS, "tok-gift", t0.wallMs))
+        assertEquals(1, repo.paidPurchases())
     }
 
     @Test
@@ -523,11 +558,6 @@ class GameRepositoryTest {
         val c3 = com.islandsurvival.app.domain.Contribution(23, "愛麗絲", BuildingType.BENCH, 400, 400)
         assertEquals(GameRepository.ContributionResult.TO_BAG, repo.applyContribution(c2, t0.wallMs))
         assertEquals(GameRepository.ContributionResult.TO_BAG, repo.applyContribution(c3, t0.wallMs))
-        assertEquals(1, db.dao().inventory(BuildingType.PALM.name)?.count)
-        // Taking one out to build on a friend's island, and putting it back.
-        assertTrue(repo.takeBuildingForFriend(BuildingType.PALM))
-        assertFalse(repo.takeBuildingForFriend(BuildingType.PALM))
-        repo.returnBuildingToBag(BuildingType.PALM)
         assertEquals(1, db.dao().inventory(BuildingType.PALM.name)?.count)
     }
 

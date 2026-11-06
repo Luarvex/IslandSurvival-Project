@@ -135,6 +135,14 @@ fun CheckoutScreen(vm: GameViewModel) {
             Badge.CROWN,
             "訂閱",
         )
+        is Purchase.Gift -> Product(
+            "送給 ${purchase.friend.name}：${purchase.kind.label}",
+            if (purchase.kind == com.islandsurvival.app.domain.GiftKind.MEMBERSHIP) listOf("30 天會員福利", "含豪華通行證")
+            else listOf("${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵"),
+            vm.priceOf(vm.giftPrice(purchase.kind)),
+            Badge.GIFT,
+            "好友禮物",
+        )
         Purchase.PassPremium -> Product(
             "豪華通行證",
             listOf("本月 ${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "已達到的階級馬上可領"),

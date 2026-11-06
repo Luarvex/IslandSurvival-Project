@@ -35,8 +35,40 @@ data class VisitedIsland(
     val canBuild: Boolean,
 )
 
-/** A gift waiting for the player: coins or an item. */
-data class FriendGift(val id: Long, val from: String, val coins: Int, val item: ShopItem?, val amount: Int)
+/** What a friend can be sent. Free kinds: one a day in all; paid kinds: any number. */
+enum class GiftKind(val wire: String, val label: String, val paid: Boolean) {
+    COINS("coins", "金幣", false),
+    DIAMONDS("diamonds", "鑽石", false),
+    PACK("pack", "隨機禮包", false),
+    MEMBERSHIP("membership", "島主月卡", true),
+    PASS("pass", "豪華通行證", true),
+    ;
+
+    companion object {
+        /** The server's kind; the old one-item gift ("item") reads as a pack. */
+        fun fromWire(s: String): GiftKind? = if (s == "item") PACK else entries.firstOrNull { it.wire == s }
+    }
+}
+
+/**
+ * A gift, sent or waiting for the player. [amount] counts coins or diamonds; [items] is what a
+ * pack holds. Gifts being sent have no [id] yet.
+ */
+data class FriendGift(
+    val id: Long,
+    val from: String,
+    val kind: GiftKind,
+    val amount: Int = 0,
+    val items: List<Pair<ShopItem, Int>> = emptyList(),
+) {
+    fun lines(): List<String> = when (kind) {
+        GiftKind.COINS -> listOf("金幣 ×$amount")
+        GiftKind.DIAMONDS -> listOf("鑽石 ×$amount")
+        GiftKind.PACK -> items.map { (item, n) -> "${item.label} ×$n" }
+        GiftKind.MEMBERSHIP -> listOf("島主月卡 30 天")
+        GiftKind.PASS -> listOf("豪華通行證")
+    }
+}
 
 /** A building a friend placed on the player's island. */
 data class Contribution(val id: Long, val from: String, val type: BuildingType, val x: Int, val y: Int)
@@ -44,12 +76,41 @@ data class Contribution(val id: Long, val from: String, val type: BuildingType, 
 /** What can be given, and how much at a time (the server checks the same limits). */
 object GiftRules {
     const val MAX_COINS = 1_000
-    const val MAX_ITEMS = 10
-    const val PER_DAY = 10
+    const val MAX_DIAMONDS = 100
+    /** A random pack holds this many things from the sender's bag. */
+    const val PACK_SIZE = 5
+    /** Free gifts (coins, diamonds, a pack) a day, to all friends together. Paid ones don't count. */
+    const val FREE_PER_DAY = 1
     val COIN_STEPS = listOf(50, 100, 300, 500, 1_000)
+    val DIAMOND_STEPS = listOf(5, 10, 30, 50, 100)
 
-    /** Items worth giving: anything kept in the bag. */
+    /** Items a pack can hold: anything kept in the bag. */
     val ITEMS: List<ShopItem> get() = ShopItem.entries.filter { it.stored }
+
+    /** How many things in [bag] a pack can draw from. */
+    fun packable(bag: Map<ShopItem, Int>): Int = ITEMS.sumOf { (bag[it] ?: 0).coerceAtLeast(0) }
+
+    /**
+     * [PACK_SIZE] things drawn at random from [bag], each one in it equally likely (so plenty of
+     * one item makes it likelier), grouped by item. Null when the bag holds fewer.
+     */
+    fun drawPack(bag: Map<ShopItem, Int>, random: kotlin.random.Random = kotlin.random.Random.Default): List<Pair<ShopItem, Int>>? {
+        val left = ITEMS.associateWith { (bag[it] ?: 0).coerceAtLeast(0) }.filterValues { it > 0 }.toMutableMap()
+        if (left.values.sum() < PACK_SIZE) return null
+        val picked = mutableMapOf<ShopItem, Int>()
+        repeat(PACK_SIZE) {
+            var r = random.nextInt(left.values.sum())
+            var item = left.keys.first()
+            for ((k, n) in left) {
+                if (r < n) { item = k; break }
+                r -= n
+            }
+            left[item] = left.getValue(item) - 1
+            if (left.getValue(item) == 0) left.remove(item)
+            picked[item] = (picked[item] ?: 0) + 1
+        }
+        return ITEMS.mapNotNull { item -> picked[item]?.let { item to it } }
+    }
 }
 
 /** Server error codes, worded for the player. */
@@ -60,7 +121,8 @@ object FriendErrors {
         code.contains("too_many_friends") -> "好友數已達上限"
         code.contains("not_friends") -> "你們還不是好友"
         code.contains("no_cloud_save") -> "對方還沒有把島嶼備份到雲端"
-        code.contains("gift_limit") -> "今天送禮的次數用完了，明天再來"
+        code.contains("gift_limit") -> "今天的免費禮物送過了，明天再來"
+        code.contains("gift_sent") -> "這份禮物已經送出了"
         code.contains("bad_amount") -> "數量超過上限"
         code.contains("not_invited") -> "對方還沒有邀請你一起建造"
         code.contains("too_many_waiting") -> "對方的島上有太多還沒處理的建築，晚點再試"

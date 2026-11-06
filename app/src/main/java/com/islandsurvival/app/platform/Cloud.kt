@@ -261,25 +261,25 @@ class CloudClient(private val store: CloudStore) {
         parseVisit(rpc("visit_island", JSONObject().put("p_friend", friend), auth = true))
 
     /** Coins ([item] null) or [amount] of an item. */
-    suspend fun sendGift(to: String, item: com.islandsurvival.app.domain.ShopItem?, amount: Int) {
+    /** Sends [g] to [to]. Paid gifts carry the purchase [token] (each one can be sent once). */
+    suspend fun sendGift(to: String, g: com.islandsurvival.app.domain.FriendGift, token: String? = null) {
+        val items = if (g.items.isEmpty()) JSONObject.NULL else JSONArray().apply {
+            g.items.forEach { (item, n) -> put(JSONObject().put("item", item.name).put("n", n)) }
+        }
         val body = JSONObject().put("p_to", to)
-            .put("p_kind", if (item == null) "coins" else "item")
-            .put("p_item", item?.name ?: JSONObject.NULL)
-            .put("p_amount", amount)
+            .put("p_kind", g.kind.wire)
+            .put("p_amount", g.amount.coerceAtLeast(1))
+            .put("p_items", items)
+            .put("p_token", token ?: JSONObject.NULL)
         rpc("send_gift", body, auth = true)
     }
+
+    /** Whether today's free gift is still unsent. */
+    suspend fun freeGiftLeft(): Boolean = rpc("free_gift_left", JSONObject(), auth = true).trim() != "false"
 
     /** Gifts waiting for the player; the server marks them claimed in the same call. */
     suspend fun claimGifts(): List<com.islandsurvival.app.domain.FriendGift> =
         parseGifts(rpc("claim_gifts", JSONObject(), auth = true))
-
-    suspend fun setBuildInvite(friend: String, allow: Boolean) {
-        rpc("set_build_invite", JSONObject().put("p_friend", friend).put("p_allow", allow), auth = true)
-    }
-
-    suspend fun contributeBuilding(owner: String, type: com.islandsurvival.app.domain.BuildingType, x: Int, y: Int) {
-        rpc("contribute_building", JSONObject().put("p_owner", owner).put("p_building", type.name).put("p_x", x).put("p_y", y), auth = true)
-    }
 
     /** Buildings friends placed on the player's island; marked applied in the same call. */
     suspend fun claimContributions(): List<com.islandsurvival.app.domain.Contribution> =
@@ -396,15 +396,32 @@ class CloudClient(private val store: CloudStore) {
             return (0 until rows.length()).mapNotNull { i ->
                 val r = rows.optJSONObject(i) ?: return@mapNotNull null
                 val amount = r.optInt("amount")
-                if (amount <= 0) return@mapNotNull null
-                val item = r.str("item")?.let { name -> runCatching { com.islandsurvival.app.domain.ShopItem.valueOf(name) }.getOrNull() }
-                if (r.optString("kind") == "item" && item == null) return@mapNotNull null
+                val kind = com.islandsurvival.app.domain.GiftKind.fromWire(r.optString("kind")) ?: return@mapNotNull null
+                fun shopItem(name: String?) = name?.let { runCatching { com.islandsurvival.app.domain.ShopItem.valueOf(it) }.getOrNull() }
+                val items = when {
+                    kind != com.islandsurvival.app.domain.GiftKind.PACK -> emptyList()
+                    // The old one-item gift.
+                    r.optString("kind") == "item" -> listOfNotNull(shopItem(r.str("item"))?.let { it to amount })
+                    // A pack: what this version doesn't know is left out.
+                    else -> r.optJSONArray("items")?.let { a ->
+                        (0 until a.length()).mapNotNull { j ->
+                            val e = a.optJSONObject(j) ?: return@mapNotNull null
+                            val n = e.optInt("n")
+                            shopItem(e.str("item"))?.takeIf { n > 0 }?.let { it to n }
+                        }
+                    }.orEmpty()
+                }
+                when (kind) {
+                    com.islandsurvival.app.domain.GiftKind.COINS, com.islandsurvival.app.domain.GiftKind.DIAMONDS -> if (amount <= 0) return@mapNotNull null
+                    com.islandsurvival.app.domain.GiftKind.PACK -> if (items.isEmpty()) return@mapNotNull null
+                    else -> Unit
+                }
                 com.islandsurvival.app.domain.FriendGift(
                     id = r.optLong("id"),
                     from = r.str("sender_name") ?: "好友",
-                    coins = if (item == null) amount else 0,
-                    item = item,
-                    amount = amount,
+                    kind = kind,
+                    amount = if (kind == com.islandsurvival.app.domain.GiftKind.PACK) items.sumOf { it.second } else amount,
+                    items = items,
                 )
             }
         }

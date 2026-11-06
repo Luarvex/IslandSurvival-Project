@@ -463,7 +463,7 @@ private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int
         SettingsSection.FRIENDS -> when {
             !vm.cloudSignedIn -> "登入後就能加好友" to false
             vm.friends.any { it.incoming } -> "有 ${vm.friends.count { it.incoming }} 個好友邀請" to true
-            else -> "參觀、送禮、一起建造" + (vm.friends.count { it.accepted }.takeIf { it > 0 }?.let { "・$it 位好友" } ?: "") to false
+            else -> "參觀、送禮" + (vm.friends.count { it.accepted }.takeIf { it > 0 }?.let { "・$it 位好友" } ?: "") to false
         }
         SettingsSection.FOCUS -> "每日目標 ${vm.daily?.goal ?: DailyRules.DEFAULT_GOAL} 分・" +
             (if (sealed == 0) "還沒選封印的 App" else "封印 $sealed 個 App") to false

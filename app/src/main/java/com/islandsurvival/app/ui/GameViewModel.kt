@@ -110,6 +110,8 @@ sealed interface Route {
     data object Tabs : Route
     /** A friend's island (see GameViewModel.visitFriend). */
     data object Visit : Route
+    /** Choosing a gift for a friend (see GameViewModel.openGift). */
+    data object Gift : Route
     data class AppPicker(val from: Tab) : Route
     data class Result(val sessionId: Long) : Route
     /** Simulated payment page for a paid product. */
@@ -160,6 +162,8 @@ sealed interface Purchase {
     data class Bundled(val bundle: Bundle) : Purchase
     data object Membership : Purchase
     data object PassPremium : Purchase
+    /** A membership or pass bought for a friend. */
+    data class Gift(val friend: com.islandsurvival.app.domain.Friend, val kind: com.islandsurvival.app.domain.GiftKind) : Purchase
 }
 
 /** The monthly pass as the 通行證 bookmark shows it. */
@@ -461,6 +465,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route is Route.AppPicker -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
         route is Route.Checkout -> { finishCheckout(); true }
+        route is Route.Gift -> { closeGift(); true }
         route is Route.Stats || route is Route.Achievements || route is Route.Collection -> { route = Route.Tabs; true }
         detailBuilding != null -> { detailBuilding = null; true }
         detailBundle != null -> { detailBundle = null; true }
@@ -751,8 +756,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun finishCheckout() {
         val fromPass = pendingPurchase == Purchase.PassPremium
+        val gift = pendingPurchase as? Purchase.Gift
         pendingPurchase = null
         checkoutResult = null
+        // A gift for a friend goes back to that friend's gift page.
+        if (gift != null && giftTo != null) {
+            route = Route.Gift
+            return
+        }
         route = Route.Tabs
         tab = if (fromPass) Tab.TODAY else Tab.SHOP
         if (fromPass) todaySection = TodaySection.PASS
@@ -773,6 +784,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             is Purchase.Bundled -> p.bundle.id to priceOf(p.bundle.priceTwd)
             Purchase.Membership -> "membership_monthly" to priceOf(Subscription.PRICE_TWD)
             Purchase.PassPremium -> MonthlyPass.PREMIUM_PRODUCT to priceOf(MonthlyPass.PREMIUM_PRICE_TWD)
+            is Purchase.Gift -> "gift_${p.kind.wire}" to priceOf(giftPrice(p.kind))
         }
         when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
@@ -797,6 +809,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                             "休息券 ×${Subscription.WELCOME_REST_TICKETS}",
                             "開拓旗 ×${Subscription.WELCOME_FLAGS}",
                         ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + "本月豪華通行證"
+                    }
+                    is Purchase.Gift -> {
+                        repo.recordGiftPurchase(p.kind, r.token, now)
+                        val sent = sendPaidGift(p.friend.userId, p.kind, r.token)
+                        listOf("已送給 ${p.friend.name}：${p.kind.label}") +
+                            if (sent) "對方下次打開 App 就會收到" else "網路不穩，還沒送達；連上後會自動再送"
                     }
                     Purchase.PassPremium -> {
                         val month = MonthlyPass.season(LocalDate.now())
@@ -1171,8 +1189,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var visiting by mutableStateOf<com.islandsurvival.app.domain.Friend?>(null); private set
     var visitIsland by mutableStateOf<com.islandsurvival.app.domain.VisitedIsland?>(null); private set
     var visitError by mutableStateOf<String?>(null); private set
-    /** The building picked from the bag to place on the friend's island (co-building). */
-    var visitBuilding by mutableStateOf<BuildingType?>(null)
     private var friendsBusy = false
 
     private fun friendError(e: Throwable): String =
@@ -1229,35 +1245,115 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         friends = cloud.listFriends()
     }
 
-    /** Lets [f] build on this island (or stops it). */
-    fun inviteToBuild(f: com.islandsurvival.app.domain.Friend, allow: Boolean) = friendTask {
-        cloud.setBuildInvite(f.userId, allow)
-        message = if (allow) "已邀請 ${f.name} 來你的島一起建造" else "已取消 ${f.name} 的建造權限"
-        friends = cloud.listFriends()
+    // ---- Gifts (0.52.0): free ones once a day, paid ones any number ------------------------
+
+    /** The friend the gift page is open for. */
+    var giftTo by mutableStateOf<com.islandsurvival.app.domain.Friend?>(null); private set
+    /** Whether today's free gift is still unsent (null while asking the server). */
+    var freeGiftLeft by mutableStateOf<Boolean?>(null); private set
+    /** What the last free gift held, shown on the gift page once it went out. */
+    var giftSent by mutableStateOf<List<String>?>(null); private set
+
+    fun giftPrice(kind: com.islandsurvival.app.domain.GiftKind): Int =
+        if (kind == com.islandsurvival.app.domain.GiftKind.MEMBERSHIP) Subscription.PRICE_TWD else MonthlyPass.PREMIUM_PRICE_TWD
+
+    fun openGift(f: com.islandsurvival.app.domain.Friend) {
+        giftTo = f
+        giftSent = null
+        route = Route.Gift
+        viewModelScope.launch {
+            freeGiftLeft = null
+            freeGiftLeft = runCatching { cloud.freeGiftLeft() }.getOrDefault(true)
+            retryPendingGifts()
+        }
     }
 
-    /** Coins ([item] null) or items for [f]: taken from you first, put back if sending fails. */
-    fun sendGift(f: com.islandsurvival.app.domain.Friend, item: com.islandsurvival.app.domain.ShopItem?, amount: Int) = friendTask {
+    /** Tests: opens the gift page without asking the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun openGiftForTest(f: com.islandsurvival.app.domain.Friend) {
+        giftTo = f
+        giftSent = null
+        freeGiftLeft = true
+        route = Route.Gift
+    }
+
+    fun closeGift() {
+        giftTo = null
+        giftSent = null
+        route = Route.Tabs
+    }
+
+    /**
+     * Today's free gift for [f]: coins or diamonds ([amount]), or a pack of
+     * [com.islandsurvival.app.domain.GiftRules.PACK_SIZE] random things from the bag.
+     * Taken from you first, put back if sending fails.
+     */
+    fun sendFreeGift(f: com.islandsurvival.app.domain.Friend, kind: com.islandsurvival.app.domain.GiftKind, amount: Int = 0) = friendTask {
         val now = System.currentTimeMillis()
-        if (!repo.takeForGift(item, amount, now)) {
-            message = if (item == null) "金幣不夠" else "背包裡的${item.label}不夠"
+        val g = when (kind) {
+            com.islandsurvival.app.domain.GiftKind.PACK -> {
+                val items = com.islandsurvival.app.domain.GiftRules.drawPack(this.items.value)
+                    ?: run { message = "背包裡的道具不到 ${com.islandsurvival.app.domain.GiftRules.PACK_SIZE} 樣"; return@friendTask }
+                com.islandsurvival.app.domain.FriendGift(0, "", kind, items.sumOf { it.second }, items)
+            }
+            com.islandsurvival.app.domain.GiftKind.COINS, com.islandsurvival.app.domain.GiftKind.DIAMONDS ->
+                com.islandsurvival.app.domain.FriendGift(0, "", kind, amount)
+            else -> return@friendTask
+        }
+        if (!repo.takeForGift(g, now)) {
+            message = "${kind.label}不夠"
             return@friendTask
         }
         try {
-            cloud.sendGift(f.userId, item, amount)
+            cloud.sendGift(f.userId, g)
         } catch (e: Exception) {
-            repo.refundGift(item, amount, now)
+            repo.refundGift(g, now)
+            if (friendError(e) == com.islandsurvival.app.domain.FriendErrors.message("gift_limit")) freeGiftLeft = false
             throw e
         }
+        freeGiftLeft = false
+        giftSent = g.lines()
         Sounds.play(Sfx.COIN)
-        message = "已送給 ${f.name}：" + (if (item == null) "金幣 $amount" else "${item.label} ×$amount")
+        message = "已送給 ${f.name}"
+    }
+
+    /** A membership or pass for [f]: paid on the checkout page, then sent. */
+    fun buyGift(f: com.islandsurvival.app.domain.Friend, kind: com.islandsurvival.app.domain.GiftKind) {
+        if (kind.paid) requestPurchase(Purchase.Gift(f, kind))
+    }
+
+    /** Sends a paid gift; kept to send again when the server can't be reached. */
+    private suspend fun sendPaidGift(to: String, kind: com.islandsurvival.app.domain.GiftKind, token: String): Boolean {
+        val entry = "$to|${kind.name}|$token"
+        uiPrefs.pendingGifts = uiPrefs.pendingGifts + entry
+        return trySendPending(entry)
+    }
+
+    private suspend fun trySendPending(entry: String): Boolean {
+        val (to, kindName, token) = entry.split('|', limit = 3).takeIf { it.size == 3 } ?: run {
+            uiPrefs.pendingGifts = uiPrefs.pendingGifts - entry
+            return false
+        }
+        val kind = runCatching { com.islandsurvival.app.domain.GiftKind.valueOf(kindName) }.getOrNull()
+        val done = kind == null || runCatching {
+            cloud.sendGift(to, com.islandsurvival.app.domain.FriendGift(0, "", kind, 1), token)
+        }.fold(
+            onSuccess = { true },
+            // Already on the server (an earlier try went through), or no longer friends: nothing to resend.
+            onFailure = { e -> (e as? com.islandsurvival.app.platform.CloudException)?.code?.let { "gift_sent" in it || "not_friends" in it } == true },
+        )
+        if (done) uiPrefs.pendingGifts = uiPrefs.pendingGifts - entry
+        return done && kind != null
+    }
+
+    private suspend fun retryPendingGifts() {
+        uiPrefs.pendingGifts.forEach { trySendPending(it) }
     }
 
     fun visitFriend(f: com.islandsurvival.app.domain.Friend) {
         visiting = f
         visitIsland = null
         visitError = null
-        visitBuilding = null
         route = Route.Visit
         viewModelScope.launch {
             runCatching { cloud.visitIsland(f.userId) }
@@ -1272,7 +1368,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         visiting = f
         visitIsland = island
         visitError = null
-        visitBuilding = null
         route = Route.Visit
     }
 
@@ -1280,34 +1375,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun closeVisit(home: Boolean = false) {
         visiting = null
         visitIsland = null
-        visitBuilding = null
         route = Route.Tabs
         if (home) selectTab(Tab.ISLAND)
-    }
-
-    /** Co-building: puts the picked building from your bag on the friend's island. */
-    fun buildOnFriendIsland(x: Int, y: Int) {
-        val f = visiting ?: return
-        val island = visitIsland ?: return
-        val type = visitBuilding ?: run { message = "先從下面選一個背包裡的建築"; return }
-        if (!island.canBuild) return
-        val tile = island.tiles.firstOrNull { it.x == x && it.y == y }
-        if (tile == null || tile.damaged) { message = "只能蓋在對方的空地上"; return }
-        if (com.islandsurvival.app.domain.IslandRules.occupied(x, y, island.buildings, null, type)) { message = "這格已經有建築"; return }
-        friendTask {
-            if (!repo.takeBuildingForFriend(type)) { message = "背包裡沒有${type.label}了"; return@friendTask }
-            try {
-                cloud.contributeBuilding(f.userId, type, x, y)
-            } catch (e: Exception) {
-                repo.returnBuildingToBag(type)
-                throw e
-            }
-            // Shown right away; the friend's app puts it on their island next time it opens.
-            visitIsland = island.copy(buildings = island.buildings + com.islandsurvival.app.domain.PlacedBuilding(-System.nanoTime(), type, x, y))
-            Sounds.play(Sfx.PLACE)
-            message = "已幫 ${f.name} 蓋了${type.label}，對方下次打開 App 就會看到"
-            if ((inventory.value[type] ?: 0) <= 0) visitBuilding = null
-        }
     }
 
     /** Gifts and friends' buildings waiting on the server: taken in when the app comes up. */
@@ -1315,6 +1384,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!cloudConfigured || !cloudStore.signedIn) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            retryPendingGifts()
             val gifts = runCatching { cloud.claimGifts() }.getOrDefault(emptyList())
             val got = gifts.filter { repo.receiveGift(it, now) }
             val built = runCatching { cloud.claimContributions() }.getOrDefault(emptyList())
@@ -1328,7 +1398,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val lines = buildList {
-                if (got.isNotEmpty()) add("收到 ${got.map { it.from }.distinct().joinToString("、")} 的禮物：" + got.joinToString("、") { g -> g.item?.let { "${it.label} ×${g.amount}" } ?: "金幣 ${g.coins}" })
+                if (got.isNotEmpty()) add("收到 ${got.map { it.from }.distinct().joinToString("、")} 的禮物：" + got.flatMap { it.lines() }.joinToString("、"))
                 if (placed + bagged > 0) add("${built.map { it.from }.distinct().joinToString("、")} 幫你蓋了 ${placed + bagged} 棟建築" + (if (bagged > 0) "（$bagged 棟原位置被佔用，放進背包）" else ""))
             }
             if (lines.isNotEmpty()) {

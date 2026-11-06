@@ -704,9 +704,27 @@ class FriendsFlowTest : FlowTestBase("") {
         }
         waitTag("visit-map")
         waitText("「鮑伯島」")
-        waitText("背包裡還沒有建築") // invited, but nothing in this new island's bag yet
+        waitText("鮑伯 最近備份的島，只能參觀。") // friends only look; no building on their island
         shot("16_visit")
         rule.onNodeWithText("回到我的島").performClick()
+        waitTag("island-map")
+
+        // The gift page: free gifts (one a day) and paid ones (any number) for a friend.
+        rule.runOnUiThread { vm.openGiftForTest(friend) }
+        waitTag("gift")
+        waitText("送禮給 鮑伯")
+        waitTag("gift-free-left")
+        rule.onNodeWithTag("gift-kind-pack").performClick()
+        waitText("從背包隨機抽 5 樣道具")
+        rule.onNodeWithTag("gift-kind-coins").performClick()
+        shot("16b_gift")
+        rule.onNodeWithTag("gift-list").performScrollToNode(hasTestTag("gift-buy-membership"))
+        rule.onNodeWithTag("gift-buy-membership").performClick()
+        waitTag("checkout")
+        waitText("送給 鮑伯：島主月卡")
+        rule.runOnUiThread { vm.back() }
+        waitTag("gift")
+        rule.runOnUiThread { vm.back() }
         waitTag("island-map")
     }
 }

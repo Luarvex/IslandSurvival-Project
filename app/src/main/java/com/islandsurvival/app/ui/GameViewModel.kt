@@ -886,7 +886,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Level chapters reached by a settlement: shown once, after the level-up celebration. */
     private fun queueStories(chapters: List<com.islandsurvival.app.domain.StoryChapter>) {
         val seen = uiPrefs.storySeen
-        chapters.filter { it.name !in seen && it !in storyQueue && it != story }.forEach { storyQueue.addLast(it) }
+        val fresh = chapters.filter { it.name !in seen && it !in storyQueue && it != story }
+        // A big jump (several levels at once) plays only the newest chapter instead of a long
+        // run of them; the others can be watched from settings (they unlock by level).
+        (if (fresh.size > 2) fresh.takeLast(1) else fresh).forEach { storyQueue.addLast(it) }
         if (story == null) story = storyQueue.removeFirstOrNull()
     }
 

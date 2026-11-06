@@ -28,4 +28,19 @@ class MapCacheTest {
         assertNull(MapCache.resolution(0f, 1000f, 500f, 4096))
         assertNull(MapCache.resolution(1f, 0f, 500f, 4096))
     }
+
+    @Test
+    fun `a pinch counts as zooming until it rests a quarter second`() {
+        val cam = IsoCameraState().apply {
+            viewport = androidx.compose.ui.unit.IntSize(1080, 2000)
+            reset()
+        }
+        org.junit.Assert.assertFalse(cam.zooming())
+        cam.zoomBy(1.1f)
+        val at = cam.lastZoomNanos
+        org.junit.Assert.assertTrue(cam.zooming(at + 100_000_000L))
+        org.junit.Assert.assertFalse(cam.zooming(at + IsoCameraState.ZOOM_SETTLE_NANOS + 1))
+        cam.zoomBy(1f) // a gesture frame that didn't zoom
+        assertEquals(at, cam.lastZoomNanos)
+    }
 }

@@ -99,22 +99,31 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
 
         if (section == null) item(key = "categories") {
-            AppCard(Modifier.testTag("settings-categories")) {
+            // Material 3 Expressive: grouped tiles, each icon in its own shape and tone.
+            Column(Modifier.testTag("settings-categories"), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 val visible = SettingsSection.entries.filter {
-                    (it != SettingsSection.DEV || vm.devTools) &&
-                        (it != SettingsSection.ADMIN || vm.role.canAnnounce)
+                    (it != SettingsSection.DEV || vm.devTools) && (it != SettingsSection.ADMIN || vm.role.canAnnounce)
                 }
-                visible.forEachIndexed { i, cat ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    val (summary, warn) = categorySummary(cat, vm, blocked.size, context)
-                    ListRow(
-                        title = cat.title,
-                        supporting = summary,
-                        glyph = cat.glyph,
-                        glyphTint = if (warn) error else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { section = cat }.testTag("settings-cat-${cat.name}"),
-                        trailing = { GlyphIcon(Glyph.CHEVRON, contentDescription = null, size = IconSize.md) },
-                    )
+                SettingsGroup.entries.forEach { group ->
+                    val cats = visible.filter { it.group == group }
+                    if (cats.isEmpty()) return@forEach
+                    ExpressiveListGroup(group.title) {
+                        cats.forEachIndexed { i, cat ->
+                            val (summary, warn) = categorySummary(cat, vm, blocked.size, context)
+                            Item(
+                                title = cat.title,
+                                supporting = summary,
+                                glyph = cat.glyph,
+                                iconShape = cat.shape,
+                                first = i == 0,
+                                last = i == cats.lastIndex,
+                                attention = warn,
+                                tone = cat.ordinal,
+                                modifier = Modifier.testTag("settings-cat-${cat.name}"),
+                                onClick = { section = cat },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -430,19 +439,44 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 }
 
 
+/** How the settings home page groups its categories. */
+enum class SettingsGroup(val title: String) {
+    YOU("你和你的島"),
+    FOCUS("專注與封印"),
+    APP("App"),
+    MORE("進階"),
+}
+
 /** The categories on the settings page; each opens its own page. */
-enum class SettingsSection(val title: String, val glyph: Glyph) {
-    ACCOUNT("帳號與雲端存檔", Glyph.VERIFIED),
-    ISLAND("我的島", Glyph.ISLAND),
-    FOCUS("專注", Glyph.HOURGLASS),
-    PERMISSIONS("權限", Glyph.SHIELD),
-    SLEEP("睡眠模式", Glyph.CALENDAR),
-    REMINDERS("提醒", Glyph.BELL),
-    APPEARANCE("外觀與音效", Glyph.EYE),
-    DATA("存檔", Glyph.CHEST),
-    ABOUT("關於", Glyph.GEAR),
-    ADMIN("管理員", Glyph.SHIELD),
-    DEV("測試工具", Glyph.HAMMER),
+enum class SettingsSection(val title: String, val glyph: Glyph, val group: SettingsGroup) {
+    ACCOUNT("帳號與雲端存檔", Glyph.VERIFIED, SettingsGroup.YOU),
+    ISLAND("我的島", Glyph.ISLAND, SettingsGroup.YOU),
+    FOCUS("專注", Glyph.HOURGLASS, SettingsGroup.FOCUS),
+    PERMISSIONS("權限", Glyph.SHIELD, SettingsGroup.FOCUS),
+    SLEEP("睡眠模式", Glyph.CALENDAR, SettingsGroup.FOCUS),
+    REMINDERS("提醒", Glyph.BELL, SettingsGroup.FOCUS),
+    APPEARANCE("外觀與音效", Glyph.EYE, SettingsGroup.APP),
+    DATA("存檔", Glyph.CHEST, SettingsGroup.APP),
+    ABOUT("關於", Glyph.GEAR, SettingsGroup.APP),
+    ADMIN("管理員", Glyph.SHIELD, SettingsGroup.MORE),
+    DEV("測試工具", Glyph.HAMMER, SettingsGroup.MORE),
+    ;
+
+    /** The Expressive shape behind the category's icon. */
+    val shape: androidx.graphics.shapes.RoundedPolygon
+        get() = when (this) {
+            ACCOUNT -> androidx.compose.material3.MaterialShapes.Cookie9Sided
+            ISLAND -> androidx.compose.material3.MaterialShapes.Clover4Leaf
+            FOCUS -> androidx.compose.material3.MaterialShapes.Sunny
+            PERMISSIONS -> androidx.compose.material3.MaterialShapes.Pentagon
+            SLEEP -> androidx.compose.material3.MaterialShapes.Cookie6Sided
+            REMINDERS -> androidx.compose.material3.MaterialShapes.SoftBurst
+            APPEARANCE -> androidx.compose.material3.MaterialShapes.Flower
+            DATA -> androidx.compose.material3.MaterialShapes.Cookie4Sided
+            ABOUT -> androidx.compose.material3.MaterialShapes.Circle
+            ADMIN -> androidx.compose.material3.MaterialShapes.Gem
+            DEV -> androidx.compose.material3.MaterialShapes.Slanted
+        }
 }
 
 /** One line under each category, and whether it needs attention. */

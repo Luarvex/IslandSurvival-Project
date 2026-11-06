@@ -6,9 +6,9 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.45.0`（versionCode 65）。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.46.0`（versionCode 66）。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | GitHub Releases 已發到 [v0.45.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
-| 測試 | 2026-11-05 在 0.45.0 實測：258 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過），`assembleRelease` 成功 |
+| 測試 | 2026-11-06 在 0.46.0 實測：262 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過），`assembleRelease` 成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
@@ -123,12 +123,23 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 上限 | 貼圖每邊最多 4096 px（`isLowRamDevice` 的手機 2048 px），總共約 1000 萬像素（約 40 MB）。1080 px 寬的手機上，31×31 的島在預設縮放是 4060×2200，剛好放得下。超過上限（放大到很近、或更大的島）時改成直接畫，但只畫畫面上看得到的格子（`drawLand(visible = view)`）。燒島動畫期間也是直接畫加裁切。 |
 | 相機 | `camera.scale`／`pan` 只在 Canvas 的繪製階段讀；初次排版的 `camera.reset()` 移到 `LaunchedEffect(size)`。拖動和縮放不會讓地圖重新組合。 |
 | 0.45.0：放大也順 | 使用者回報 0.44.1 縮小順、放大仍卡爆。放大時走「直接畫畫面上的格子」，問題不在格子數而在**配置**：`FloorTextures.drawFloor` 每塊地板每幀 new 64 個 `Path`，`drawBlock`、`drawDiamond`、`drawPine` 也每幀 new。改成地板 8×8 點陣圖（`FloorTextures.bitmapOf`）用仿射矩陣斜貼（ScaleX=w/16、SkewX=−w/16、SkewY=ScaleY=w/32），`BlockShapes` 依 `geo.w` 快取側面與草邊路徑、依尺寸快取菱形，`pineCrowns` 快取松樹。之後**繪製路徑上不要再 `Path()`**。柵欄還是逐像素 `drawRect`（不配置，只在島邊），還卡再改成點陣圖。 |
+| 0.46.0：縮放不掉幀 | 使用者回報 0.45.0「流暢度好很多，剩放大縮小會掉幀」。原因是雙指縮放跨過 √2 一級時整島重新點陣化。現在 `IsoCameraState.zoomBy` 記下 `lastZoomNanos`，`zooming()` 在最後一次縮放後 0.25 秒內為真；這段期間只要島沒變，就沿用已經做好的貼圖（`recorded[6]` 的解析度）縮放，停下後下一幀（海浪動畫本來就每幀重畫）才換成新解析度。 |
 | 怎麼驗 | Robolectric 量不到幀率。`MapCacheTest` 驗解析度與上限；`TownSaveGenerator` 會拍預設縮放（走快取）、放大（直接畫）和縮到最小三張圖，用來比對畫面沒有畫錯。真正順不順要在真機上看，還沒有使用者回報。 |
 | 還能再做 | 還卡的話，下一步是：低階手機降低動畫幀率（海浪、雲每兩幀畫一次）；拖動中暫停島民走動；或把海和天空也快取。 |
 
 ### 4.4c 示範存檔（`docs/saves/`）
 
 `TownSaveGenerator`（測試原始碼，`TOWN_SAVE_OUT` 有設才執行）透過 `GameRepository` 開拓、購買、擺放，再用 `Backup.export` 匯出，所以存檔一定符合當下規則和資料庫版本。目前是 31×31、每 5 格一條街、每個 4×4 街區 3～5 棟的城鎮「晨光港」。使用者覺得 21×21 塞 600 棟太擠，改成現在這樣。規則或資料庫改了就重新產生一次。
+
+### 4.4d 劇情、建造面板、設定頁（0.46.0）
+
+| 主題 | 說明 |
+| --- | --- |
+| 劇情 | `domain/Story.kt`：每 5 級一章（Lv5～95 共 19 章）＋ Lv100 終章，序章另計。章節的 enum 名稱存進 `ui` prefs 的 `story_seen`，**既有名稱不能改**（SHIP、FESTIVAL、LIGHTHOUSE、WHALE、ENDING 保留，只改了標題的章數）。新場景在 `ui/StoryOverlay.kt` 最後（RAINBOW、FOREST、MARKET、CAVE、METEOR），沿用 96×64 像素畫布。`StoryScenesTest` 會檢查每個場景都有章節用到，並拍新場景截圖。 |
+| 劇情排隊 | `GameViewModel.queueStories`：一次解鎖超過 2 章（例如測試工具跳級、大量經驗）只播最新一章，其他章到設定的故事回顧看。 |
+| 建造面板 | `IslandTab.BuildSheet`：工具一行（`LazyRow`）＋資源、說明、`BuildActions`（上一步／下一步是 `OutlinedIconButton`，旁邊是「完成」）。把手（`sheet-handle`）可以收合，收合後只剩目前工具＋`BuildActions`（`build-folded`）。測試 tag 都沿用原本的（`tool-*`、`build-undo`、`expand-undo`、`build-done`）。 |
+| 設定頁 | 首頁用 `Components.ExpressiveListGroup`：`SettingsSection` 多了 `group`（`SettingsGroup` 四組）和 `shape`（`MaterialShapes` 的多邊形，用 `toShape()` 裁圖示底色）。各分類頁內還是原本的 `AppCard` + `ListRow`，要更徹底的 Expressive 化可以從這裡繼續。 |
+| 測試小坑 | `AppFlowTest.a_fullFocusLoopThroughEveryTab` 是整輪第一個流程測試，要負責暖機，偶爾會在 30 秒內等不到島嶼畫面。單獨重跑會過；碰到時先重跑確認，不要直接放寬或略過。 |
 
 ### 4.5 App 內更新（0.33.0，`platform/Updater.kt`、`ui/UpdateCard.kt`）
 
@@ -167,7 +178,10 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 小火動畫、App 圖示 | 小火改成像素營火、火數隨 HP 變多；圖示重做（0.31.0，`tools/generate_icon.py`） |
 | 平板 | 要適配，截圖放 README（已做，0.29.0） |
 | 示範存檔 | Lv100、資源豐富、開拓成城鎮；要分散不要擠（`docs/saves/`） |
-| 地圖效能 | 大島要讓多數手機順暢（0.44.1，見 4.4b）；S870 上待使用者回報 |
+| 地圖效能 | 大島要讓多數手機順暢（0.44.1～0.46.0，見 4.4b）。S870 上 0.45.0 回報「流暢度好很多」，剩縮放掉幀（0.46.0 已處理，待回報） |
+| 劇情 | 量太少，要每幾級就有一段（0.46.0：每 5 級一章） |
+| 建造面板 | 太擋，要滑來滑去才能放（0.46.0：精簡＋可收合） |
+| 設定頁 | 要 M3 Expressive（0.46.0：首頁分組） |
 | App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版；每次打開 App 都要檢查（0.33.1） |
 
 ## 6. 還沒在真機上驗證的東西

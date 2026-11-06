@@ -1,5 +1,9 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -346,17 +350,32 @@ private fun MapNotice(text: String) {
 }
 
 @Composable
-private fun BottomSheetCard(content: @Composable () -> Unit) {
+private fun BottomSheetCard(onHandle: (() -> Unit)? = null, handleLabel: String? = null, content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(
+            Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            // The handle: tapping it folds or unfolds the sheet when that is offered.
             Box(
-                Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.outlineVariant),
-            )
+                Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .then(
+                        if (onHandle != null) {
+                            Modifier.clickable(onClickLabel = handleLabel, onClick = onHandle).testTag("sheet-handle")
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.outlineVariant))
+            }
             content()
         }
     }
@@ -370,27 +389,30 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
         CollapsedPlaceBar(vm, inventory[vm.selectedType] ?: 0)
         return
     }
-    BottomSheetCard {
-        val expanding = vm.buildTool == BuildTool.EXPAND
-        SectionTitle("建造") {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (expanding) {
-                    StatPill(Badge.FLAG, "$flags", "開拓旗")
-                } else {
-                    StatPill(Badge.COIN, "$coins", "金幣")
-                    StatPill(Badge.DIAMOND, "$diamonds", "鑽石")
+    // Folded: one row (tool, undo/redo, done) so the island stays in view while working on it.
+    var folded by rememberSaveable { mutableStateOf(false) }
+    val expanding = vm.buildTool == BuildTool.EXPAND
+    BottomSheetCard(onHandle = { folded = !folded }, handleLabel = if (folded) "展開建造選單" else "收起建造選單") {
+        if (folded) {
+            BuildActions(vm, expanding, leading = {
+                FilterChip(selected = true, onClick = { folded = false }, label = { Text(vm.buildTool.label) }, modifier = Modifier.testTag("build-folded"))
+                if (expanding) StatPill(Badge.FLAG, "$flags", "開拓旗")
+            })
+            return@BottomSheetCard
+        }
+        // Tools in one scrolling row, the balance that matters beside them.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                items(BuildTool.entries, key = { "t-${it.name}" }) { tool ->
+                    FilterChip(
+                        selected = vm.buildTool == tool,
+                        onClick = { vm.selectTool(tool) },
+                        label = { Text(tool.label) },
+                        modifier = Modifier.testTag("tool-${tool.name}"),
+                    )
                 }
             }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            BuildTool.entries.forEach { tool ->
-                FilterChip(
-                    selected = vm.buildTool == tool,
-                    onClick = { vm.selectTool(tool) },
-                    label = { Text(tool.label) },
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("tool-${tool.name}"),
-                )
-            }
+            if (expanding) StatPill(Badge.FLAG, "$flags", "開拓旗") else StatPill(Badge.COIN, "$coins", "金幣")
         }
         HelpText(
             when (vm.buildTool) {
@@ -459,33 +481,36 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
                 }
             }
         }
-        // 上一步／下一步 follow the tool: claims while expanding, build steps otherwise.
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedButton(
-                onClick = { if (expanding) vm.undoExpand() else vm.undo() },
-                enabled = if (expanding) vm.canUndoExpand else vm.canUndo,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag(if (expanding) "expand-undo" else "build-undo"),
-            ) {
-                GlyphIcon(Glyph.UNDO, contentDescription = null, size = IconSize.md)
-                Spacer(Modifier.width(Spacing.sm))
-                Text("上一步", maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = { if (expanding) vm.redoExpand() else vm.redo() },
-                enabled = if (expanding) vm.canRedoExpand else vm.canRedo,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag(if (expanding) "expand-redo" else "build-redo"),
-            ) {
-                Text("下一步", maxLines = 1)
-                Spacer(Modifier.width(Spacing.sm))
-                GlyphIcon(Glyph.REDO, contentDescription = null, size = IconSize.md)
-            }
-        }
+        BuildActions(vm, expanding)
+    }
+}
+
+/**
+ * The sheet's last row: 上一步 and 下一步 as icon buttons, then 完成. [leading] goes first (the
+ * folded sheet puts the current tool there).
+ */
+@Composable
+private fun BuildActions(vm: GameViewModel, expanding: Boolean, leading: @Composable RowScope.() -> Unit = {}) {
+    // 上一步／下一步 follow the tool: claims while expanding, build steps otherwise.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        leading()
+        Spacer(Modifier.weight(1f))
+        OutlinedIconButton(
+            onClick = { if (expanding) vm.undoExpand() else vm.undo() },
+            enabled = if (expanding) vm.canUndoExpand else vm.canUndo,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(TouchTarget).testTag(if (expanding) "expand-undo" else "build-undo"),
+        ) { GlyphIcon(Glyph.UNDO, contentDescription = "上一步", size = IconSize.md) }
+        OutlinedIconButton(
+            onClick = { if (expanding) vm.redoExpand() else vm.redo() },
+            enabled = if (expanding) vm.canRedoExpand else vm.canRedo,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(TouchTarget).testTag(if (expanding) "expand-redo" else "build-redo"),
+        ) { GlyphIcon(Glyph.REDO, contentDescription = "下一步", size = IconSize.md) }
         Button(
             onClick = vm::exitBuildMode,
             shapes = ButtonDefaults.shapes(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("build-done"),
+            modifier = Modifier.heightIn(min = TouchTarget).testTag("build-done"),
         ) { Text("完成") }
     }
 }

@@ -203,6 +203,11 @@ fun StoryScenePicture(scene: StoryScene, animate: Boolean, modifier: Modifier = 
             StoryScene.WHALE -> whale(t, s)
             StoryScene.SUNRISE -> sunrise(t, s)
             StoryScene.FAREWELL -> farewell(t, s)
+            StoryScene.RAINBOW -> rainbow(t, s)
+            StoryScene.FOREST -> forest(t, s)
+            StoryScene.MARKET -> market(t, s)
+            StoryScene.CAVE -> cave(t, s)
+            StoryScene.METEOR -> meteor(t, s)
         }
     }
 }
@@ -505,4 +510,152 @@ private fun DrawScope.farewell(t: Float, s: Float) {
             px(cx + cos(a) * r, cy + sin(a) * r, 1f, 1f, colors[(k + i) % colors.size], 1f - ph)
         }
     }
+}
+
+// ---- Scenes added with the chapter-every-five-levels story (0.46.0) ---------------------------
+
+/** After the rain: a rainbow over the green island, last drops falling, gulls about. */
+private fun DrawScope.rainbow(t: Float, s: Float) {
+    sky(listOf(Color(0xFF7FB3D5), Color(0xFF9CC7E3), Color(0xFFB9D9EE), Color(0xFFD6EBF7)))
+    val bands = listOf(Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFFFFF176), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFF9575CD))
+    // An arc of rows: each band a ring, drawn as short steps.
+    bands.forEachIndexed { i, c ->
+        val r = 34f - i * 2f
+        var a = 0f
+        while (a <= PI.toFloat()) {
+            val x = 48f + kotlin.math.cos(a) * r
+            val y = 40f - kotlin.math.sin(a) * r * 0.75f
+            px(x, y, 2f, 2f, c, 0.75f)
+            a += 0.06f
+        }
+    }
+    sea(t, foamAlpha = 0.4f)
+    island(48f, 34f, 46f, palm = true, hut = 2, lush = true)
+    // The last raindrops, thinning out over the loop.
+    for (i in 0 until 10) {
+        val x = (i * 41 % 92).toFloat() + 2f
+        val y = ((i * 11) % 30 + t * 40f) % 40f
+        px(x, y, 0.6f, 2f, Color(0xFFE3F2FD), 0.5f * (1f - s))
+    }
+    val gx = 8f + s * 80f
+    px(gx, 8f, 2f, 1f, Color.White); px(gx + 2f, 9f, 2f, 1f, Color.White)
+}
+
+/** Deep in the forest at dusk: dark trunks, fireflies drifting, a fox peeking out. */
+private fun DrawScope.forest(t: Float, s: Float) {
+    sky(listOf(Color(0xFF243B2F), Color(0xFF2E4A37), Color(0xFF38573F), Color(0xFF426447)), horizon = 64f)
+    // Back row of trees, then a front row: trunks and layered crowns.
+    for (row in 0..1) {
+        val dark = if (row == 0) Color(0xFF1B3A26) else Color(0xFF2E6B3A)
+        val light = if (row == 0) Color(0xFF24502F) else Color(0xFF3F8A4C)
+        for (i in 0 until 7) {
+            val x = i * 15f + (if (row == 0) 4f else -3f)
+            val base = if (row == 0) 46f else 58f
+            px(x + 5f, base - 10f, 2f, 10f, Color(0xFF4E342E))
+            px(x, base - 24f, 12f, 6f, dark)
+            px(x + 2f, base - 30f, 8f, 6f, light)
+            px(x + 4f, base - 34f, 4f, 4f, dark)
+        }
+    }
+    px(0f, 58f, 96f, 6f, Color(0xFF2F5233))
+    // The fox, peeking from behind a trunk and back.
+    val peek = (sin(t * 2 * PI).toFloat() + 1f) / 2f
+    val fx = 44f + peek * 3f
+    px(fx, 52f, 5f, 3f, Color(0xFFE07B39))
+    px(fx + 4f, 50f, 3f, 3f, Color(0xFFE07B39))
+    px(fx + 4f, 49f, 1f, 1f, Color(0xFFE07B39)); px(fx + 6f, 49f, 1f, 1f, Color(0xFFE07B39))
+    px(fx + 6f, 51f, 1f, 1f, Color(0xFF212121))
+    px(fx - 2f, 53f, 2f, 1f, Color(0xFFFFFFFF))
+    // Fireflies
+    for (i in 0 until 14) {
+        val x = ((i * 31 % 90) + sin((s * 4 + i * 0.37f) * 2 * PI).toFloat() * 4f)
+        val y = ((i * 17 % 40) + 10f + kotlin.math.cos((s * 3 + i * 0.23f) * 2 * PI).toFloat() * 3f)
+        val glow = 0.3f + 0.7f * ((sin((t * 2 + i * 0.29f) * 2 * PI).toFloat() + 1f) / 2f)
+        px(x, y, 1f, 1f, Color(0xFFF4FF81), glow)
+    }
+}
+
+/** A beach market at noon: striped stalls, a merchant ship moored, people walking past. */
+private fun DrawScope.market(t: Float, s: Float) {
+    sky(listOf(Color(0xFF4FC3F7), Color(0xFF81D4FA), Color(0xFFB3E5FC), Color(0xFFE1F5FE)), horizon = 34f)
+    sea(t, top = 34f)
+    // The merchant ship, rocking a little at the jetty.
+    val bob = sin(t * 2 * PI).toFloat() * 0.8f
+    px(62f, 36f + bob, 26f, 5f, Color(0xFF6D4C41))
+    px(64f, 41f + bob, 22f, 2f, Color(0xFF4E342E))
+    px(74f, 16f + bob, 2f, 20f, Color(0xFF5D4037))
+    px(66f, 18f + bob, 8f, 12f, Color(0xFFFFF8E1)); px(76f, 20f + bob, 7f, 10f, Color(0xFFFFF8E1))
+    px(74f, 15f + bob, 6f, 2f, Color(0xFFE53935))
+    // Sand and the stalls.
+    px(0f, 44f, 60f, 20f, Color(0xFFE9C46A))
+    px(52f, 42f, 30f, 2f, Color(0xFF8D6E63)) // jetty
+    val awnings = listOf(Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFF43A047))
+    for (k in 0 until 3) {
+        val x = 4f + k * 17f
+        for (sx in 0 until 7) px(x + sx * 2f, 38f, 2f, 3f, if (sx % 2 == 0) awnings[k] else Color.White)
+        px(x, 41f, 1f, 9f, Color(0xFF6D4C41)); px(x + 13f, 41f, 1f, 9f, Color(0xFF6D4C41))
+        px(x + 1f, 46f, 12f, 4f, Color(0xFF8D6E63))
+        px(x + 3f, 44f, 2f, 2f, listOf(Color(0xFFFFB300), Color(0xFFE91E63), Color(0xFF8BC34A))[k])
+        px(x + 8f, 44f, 3f, 2f, listOf(Color(0xFFFF7043), Color(0xFF7E57C2), Color(0xFFFFEB3B))[k])
+    }
+    // Two people strolling between the stalls.
+    for (i in 0 until 2) {
+        val x = ((s * 70f + i * 35f) % 70f) - 4f
+        px(x, 53f, 2f, 4f, if (i == 0) Color(0xFF3949AB) else Color(0xFFD81B60))
+        px(x, 51f, 2f, 2f, Color(0xFFFFCC80))
+        val step = if ((t * 6 + i) % 1f > 0.5f) 1f else 0f
+        px(x - step, 57f, 1f, 1f, Color(0xFF3E2723)); px(x + 1f + step, 57f, 1f, 1f, Color(0xFF3E2723))
+    }
+}
+
+/** A sea cave full of glowing crystals, their light pulsing; a figure with a lantern. */
+private fun DrawScope.cave(t: Float, s: Float) {
+    px(0f, 0f, 96f, 64f, Color(0xFF1A1426))
+    // Rock walls: a ragged arch.
+    for (i in 0 until 24) {
+        val x = i * 4f
+        val top = 6f + ((i * 7) % 5) + (if (i in 6..17) 0f else 8f)
+        px(x, 0f, 4f, top, Color(0xFF2E2440))
+    }
+    px(0f, 52f, 96f, 12f, Color(0xFF2B2238))
+    px(0f, 56f, 96f, 2f, Color(0xFF3A6EA5), 0.5f) // shallow water at the mouth
+    // Crystals: clusters that brighten and dim in turn.
+    val colors = listOf(Color(0xFF80DEEA), Color(0xFFB39DDB), Color(0xFFF48FB1))
+    for (k in 0 until 9) {
+        val x = 6f + k * 10f
+        val h = 6f + (k * 5 % 7)
+        val glow = 0.45f + 0.55f * ((sin((t + k * 0.13f) * 2 * PI).toFloat() + 1f) / 2f)
+        val c = colors[k % 3]
+        px(x - 2f, 52f - h - 4f, 7f, h + 6f, c, 0.12f * glow) // halo
+        px(x, 52f - h, 2f, h, c, glow)
+        px(x + 2f, 52f - h * 0.6f, 1f, h * 0.6f, c, glow * 0.8f)
+        px(x - 1f, 52f - h * 0.4f, 1f, h * 0.4f, c, glow * 0.8f)
+    }
+    // You, holding a lantern, walking in slowly.
+    val x = 30f + s * 20f
+    px(x, 44f, 3f, 6f, Color(0xFF5C6BC0)); px(x, 42f, 3f, 2f, Color(0xFFFFCC80))
+    px(x + 3f, 44f, 2f, 2f, Color(0xFFFFE082))
+    px(x + 1f, 41f, 7f, 7f, Color(0xFFFFE082), 0.15f)
+}
+
+/** A meteor shower over the night sea; the island's lit windows below. */
+private fun DrawScope.meteor(t: Float, s: Float) {
+    sky(listOf(Color(0xFF0B1026), Color(0xFF131A3A), Color(0xFF1C2550), Color(0xFF263066)))
+    stars(t, 30)
+    // Meteors: several streaks, each crossing at its own time in the loop.
+    for (i in 0 until 6) {
+        val phase = ((t * 1.5f + i * 0.19f) % 1f)
+        if (phase > 0.55f) continue
+        val p = phase / 0.55f
+        val sx = 20f + i * 14f - p * 30f
+        val sy = 2f + i * 3f + p * 22f
+        for (k in 0 until 8) px(sx + k * 1.2f, sy - k * 0.9f, 1f, 1f, Color(0xFFFFF8E1), (1f - k / 8f) * (1f - p * 0.6f))
+    }
+    sea(t, deep = Color(0xFF0E2340), light = Color(0xFF1B3A63), foam = Color(0xFF6C8DBA), foamAlpha = 0.35f)
+    island(48f, 36f, 44f, palm = true, hut = 2)
+    // Lit windows and a few people on the roofs.
+    px(55f, 32f, 1f, 1f, Color(0xFFFFE082))
+    for (i in 0 until 3) px(40f + i * 6f, 33f, 1f, 2f, Color(0xFFFFCC80), 0.9f)
+    // The reflection of the falling stars on the water.
+    px(30f + s * 30f, 46f, 6f, 1f, Color(0xFFFFF8E1), 0.25f)
 }

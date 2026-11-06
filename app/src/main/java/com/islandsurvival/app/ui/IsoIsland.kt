@@ -69,8 +69,16 @@ class IsoCameraState {
         pan = Offset(viewport.width / 2f, viewport.height / 2f) - focus * scale
     }
 
+    /** When the zoom last changed (System.nanoTime); not state, so it never recomposes. */
+    var lastZoomNanos = 0L
+        private set
+
+    /** The zoom is still changing (a pinch in progress, or a button tap just now). */
+    fun zooming(now: Long = System.nanoTime()): Boolean = now - lastZoomNanos < ZOOM_SETTLE_NANOS
+
     fun zoomBy(factor: Float, centroid: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
         if (scale == 0f) return
+        if (factor != 1f) lastZoomNanos = System.nanoTime()
         val ns = (scale * factor).coerceIn(MIN_SCALE, MAX_SCALE)
         pan = (pan - centroid) * (ns / scale) + centroid
         scale = ns
@@ -85,6 +93,8 @@ class IsoCameraState {
         const val MIN_SCALE = 0.5f
         const val MAX_SCALE = 4.5f
         const val DEFAULT_SCALE = 1.9f
+        /** How long the zoom has to rest before the map is re-drawn sharp at the new zoom. */
+        const val ZOOM_SETTLE_NANOS = 250_000_000L
     }
 }
 
@@ -343,7 +353,14 @@ fun IsoIslandView(
                 // the zoom (in steps of √2) and only re-drawn when the island or the zoom step
                 // changes; every other frame just blits it. Zoomed in past what fits in a
                 // texture, the tiles on screen (few at that zoom) are drawn directly instead.
-                val res = MapCache.resolution(scale, bounds.width, bounds.height, cacheMaxPx)
+                val wanted = MapCache.resolution(scale, bounds.width, bounds.height, cacheMaxPx)
+                // While a pinch is still going, keep scaling the picture already made rather than
+                // re-drawing the whole island mid-gesture (that cost a dropped frame at every
+                // zoom step); it is re-drawn sharp once the zoom rests.
+                val made = recorded[6] as? Float
+                val sameIsland = recorded[0] === sorted && recorded[1] === floorByTile && recorded[2] === byTile &&
+                    recorded[3] == mode && recorded[4] == highlightId && recorded[5] === geo
+                val res = if (camera.zooming() && made != null && sameIsland) made else wanted
                 if (res != null) {
                     val key = arrayOf<Any?>(sorted, floorByTile, byTile, mode, highlightId, geo, res)
                     if ((0 until 7).any { recorded[it] !== key[it] && recorded[it] != key[it] }) {

@@ -47,6 +47,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -388,5 +389,85 @@ fun QuantityStepper(
             shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(TouchTarget).testTag("$tag-plus"),
         ) { GlyphIcon(Glyph.PLUS, contentDescription = "增加") }
+    }
+}
+
+/**
+ * Material 3 Expressive grouped list, as in Android 16's settings: each row is its own tile, a
+ * little apart from the next; the group's first and last tiles are rounder at the outer ends.
+ * The icon sits in a tonal, playfully shaped container ([iconShape], a MaterialShapes polygon).
+ */
+@Composable
+fun ExpressiveListGroup(title: String?, modifier: Modifier = Modifier, content: @Composable ExpressiveGroupScope.() -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = Spacing.lg, bottom = Spacing.xs, top = Spacing.sm),
+            )
+        }
+        ExpressiveGroupScope().content()
+    }
+}
+
+class ExpressiveGroupScope {
+    @Composable
+    fun Item(
+        title: String,
+        supporting: String?,
+        glyph: Glyph,
+        iconShape: androidx.graphics.shapes.RoundedPolygon,
+        first: Boolean,
+        last: Boolean,
+        modifier: Modifier = Modifier,
+        attention: Boolean = false,
+        tone: Int = 0,
+        onClick: () -> Unit,
+    ) {
+        val c = MaterialTheme.colorScheme
+        val big = 24.dp
+        val small = 6.dp
+        val shape = RoundedCornerShape(
+            topStart = if (first) big else small, topEnd = if (first) big else small,
+            bottomStart = if (last) big else small, bottomEnd = if (last) big else small,
+        )
+        val (container, onContainer) = when {
+            attention -> c.errorContainer to c.onErrorContainer
+            tone % 3 == 0 -> c.primaryContainer to c.onPrimaryContainer
+            tone % 3 == 1 -> c.secondaryContainer to c.onSecondaryContainer
+            else -> c.tertiaryContainer to c.onTertiaryContainer
+        }
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = c.surfaceContainer,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md).heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                Box(
+                    Modifier.size(44.dp).clip(iconShape.toShape()).background(container),
+                    contentAlignment = Alignment.Center,
+                ) { GlyphIcon(glyph, contentDescription = null, tint = onContainer, size = IconSize.md) }
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (supporting != null) {
+                        Text(
+                            supporting,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (attention) c.error else c.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                GlyphIcon(Glyph.CHEVRON, contentDescription = null, size = IconSize.md, tint = c.onSurfaceVariant)
+            }
+        }
     }
 }

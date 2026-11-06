@@ -143,6 +143,15 @@ private fun AppRoot(vm: GameViewModel) {
         return
     }
 
+    // Just signed up: pick a 玩家 ID first (it can be put off).
+    if (vm.askPlayerId) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.PlayerIdSetupScreen(vm) } }
+            Toast(vm)
+        }
+        return
+    }
+
     // First the sign-in page (nobody signed in), then for a new island the opening story, then
     // the three permissions, then the tour.
     if (vm.showLogin) {
@@ -182,6 +191,8 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
             route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
+            route is Route.Leaderboard -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.LeaderboardScreen(vm) } }
+            route is Route.FriendFocus -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.FriendFocusScreen(vm) } }
             route is Route.Gift -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.GiftScreen(vm) } }
             else -> TabsScaffold(vm)
         }
@@ -190,6 +201,8 @@ private fun AppRoot(vm: GameViewModel) {
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
         // A story chapter waits until the level-up celebration is closed.
         if (vm.levelUp == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
+        // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
+        if (active == null && vm.levelUp == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
         if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }

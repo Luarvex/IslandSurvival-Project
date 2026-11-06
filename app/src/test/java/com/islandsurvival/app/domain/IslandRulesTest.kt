@@ -200,6 +200,27 @@ class LevelRewardsTest {
         org.junit.Assert.assertEquals(2..3, LevelRewards.reached(0, Progression.xpForLevel(3)))
         org.junit.Assert.assertTrue(LevelRewards.reached(100, 120).isEmpty())
     }
+
+    @org.junit.Test
+    fun `diamonds every fifth level, max HP and hunger cap every level, a bit more for members`() {
+        org.junit.Assert.assertEquals(0, LevelRewards.diamonds(4))
+        org.junit.Assert.assertEquals(3, LevelRewards.diamonds(5))
+        org.junit.Assert.assertEquals(8, LevelRewards.diamonds(50))
+        org.junit.Assert.assertEquals(13, LevelRewards.diamonds(100))
+        for (level in 2..100) {
+            val plain = LevelRewards.gift(level, 7L, member = false)
+            val member = LevelRewards.gift(level, 7L, member = true)
+            org.junit.Assert.assertTrue(plain.maxHp >= 1 && plain.hungerCap >= 2)
+            org.junit.Assert.assertTrue(member.coins > plain.coins)
+            org.junit.Assert.assertTrue(member.maxHp > plain.maxHp && member.hungerCap > plain.hungerCap)
+            org.junit.Assert.assertTrue(member.diamonds >= plain.diamonds && member.flags >= plain.flags)
+            org.junit.Assert.assertTrue(member.items.size >= plain.items.size)
+            org.junit.Assert.assertEquals(level % 5 == 0, plain.diamonds > 0)
+        }
+        // Later levels give more.
+        org.junit.Assert.assertTrue(LevelRewards.gift(60, 7L, false).coins > LevelRewards.gift(10, 7L, false).coins)
+        org.junit.Assert.assertTrue(LevelRewards.gift(60, 7L, false).maxHp > LevelRewards.gift(10, 7L, false).maxHp)
+    }
 }
 
 class LevelItemTest {

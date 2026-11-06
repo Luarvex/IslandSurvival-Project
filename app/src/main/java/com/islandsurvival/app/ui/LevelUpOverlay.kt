@@ -73,7 +73,22 @@ data class LevelUpUi(
     val maxHpGain: Int,
     /** The random items the level-ups gave, with how many of each (from the settlement). */
     val items: List<Pair<com.islandsurvival.app.domain.ShopItem, Int>> = emptyList(),
+    val diamonds: Int = 0,
+    val hungerGain: Int = 0,
+    /** The 島主月卡 bonus was included. */
+    val member: Boolean = false,
 ) {
+    /** What the level-ups actually gave (coins, flags, diamonds, items, the extra max HP and hunger cap). */
+    fun with(gifts: List<com.islandsurvival.app.domain.LevelUpGift>): LevelUpUi = if (gifts.isEmpty()) this else copy(
+        coins = gifts.sumOf { it.coins },
+        flags = gifts.sumOf { it.flags },
+        items = gifts.flatMap { it.items },
+        diamonds = gifts.sumOf { it.diamonds },
+        maxHpGain = maxHpGain + gifts.sumOf { it.maxHp },
+        hungerGain = hungerGain + gifts.sumOf { it.hungerCap },
+        member = gifts.any { it.member },
+    )
+
     companion object {
         /** null when [xpBefore] → [xpAfter] reaches no new level. */
         fun of(xpBefore: Int, xpAfter: Int, withGifts: Boolean = true): LevelUpUi? {
@@ -86,6 +101,7 @@ data class LevelUpUi(
                 coins = if (withGifts) levels.sumOf { LevelRewards.coins(it) } else 0,
                 flags = if (withGifts) levels.sumOf { LevelRewards.flags(it) } else 0,
                 maxHpGain = HpRules.max(levels.last) - HpRules.max(from),
+                hungerGain = com.islandsurvival.app.domain.HungerRules.max(levels.last) - com.islandsurvival.app.domain.HungerRules.max(from),
             )
         }
     }
@@ -215,6 +231,9 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 if (ui.to - ui.from > 1) {
                     Text("連升 ${ui.to - ui.from} 級（Lv ${ui.from} → Lv ${ui.to}）", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 }
+                if (ui.member) {
+                    Text("島主月卡加成", style = MaterialTheme.typography.labelLarge, color = Gold, modifier = Modifier.testTag("level-up-member"))
+                }
             }
             Spacer(Modifier.height(Spacing.lg))
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -223,8 +242,10 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 if (ui.coins > 0) GiftChip(Badge.COIN, "金幣 +${ui.coins}", gifts[0].value)
+                if (ui.diamonds > 0) GiftChip(Badge.DIAMOND, "鑽石 +${ui.diamonds}", gifts[0].value)
                 if (ui.flags > 0) GiftChip(Badge.FLAG, "開拓旗 +${ui.flags}", gifts[1].value)
                 if (ui.maxHpGain > 0) GiftChip(Badge.HEART, "HP 上限 +${ui.maxHpGain}", gifts[2].value)
+                if (ui.hungerGain > 0) GiftChip(Badge.BENTO, "飢餓上限 +${ui.hungerGain}", gifts[2].value)
                 ui.items.groupBy({ it.first }, { it.second }).forEach { (item, counts) ->
                     GiftChip(itemBadge(item), "${item.label} ×${counts.sum()}", gifts[3].value)
                 }

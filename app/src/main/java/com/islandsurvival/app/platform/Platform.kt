@@ -323,6 +323,29 @@ class UiPrefs(context: Context) {
         get() = prefs.getStringSet("story_seen", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("story_seen", v).apply()
 
+    /** The 信箱 ([com.islandsurvival.app.domain.InboxMessage] list as JSON). */
+    var inbox: List<com.islandsurvival.app.domain.InboxMessage>
+        get() = runCatching {
+            val a = org.json.JSONArray(prefs.getString("inbox", "[]") ?: "[]")
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val kind = runCatching { com.islandsurvival.app.domain.InboxKind.valueOf(o.optString("kind")) }.getOrNull() ?: return@mapNotNull null
+                com.islandsurvival.app.domain.InboxMessage(o.optString("id"), kind, o.optString("title"), o.optString("body"), o.optLong("at"), o.optBoolean("read"))
+            }
+        }.getOrDefault(emptyList())
+        set(v) {
+            val a = org.json.JSONArray()
+            v.forEach { m ->
+                a.put(org.json.JSONObject().put("id", m.id).put("kind", m.kind.name).put("title", m.title).put("body", m.body).put("at", m.atMs).put("read", m.read))
+            }
+            prefs.edit().putString("inbox", a.toString()).apply()
+        }
+
+    /** Announcements already confirmed in their pop-up (ids). */
+    var announcementsSeen: Set<String>
+        get() = prefs.getStringSet("announcements_seen", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("announcements_seen", v).apply()
+
     /** Paid gifts bought but not yet on the server ("friendId|KIND|token"); sent again until they go through. */
     var pendingGifts: Set<String>
         get() = prefs.getStringSet("pending_gifts", emptySet()) ?: emptySet()

@@ -122,6 +122,10 @@ sealed interface Route {
     data object Achievements : Route
     /** Every building, collected or not (圖鑑). */
     data object Collection : Route
+    /** The top island owners (排行榜). */
+    data object Leaderboard : Route
+    /** A friend's focus record. */
+    data object FriendFocus : Route
 }
 
 /** The bookmark tabs on the 今日 page. */
@@ -466,6 +470,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route is Route.Result -> { route = Route.Tabs; true }
         route is Route.Checkout -> { finishCheckout(); true }
         route is Route.Gift -> { closeGift(); true }
+        route is Route.Leaderboard -> { route = Route.Tabs; true }
+        route is Route.FriendFocus -> { closeFriendFocus(); true }
         route is Route.Stats || route is Route.Achievements || route is Route.Collection -> { route = Route.Tabs; true }
         detailBuilding != null -> { detailBuilding = null; true }
         detailBundle != null -> { detailBundle = null; true }
@@ -627,7 +633,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         repo.clampHpToMax()
         val r = repo.applyHunger(System.currentTimeMillis())
         if (r.burned.isNotEmpty()) pendingFire = r.burned.toSet()
-        if (r.hpLoss > 0) message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"
+        if (r.hpLoss > 0) {
+            message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"
+            note(com.islandsurvival.app.domain.InboxKind.REMINDER, "島嶼餓壞了", "HP −${r.hpLoss}。完成專注就能餵飽它")
+        }
         Reminders.rescheduleHunger(getApplication())
     }
 
@@ -1245,6 +1254,86 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         friends = cloud.listFriends()
     }
 
+    // ---- Leaderboard and friends' focus records (0.53.0; server side: docs/supabase/social.sql) ----
+
+    var leaderBy by mutableStateOf(com.islandsurvival.app.domain.LeaderBy.LEVEL); private set
+    /** The board as last read (null while loading). */
+    var leaderRows by mutableStateOf<List<com.islandsurvival.app.domain.LeaderRow>?>(null); private set
+    var leaderError by mutableStateOf<String?>(null); private set
+
+    fun openLeaderboard() {
+        route = Route.Leaderboard
+        loadLeaderboard(leaderBy)
+    }
+
+    fun loadLeaderboard(by: com.islandsurvival.app.domain.LeaderBy) {
+        leaderBy = by
+        leaderRows = null
+        leaderError = null
+        if (!cloudConfigured || !cloudStore.signedIn) {
+            leaderError = "登入後就能看排行榜"
+            leaderRows = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            runCatching { cloud.leaderboard(by) }
+                .onSuccess { if (leaderBy == by) leaderRows = it }
+                .onFailure { if (leaderBy == by) { leaderError = friendError(it); leaderRows = emptyList() } }
+        }
+    }
+
+    /** Tests: the board as if read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun openLeaderboardForTest(rows: List<com.islandsurvival.app.domain.LeaderRow>) {
+        leaderRows = rows
+        leaderError = null
+        route = Route.Leaderboard
+    }
+
+    /** The friend whose focus record is open, and the record once loaded. */
+    var focusFriend by mutableStateOf<com.islandsurvival.app.domain.Friend?>(null); private set
+    var friendFocus by mutableStateOf<com.islandsurvival.app.domain.FocusShare?>(null); private set
+    var friendFocusLoading by mutableStateOf(false); private set
+    var friendFocusError by mutableStateOf<String?>(null); private set
+
+    fun openFriendFocus(f: com.islandsurvival.app.domain.Friend) {
+        focusFriend = f
+        friendFocus = null
+        friendFocusError = null
+        friendFocusLoading = true
+        route = Route.FriendFocus
+        viewModelScope.launch {
+            runCatching { cloud.friendFocus(f.userId) }
+                .onSuccess { friendFocus = it }
+                .onFailure { friendFocusError = friendError(it) }
+            friendFocusLoading = false
+        }
+    }
+
+    /** Tests: a friend's record as if read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun openFriendFocusForTest(f: com.islandsurvival.app.domain.Friend, share: com.islandsurvival.app.domain.FocusShare?) {
+        focusFriend = f
+        friendFocus = share
+        friendFocusError = null
+        friendFocusLoading = false
+        route = Route.FriendFocus
+    }
+
+    fun closeFriendFocus() {
+        focusFriend = null
+        friendFocus = null
+        route = Route.Tabs
+    }
+
+    /** Shares this player's focus record with friends (after each cloud save). */
+    private suspend fun shareFocus() {
+        val share = com.islandsurvival.app.domain.FocusShareRules.build(
+            sessionRecords.value, LocalDate.now(), java.time.ZoneId.systemDefault(), daily?.goal ?: com.islandsurvival.app.domain.DailyRules.DEFAULT_GOAL,
+        )
+        runCatching { cloud.shareFocus(share) }
+    }
+
     // ---- Gifts (0.52.0): free ones once a day, paid ones any number ------------------------
 
     /** The friend the gift page is open for. */
@@ -1399,6 +1488,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             val lines = buildList {
                 if (got.isNotEmpty()) add("收到 ${got.map { it.from }.distinct().joinToString("、")} 的禮物：" + got.flatMap { it.lines() }.joinToString("、"))
+                got.forEach { g -> note(com.islandsurvival.app.domain.InboxKind.GIFT, "收到 ${g.from} 的禮物", g.lines().joinToString("、")) }
                 if (placed + bagged > 0) add("${built.map { it.from }.distinct().joinToString("、")} 幫你蓋了 ${placed + bagged} 棟建築" + (if (bagged > 0) "（$bagged 棟原位置被佔用，放進背包）" else ""))
             }
             if (lines.isNotEmpty()) {
@@ -1412,11 +1502,88 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The account's 身份組 (DEFAULT when not signed in). */
     var role by mutableStateOf(com.islandsurvival.app.domain.Role.from(cloudStore.role)); private set
 
+    /** An amount as shown: admins have everything without limit, so theirs read 「無限」. */
+    fun amount(n: Int): String = if (role.unlimited) "無限" else formatAmount(n)
+
     /** Admins' announcements, newest first (the last ones read, so they show offline too). */
     var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
 
+    // ---- 信箱 (0.53.0): announcements and the game's notes, the newest 20 kept --------------
+
+    var inbox by mutableStateOf(uiPrefs.inbox); private set
+    /** The announcement popped up now (confirming it moves on to the next). */
+    var popupAnnouncement by mutableStateOf<com.islandsurvival.app.domain.Announcement?>(null); private set
+    private var popupQueue: List<com.islandsurvival.app.domain.Announcement> = emptyList()
+
+    private fun saveInbox(list: List<com.islandsurvival.app.domain.InboxMessage>) {
+        inbox = list
+        uiPrefs.inbox = list
+    }
+
+    /** Leaves a note in the 信箱 (gifts received, reminders). */
+    fun note(kind: com.islandsurvival.app.domain.InboxKind, title: String, body: String) {
+        val now = System.currentTimeMillis()
+        saveInbox(com.islandsurvival.app.domain.Inbox.add(inbox, com.islandsurvival.app.domain.InboxMessage("note:$now:${title.hashCode()}", kind, title, body, now)))
+    }
+
+    fun readInbox(id: String) = saveInbox(com.islandsurvival.app.domain.Inbox.markRead(inbox, id))
+
+    fun readAllInbox() = saveInbox(com.islandsurvival.app.domain.Inbox.markAllRead(inbox))
+
+    /** Announcements go into the 信箱; ones never confirmed pop up (the newest few). */
+    private fun syncAnnouncements() {
+        val now = System.currentTimeMillis()
+        val seen = uiPrefs.announcementsSeen.mapNotNull { it.toLongOrNull() }.toSet()
+        var list = inbox
+        announcements.forEach { a ->
+            list = com.islandsurvival.app.domain.Inbox.add(
+                list,
+                com.islandsurvival.app.domain.InboxMessage(
+                    com.islandsurvival.app.domain.Inbox.announcementId(a.id), com.islandsurvival.app.domain.InboxKind.ANNOUNCEMENT,
+                    a.title, a.body, com.islandsurvival.app.domain.Inbox.timeOf(a.createdAt, now), read = a.id in seen,
+                ),
+            )
+        }
+        saveInbox(list)
+        if (popupAnnouncement != null) return
+        popupQueue = com.islandsurvival.app.domain.Inbox.popups(announcements, seen)
+        // Older ones beyond the few shown don't pop up later either; they wait in the 信箱.
+        val skipped = announcements.filter { it.id !in seen && popupQueue.none { q -> q.id == it.id } }
+        if (skipped.isNotEmpty()) uiPrefs.announcementsSeen = uiPrefs.announcementsSeen + skipped.map { it.id.toString() }
+        popupAnnouncement = popupQueue.firstOrNull()
+    }
+
+    /** Tests: announcements as if just read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun announcementsForTest(list: List<com.islandsurvival.app.domain.Announcement>) {
+        announcements = list
+        syncAnnouncements()
+    }
+
+    /** 確認: this announcement won't pop up again (it stays in the 信箱). */
+    fun confirmAnnouncement() {
+        val a = popupAnnouncement ?: return
+        uiPrefs.announcementsSeen = uiPrefs.announcementsSeen + a.id.toString()
+        readInbox(com.islandsurvival.app.domain.Inbox.announcementId(a.id))
+        popupQueue = popupQueue.filter { it.id != a.id }
+        popupAnnouncement = popupQueue.firstOrNull()
+    }
+
     /** Your 玩家 ID (friends search for it); null until set or read. */
     var myUsername by mutableStateOf<String?>(null); private set
+
+    /** Just signed in to an account without a 玩家 ID: the page asking for one is up. */
+    var askPlayerId by mutableStateOf(false); private set
+
+    fun skipPlayerId() {
+        askPlayerId = false
+    }
+
+    /** Tests: the page shown after signing up to an account without a 玩家 ID. */
+    @androidx.annotation.VisibleForTesting
+    internal fun askPlayerIdForTest() {
+        askPlayerId = true
+    }
 
     fun setUsername(raw: String, done: () -> Unit) {
         val name = com.islandsurvival.app.domain.AccountRules.cleanUsername(raw)
@@ -1427,6 +1594,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cloudTask {
             cloud.setUsername(name)
             myUsername = name
+            askPlayerId = false
             message = "玩家 ID 已設定：$name"
             done()
         }
@@ -1448,6 +1616,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (claimed > 0 && status != null && repo.grantReferralDiamonds(claimed, status.claimed, System.currentTimeMillis())) {
                 Sounds.play(Sfx.COIN)
                 message = "推薦獎勵：鑽石 +$claimed"
+                note(com.islandsurvival.app.domain.InboxKind.GIFT, "推薦獎勵", "朋友用了你的推薦碼：鑽石 +$claimed")
             }
         }
     }
@@ -1473,6 +1642,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             cloudStore.announcements = it
             announcements = com.islandsurvival.app.platform.CloudClient.parseAnnouncements(it)
         }
+        syncAnnouncements()
         refreshReferral()
         if (cloudStore.signedIn) {
             runCatching { cloud.myProfile() }.onSuccess { (name, key) ->
@@ -1554,6 +1724,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { e -> message = "已用 Google 登入，但邀請碼沒有生效：" + com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
         }
         afterSignIn()
+        // A new account (or one that never picked a 玩家 ID) is asked for it right away.
+        runCatching { cloud.myProfile() }.onSuccess { (name, _) ->
+            myUsername = name
+            askPlayerId = name == null
+        }
         leaveLoginPage()
     }
 
@@ -1608,6 +1783,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             cloudStore.syncedRevision = rev
             cloudStore.lastSyncMs = System.currentTimeMillis()
             if (!quiet) message = "已上傳到雲端"
+            shareFocus()
         } catch (e: com.islandsurvival.app.platform.CloudException) {
             if ("save_conflict" in e.code) cloudConflict = cloud.fetchSave() else throw e
         }
@@ -1768,8 +1944,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val xpBefore = player.value?.xp
         val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
-        val levelItems = repo.takeLevelUps().flatMap { it.items }
-        val levelUpUi = xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }?.copy(items = levelItems)
+        val levelGifts = repo.takeLevelUps()
+        val levelUpUi = xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }?.with(levelGifts)
         val leveledUp = levelUpUi != null
         if (levelUpUi != null) {
             levelUp = levelUpUi
@@ -2244,8 +2420,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun showPassGift(gift: com.islandsurvival.app.domain.PassGift, xpBefore: Int?) {
         Sounds.play(Sfx.CHEST)
         passReward = gift.lines()
-        val levelItems = repo.takeLevelUps().flatMap { it.items }
-        val up = xpBefore?.takeIf { gift.xp > 0 }?.let { LevelUpUi.of(it, it + gift.xp) }?.copy(items = levelItems)
+        val levelGifts = repo.takeLevelUps()
+        val up = xpBefore?.takeIf { gift.xp > 0 }?.let { LevelUpUi.of(it, it + gift.xp) }?.with(levelGifts)
         if (up != null) {
             levelUp = up
             queueStories(com.islandsurvival.app.domain.StoryChapter.reached(up.from, up.to))

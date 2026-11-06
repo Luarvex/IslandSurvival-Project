@@ -126,7 +126,7 @@ private fun TotalsCard(s: StatsSummary) {
 }
 
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier
             .clip(MaterialTheme.shapes.medium)

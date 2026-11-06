@@ -154,6 +154,11 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-visit"),
             ) { Text("參觀") }
             FilledTonalButton(
+                onClick = { vm.openFriendFocus(f) },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-focus-open"),
+            ) { Text("專注紀錄", maxLines = 1) }
+            FilledTonalButton(
                 onClick = onGift,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-gift"),

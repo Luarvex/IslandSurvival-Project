@@ -1,0 +1,52 @@
+package com.islandsurvival.app.domain
+
+/** What a 信箱 message is. */
+enum class InboxKind(val label: String) {
+    ANNOUNCEMENT("公告"),
+    GIFT("禮物"),
+    REMINDER("提醒"),
+}
+
+/** One message in the 信箱: an admin announcement, or a note the game left (gifts, reminders). */
+data class InboxMessage(
+    val id: String,
+    val kind: InboxKind,
+    val title: String,
+    val body: String,
+    val atMs: Long,
+    val read: Boolean = false,
+)
+
+/** The 信箱 keeps the [MAX] newest messages. */
+object Inbox {
+    const val MAX = 20
+
+    /** [m] added (once per id), newest first, keeping at most [MAX]. */
+    fun add(list: List<InboxMessage>, m: InboxMessage): List<InboxMessage> =
+        if (list.any { it.id == m.id }) list else (list + m).sortedByDescending { it.atMs }.take(MAX)
+
+    fun markRead(list: List<InboxMessage>, id: String): List<InboxMessage> =
+        list.map { if (it.id == id && !it.read) it.copy(read = true) else it }
+
+    fun markAllRead(list: List<InboxMessage>): List<InboxMessage> = list.map { if (it.read) it else it.copy(read = true) }
+
+    fun unread(list: List<InboxMessage>): Int = list.count { !it.read }
+
+    fun announcementId(id: Long) = "ann:$id"
+
+    /** Milliseconds out of Supabase's timestamp ("2026-11-05T08:30:00.123+00:00"); [fallback] when it can't be read. */
+    fun timeOf(createdAt: String, fallback: Long): Long =
+        runCatching { java.time.OffsetDateTime.parse(createdAt).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { java.time.LocalDate.parse(createdAt.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+            ?: fallback
+
+    /** At most this many announcements pop up at one app start (the rest wait in the 信箱). */
+    const val POPUPS = 3
+
+    /**
+     * Announcements to pop up, oldest first: those never confirmed ([seen]), only the newest
+     * [POPUPS] of them.
+     */
+    fun popups(announcements: List<Announcement>, seen: Set<Long>): List<Announcement> =
+        announcements.filter { it.id !in seen }.sortedByDescending { it.id }.take(POPUPS).sortedBy { it.id }
+}

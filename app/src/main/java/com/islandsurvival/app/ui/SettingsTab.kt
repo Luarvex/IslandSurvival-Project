@@ -120,6 +120,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        if (section == SettingsSection.INBOX) item(key = "inbox") { InboxCard(vm) }
         if (section == SettingsSection.ACCOUNT) item(key = "account") { AccountCard(vm) }
 
         if (section == SettingsSection.FRIENDS) item(key = "friends") {
@@ -435,6 +436,7 @@ enum class SettingsGroup(val title: String) {
 
 /** The categories on the settings page; each opens its own page. */
 enum class SettingsSection(val title: String, val glyph: Glyph, val group: SettingsGroup) {
+    INBOX("信箱", Glyph.MAIL, SettingsGroup.YOU),
     ACCOUNT("帳號與雲端存檔", Glyph.VERIFIED, SettingsGroup.YOU),
     ISLAND("我的島", Glyph.ISLAND, SettingsGroup.YOU),
     FRIENDS("好友", Glyph.PEOPLE, SettingsGroup.YOU),
@@ -454,6 +456,9 @@ enum class SettingsSection(val title: String, val glyph: Glyph, val group: Setti
 /** One line under each category, and whether it needs attention. */
 private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int, context: android.content.Context): Pair<String, Boolean> =
     when (cat) {
+        SettingsSection.INBOX -> com.islandsurvival.app.domain.Inbox.unread(vm.inbox).let { n ->
+            (if (n > 0) "$n 則未讀" else "公告和提醒，最多保留 ${com.islandsurvival.app.domain.Inbox.MAX} 則") to (n > 0)
+        }
         SettingsSection.ACCOUNT -> when {
             !vm.cloudConfigured -> "雲端功能尚未設定" to false
             vm.cloudSignedIn -> "已登入，島嶼會備份到雲端" to false

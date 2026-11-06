@@ -103,6 +103,43 @@ class FriendsParsingTest {
     }
 
     @Test
+    fun `the leaderboard reads in place order with your own row`() {
+        val rows = CloudClient.parseLeaderboard(
+            """[{"place":522,"name":"我","username":"me_1","island_name":null,"level":3,"focus_minutes":100,"is_me":true},
+                {"place":2,"name":"小卡","username":null,"island_name":"卡島","level":59,"focus_minutes":5000,"is_me":false},
+                {"place":1,"name":"鮑伯","username":"bob","island_name":"鮑伯島","level":99,"focus_minutes":99999,"is_me":false},
+                {"place":0,"name":"壞資料"}]""",
+        )
+        assertEquals(listOf(1, 2, 522), rows.map { it.place })
+        assertTrue(rows.last().me)
+        assertEquals("卡島", rows[1].islandName)
+        assertNull(rows[1].username)
+    }
+
+    @Test
+    fun `a focus record goes to friends and back the same`() {
+        val zone = java.time.ZoneId.of("Asia/Taipei")
+        val today = java.time.LocalDate.of(2026, 11, 6)
+        fun at(day: java.time.LocalDate, min: Int) = com.islandsurvival.app.domain.SessionRecord(day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), min, min > 0)
+        val records = listOf(at(today, 30), at(today.minusDays(1), 45), at(today.minusDays(2), 25), at(today.minusDays(4), 60), at(today.minusDays(60), 90))
+        val share = com.islandsurvival.app.domain.FocusShareRules.build(records, today, zone, 60)
+        assertEquals(30, share.days.size)
+        assertEquals(today, share.days.last().day)
+        assertEquals(250, share.totalMinutes) // every session, not only the last 30 days
+        assertEquals(160, share.recentMinutes)
+        assertEquals(3, share.streak) // today, yesterday, the day before
+        val back = CloudClient.parseFocusShare(CloudClient.focusShareJson(share).put("updated_at", "2026-11-06T10:00:00+00:00").toString())!!
+        assertEquals(share.days, back.days)
+        assertEquals(share.copy(updatedAt = "2026-11-06T10:00:00+00:00"), back)
+        assertNull(CloudClient.parseFocusShare("null"))
+        // A day without focus yet doesn't break the streak.
+        val tomorrow = com.islandsurvival.app.domain.DayTotal(today.plusDays(1), 0, 0)
+        assertEquals(3, com.islandsurvival.app.domain.FocusShareRules.streak(share.days + tomorrow))
+        // Two days without: the run is over.
+        assertEquals(0, com.islandsurvival.app.domain.FocusShareRules.streak(share.days + tomorrow + tomorrow.copy(day = today.plusDays(2))))
+    }
+
+    @Test
     fun `server errors read as plain sentences`() {
         assertEquals("找不到這個帳號", FriendErrors.message("user_not_found"))
         assertEquals("今天的免費禮物送過了，明天再來", FriendErrors.message("gift_limit"))

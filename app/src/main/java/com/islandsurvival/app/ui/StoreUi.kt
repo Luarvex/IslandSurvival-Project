@@ -206,7 +206,7 @@ fun BagTab(vm: GameViewModel) {
         items(owned, key = { it.name }) { item ->
             ShopRow(
                 icon = { BadgeIcon(itemBadge(item), contentDescription = null, size = 36.dp) },
-                title = "${item.label} ×${items[item] ?: 0}",
+                title = if (vm.role.unlimited) "${item.label}：無限" else "${item.label} ×${items[item] ?: 0}",
                 lines = listOf(item.description),
                 action = if (item.kind == ItemKind.CHARM) null else "使用",
                 enabled = true,

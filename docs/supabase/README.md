@@ -169,6 +169,19 @@ SQL Editor 依序執行（都可以重複跑）：
   - 推薦碼：每個帳號自訂；新帳號第一次 Google 登入時填一次邀請碼（伺服器只接受建立 1 小時內的帳號），每個 Google 帳號算一次、不能填自己的。滿 2 人 100 鑽石，之後每人 75，沒有上限。伺服器記錄已發多少，App 只領差額。
   - 會清掉 0.48.0 版的手機識別碼表和欄位。已在 PostgreSQL 16 實測（含從 0.48.0 版升級）。
 
-## 8. 之後要做的事
+## 8. 排行榜與好友專注紀錄（0.53.0 起）
+
+SQL Editor 執行 [`social.sql`](social.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`；可以重複執行），再重新執行一次 [`account_delete.sql`](account_delete.sql)（重設遊戲資料時一起清掉專注摘要）。已在 PostgreSQL 16 實測。
+
+| 名稱 | 用途 |
+| --- | --- |
+| `focus_stats` | 每個玩家給好友看的專注摘要（最近 30 天每天的分鐘與場數、總專注、連續天數、每日目標），App 每次雲端備份後上傳 |
+| `share_focus(summary)` | App 上傳自己的摘要（最多 31 天、8 KB） |
+| `friend_focus(friend)` | 讀好友（或自己）的摘要；不是好友會回 `not_friends` |
+| `leaderboard(by)` | 前 500 名島主：`'level'`（等級，再比專注分鐘）或 `'focus'`（專注分鐘，再比等級），加上呼叫者自己的名次（`is_me`）。資料取自 `saves` 的 `level`、`focus_minutes`；**`role = 'admin'` 的帳號不列入**；同分同名次 |
+
+還沒執行時，App 的排行榜和好友專注紀錄會顯示「好友功能尚未啟用（伺服器還沒更新）」。
+
+## 9. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

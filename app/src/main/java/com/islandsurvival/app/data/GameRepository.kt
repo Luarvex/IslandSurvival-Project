@@ -234,15 +234,25 @@ class GameRepository(private val db: GameDatabase) {
     private suspend fun grantLevelUps(fromXp: Int, toXp: Int, createdAtMs: Long, nowMs: Long): List<String> {
         val notes = mutableListOf<String>()
         val gifts = mutableListOf<LevelUpGift>()
+        // 島主月卡 members get a little more of everything.
+        val member = dao.player()?.toDomain()?.subscribed(nowMs) == true
         for (level in LevelRewards.reached(fromXp, toXp)) {
-            val coins = LevelRewards.coins(level)
-            val flags = LevelRewards.flags(level)
-            val items = LevelRewards.items(level, createdAtMs)
-            if (addCoins(coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
-                addFlags(flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
-                items.forEach { (item, n) -> addItem(item, n) }
-                notes += "升到 Lv $level：金幣 +$coins、開拓旗 +$flags、" + items.joinToString("、") { (item, n) -> "${item.label} ×$n" }
-                gifts += LevelUpGift(level, coins, flags, items)
+            val g = LevelRewards.gift(level, createdAtMs, member)
+            if (addCoins(g.coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
+                addFlags(g.flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
+                g.items.forEach { (item, n) -> addItem(item, n) }
+                val p = dao.player()!!.toDomain()
+                dao.updatePlayer(
+                    p.copy(
+                        diamonds = p.diamonds + g.diamonds,
+                        // The extra max HP comes filled in.
+                        maxHpBonus = p.maxHpBonus + g.maxHp,
+                        hp = p.hp + g.maxHp,
+                        hungerCapBonus = p.hungerCapBonus + g.hungerCap,
+                    ).toEntity(),
+                )
+                notes += "升到 Lv $level：" + LevelRewards.lines(g).joinToString("、")
+                gifts += g
             }
         }
         if (gifts.isNotEmpty()) pendingLevelUps = pendingLevelUps + gifts

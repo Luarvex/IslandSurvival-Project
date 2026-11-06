@@ -94,7 +94,7 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val p = player ?: return
     val level = Progression.levelFor(p.xp)
     Column(modifier.fillMaxSize()) {
-        ShopHeader(p, level, vm.subscribed())
+        ShopHeader(vm, p, level, vm.subscribed())
         val sections = vm.shopSections
         if (vm.shopSection !in sections) vm.shopSection = ShopSection.BUILDINGS
         PrimaryTabRow(selectedTabIndex = sections.indexOf(vm.shopSection).coerceAtLeast(0), modifier = Modifier.testTag("shop-sections")) {
@@ -118,7 +118,7 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ShopHeader(p: PlayerState, level: Int, member: Boolean) {
+private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int, member: Boolean) {
     Column(Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.lg, bottom = Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("商店", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -136,9 +136,9 @@ private fun ShopHeader(p: PlayerState, level: Int, member: Boolean) {
         }
         Spacer(Modifier.size(Spacing.sm))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            StatPill(Badge.COIN, formatAmount(p.coins), "金幣")
-            StatPill(Badge.DIAMOND, formatAmount(p.diamonds), "鑽石")
-            StatPill(Badge.FLAG, "${p.flags}", "開拓旗")
+            StatPill(Badge.COIN, vm.amount(p.coins), "金幣")
+            StatPill(Badge.DIAMOND, vm.amount(p.diamonds), "鑽石")
+            StatPill(Badge.FLAG, vm.amount(p.flags), "開拓旗")
         }
     }
 }
@@ -471,9 +471,9 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
         items(ShopItem.entries, key = { it.name }) { item ->
             val locked = level < item.unlockLevel
             val owned = when (item.kind) {
-                ItemKind.FLAG -> "目前 ${"%,d".format(p.flags)} 面"
+                ItemKind.FLAG -> "目前 ${vm.amount(p.flags)}" + if (vm.role.unlimited) "" else " 面"
                 ItemKind.REST -> "目前 ${"%,d".format(p.streak.restTickets)} 張"
-                else -> "背包 ×${"%,d".format(items[item] ?: 0)}"
+                else -> if (vm.role.unlimited) "背包：無限" else "背包 ×${"%,d".format(items[item] ?: 0)}"
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(Spacing.md).alpha(if (locked) 0.6f else 1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

@@ -281,6 +281,19 @@ class CloudClient(private val store: CloudStore) {
     suspend fun claimGifts(): List<com.islandsurvival.app.domain.FriendGift> =
         parseGifts(rpc("claim_gifts", JSONObject(), auth = true))
 
+    // ---- Leaderboard and friends' focus records (social.sql) ----------------------------
+
+    suspend fun leaderboard(by: com.islandsurvival.app.domain.LeaderBy): List<com.islandsurvival.app.domain.LeaderRow> =
+        parseLeaderboard(rpc("leaderboard", JSONObject().put("p_by", by.wire), auth = true))
+
+    suspend fun shareFocus(share: com.islandsurvival.app.domain.FocusShare) {
+        rpc("share_focus", JSONObject().put("p_summary", focusShareJson(share)), auth = true)
+    }
+
+    /** A friend's focus record; null when they haven't shared one yet. */
+    suspend fun friendFocus(friend: String): com.islandsurvival.app.domain.FocusShare? =
+        parseFocusShare(rpc("friend_focus", JSONObject().put("p_friend", friend), auth = true))
+
     /** Buildings friends placed on the player's island; marked applied in the same call. */
     suspend fun claimContributions(): List<com.islandsurvival.app.domain.Contribution> =
         parseContributions(rpc("claim_contributions", JSONObject(), auth = true))
@@ -424,6 +437,49 @@ class CloudClient(private val store: CloudStore) {
                     items = items,
                 )
             }
+        }
+
+        fun parseLeaderboard(json: String): List<com.islandsurvival.app.domain.LeaderRow> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.LeaderRow(
+                    place = r.optInt("place").takeIf { it > 0 } ?: return@mapNotNull null,
+                    name = r.str("name") ?: "島主",
+                    username = r.str("username"),
+                    islandName = r.str("island_name"),
+                    level = r.optInt("level", 1),
+                    focusMinutes = r.optLong("focus_minutes"),
+                    me = r.optBoolean("is_me"),
+                )
+            }.sortedWith(compareBy({ it.place }, { !it.me }))
+        }
+
+        fun focusShareJson(s: com.islandsurvival.app.domain.FocusShare): JSONObject = JSONObject()
+            .put("days", JSONArray().apply { s.days.forEach { put(JSONObject().put("d", it.day.toString()).put("m", it.minutes).put("s", it.sessions)) } })
+            .put("total", s.totalMinutes)
+            .put("sessions", s.sessions)
+            .put("streak", s.streak)
+            .put("goal", s.goal)
+
+        fun parseFocusShare(json: String): com.islandsurvival.app.domain.FocusShare? {
+            val t = json.trim()
+            if (t.isEmpty() || t == "null") return null
+            val o = runCatching { JSONObject(t) }.getOrNull() ?: return null
+            val a = o.optJSONArray("days") ?: JSONArray()
+            val days = (0 until a.length()).mapNotNull { i ->
+                val d = a.optJSONObject(i) ?: return@mapNotNull null
+                val day = runCatching { java.time.LocalDate.parse(d.optString("d")) }.getOrNull() ?: return@mapNotNull null
+                com.islandsurvival.app.domain.DayTotal(day, d.optInt("m").coerceAtLeast(0), d.optInt("s").coerceAtLeast(0))
+            }.sortedBy { it.day }
+            return com.islandsurvival.app.domain.FocusShare(
+                days = days,
+                totalMinutes = o.optInt("total"),
+                sessions = o.optInt("sessions"),
+                streak = o.optInt("streak"),
+                goal = o.optInt("goal", com.islandsurvival.app.domain.DailyRules.DEFAULT_GOAL).takeIf { it > 0 } ?: com.islandsurvival.app.domain.DailyRules.DEFAULT_GOAL,
+                updatedAt = o.str("updated_at"),
+            )
         }
 
         fun parseContributions(json: String): List<com.islandsurvival.app.domain.Contribution> {

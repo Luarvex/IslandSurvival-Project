@@ -79,7 +79,6 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (d == null) return@LazyColumn
         when (vm.todaySection) {
             TodaySection.OVERVIEW -> {
-                item(key = "announcements") { AnnouncementsCard(vm) }
                 item(key = "sleep") { SleepRewardCard(vm) }
                 item(key = "goal") { GoalCard(vm, d) }
                 item(key = "streak") { StreakCard(d) }
@@ -95,6 +94,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             TodaySection.PASS -> passItems(vm)
             TodaySection.PROGRESS -> {
                 item(key = "progress") { ProgressCard(vm) }
+                item(key = "leaderboard") { LeaderboardCard(vm) }
                 item(key = "village") { VillageCard(vm) }
             }
             TodaySection.RECORDS -> {

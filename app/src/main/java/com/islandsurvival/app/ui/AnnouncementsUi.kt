@@ -23,28 +23,107 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.islandsurvival.app.domain.Announcement
+import com.islandsurvival.app.domain.Inbox
+import com.islandsurvival.app.domain.InboxKind
+import com.islandsurvival.app.domain.InboxMessage
 import com.islandsurvival.app.domain.AnnouncementRules
 
-/** 今日: the latest announcements from the admins (hidden when there are none). */
+/** 設定 → 信箱: announcements and the game's notes (gifts, reminders), the newest 20. */
 @Composable
-fun AnnouncementsCard(vm: GameViewModel) {
-    val list = vm.announcements
-    if (list.isEmpty()) return
-    var all by remember { mutableStateOf(false) }
-    AppCard(Modifier.testTag("announcements"), color = MaterialTheme.colorScheme.secondaryContainer) {
-        SectionTitle("公告") { GlyphIcon(Glyph.BELL, contentDescription = null, size = IconSize.md) }
-        val shown = if (all) list else list.take(2)
-        shown.forEachIndexed { i, a ->
-            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            AnnouncementText(a)
-        }
-        if (list.size > 2) {
-            TextButton(onClick = { all = !all }, modifier = Modifier.heightIn(min = TouchTarget)) {
-                Text(if (all) "收起" else "看全部 ${list.size} 則")
+fun InboxCard(vm: GameViewModel) {
+    val list = vm.inbox
+    AppCard(Modifier.testTag("inbox")) {
+        SectionTitle("最近 ${list.size} 則") {
+            if (Inbox.unread(list) > 0) {
+                TextButton(onClick = vm::readAllInbox, modifier = Modifier.heightIn(min = TouchTarget).testTag("inbox-read-all")) { Text("全部已讀") }
             }
         }
+        if (list.isEmpty()) HelpText("信箱是空的。公告和提醒會放在這裡，最多保留 ${Inbox.MAX} 則。")
+        list.forEachIndexed { i, m ->
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            InboxRow(m, onOpen = { vm.readInbox(m.id) })
+        }
     }
+}
+
+private val INBOX_TIME = java.time.format.DateTimeFormatter.ofPattern("M/d HH:mm")
+
+@Composable
+private fun InboxRow(m: InboxMessage, onOpen: () -> Unit) {
+    var open by remember(m.id) { mutableStateOf(!m.read) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable { open = !open; onOpen() }
+            .padding(vertical = Spacing.xs)
+            .testTag("inbox-${m.id}"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = if (m.kind == InboxKind.ANNOUNCEMENT) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Text(m.kind.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp))
+            }
+            Text(
+                m.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (m.read) FontWeight.Normal else FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!m.read) Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("inbox-unread"))
+            Text(
+                java.time.Instant.ofEpochMilli(m.atMs).atZone(java.time.ZoneId.systemDefault()).format(INBOX_TIME),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            m.body,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (open) Int.MAX_VALUE else 2,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** An announcement nobody on this phone has confirmed yet, popped up when the app opens. */
+@Composable
+fun AnnouncementPopup(vm: GameViewModel, a: Announcement) {
+    AlertDialog(
+        onDismissRequest = {},
+        icon = { GlyphIcon(Glyph.MAIL, contentDescription = null, size = IconSize.md) },
+        title = { Text(a.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(a.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(a.body, style = MaterialTheme.typography.bodyLarge)
+                HelpText("之後可以在 設定 → 信箱 再看")
+            }
+        },
+        confirmButton = {
+            Button(onClick = vm::confirmAnnouncement, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("announcement-ok")) { Text("確認") }
+        },
+        modifier = Modifier.testTag("announcement-popup"),
+    )
 }
 
 @Composable
@@ -66,7 +145,7 @@ fun AdminCard(vm: GameViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
     AppCard(Modifier.testTag("admin-settings")) {
         SectionTitle("發布公告")
-        HelpText("所有玩家會在「今日」看到")
+        HelpText("所有玩家打開 App 時會跳出，也會放進信箱")
         OutlinedTextField(
             value = title,
             onValueChange = { if (it.length <= AnnouncementRules.TITLE_MAX + 5) title = it },

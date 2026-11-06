@@ -726,5 +726,74 @@ class FriendsFlowTest : FlowTestBase("") {
         waitTag("gift")
         rule.runOnUiThread { vm.back() }
         waitTag("island-map")
+
+        // Right after signing up: the page asking for a 玩家 ID, which can be put off.
+        rule.runOnUiThread { vm.askPlayerIdForTest() }
+        waitTag("player-id-setup")
+        rule.onNodeWithTag("player-id-setup-field").performTextReplacement("Bob..x")
+        rule.onNodeWithTag("player-id-setup-ok").assertIsNotEnabled()
+        rule.onNodeWithTag("player-id-setup-field").performTextReplacement("bob_island")
+        waitText("就用 @bob_island")
+        shot("16c_player_id")
+        rule.onNodeWithTag("player-id-setup-later").performClick()
+        waitTag("island-map")
+
+        // A new announcement pops up once; after 確認 it waits in 設定 → 信箱.
+        rule.runOnUiThread {
+            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(9, "島上的新消息", "這週末雙倍金幣！", "2026-11-06T08:00:00+00:00")))
+        }
+        waitTag("announcement-popup")
+        waitText("這週末雙倍金幣！")
+        shot("16d_announcement")
+        rule.onNodeWithTag("announcement-ok").performClick()
+        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
+        rule.runOnUiThread {
+            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(9, "島上的新消息", "這週末雙倍金幣！", "2026-11-06T08:00:00+00:00")))
+        }
+        rule.waitForIdle()
+        assertTrue(vm.popupAnnouncement == null) // confirmed: not again
+        rule.runOnUiThread { vm.note(com.islandsurvival.app.domain.InboxKind.GIFT, "收到 鮑伯 的禮物", "金幣 ×100") }
+        tab("settings")
+        settingsBack()
+        openSettings("INBOX")
+        waitTag("inbox")
+        waitText("島上的新消息")
+        waitText("收到 鮑伯 的禮物")
+        shot("16e_inbox")
+        rule.onNodeWithTag("inbox-read-all").performClick()
+        rule.waitUntil(5_000) { com.islandsurvival.app.domain.Inbox.unread(vm.inbox) == 0 }
+
+        // The leaderboard: the top owners and your own place pinned below.
+        rule.runOnUiThread {
+            vm.openLeaderboardForTest(
+                listOf(
+                    com.islandsurvival.app.domain.LeaderRow(1, "鮑伯", "bob", "鮑伯島", 99, 99_999, false),
+                    com.islandsurvival.app.domain.LeaderRow(2, "小卡", null, "卡島", 59, 5_000, false),
+                    com.islandsurvival.app.domain.LeaderRow(3, "阿海", "ahai", null, 41, 3_200, false),
+                    com.islandsurvival.app.domain.LeaderRow(522, "我", "me_1", "無名島", 3, 100, true),
+                ),
+            )
+        }
+        waitTag("leaderboard")
+        waitTag("leader-row-1")
+        waitText("Lv 99")
+        rule.onNodeWithTag("leader-me").assertExists()
+        shot("16f_leaderboard")
+        rule.runOnUiThread { vm.back() }
+        waitTag("settings-list")
+
+        // A friend's focus record.
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now()
+        val records = (0 until 30).filter { it % 3 != 1 }.map { d ->
+            com.islandsurvival.app.domain.SessionRecord(today.minusDays(d.toLong()).atTime(10, 0).atZone(zone).toInstant().toEpochMilli(), 20 + (d * 7) % 50, true)
+        }
+        rule.runOnUiThread { vm.openFriendFocusForTest(friend, com.islandsurvival.app.domain.FocusShareRules.build(records, today, zone, 60)) }
+        waitTag("friend-focus")
+        waitText("鮑伯 的專注紀錄")
+        waitTag("friend-focus-totals")
+        shot("16g_friend_focus")
+        rule.runOnUiThread { vm.back() }
+        waitTag("settings-list")
     }
 }

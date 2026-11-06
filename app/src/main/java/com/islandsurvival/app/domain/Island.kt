@@ -702,30 +702,82 @@ object IslandRules {
     fun allTiles(): List<Tile> = (START_MIN..START_MAX).flatMap { y -> (START_MIN..START_MAX).map { x -> Tile(x, y) } }
 }
 
-/** Gifts for reaching a level: coins, flags (more on every fifth level) and a random item. */
-/** What one level-up gave (for the level-up celebration). */
-data class LevelUpGift(val level: Int, val coins: Int, val flags: Int, val items: List<Pair<ShopItem, Int>>)
+/**
+ * What one level-up gave (for the level-up celebration): coins, flags, diamonds (every fifth
+ * level), items, and a permanent extra max HP and hunger cap on top of the level's own rise.
+ * [member]: given with the 島主月卡 bonus.
+ */
+data class LevelUpGift(
+    val level: Int,
+    val coins: Int,
+    val flags: Int,
+    val items: List<Pair<ShopItem, Int>>,
+    val diamonds: Int = 0,
+    val maxHp: Int = 0,
+    val hungerCap: Int = 0,
+    val member: Boolean = false,
+)
 
+/**
+ * Gifts for reaching a level. Everything grows with the level; 島主月卡 members get a little
+ * more of each, and better items.
+ */
 object LevelRewards {
-    fun coins(level: Int): Int = 30 + 10 * level
-    fun flags(level: Int): Int = if (level % 5 == 0) 3 else 1
+    fun coins(level: Int, member: Boolean = false): Int = (30 + 10 * level).let { if (member) it * 5 / 4 else it }
+    fun flags(level: Int, member: Boolean = false): Int = (if (level % 5 == 0) 3 else 1) + if (member && level % 5 == 0) 1 else 0
 
-    /** How many different items a level gives: 1 below Lv20, then one more every 20 levels (up to 5). */
-    fun itemKinds(level: Int): Int = (1 + level / 20).coerceIn(1, 5)
+    /** A few diamonds every fifth level: Lv5 3, Lv50 8, Lv100 13 (members half again as many). */
+    fun diamonds(level: Int, member: Boolean = false): Int {
+        if (level % 5 != 0) return 0
+        val base = 3 + level / 10
+        return if (member) (base * 3 + 1) / 2 else base
+    }
+
+    /** Permanent extra max HP: 1 a level (2 from Lv50); members one more. */
+    fun maxHp(level: Int, member: Boolean = false): Int = (if (level >= 50) 2 else 1) + if (member) 1 else 0
+
+    /** Permanent extra hunger cap: 2 a level (3 from Lv50); members two more. */
+    fun hungerCap(level: Int, member: Boolean = false): Int = (if (level >= 50) 3 else 2) + if (member) 2 else 0
+
+    /** How many different items a level gives: 1 below Lv20, then one more every 20 levels (up to 5); members one more. */
+    fun itemKinds(level: Int, member: Boolean = false): Int = (1 + level / 20).coerceIn(1, 5) + if (member) 1 else 0
 
     /** How many of each: 1 below Lv30, then one more every 30 levels (up to 4). */
     fun itemCount(level: Int): Int = (1 + level / 30).coerceIn(1, 4)
 
     /**
      * Random bag items for reaching [level]: [itemKinds] different ones, [itemCount] of each,
-     * from the items already unlocked at that level (vacation tickets excluded). The same for a
-     * given island and level.
+     * from the items already unlocked at that level (vacation tickets excluded). Members draw
+     * from the pricier half. The same for a given island and level.
      */
-    fun items(level: Int, seed: Long): List<Pair<ShopItem, Int>> {
-        val pool = ShopItem.entries.filter { it.stored && it.kind != ItemKind.VACATION && it.unlockLevel <= level }
+    fun items(level: Int, seed: Long, member: Boolean = false): List<Pair<ShopItem, Int>> {
+        val unlocked = ShopItem.entries.filter { it.stored && it.kind != ItemKind.VACATION && it.unlockLevel <= level }
+        val pool = if (member && unlocked.size >= 4) unlocked.sortedByDescending { it.coinCost }.take(maxOf(itemKinds(level, true), unlocked.size / 2)) else unlocked
         return pool.shuffled(kotlin.random.Random(seed * 31 + level))
-            .take(itemKinds(level))
+            .take(itemKinds(level, member))
             .map { it to itemCount(level) }
+    }
+
+    /** Everything [level] gives, with or without the member bonus. */
+    fun gift(level: Int, seed: Long, member: Boolean): LevelUpGift = LevelUpGift(
+        level = level,
+        coins = coins(level, member),
+        flags = flags(level, member),
+        items = items(level, seed, member),
+        diamonds = diamonds(level, member),
+        maxHp = maxHp(level, member),
+        hungerCap = hungerCap(level, member),
+        member = member,
+    )
+
+    /** One line per reward, for the result page. */
+    fun lines(g: LevelUpGift): List<String> = buildList {
+        add("金幣 +${g.coins}")
+        add("開拓旗 +${g.flags}")
+        if (g.diamonds > 0) add("鑽石 +${g.diamonds}")
+        add("HP 上限 +${g.maxHp}")
+        add("飢餓上限 +${g.hungerCap}")
+        g.items.forEach { (item, n) -> add("${item.label} ×$n") }
     }
 
     /** Levels newly reached going from [fromXp] to [toXp]. */

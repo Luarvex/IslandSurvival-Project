@@ -242,13 +242,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 modifier = Modifier.testTag("hud-pills"),
             ) {
-                StatPill(Badge.COIN, formatAmount(p.coins), "金幣", container = game.mapScrim, content = Color.White)
+                StatPill(Badge.COIN, vm.amount(p.coins), "金幣", container = game.mapScrim, content = Color.White)
                 StatPill(
-                    Badge.DIAMOND, "${p.diamonds}", "鑽石，點一下開啟鑽石商店",
+                    Badge.DIAMOND, vm.amount(p.diamonds), "鑽石，點一下開啟鑽石商店",
                     modifier = Modifier.clickable(onClick = vm::openDiamondShop).testTag("pill-diamonds"),
                     container = game.mapScrim, content = Color.White,
                 )
-                StatPill(Badge.FLAG, "${p.flags}", "開拓旗", container = game.mapScrim, content = Color.White)
+                StatPill(Badge.FLAG, vm.amount(p.flags), "開拓旗", container = game.mapScrim, content = Color.White)
                 if (p.harvestCoins > 0) {
                     StatPill(
                         Badge.COINS, "+${p.harvestCoins}", "攤位收成，點一下收下",
@@ -398,7 +398,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
         if (folded) {
             BuildActions(vm, expanding, leading = {
                 FilterChip(selected = true, onClick = { folded = false }, label = { Text(vm.buildTool.label) }, modifier = Modifier.testTag("build-folded"))
-                if (expanding) StatPill(Badge.FLAG, "$flags", "開拓旗")
+                if (expanding) StatPill(Badge.FLAG, vm.amount(flags), "開拓旗")
             })
             return@BottomSheetCard
         }
@@ -426,7 +426,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
             },
             color = if (expanding && flags == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (expanding) StatPill(Badge.FLAG, "$flags", "開拓旗") else StatPill(Badge.COIN, "$coins", "金幣")
+        if (expanding) StatPill(Badge.FLAG, vm.amount(flags), "開拓旗") else StatPill(Badge.COIN, vm.amount(coins), "金幣")
         }
         if (expanding && blocked > 0) {
             HelpText("焦土旁的 $blocked 格不能開拓", color = MaterialTheme.colorScheme.error)

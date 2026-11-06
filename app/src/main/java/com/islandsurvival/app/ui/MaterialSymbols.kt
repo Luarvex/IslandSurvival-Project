@@ -70,6 +70,11 @@ object MaterialSymbols {
     val ArrowBack = icon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z", autoMirror = true)
     val ChevronRight = icon("ChevronRight", "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z", autoMirror = true)
     val Shield = icon("Shield", "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z")
+    val Mail = icon(
+        "Mail",
+        "M20,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM20,8l-8,5 -8,-5V6l8,5 8,-5v2z",
+    )
+    val Leaderboard = icon("Leaderboard", "M7.5,21H2V9h5.5V21zM14.75,3h-5.5v18h5.5V3zM22,11h-5.5v10H22V11z")
     val Notifications = icon(
         "Notifications",
         "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 " +
@@ -178,6 +183,8 @@ enum class Glyph(val symbol: ImageVector) {
     CHEVRON(MaterialSymbols.ChevronRight),
     SHIELD(MaterialSymbols.Shield),
     BELL(MaterialSymbols.Notifications),
+    MAIL(MaterialSymbols.Mail),
+    LEADERBOARD(MaterialSymbols.Leaderboard),
     CHART(MaterialSymbols.BarChart),
     SHARE(MaterialSymbols.Share),
     TICKET(MaterialSymbols.ConfirmationNumber),

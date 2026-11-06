@@ -692,7 +692,11 @@ class GameRepositoryTest {
         assertEquals(2, com.islandsurvival.app.domain.Progression.levelFor(p.xp))
         assertEquals(before.coins + (settled.coinsGained ?: 0) + com.islandsurvival.app.domain.LevelRewards.coins(2), p.coins)
         assertEquals(before.flags + com.islandsurvival.app.domain.LevelRewards.flags(2), p.flags)
+        // A permanent extra max HP and hunger cap on top of the level's own.
+        assertEquals(before.maxHpBonus + com.islandsurvival.app.domain.LevelRewards.maxHp(2), p.maxHpBonus)
+        assertEquals(before.hungerCapBonus + com.islandsurvival.app.domain.LevelRewards.hungerCap(2), p.hungerCapBonus)
         assertTrue(settled.notes!!.contains("升到 Lv 2"))
+        assertTrue(settled.notes!!.contains("飢餓上限"))
         val gift = com.islandsurvival.app.domain.LevelRewards.items(2, before.createdAtMs)
         val bag = repo.items.first()
         gift.forEach { (item, n) -> assertEquals(n, bag[item]) }
@@ -770,8 +774,10 @@ class GameRepositoryTest {
         val p1 = repo.player.first()
         assertEquals(3, all.maxHp) // free tier 10 +1, 豪華 tier 10 +2
         assertEquals(10, all.hungerCap) // 豪華 tier 15
-        assertEquals(p0.maxHpBonus + 3, p1.maxHpBonus)
-        assertEquals(p0.hungerCapBonus + 10, p1.hungerCapBonus)
+        // Plus what the levels reached with the pass's XP give.
+        val levels = com.islandsurvival.app.domain.LevelRewards.reached(p0.xp, p1.xp)
+        assertEquals(p0.maxHpBonus + 3 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.maxHp(it) }, p1.maxHpBonus)
+        assertEquals(p0.hungerCapBonus + 10 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.hungerCap(it) }, p1.hungerCapBonus)
         assertTrue(p1.xp >= p0.xp + all.xp)
         assertEquals(2, all.buildings.size) // 豪華 tier 15
         assertEquals(bag + all.buildings.size, repo.inventory.first().values.sum())
@@ -811,6 +817,7 @@ class GameRepositoryTest {
     fun `the admin auto-fill of 0473 is taken back once, leaving real progress`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
         val dao = db.dao()
+        val start = repo.player.first()
         // Real progress: 250 points from quests, tiers 1 and 2 claimed on the free track.
         dao.insertLedger(LedgerEntity(currency = "PASS", delta = 250, reason = "TEST", sessionId = null,
             idempotencyKey = "pass-pt:$month:quest:test", createdAtMs = t0.wallMs))
@@ -830,8 +837,10 @@ class GameRepositoryTest {
         assertTrue(repo.passClaimed(month, true).isEmpty())
         assertTrue(repo.passPremium(month)) // 豪華版 stays on
         val after = repo.player.first()
-        assertEquals(0, after.maxHpBonus)
-        assertEquals(0, after.hungerCapBonus)
+        // The pass's bonuses go; the levels' own (reached with the pass's XP) stay.
+        val levels = com.islandsurvival.app.domain.LevelRewards.reached(start.xp, after.xp)
+        assertEquals(levels.sumOf { com.islandsurvival.app.domain.LevelRewards.maxHp(it) }, after.maxHpBonus)
+        assertEquals(levels.sumOf { com.islandsurvival.app.domain.LevelRewards.hungerCap(it) }, after.hungerCapBonus)
         assertTrue(after.hp <= after.maxHp())
         assertFalse(repo.undoAdminFill()) // only once
         // Tier 2 can be claimed again from the real points.

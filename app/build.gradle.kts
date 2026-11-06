@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -38,7 +40,7 @@ android {
     // Play upload key: never in the repo. Read from keystore.properties (git-ignored, at the
     // project root) or, on CI, from UPLOAD_* environment variables. Without it the store build
     // is unsigned. See docs/play/README.md.
-    val upload = java.util.Properties().apply {
+    val upload = Properties().apply {
         val f = rootProject.file("keystore.properties")
         if (f.exists()) f.inputStream().use { load(it) }
         System.getenv("UPLOAD_STORE_FILE")?.let { setProperty("storeFile", it) }

@@ -60,6 +60,12 @@ class FirstPurchaseTest {
         org.junit.Assert.assertEquals(240, FirstPurchase.price(300, 1))
         org.junit.Assert.assertEquals(300, FirstPurchase.price(300, 2))
         org.junit.Assert.assertEquals(300, FirstPurchase.price(300, 9))
+        // 島主月卡 members top up at 8 折; the better discount applies, they don't add up.
+        org.junit.Assert.assertEquals(240, FirstPurchase.price(300, 9, memberTopUp = true))
+        org.junit.Assert.assertEquals(240, FirstPurchase.price(300, 1, memberTopUp = true))
+        org.junit.Assert.assertEquals(225, FirstPurchase.price(300, 0, memberTopUp = true))
+        org.junit.Assert.assertEquals("島主月卡 8 折", FirstPurchase.label(5, memberTopUp = true))
+        org.junit.Assert.assertEquals(null, FirstPurchase.label(5))
         org.junit.Assert.assertEquals(23, FirstPurchase.price(30, 0)) // 22.5 rounds up
         org.junit.Assert.assertEquals("首購 75 折", FirstPurchase.label(0))
         org.junit.Assert.assertNull(FirstPurchase.label(2))

@@ -22,20 +22,31 @@ object DiamondShop {
  * (75 折), the second 20% off (8 折), every later one full price. Applies to every paid product.
  */
 object FirstPurchase {
-    fun percent(paidBefore: Int): Int = when (paidBefore) {
-        0 -> 75
-        1 -> 80
-        else -> 100
-    }
+    /** 島主月卡 members pay this percent for diamond and coin top-ups (儲值). */
+    const val MEMBER_TOP_UP_PERCENT = 80
+
+    /**
+     * Percent of the full price to pay. [memberTopUp]: a 島主月卡 member buying diamonds or coins;
+     * the better of the two discounts applies (they don't add up).
+     */
+    fun percent(paidBefore: Int, memberTopUp: Boolean = false): Int = minOf(
+        when (paidBefore) {
+            0 -> 75
+            1 -> 80
+            else -> 100
+        },
+        if (memberTopUp) MEMBER_TOP_UP_PERCENT else 100,
+    )
 
     /** The price to pay, rounded to whole NT$. */
-    fun price(base: Int, paidBefore: Int): Int =
-        Math.round(base * percent(paidBefore) / 100.0).toInt().coerceAtLeast(1)
+    fun price(base: Int, paidBefore: Int, memberTopUp: Boolean = false): Int =
+        Math.round(base * percent(paidBefore, memberTopUp) / 100.0).toInt().coerceAtLeast(1)
 
-    /** "首購 75 折" / "第二次 8 折", or null at full price. */
-    fun label(paidBefore: Int): String? = when (paidBefore) {
-        0 -> "首購 75 折"
-        1 -> "第二次 8 折"
+    /** "首購 75 折" / "第二次 8 折" / "島主月卡 8 折", or null at full price. */
+    fun label(paidBefore: Int, memberTopUp: Boolean = false): String? = when {
+        paidBefore == 0 -> "首購 75 折"
+        paidBefore == 1 -> "第二次 8 折"
+        memberTopUp -> "島主月卡 8 折"
         else -> null
     }
 }

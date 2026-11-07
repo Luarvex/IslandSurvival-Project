@@ -520,6 +520,8 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
 @Composable
 private fun DiamondsSection(vm: GameViewModel) {
     vm.detailBundle?.let { BundleDetailSheet(vm, it) }
+    // 島主月卡 members top up at 8 折.
+    val member = vm.subscribed()
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize().testTag("shop-diamonds"),
@@ -534,6 +536,7 @@ private fun DiamondsSection(vm: GameViewModel) {
                     Spacer(Modifier.width(Spacing.md))
                     Text(
                         (com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let { "$it，全部付費商品適用。" } ?: "") +
+                            (if (member && vm.paidBefore >= 2) "島主月卡：鑽石、金幣儲值 8 折。" else "") +
                             "每週一專注挖礦也能拿鑽石。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -553,13 +556,13 @@ private fun DiamondsSection(vm: GameViewModel) {
             BundleCard(bundle, soldOut, vm.paidBefore, contentRows) { vm.detailBundle = bundle }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石", Modifier.padding(top = Spacing.md)) }
-        items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.paidBefore) { vm.requestPurchase(Purchase.Pack(pack)) } }
+        items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.paidBefore, member) { vm.requestPurchase(Purchase.Pack(pack)) } }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = Spacing.md)) {
                 SectionTitle("金幣")
             }
         }
-        items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack, vm.paidBefore) { vm.requestPurchase(Purchase.Coins(pack)) } }
+        items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack, vm.paidBefore, member) { vm.requestPurchase(Purchase.Coins(pack)) } }
     }
 }
 
@@ -724,7 +727,7 @@ fun bundleLines(bundle: Bundle): List<BundleLine> = buildList {
 }
 
 @Composable
-private fun CoinPackCard(pack: CoinPack, paidBefore: Int, onBuy: () -> Unit) {
+private fun CoinPackCard(pack: CoinPack, paidBefore: Int, member: Boolean, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
@@ -738,14 +741,14 @@ private fun CoinPackCard(pack: CoinPack, paidBefore: Int, onBuy: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                PriceText(pack.priceTwd, paidBefore)
+                PriceText(pack.priceTwd, paidBefore, memberTopUp = member)
             }
         }
     }
 }
 
 @Composable
-private fun PackCard(pack: DiamondPack, paidBefore: Int, onBuy: () -> Unit) {
+private fun PackCard(pack: DiamondPack, paidBefore: Int, member: Boolean, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
@@ -756,7 +759,7 @@ private fun PackCard(pack: DiamondPack, paidBefore: Int, onBuy: () -> Unit) {
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(if (pack.bonus > 0) "${pack.diamonds} + 加贈 ${pack.bonus}" else "鑽石", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                PriceText(pack.priceTwd, paidBefore)
+                PriceText(pack.priceTwd, paidBefore, memberTopUp = member)
             }
         }
     }
@@ -837,8 +840,8 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
 
 /** A price after the first-purchase discount, with the full price struck through when discounted. */
 @Composable
-fun PriceText(base: Int, paidBefore: Int, big: Boolean = false) {
-    val price = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore)
+fun PriceText(base: Int, paidBefore: Int, big: Boolean = false, memberTopUp: Boolean = false) {
+    val price = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore, memberTopUp)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (price != base) {
             Text(

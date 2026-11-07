@@ -110,14 +110,14 @@ fun CheckoutScreen(vm: GameViewModel) {
         is Purchase.Pack -> Product(
             "${purchase.pack.total} 鑽石",
             listOfNotNull("鑽石 ×${purchase.pack.diamonds}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×$it" }),
-            vm.priceOf(purchase.pack.priceTwd),
+            vm.topUpPrice(purchase.pack.priceTwd),
             Badge.DIAMOND,
             "鑽石方案",
         )
         is Purchase.Coins -> Product(
             "${formatAmount(purchase.pack.total)} 金幣",
             listOfNotNull("金幣 ×${formatAmount(purchase.pack.coins)}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×${formatAmount(it)}" }),
-            vm.priceOf(purchase.pack.priceTwd),
+            vm.topUpPrice(purchase.pack.priceTwd),
             Badge.COIN,
             "金幣方案",
         )
@@ -161,7 +161,7 @@ fun CheckoutScreen(vm: GameViewModel) {
         when {
             result != null -> CheckoutReceipt(product, PAY_METHODS[method], result) { vm.finishCheckout() }
             processing -> CheckoutProcessing(product.price, step)
-            else -> CheckoutForm(product, method, onMethod = { method = it }, onPay = { processing = true }, discount = com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore))
+            else -> CheckoutForm(product, method, onMethod = { method = it }, onPay = { processing = true }, discount = com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore, (purchase is Purchase.Pack || purchase is Purchase.Coins) && vm.subscribed()))
         }
     }
 }

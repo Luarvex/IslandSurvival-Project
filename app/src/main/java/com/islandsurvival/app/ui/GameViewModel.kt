@@ -784,12 +784,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** What [base] costs this time, after the first-purchase discount. */
     fun priceOf(base: Int): Int = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore)
 
+    /** What a diamond or coin top-up costs: 島主月卡 members get 8 折 (or the first-purchase discount when better). */
+    fun topUpPrice(base: Int): Int = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore, subscribed())
+
     /** The simulated payment was confirmed: grant the product right away (no charge in the test build). */
     fun confirmPurchase() = viewModelScope.launch {
         val p = pendingPurchase ?: return@launch
         val (id, price) = when (p) {
-            is Purchase.Pack -> p.pack.id to priceOf(p.pack.priceTwd)
-            is Purchase.Coins -> p.pack.id to priceOf(p.pack.priceTwd)
+            is Purchase.Pack -> p.pack.id to topUpPrice(p.pack.priceTwd)
+            is Purchase.Coins -> p.pack.id to topUpPrice(p.pack.priceTwd)
             is Purchase.Bundled -> p.bundle.id to priceOf(p.bundle.priceTwd)
             Purchase.Membership -> "membership_monthly" to priceOf(Subscription.PRICE_TWD)
             Purchase.PassPremium -> MonthlyPass.PREMIUM_PRODUCT to priceOf(MonthlyPass.PREMIUM_PRICE_TWD)

@@ -5,9 +5,9 @@
 
 | 商品 ID | 價格（NT$） |
 | --- | --- |
-| `diamonds_60` | 30 |
-| `diamonds_60_off75` | 23 |
-| `diamonds_60_off80` | 24 |
+| `diamonds_80` | 40 |
+| `diamonds_80_off75` | 30 |
+| `diamonds_80_off80` | 32 |
 | `diamonds_330` | 150 |
 | `diamonds_330_off75` | 113 |
 | `diamonds_330_off80` | 120 |

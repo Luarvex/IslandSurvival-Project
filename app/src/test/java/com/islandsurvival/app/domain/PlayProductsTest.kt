@@ -17,7 +17,7 @@ class PlayProductsTest {
         assertEquals(all.size, all.map { it.first }.distinct().size)
         all.forEach { (id, price) ->
             assertTrue(id, Regex("^[a-z0-9][a-z0-9_.]{0,39}$").matches(id))
-            assertTrue(price >= 1)
+            assertTrue("$id costs NT$$price, below the NT$${PlayProducts.MIN_PRICE_TWD} minimum", price >= PlayProducts.MIN_PRICE_TWD)
         }
         assertEquals(PlayProducts.catalog.size * 3, all.size)
     }

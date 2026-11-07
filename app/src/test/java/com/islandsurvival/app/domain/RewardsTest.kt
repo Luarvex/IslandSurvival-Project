@@ -79,7 +79,8 @@ class RewardsTest {
         // About 9–11 coins per NT$ since 0.19.0 (0.16: 12–14, 0.15: 20, 0.10: 66).
         assertTrue(CoinShop.PACKS.all { it.total.toDouble() / it.priceTwd in 9.0..11.5 })
         assertEquals(listOf(40, 80, 160, 320, 590), CoinShop.PACKS.map { it.priceTwd })
-        assertEquals(listOf(30, 150, 290, 590, 1490, 2990), DiamondShop.PACKS.map { it.priceTwd }) // 0.32.0: about 25% cheaper
+        // 0.32.0: about 25% cheaper; 0.55.1: the smallest is 80 for 40 (same rate), above Play's minimum.
+        assertEquals(listOf(40, 150, 290, 590, 1490, 2990), DiamondShop.PACKS.map { it.priceTwd })
         assertEquals(50, EconomyRules.START_COINS)
     }
 

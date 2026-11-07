@@ -8,7 +8,8 @@ data class DiamondPack(val id: String, val diamonds: Int, val bonus: Int, val pr
 object DiamondShop {
     /** 0.32.0: same diamonds, about a quarter cheaper (NT$40 → 30 … 3,990 → 2,990). */
     val PACKS = listOf(
-        DiamondPack("diamonds_60", 60, 0, 30),
+        // The smallest pack: NT$40, so even its first-purchase price stays at Google Play's NT$30 minimum (0.55.1).
+        DiamondPack("diamonds_80", 80, 0, 40),
         DiamondPack("diamonds_330", 300, 30, 150),
         DiamondPack("diamonds_680", 600, 80, 290, tag = "熱門"),
         DiamondPack("diamonds_1280", 1100, 180, 590),

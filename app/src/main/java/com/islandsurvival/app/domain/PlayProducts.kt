@@ -13,6 +13,9 @@ object PlayProducts {
     const val GIFT_MEMBERSHIP = "gift_membership"
     const val GIFT_PASS = "gift_pass"
 
+    /** Google Play's lowest price in Taiwan; every product, discounted ones too, must cost at least this. */
+    const val MIN_PRICE_TWD = 30
+
     /** Every discount a product can be sold at besides full price. */
     val DISCOUNTS = listOf(75, 80)
 

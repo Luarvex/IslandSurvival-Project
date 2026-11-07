@@ -801,6 +801,7 @@ class GameRepositoryTest {
         assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.coins)
         assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.diamonds)
         assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.flags)
+        assertEquals(com.islandsurvival.app.domain.StreakRules.MAX_TICKETS, p.streak.restTickets) // kept full
         assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
         // Topping up again changes nothing (it only fills what was spent).
         repo.adminTopUp()

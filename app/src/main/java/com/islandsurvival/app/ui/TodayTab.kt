@@ -81,7 +81,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             TodaySection.OVERVIEW -> {
                 item(key = "sleep") { SleepRewardCard(vm) }
                 item(key = "goal") { GoalCard(vm, d) }
-                item(key = "streak") { StreakCard(d) }
+                item(key = "streak") { StreakCard(vm, d) }
                 item(key = "phase") { DayPhaseCard(vm) }
             }
             TodaySection.QUESTS -> {
@@ -177,7 +177,7 @@ private fun GoalCard(vm: GameViewModel, d: DailyUi) {
 }
 
 @Composable
-private fun StreakCard(d: DailyUi) {
+private fun StreakCard(vm: GameViewModel, d: DailyUi) {
     val game = LocalGameTokens.current
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -208,7 +208,7 @@ private fun StreakCard(d: DailyUi) {
             ) {
                 GlyphIcon(Glyph.TICKET, contentDescription = "休息券", size = IconSize.md, tint = MaterialTheme.colorScheme.tertiary)
                 Spacer(Modifier.width(Spacing.sm))
-                Text("休息券 ${d.streak.restTickets}", style = MaterialTheme.typography.labelLarge)
+                Text("休息券 ${vm.amount(d.streak.restTickets)}", style = MaterialTheme.typography.labelLarge)
             }
         }
         StreakRules.nextMilestone(d.streak.count)?.let { (days, type) ->

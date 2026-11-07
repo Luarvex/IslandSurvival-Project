@@ -168,7 +168,7 @@ fun BagTab(vm: GameViewModel) {
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         item(key = "title") {
-            SectionTitle("背包") { StatPill(Badge.TICKET, "${p.streak.restTickets}", "休息券") }
+            SectionTitle("背包") { StatPill(Badge.TICKET, vm.amount(p.streak.restTickets), "休息券") }
         }
         if (p.restUntilMs > nowMs) {
             item(key = "rest-on") { HelpText("不會飢餓：到 ${formatTime(p.restUntilMs)}", color = MaterialTheme.colorScheme.primary) }
@@ -196,7 +196,7 @@ fun BagTab(vm: GameViewModel) {
         item(key = "rest") {
             ShopRow(
                 icon = { BadgeIcon(Badge.TICKET, contentDescription = null, size = 36.dp) },
-                title = "休息券 ×${p.streak.restTickets}",
+                title = if (vm.role.unlimited) "休息券：無限" else "休息券 ×${p.streak.restTickets}",
                 lines = listOf(ShopItem.REST_TICKET.description),
                 action = "使用",
                 enabled = p.streak.restTickets > 0,

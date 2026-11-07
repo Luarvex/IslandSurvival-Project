@@ -1161,7 +1161,13 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun adminTopUp() = db.withTransaction {
         val p = dao.player()!!.toDomain()
         val a = com.islandsurvival.app.domain.AdminRules.AMOUNT
-        dao.updatePlayer(p.copy(coins = maxOf(p.coins, a), diamonds = maxOf(p.diamonds, a), flags = maxOf(p.flags, a)).toEntity())
+        dao.updatePlayer(
+            p.copy(
+                coins = maxOf(p.coins, a), diamonds = maxOf(p.diamonds, a), flags = maxOf(p.flags, a),
+                // Rest tickets are capped for everyone; admins' stay full.
+                streak = p.streak.copy(restTickets = StreakRules.MAX_TICKETS),
+            ).toEntity(),
+        )
         ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.forEach { item ->
             val missing = com.islandsurvival.app.domain.AdminRules.ITEMS - itemCount(item)
             if (missing > 0) addItem(item, missing)

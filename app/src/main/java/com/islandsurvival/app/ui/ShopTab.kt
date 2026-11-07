@@ -472,7 +472,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             val locked = level < item.unlockLevel
             val owned = when (item.kind) {
                 ItemKind.FLAG -> "目前 ${vm.amount(p.flags)}" + if (vm.role.unlimited) "" else " 面"
-                ItemKind.REST -> "目前 ${"%,d".format(p.streak.restTickets)} 張"
+                ItemKind.REST -> "目前 ${vm.amount(p.streak.restTickets)}" + if (vm.role.unlimited) "" else " 張"
                 else -> if (vm.role.unlimited) "背包：無限" else "背包 ×${"%,d".format(items[item] ?: 0)}"
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {

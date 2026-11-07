@@ -91,8 +91,8 @@ fun GiftScreen(vm: GameViewModel) {
             }
             item(key = "free-kinds") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    KindTile(GiftKind.COINS, ShopArt.pile(Badge.COIN, 2), "你有 ${formatAmount(haveCoins)}", kind == GiftKind.COINS, Modifier.weight(1f)) { kind = it }
-                    KindTile(GiftKind.DIAMONDS, ShopArt.pile(Badge.DIAMOND, 1), "你有 ${formatAmount(haveDiamonds)}", kind == GiftKind.DIAMONDS, Modifier.weight(1f)) { kind = it }
+                    KindTile(GiftKind.COINS, ShopArt.pile(Badge.COIN, 2), "你有 ${vm.amount(haveCoins)}", kind == GiftKind.COINS, Modifier.weight(1f)) { kind = it }
+                    KindTile(GiftKind.DIAMONDS, ShopArt.pile(Badge.DIAMOND, 1), "你有 ${vm.amount(haveDiamonds)}", kind == GiftKind.DIAMONDS, Modifier.weight(1f)) { kind = it }
                     KindTile(GiftKind.PACK, PACK_ART, "隨機 ${GiftRules.PACK_SIZE} 樣", kind == GiftKind.PACK, Modifier.weight(1f)) { kind = it }
                 }
             }
@@ -113,7 +113,7 @@ fun GiftScreen(vm: GameViewModel) {
                                         }
                                     }
                                     HelpText(
-                                        "背包可抽 $packable 樣",
+                                        if (vm.role.unlimited) "背包可抽：無限" else "背包可抽 $packable 樣",
                                         color = if (packable < GiftRules.PACK_SIZE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }

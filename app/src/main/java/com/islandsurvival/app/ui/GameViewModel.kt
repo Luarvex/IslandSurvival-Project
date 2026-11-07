@@ -619,6 +619,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refreshRoleAndNews()
             refresh()
             refreshDaily()
+            uploadCrashes()
             // Hunger keeps rising while the app is open; check it every minute.
             while (true) {
                 applyHunger()
@@ -1510,6 +1511,31 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Admins' announcements, newest first (the last ones read, so they show offline too). */
     var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
+
+    // ---- Crash reports (0.54.0; server side: docs/supabase/crash_reports.sql) ----------------
+
+    var crashUpload by mutableStateOf(uiPrefs.crashUpload); private set
+
+    fun updateCrashUpload(on: Boolean) {
+        uiPrefs.crashUpload = on
+        crashUpload = on
+    }
+
+    /** Sends crashes saved on this phone that haven't been sent yet (anonymous; off in 設定 → 關於). */
+    private fun uploadCrashes() {
+        if (!cloudConfigured || !uiPrefs.crashUpload) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val pending = withContext(Dispatchers.IO) { com.islandsurvival.app.platform.CrashLog.pending(app, uiPrefs.crashesSent) }
+            for ((name, text) in pending) {
+                val ok = runCatching {
+                    cloud.reportCrash(com.islandsurvival.app.BuildConfigInfo.versionName(app), com.islandsurvival.app.platform.CrashLog.device, text)
+                }.isSuccess
+                if (!ok) break // offline or not set up yet: try again next start
+                uiPrefs.crashesSent = uiPrefs.crashesSent + name
+            }
+        }
+    }
 
     // ---- 信箱 (0.53.0): announcements and the game's notes, the newest 20 kept --------------
 

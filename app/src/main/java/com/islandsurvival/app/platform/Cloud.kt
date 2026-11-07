@@ -281,6 +281,17 @@ class CloudClient(private val store: CloudStore) {
     suspend fun claimGifts(): List<com.islandsurvival.app.domain.FriendGift> =
         parseGifts(rpc("claim_gifts", JSONObject(), auth = true))
 
+    /** An anonymous crash report (crash_reports.sql); works signed in or not. */
+    suspend fun reportCrash(appVersion: String, device: String, report: String) {
+        val body = JSONObject()
+            .put("p_install_id", store.deviceId)
+            .put("p_app_version", appVersion)
+            .put("p_android", android.os.Build.VERSION.SDK_INT)
+            .put("p_device", device)
+            .put("p_report", report.take(16_000))
+        rpc("report_crash", body, auth = false)
+    }
+
     // ---- Leaderboard and friends' focus records (social.sql) ----------------------------
 
     suspend fun leaderboard(by: com.islandsurvival.app.domain.LeaderBy): List<com.islandsurvival.app.domain.LeaderRow> =

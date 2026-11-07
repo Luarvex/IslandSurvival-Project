@@ -65,6 +65,8 @@ fun GiftScreen(vm: GameViewModel) {
     val diamondPick = diamonds.takeIf { it <= haveDiamonds } ?: GiftRules.DIAMOND_STEPS.lastOrNull { it <= haveDiamonds } ?: diamonds
     val packable = GiftRules.packable(bag)
     val freeLeft = vm.freeGiftLeft
+    // Free gifts start at Lv5 (and an account 3 days old, which only the server knows).
+    val levelOk = com.islandsurvival.app.domain.Progression.levelFor(player?.xp ?: 0) >= GiftRules.FREE_MIN_LEVEL
     Column(Modifier.fillMaxSize().testTag("gift")) {
         ScreenHeader(
             "送禮給 ${f.name}",
@@ -128,13 +130,14 @@ fun GiftScreen(vm: GameViewModel) {
                     }
                     Button(
                         onClick = { vm.sendFreeGift(f, kind, amount) },
-                        enabled = freeLeft == true && enough && !vm.friendsLoading,
+                        enabled = freeLeft == true && enough && levelOk && !vm.friendsLoading,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("gift-send"),
                     ) {
                         Text(
                             when {
                                 freeLeft == false -> "明天再送"
+                                !levelOk -> "Lv${GiftRules.FREE_MIN_LEVEL} 才能送免費禮物"
                                 !enough -> "${kind.label}不夠"
                                 kind == GiftKind.PACK -> "抽 ${GiftRules.PACK_SIZE} 樣送出"
                                 else -> "送出 ${formatAmount(amount)} ${kind.label}"
@@ -177,7 +180,7 @@ fun GiftScreen(vm: GameViewModel) {
             }
             item(key = "note") {
                 HelpText(
-                    "免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計）" + if (vm.payments) "，付費禮物不限次數。" else "。",
+                    "免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計），註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送" + if (vm.payments) "，付費禮物不限次數。" else "。",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

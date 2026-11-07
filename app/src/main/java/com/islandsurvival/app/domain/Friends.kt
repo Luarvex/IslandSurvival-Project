@@ -81,6 +81,9 @@ object GiftRules {
     const val PACK_SIZE = 5
     /** Free gifts (coins, diamonds, a pack) a day, to all friends together. Paid ones don't count. */
     const val FREE_PER_DAY = 1
+    /** Free gifts only from accounts this many days old with an island of [FREE_MIN_LEVEL]+ (the server checks). */
+    const val FREE_MIN_DAYS = 3
+    const val FREE_MIN_LEVEL = 5
     val COIN_STEPS = listOf(50, 100, 300, 500, 1_000)
     val DIAMOND_STEPS = listOf(5, 10, 30, 50, 100)
 
@@ -123,6 +126,8 @@ object FriendErrors {
         code.contains("no_cloud_save") -> "對方還沒有把島嶼備份到雲端"
         code.contains("gift_limit") -> "今天的免費禮物送過了，明天再來"
         code.contains("gift_sent") -> "這份禮物已經送出了"
+        code.contains("gift_too_new") -> "註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、島嶼 Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送免費禮物"
+        code.contains("gift_blocked") -> "這個帳號暫時不能送免費禮物"
         code.contains("bad_amount") -> "數量超過上限"
         code.contains("not_invited") -> "對方還沒有邀請你一起建造"
         code.contains("too_many_waiting") -> "對方的島上有太多還沒處理的建築，晚點再試"

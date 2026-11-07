@@ -182,6 +182,34 @@ SQL Editor 執行 [`social.sql`](social.sql)（要先跑過 `schema.sql`、`role
 
 還沒執行時，App 的排行榜和好友專注紀錄會顯示「好友功能尚未啟用（伺服器還沒更新）」。
 
-## 9. 之後要做的事
+## 9. 防作弊與閃退紀錄（0.54.0 起）
+
+依序重新執行 [`schema.sql`](schema.sql)、[`friends.sql`](friends.sql)、[`social.sql`](social.sql)，再執行新的 [`crash_reports.sql`](crash_reports.sql)（都可以重複執行，已在 PostgreSQL 16 實測，含從舊版升級）。
+
+**存檔標記（`saves.flagged`）**：`save_game` 遇到不可能的數字會把存檔標記起來（之後一直保持）：
+
+- 等級不在 1～100，或等級高過專注時間能達到的上限（`level_cap(分鐘)`，算得很寬鬆，只抓明顯造假的）。
+- 第一次上傳就有超過 30 天不間斷的專注時間。
+- 距離上次上傳，專注時間增加得比實際經過的時間還多（多給 10 小時緩衝）。
+
+被標記的帳號**不會出現在排行榜**，也**不能送免費禮物**（`gift_blocked`），其他功能照常。誤判時手動解除：
+
+```sql
+update public.saves set flagged = false where user_id = (select id from public.profiles where username = 'alice_01');
+-- 目前被標記的帳號：
+select p.username, s.level, s.focus_minutes, s.updated_at from public.saves s join public.profiles p on p.id = s.user_id where s.flagged;
+```
+
+**免費禮物門檻**：帳號建立滿 3 天、雲端存檔 Lv5 以上才能送（`gift_too_new`）；付費禮物不受限。
+
+**存檔歷史**：每個帳號只保留最近 3 個舊版本（原本 10 個），省空間。
+
+**閃退紀錄（`crash_reports`）**：App 閃退後下次開啟會自動傳一份匿名紀錄（版本、Android 版本、機型、錯誤內容、隨機安裝識別碼），每支手機每天最多 10 筆、全部每小時最多 2,000 筆，90 天後自動刪除。只有你在後台看得到：
+
+```sql
+select created_at, app_version, android, device, left(report, 300) from public.crash_reports order by created_at desc limit 50;
+```
+
+## 10. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

@@ -2,7 +2,7 @@
 
 這個資料夾是送審要用的所有資料。**App 這邊已經做好的**列在第 1 節；**你要在網站上做的**照第 2～6 節的順序做。
 
-## 1. App 已經準備好的（0.49.0）
+## 1. App 已經準備好的（0.49.0，0.54.0 更新）
 
 | 項目 | 說明 |
 | --- | --- |
@@ -14,6 +14,10 @@
 | 匯出／匯入存檔 | **已移除**（存檔檔案可以被改過再匯入）。換手機改用 Google 登入取回雲端存檔 |
 | 回報問題 | 設定 → 關於 → 回報問題：附上版本、機型、最近一次閃退紀錄，玩家自己選擇用什麼 App 傳 |
 | 隱私權政策連結 | 設定 → 關於 → 隱私權政策（`gradle.properties` 的 `privacyPolicyUrl` 填了才會出現） |
+| Android 版本 | `targetSdk`／`compileSdk` 36（Android 16），符合新 App 的目標 API 規定（0.54.0） |
+| 閃退回報 | 閃退後下次開啟自動傳一份匿名紀錄到 Supabase（可在設定 → 關於關閉；`docs/supabase/crash_reports.sql`） |
+| 防作弊 | 伺服器標記不合理的存檔（不上排行榜、不能送免費禮物）；免費禮物限註冊滿 3 天、Lv5 以上 |
+| 服務條款 | 草稿 [`terms-of-service.md`](terms-of-service.md)，開始收費前要填資料並確認 |
 | 推薦碼 | 新的 Google 帳號第一次登入時在登入頁填邀請碼（伺服器只接受建立 1 小時內的帳號）；每個 Google 帳號只算一次、不能填自己的；滿 2 人 100 鑽石，之後每人 75，沒有上限（`docs/supabase/referral.sql`） |
 
 測試版（GitHub pre-release 的 APK）**照舊**有模擬付款、廣告和測試工具，方便測試。
@@ -22,11 +26,15 @@
 
 SQL Editor 依序執行（都可以重複跑）：
 
-1. `docs/supabase/account_delete.sql`（刪除帳號、重設遊戲資料）
-2. `docs/supabase/referral.sql`（推薦碼、玩家 ID）
-3. **Authentication → Sign In / Providers → Email**：關掉（不再用帳號密碼登入）。舊的帳號密碼帳號會登入不了，要改用 Google 登入
+1. `docs/supabase/schema.sql`（0.54.0 防作弊：存檔標記、只保留 3 個舊版本）
+2. `docs/supabase/friends.sql`（0.52.0 送禮、0.54.0 免費禮物門檻）
+3. `docs/supabase/social.sql`（排行榜、好友專注紀錄）
+4. `docs/supabase/crash_reports.sql`（匿名閃退紀錄）
+5. `docs/supabase/account_delete.sql`（刪除帳號、重設遊戲資料）
+6. `docs/supabase/referral.sql`（推薦碼、玩家 ID）
+7. **Authentication → Sign In / Providers → Email**：關掉（不再用帳號密碼登入）。舊的帳號密碼帳號會登入不了，要改用 Google 登入
 
-`schema.sql`、`roles.sql`、`account.sql`、`friends.sql` 之前跑過就不用再跑。
+`roles.sql` 之前跑過就不用再跑；`account.sql` 已經不需要。
 
 ## 3. 發布兩個公開網頁（Play 規定要網址）
 

@@ -11,6 +11,10 @@
 | `FOREGROUND_SERVICE` ＋ `FOREGROUND_SERVICE_SPECIAL_USE` | 專注與睡眠模式期間持續守護（封印守護） | **要填「前景服務」聲明，並附示範影片** |
 | `RECEIVE_BOOT_COMPLETED` | 重新開機後恢復提醒與睡眠模式 | 無 |
 
+App 讀取「已安裝的 App 清單」只為了讓玩家選擇要封印的 App，用 `<queries>` 只列出有桌面圖示的 App，**沒有使用 `QUERY_ALL_PACKAGES`**，所以不需要填「所有套件可見度」聲明。
+
+0.54.0 起 `targetSdk` 與 `compileSdk` 都是 **36（Android 16）**。
+
 0.48.0 起已移除 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（Google Play 只允許少數用途），改成帶玩家到系統的電池最佳化清單自己設定。商店版也移除了 `REQUEST_INSTALL_PACKAGES`（App 內更新只在測試版）。
 
 ## 前景服務聲明（特殊用途）

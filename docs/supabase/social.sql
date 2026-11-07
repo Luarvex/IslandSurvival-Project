@@ -7,6 +7,9 @@
 --   leaderboard(by)        the top 500 island owners by 'level' or 'focus', plus your own place;
 --                          admins are not ranked
 
+-- 0.54.0: saves whose numbers can't be right are flagged (left off the leaderboard, no free gifts).
+alter table public.saves add column if not exists flagged boolean not null default false;
+
 create table if not exists public.focus_stats (
   user_id    uuid primary key references auth.users (id) on delete cascade,
   summary    jsonb not null,
@@ -53,7 +56,8 @@ end;
 $$;
 
 -- Top 500 (by level then focus minutes, or by focus minutes then level), and the caller's own
--- row (is_me) even when it is further down. Admins are left out; ties share a place.
+-- row (is_me) even when it is further down. Admins and flagged saves (schema.sql) are left
+-- out; ties share a place.
 -- Rows come in no particular order (the app sorts by place).
 drop function if exists public.leaderboard(text);
 create or replace function public.leaderboard(p_by text default 'level')
@@ -72,7 +76,7 @@ begin
              s.level, s.focus_minutes, coalesce(s.island_name, p.island_name) as island
         from public.saves s
         join public.profiles p on p.id = s.user_id
-       where p.role <> 'admin'
+       where p.role <> 'admin' and not s.flagged
     )
     , top as (
       select * from ranked order by r, user_id limit 500

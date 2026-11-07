@@ -107,7 +107,28 @@ create table if not exists public.saves (
   updated_at   timestamptz not null default now()
 );
 
--- Older versions, so a bad sync can be rolled back (the last 10 per account are kept).
+-- 0.54.0: saves whose numbers can't be right are flagged (left off the leaderboard, no free gifts).
+alter table public.saves add column if not exists flagged boolean not null default false;
+
+-- The highest level a save could honestly have with [p_minutes] of focus: level XP is
+-- 60·L^1.35 per level, and focus pays at most about 15 XP a minute with every bonus, plus up
+-- to 200,000 XP from passes, quests and achievements. Generous on purpose: only clearly
+-- impossible saves are caught.
+create or replace function public.level_cap(p_minutes bigint)
+returns int language plpgsql immutable as $$
+declare
+  budget double precision := greatest(p_minutes, 0) * 15.0 + 200000;
+  lvl int := 1;
+begin
+  while lvl < 100 and budget >= round(60 * power(lvl, 1.35)) loop
+    budget := budget - round(60 * power(lvl, 1.35));
+    lvl := lvl + 1;
+  end loop;
+  return lvl;
+end;
+$$;
+
+-- Older versions, so a bad sync can be rolled back (the last 3 per account are kept).
 create table if not exists public.save_history (
   id           bigint generated always as identity primary key,
   user_id      uuid not null references auth.users (id) on delete cascade,
@@ -139,6 +160,9 @@ as $$
 declare
   uid uuid := auth.uid();
   current_rev bigint;
+  prev_minutes bigint;
+  prev_at timestamptz;
+  suspicious boolean;
   new_rev bigint;
 begin
   if uid is null then
@@ -148,14 +172,23 @@ begin
     raise exception 'save_too_large';
   end if;
 
-  select revision into current_rev from public.saves where user_id = uid for update;
+  select revision, focus_minutes, updated_at into current_rev, prev_minutes, prev_at
+    from public.saves where user_id = uid for update;
+
+  -- Numbers that can't be right: a level out of range or too high for the focus behind it, a
+  -- first save with more than 30 days of non-stop focus, or more focus added since the last
+  -- save than time has passed (with 10 hours of slack).
+  suspicious := p_level not between 1 and 100 or p_focus_minutes < 0
+    or p_level > public.level_cap(p_focus_minutes)
+    or (current_rev is null and p_focus_minutes > 30 * 24 * 60)
+    or (current_rev is not null and p_focus_minutes - prev_minutes > extract(epoch from now() - prev_at) / 60 + 600);
 
   if current_rev is null then
     if p_expected_revision <> 0 then
       raise exception 'save_conflict';
     end if;
-    insert into public.saves (user_id, data, db_version, app_version, device_id, level, focus_minutes, island_name, revision)
-    values (uid, p_data, p_db_version, p_app_version, p_device_id, p_level, p_focus_minutes, p_island_name, 1);
+    insert into public.saves (user_id, data, db_version, app_version, device_id, level, focus_minutes, island_name, revision, flagged)
+    values (uid, p_data, p_db_version, p_app_version, p_device_id, p_level, p_focus_minutes, p_island_name, 1, suspicious);
     new_rev := 1;
   else
     if current_rev <> p_expected_revision then
@@ -167,11 +200,12 @@ begin
     update public.saves
        set data = p_data, db_version = p_db_version, app_version = p_app_version,
            device_id = p_device_id, level = p_level, focus_minutes = p_focus_minutes,
-           island_name = p_island_name, revision = new_rev, updated_at = now()
+           island_name = p_island_name, revision = new_rev, updated_at = now(),
+           flagged = flagged or suspicious
      where user_id = uid;
     delete from public.save_history
      where user_id = uid
-       and id not in (select id from public.save_history where user_id = uid order by created_at desc limit 10);
+       and id not in (select id from public.save_history where user_id = uid order by created_at desc limit 3);
   end if;
 
   update public.profiles set island_name = p_island_name where id = uid;

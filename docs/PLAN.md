@@ -9,6 +9,7 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.54.0 | 上架準備：`compileSdk`／`targetSdk` 36、AGP 8.13.0。防作弊（`schema.sql`：`saves.flagged`、`level_cap()`，`save_game` 標記不合理存檔；`social.sql` 排行榜排除；`friends.sql` 免費禮物需帳號滿 3 天、Lv5、未被標記；存檔歷史 10 → 3 份）。匿名閃退回報（`crash_reports.sql`：`report_crash()` 每機每天 10 筆、每小時全體 2,000 筆、90 天清除；`CrashLog.pending`、`vm.uploadCrashes()`、設定 → 關於開關）。經濟驗算（`tools/EconomyReport.kt` 產生 `docs/economy-report.md`，結論 `docs/economy-notes.md`）。服務條款草稿 `docs/play/terms-of-service.md` |
 | App 0.53.2 | 島主月卡會員儲值 8 折：`FirstPurchase.percent(paidBefore, memberTopUp)` 取首購折扣與會員 8 折較低者（不疊加），只用在鑽石與金幣方案（`vm.topUpPrice`、`PriceText(memberTopUp)`、結帳頁標示）；會員福利加一條 |
 | App 0.53.1 | 管理員數量全部顯示「無限」：送禮頁（金幣、鑽石、可抽的道具）、休息券（背包、商店、今日頁），`adminTopUp` 也把休息券補到上限（`StreakRules.MAX_TICKETS`） |
 | App 0.53.0 | 排行榜（`social.sql` 的 `leaderboard(by)`：前 500 名＋自己的名次，依等級或專注分鐘，admin 不列入；`ui/SocialUi.kt` 的 `LeaderboardScreen`、`Route.Leaderboard`，入口在今日 → 成長）。好友專注紀錄（`focus_stats`、`share_focus`、`friend_focus`；`FocusShareRules.build` 從場次算最近 30 天、總計、連續天數，每次雲端備份後上傳；`FriendFocusScreen`、`Route.FriendFocus`）。升級獎勵擴充（`LevelRewards.gift`：金幣、開拓旗、道具、每級永久 HP 上限＋1～2、飢餓上限＋2～3、每 5 級鑽石 3＋Lv/10；島主月卡會員各項加成、道具抽較貴的那一半；`LevelUpUi.with(gifts)` 顯示實際給的）。公告開 App 跳出、確認後不再跳（`UiPrefs.announcementsSeen`，一次最多跳 3 則）；設定 → 信箱（`domain/Inbox.kt`，最多 20 則：公告、收到的禮物、推薦獎勵、飢餓扣血）；今日頁移除公告卡。新帳號 Google 登入後若沒有玩家 ID 先顯示 `PlayerIdSetupScreen`（可稍後）。管理員數量顯示「無限」（`vm.amount`）。地磚上蓋建物原本就支援（`IslandRules.occupied`：地板只和地板衝突） |

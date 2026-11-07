@@ -11,8 +11,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Keeps the last few crashes on the phone (nothing is sent anywhere by itself), so 設定 → 關於 →
- * 回報問題 can attach them when the player chooses to share a report.
+ * Keeps the last few crashes on the phone, so 設定 → 關於 → 回報問題 can attach them. From
+ * 0.54.0 each one is also sent once, anonymously, the next time the app starts (unless the
+ * player turned that off; see [pending] and docs/supabase/crash_reports.sql).
  */
 object CrashLog {
     private const val DIR = "crashes"
@@ -42,6 +43,14 @@ object CrashLog {
         )
         dir.listFiles()?.sortedByDescending { it.name }?.drop(KEEP)?.forEach { it.delete() }
     }
+
+    /** Saved crashes not yet sent ([sent] are the file names already sent), oldest first. */
+    fun pending(context: Context, sent: Set<String>): List<Pair<String, String>> =
+        File(context.filesDir, DIR).listFiles()?.filter { it.name !in sent }?.sortedBy { it.name }
+            ?.map { it.name to it.readText() }.orEmpty()
+
+    /** The phone model, for the anonymous report. */
+    val device: String get() = "${Build.MANUFACTURER} ${Build.MODEL}"
 
     /** The saved crashes, newest first. */
     fun recent(context: Context): List<String> =

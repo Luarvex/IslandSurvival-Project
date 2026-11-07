@@ -311,8 +311,15 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             AppCard {
                 SectionTitle("隱私與版本")
                 HelpText(
-                    "不登入就不傳任何資料；登入後只備份存檔。封印守護不讀畫面內容。",
+                    "不登入就只會傳匿名的閃退紀錄（可關閉）；登入後另外備份存檔。封印守護不讀畫面內容。",
                 )
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("自動傳送閃退紀錄", style = MaterialTheme.typography.bodyLarge)
+                        HelpText("匿名：只有版本、手機型號和錯誤內容")
+                    }
+                    Switch(checked = vm.crashUpload, onCheckedChange = vm::updateCrashUpload, modifier = Modifier.testTag("crash-upload"))
+                }
                 val privacy = com.islandsurvival.app.BuildConfig.PRIVACY_URL
                 if (privacy.isNotBlank()) {
                     OutlinedButton(

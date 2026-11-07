@@ -78,7 +78,7 @@ fun LeaderboardScreen(vm: GameViewModel) {
                         LeaderRowView(mine, vm.leaderBy, highlight = false)
                     } else {
                         HelpText(
-                            if (vm.role.unlimited) "管理員不列入排名" else "把島備份到雲端後就會出現在排行榜",
+                            if (vm.role.unlimited) "管理員不列入排名" else "還沒有你的名次：把島備份到雲端後就會更新",
                             modifier = Modifier.padding(vertical = Spacing.sm),
                         )
                     }

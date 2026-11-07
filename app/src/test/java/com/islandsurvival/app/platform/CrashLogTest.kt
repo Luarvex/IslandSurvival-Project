@@ -26,4 +26,17 @@ class CrashLogTest {
         CrashLog.clear(ctx)
         assertTrue(!CrashLog.report(ctx, "").contains("閃退紀錄"))
     }
+
+    @Test
+    fun `each crash is sent once, oldest first`() {
+        CrashLog.clear(ctx)
+        repeat(2) { i -> CrashLog.write(ctx, Thread.currentThread(), IllegalStateException("send $i"), 1_800_000_000_000L + i) }
+        val first = CrashLog.pending(ctx, emptySet())
+        assertEquals(2, first.size)
+        assertTrue(first[0].second.contains("send 0"))
+        val left = CrashLog.pending(ctx, setOf(first[0].first))
+        assertEquals(listOf(first[1].first), left.map { it.first })
+        assertTrue(CrashLog.pending(ctx, first.map { it.first }.toSet()).isEmpty())
+        CrashLog.clear(ctx)
+    }
 }

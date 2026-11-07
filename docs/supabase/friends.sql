@@ -43,6 +43,8 @@ create table if not exists public.gifts (
   created_at timestamptz not null default now(),
   claimed_at timestamptz
 );
+-- 0.54.0: saves whose numbers can't be right are flagged (left off the leaderboard, no free gifts).
+alter table public.saves add column if not exists flagged boolean not null default false;
 -- 0.52.0: more kinds, the pack's contents and the purchase token (safe to run again).
 alter table public.gifts add column if not exists items jsonb;
 alter table public.gifts add column if not exists token text;
@@ -220,7 +222,7 @@ $$;
 
 -- ---------------------------------------------------------------------------------------
 -- Gifts: one free gift a day per sender (Taiwan date): coins ≤ 1,000, diamonds ≤ 100, or a
--- pack of exactly 5 things. Paid gifts (membership, pass) have no limit; each purchase token
+-- pack of exactly 5 things; only from accounts 3+ days old with an island of Lv5+. Paid gifts (membership, pass) have no limit; each purchase token
 -- can be sent once.
 -- ---------------------------------------------------------------------------------------
 drop function if exists public.send_gift(uuid, text, text, int);
@@ -253,6 +255,15 @@ begin
       p_items := null;
     end if;
     p_token := null;
+    -- Free gifts need an account at least 3 days old with an island of Lv5 or more, so new
+    -- throwaway accounts can't farm them; flagged saves (schema.sql) can't send them at all.
+    if exists (select 1 from public.saves s where s.user_id = me and s.flagged) then
+      raise exception 'gift_blocked';
+    end if;
+    if coalesce((select pr.created_at from public.profiles pr where pr.id = me), now()) > now() - interval '3 days'
+       or coalesce((select s.level from public.saves s where s.user_id = me), 1) < 5 then
+      raise exception 'gift_too_new';
+    end if;
     -- One free gift a day; the lock keeps two at once from both getting through.
     perform pg_advisory_xact_lock(hashtext('gift:' || me::text));
     if exists (

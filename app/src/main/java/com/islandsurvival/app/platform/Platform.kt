@@ -346,6 +346,16 @@ class UiPrefs(context: Context) {
         get() = prefs.getStringSet("announcements_seen", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("announcements_seen", v).apply()
 
+    /** Send crashes anonymously the next time the app starts (設定 → 關於); on by default. */
+    var crashUpload: Boolean
+        get() = prefs.getBoolean("crash_upload", true)
+        set(v) = prefs.edit().putBoolean("crash_upload", v).apply()
+
+    /** Crash files already sent. */
+    var crashesSent: Set<String>
+        get() = prefs.getStringSet("crashes_sent", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("crashes_sent", v).apply()
+
     /** Paid gifts bought but not yet on the server ("friendId|KIND|token"); sent again until they go through. */
     var pendingGifts: Set<String>
         get() = prefs.getStringSet("pending_gifts", emptySet()) ?: emptySet()

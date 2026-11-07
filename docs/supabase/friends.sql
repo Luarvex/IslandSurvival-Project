@@ -45,6 +45,13 @@ create table if not exists public.gifts (
 );
 -- 0.54.0: saves whose numbers can't be right are flagged (left off the leaderboard, no free gifts).
 alter table public.saves add column if not exists flagged boolean not null default false;
+-- 0.55.0: once real Google Play Billing is on, paid gifts need a purchase the server verified
+-- (verify-purchase Edge Function → public.purchases). Switch on with:
+--   update public.app_settings set value = 'on' where key = 'verify_purchases';
+create table if not exists public.app_settings (key text primary key, value text not null);
+alter table public.app_settings enable row level security;
+insert into public.app_settings (key, value) values ('verify_purchases', 'off') on conflict (key) do nothing;
+
 -- 0.52.0: more kinds, the pack's contents and the purchase token (safe to run again).
 alter table public.gifts add column if not exists items jsonb;
 alter table public.gifts add column if not exists token text;
@@ -274,6 +281,14 @@ begin
   elsif p_kind in ('membership', 'pass') then
     if p_token is null or length(p_token) not between 1 and 200 then raise exception 'bad_amount'; end if;
     if exists (select 1 from public.gifts where token = p_token) then raise exception 'gift_sent'; end if;
+    if coalesce((select value from public.app_settings where key = 'verify_purchases'), 'off') = 'on'
+       and not exists (
+         select 1 from public.purchases
+          where purchase_token = p_token and user_id = me and status = 'granted'
+            and (product_id = 'gift_' || p_kind or product_id like 'gift_' || p_kind || '_off%')
+       ) then
+      raise exception 'purchase_unverified';
+    end if;
     p_amount := 1;
     p_items := null;
   else

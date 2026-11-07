@@ -18,6 +18,7 @@
 | 閃退回報 | 閃退後下次開啟自動傳一份匿名紀錄到 Supabase（可在設定 → 關於關閉；`docs/supabase/crash_reports.sql`） |
 | 防作弊 | 伺服器標記不合理的存檔（不上排行榜、不能送免費禮物）；免費禮物限註冊滿 3 天、Lv5 以上 |
 | 服務條款 | 草稿 [`terms-of-service.md`](terms-of-service.md)，開始收費前要填資料並確認 |
+| Google Play 付款 | 程式和伺服器驗證都寫好了，預設關閉；開啟步驟見 [`billing.md`](billing.md)，商品清單見 [`products.md`](products.md)（0.55.0） |
 | 推薦碼 | 新的 Google 帳號第一次登入時在登入頁填邀請碼（伺服器只接受建立 1 小時內的帳號）；每個 Google 帳號只算一次、不能填自己的；滿 2 人 100 鑽石，之後每人 75，沒有上限（`docs/supabase/referral.sql`） |
 
 測試版（GitHub pre-release 的 APK）**照舊**有模擬付款、廣告和測試工具，方便測試。

@@ -12,6 +12,12 @@ sealed interface PurchaseOutcome {
 /** Payment boundary. Google Play Billing plugs in here when the game is published. */
 interface BillingGateway {
     suspend fun purchase(productId: String, priceTwd: Int): PurchaseOutcome
+
+    /** Called once the product of a [PurchaseOutcome.Success] has been granted. */
+    suspend fun finish(token: String) {}
+
+    /** Purchases paid but never granted (product id to token), to grant now. */
+    suspend fun unfinished(): List<Pair<String, String>> = emptyList()
 }
 
 /**

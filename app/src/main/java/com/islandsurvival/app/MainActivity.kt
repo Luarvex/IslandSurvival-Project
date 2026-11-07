@@ -110,6 +110,8 @@ class MainActivity : ComponentActivity() {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         handleIntent(intent)
+        // Google Play's payment sheet opens over this activity.
+        vm.attachActivity(this)
         setContent {
             IslandTheme(dynamicColor = vm.dynamicColor, palette = vm.palette) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -117,6 +119,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        vm.attachActivity(null)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

@@ -15,8 +15,8 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 83
-        versionName = "0.54.0"
+        versionCode = 84
+        versionName = "0.55.0"
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         // Test builds: the simulated payment page, the simulated ad and the test tools.
@@ -24,6 +24,9 @@ android {
         buildConfigField("boolean", "PAYMENTS", "true")
         buildConfigField("boolean", "ADS", "true")
         buildConfigField("boolean", "DEV_TOOLS", "true")
+        // Real Google Play Billing (store build only, and only with playBilling=true in
+        // gradle.properties once the products exist in Play Console; docs/play/billing.md).
+        buildConfigField("boolean", "PLAY_BILLING", "false")
         buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")
 
         // Supabase project and Google sign-in client (gradle.properties; empty = cloud off).
@@ -83,7 +86,10 @@ android {
             signingConfig = if (hasUploadKey) signingConfigs.getByName("upload") else null
             matchingFallbacks += "release"
             buildConfigField("boolean", "IN_APP_UPDATE", "false")
-            buildConfigField("boolean", "PAYMENTS", "false")
+            // Paying needs real Play Billing; until it is switched on the store build sells nothing.
+            val playBilling = (project.findProperty("playBilling") as String?)?.trim() == "true"
+            buildConfigField("boolean", "PAYMENTS", playBilling.toString())
+            buildConfigField("boolean", "PLAY_BILLING", playBilling.toString())
             buildConfigField("boolean", "ADS", "false")
             buildConfigField("boolean", "DEV_TOOLS", "false")
         }
@@ -157,6 +163,9 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Google Play Billing (used only when PLAY_BILLING is on; see platform/PlayBilling.kt).
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
     // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
     implementation("androidx.credentials:credentials:1.3.0")

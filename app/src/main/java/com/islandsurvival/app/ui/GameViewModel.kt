@@ -620,6 +620,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refresh()
             refreshDaily()
             uploadCrashes()
+            finishUnfinishedPurchases()
             // Hunger keeps rising while the app is open; check it every minute.
             while (true) {
                 applyHunger()
@@ -657,7 +658,25 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Shop, bag and paid products -------------------------------------------------------
 
-    private val billing: BillingGateway = MockBilling
+    /** Real Google Play Billing (store build with playBilling=true); otherwise the simulated payment. */
+    val playBilling: Boolean get() = com.islandsurvival.app.BuildConfig.PLAY_BILLING
+
+    /** The activity on screen, for Google Play's payment sheet (held weakly). */
+    private var host: java.lang.ref.WeakReference<android.app.Activity>? = null
+
+    fun attachActivity(activity: android.app.Activity?) {
+        host = activity?.let { java.lang.ref.WeakReference(it) }
+    }
+
+    private val billing: BillingGateway by lazy {
+        if (playBilling) {
+            com.islandsurvival.app.platform.PlayBilling(getApplication(), { host?.get() }, { cloudStore.userId }) { productId, token ->
+                runCatching { cloud.verifyPurchase(productId, token) }.getOrDefault(false)
+            }
+        } else {
+            MockBilling
+        }
+    }
 
     fun openDiamondShop() = openShop(if (payments) ShopSection.DIAMONDS else ShopSection.BUILDINGS)
 
@@ -759,6 +778,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             message = "這個版本還沒有開放購買"
             return
         }
+        // Google Play purchases are checked by the server for the signed-in account.
+        if (playBilling && !cloudStore.signedIn) {
+            message = "先登入 Google 帳號才能購買（購買紀錄會綁在帳號上）"
+            return
+        }
         pendingPurchase = p
         checkoutResult = null
         route = Route.Checkout
@@ -779,6 +803,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (fromPass) todaySection = TodaySection.PASS
     }
 
+    /** Paid purchases the server knows about (Google Play builds; 0 otherwise). */
+    private var serverPaid = 0
+
     /** Paid purchases so far: decides the first-purchase discounts ([com.islandsurvival.app.domain.FirstPurchase]). */
     var paidBefore by mutableStateOf(0); private set
 
@@ -789,59 +816,124 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun topUpPrice(base: Int): Int = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore, subscribed())
 
     /** The simulated payment was confirmed: grant the product right away (no charge in the test build). */
-    fun confirmPurchase() = viewModelScope.launch {
-        val p = pendingPurchase ?: return@launch
-        val (id, price) = when (p) {
-            is Purchase.Pack -> p.pack.id to topUpPrice(p.pack.priceTwd)
-            is Purchase.Coins -> p.pack.id to topUpPrice(p.pack.priceTwd)
-            is Purchase.Bundled -> p.bundle.id to priceOf(p.bundle.priceTwd)
-            Purchase.Membership -> "membership_monthly" to priceOf(Subscription.PRICE_TWD)
-            Purchase.PassPremium -> MonthlyPass.PREMIUM_PRODUCT to priceOf(MonthlyPass.PREMIUM_PRICE_TWD)
-            is Purchase.Gift -> "gift_${p.kind.wire}" to priceOf(giftPrice(p.kind))
+    /** The Play product for [p] (with the discount it gets now) and the price to pay. */
+    private fun productFor(p: Purchase): Pair<String, Int> {
+        val (base, full, topUp) = when (p) {
+            is Purchase.Pack -> Triple(p.pack.id, p.pack.priceTwd, true)
+            is Purchase.Coins -> Triple(p.pack.id, p.pack.priceTwd, true)
+            is Purchase.Bundled -> Triple(p.bundle.id, p.bundle.priceTwd, false)
+            Purchase.Membership -> Triple(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD, false)
+            Purchase.PassPremium -> Triple(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
+            is Purchase.Gift -> Triple("gift_${p.kind.wire}", giftPrice(p.kind), false)
         }
-        when (val r = billing.purchase(id, price)) {
+        val member = topUp && subscribed()
+        val percent = com.islandsurvival.app.domain.FirstPurchase.percent(paidBefore, member)
+        return com.islandsurvival.app.domain.PlayProducts.id(base, percent) to
+            com.islandsurvival.app.domain.FirstPurchase.price(full, paidBefore, member)
+    }
+
+    /** Gives what [p] bought (once per purchase [token]); the lines for the receipt. */
+    private suspend fun grant(p: Purchase, token: String, now: Long): List<String> = when (p) {
+        is Purchase.Pack -> {
+            repo.grantDiamonds(p.pack.total, token, now)
+            listOf("鑽石 ×${p.pack.total}")
+        }
+        is Purchase.Coins -> {
+            repo.grantCoins(p.pack.total, token, now)
+            listOf("金幣 ×${"%,d".format(p.pack.total)}")
+        }
+        is Purchase.Bundled -> {
+            if (repo.grantBundle(p.bundle, token, now)) p.bundle.contents else listOf("這個禮包已經買過了")
+        }
+        Purchase.Membership -> {
+            repo.subscribe(token, now)
+            listOf(
+                "島主月卡 30 天",
+                "休息券 ×${Subscription.WELCOME_REST_TICKETS}",
+                "開拓旗 ×${Subscription.WELCOME_FLAGS}",
+            ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + "本月豪華通行證"
+        }
+        is Purchase.Gift -> {
+            repo.recordGiftPurchase(p.kind, token, now)
+            val sent = sendPaidGift(p.friend.userId, p.kind, token)
+            listOf("已送給 ${p.friend.name}：${p.kind.label}") +
+                if (sent) "對方下次打開 App 就會收到" else "網路不穩，還沒送達；連上後會自動再送"
+        }
+        Purchase.PassPremium -> {
+            // This month, or the first month after it without 豪華版 (nothing paid goes to waste).
+            val month = repo.giftedPassMonth(now)
+            if (repo.grantPassPremium(month, token, now)) {
+                listOf("${month.monthValue} 月豪華通行證", "已達到的階級可以馬上領豪華獎勵")
+            } else {
+                listOf("這筆付款已經發放過了")
+            }
+        }
+    }
+
+    /** The checkout page's 確認付款: pays (simulated, or Google Play) and grants. False when it didn't go through. */
+    suspend fun confirmPurchaseNow(): Boolean {
+        val p = pendingPurchase ?: return false
+        val (id, price) = productFor(p)
+        if (p is Purchase.Gift) uiPrefs.giftIntent = "${p.friend.userId}|${p.kind.name}|${p.friend.name}"
+        return when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
                 Sounds.play(Sfx.PURCHASE)
-                val now = System.currentTimeMillis()
-                checkoutResult = when (p) {
-                    is Purchase.Pack -> {
-                        repo.grantDiamonds(p.pack.total, r.token, now)
-                        listOf("鑽石 ×${p.pack.total}")
-                    }
-                    is Purchase.Coins -> {
-                        repo.grantCoins(p.pack.total, r.token, now)
-                        listOf("金幣 ×${"%,d".format(p.pack.total)}")
-                    }
-                    is Purchase.Bundled -> {
-                        if (repo.grantBundle(p.bundle, r.token, now)) p.bundle.contents else listOf("這個禮包已經買過了")
-                    }
-                    Purchase.Membership -> {
-                        repo.subscribe(r.token, now)
-                        listOf(
-                            "島主月卡 30 天",
-                            "休息券 ×${Subscription.WELCOME_REST_TICKETS}",
-                            "開拓旗 ×${Subscription.WELCOME_FLAGS}",
-                        ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + "本月豪華通行證"
-                    }
-                    is Purchase.Gift -> {
-                        repo.recordGiftPurchase(p.kind, r.token, now)
-                        val sent = sendPaidGift(p.friend.userId, p.kind, r.token)
-                        listOf("已送給 ${p.friend.name}：${p.kind.label}") +
-                            if (sent) "對方下次打開 App 就會收到" else "網路不穩，還沒送達；連上後會自動再送"
-                    }
-                    Purchase.PassPremium -> {
-                        val month = MonthlyPass.season(LocalDate.now())
-                        if (repo.grantPassPremium(month, r.token, now)) {
-                            listOf("${month.monthValue} 月豪華通行證", "已達到的階級可以馬上領豪華獎勵")
-                        } else {
-                            listOf("這個月已經有豪華通行證了")
-                        }
-                    }
-                }
+                checkoutResult = grant(p, r.token, System.currentTimeMillis())
+                billing.finish(r.token)
+                if (p is Purchase.Gift) uiPrefs.giftIntent = ""
+                loadDaily()
+                true
+            }
+            PurchaseOutcome.Cancelled -> false
+            is PurchaseOutcome.Unavailable -> {
+                message = r.reason
+                false
+            }
+        }
+    }
+
+    fun confirmPurchase() = viewModelScope.launch { confirmPurchaseNow() }
+
+    /** Google Play purchases paid but never granted (the app closed half way): granted now. */
+    private fun finishUnfinishedPurchases() {
+        if (!playBilling || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val got = mutableListOf<String>()
+            for ((productId, token) in runCatching { billing.unfinished() }.getOrDefault(emptyList())) {
+                val p = purchaseFor(productId) ?: continue
+                got += grant(p, token, now)
+                billing.finish(token)
+            }
+            if (got.isNotEmpty()) {
+                message = "補發之前的購買：" + got.joinToString("、")
                 loadDaily()
             }
-            PurchaseOutcome.Cancelled -> Unit
-            is PurchaseOutcome.Unavailable -> message = r.reason
+        }
+    }
+
+    /** What a Play product id was for (a gift goes to the friend it was bought for, else to you). */
+    private fun purchaseFor(productId: String): Purchase? {
+        val base = com.islandsurvival.app.domain.PlayProducts.parse(productId).first
+        com.islandsurvival.app.domain.DiamondShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Pack(it) }
+        com.islandsurvival.app.domain.CoinShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Coins(it) }
+        com.islandsurvival.app.domain.BundleShop.BUNDLES.firstOrNull { it.id == base }?.let { return Purchase.Bundled(it) }
+        return when (base) {
+            com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP -> Purchase.Membership
+            MonthlyPass.PREMIUM_PRODUCT -> Purchase.PassPremium
+            com.islandsurvival.app.domain.PlayProducts.GIFT_MEMBERSHIP, com.islandsurvival.app.domain.PlayProducts.GIFT_PASS -> {
+                val kind = if (base == com.islandsurvival.app.domain.PlayProducts.GIFT_PASS) com.islandsurvival.app.domain.GiftKind.PASS else com.islandsurvival.app.domain.GiftKind.MEMBERSHIP
+                val intent = uiPrefs.giftIntent.split('|')
+                if (intent.size == 3 && intent[1] == kind.name) {
+                    uiPrefs.giftIntent = ""
+                    Purchase.Gift(com.islandsurvival.app.domain.Friend(intent[0], null, intent[2], null, 1, "accepted", false, false, false, null), kind)
+                } else if (kind == com.islandsurvival.app.domain.GiftKind.PASS) {
+                    Purchase.PassPremium
+                } else {
+                    Purchase.Membership
+                }
+            }
+            else -> null
         }
     }
 
@@ -1673,6 +1765,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         syncAnnouncements()
         refreshReferral()
+        if (playBilling && cloudStore.signedIn) {
+            runCatching { cloud.discountPercent() }.onSuccess { serverPaid = when (it) { 75 -> 0; 80 -> 1; else -> 2 } }
+        }
         if (cloudStore.signedIn) {
             runCatching { cloud.myProfile() }.onSuccess { (name, key) ->
                 myUsername = name
@@ -2354,7 +2449,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadDaily() {
         if (role.unlimited) repo.adminTopUp()
         bundlesBought = BundleShop.BUNDLES.associate { it.id to repo.bundlesBought(it) }
-        paidBefore = repo.paidPurchases()
+        // With Google Play, the server's count wins (reinstalling doesn't bring the first-purchase price back).
+        paidBefore = maxOf(repo.paidPurchases(), serverPaid)
         val today = LocalDate.now()
         val before = repo.currentPlayer() ?: return
         val roll = StreakRules.rollover(before.streak, today)

@@ -75,6 +75,8 @@ private val PAY_METHODS = listOf(
     PayMethod("街口支付", "模擬錢包", Glyph.PHONE),
 )
 
+private val PLAY_METHOD = PayMethod("Google Play", "Google Play 帳戶", Glyph.WALLET)
+
 /** What the processing step shows, one line at a time. */
 private val PROCESS_STEPS = listOf("連線到付款服務", "驗證付款方式", "確認訂單")
 
@@ -95,15 +97,19 @@ fun CheckoutScreen(vm: GameViewModel) {
     var processing by remember { mutableStateOf(false) }
     var step by remember { mutableIntStateOf(0) }
     val result = vm.checkoutResult
+    val play = vm.playBilling
     LaunchedEffect(processing) {
         if (processing) {
-            // A short, visible sequence so it reads like a payment, then grant the product.
-            for (i in PROCESS_STEPS.indices) {
-                step = i
-                delay(400)
+            if (!play) {
+                // Simulated: a short, visible sequence so it reads like a payment.
+                for (i in PROCESS_STEPS.indices) {
+                    step = i
+                    delay(400)
+                }
+                step = PROCESS_STEPS.size
             }
-            step = PROCESS_STEPS.size
-            vm.confirmPurchase()
+            // Google Play shows its own payment sheet; cancelled or failed goes back to the form.
+            if (!vm.confirmPurchaseNow()) processing = false
         }
     }
     val product = when (purchase) {
@@ -155,19 +161,23 @@ fun CheckoutScreen(vm: GameViewModel) {
     Column(Modifier.fillMaxSize().testTag("checkout")) {
         ScreenHeader(
             if (result != null) "付款完成" else "結帳",
-            "模擬付款・不會扣款",
+            if (play) "Google Play 付款" else "模擬付款・不會扣款",
             onBack = if (processing && result == null) null else ({ vm.finishCheckout() }),
         )
         when {
-            result != null -> CheckoutReceipt(product, PAY_METHODS[method], result) { vm.finishCheckout() }
-            processing -> CheckoutProcessing(product.price, step)
-            else -> CheckoutForm(product, method, onMethod = { method = it }, onPay = { processing = true }, discount = com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore, (purchase is Purchase.Pack || purchase is Purchase.Coins) && vm.subscribed()))
+            result != null -> CheckoutReceipt(product, if (play) PLAY_METHOD else PAY_METHODS[method], result) { vm.finishCheckout() }
+            processing -> CheckoutProcessing(product.price, if (play) 0 else step)
+            else -> CheckoutForm(
+                product, method, onMethod = { method = it }, onPay = { processing = true },
+                discount = com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore, (purchase is Purchase.Pack || purchase is Purchase.Coins) && vm.subscribed()),
+                play = play,
+            )
         }
     }
 }
 
 @Composable
-private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit, onPay: () -> Unit, discount: String? = null) {
+private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit, onPay: () -> Unit, discount: String? = null, play: Boolean = false) {
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f),
@@ -175,15 +185,16 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
             verticalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
             item(key = "product") { ProductHero(product) }
-            item(key = "methods-title") { SectionTitle("付款方式") }
-            item(key = "card") {
+            // Google Play: its own sheet picks the payment method.
+            if (!play) item(key = "methods-title") { SectionTitle("付款方式") }
+            if (!play) item(key = "card") {
                 AnimatedVisibility(
                     visible = PAY_METHODS[method].glyph == Glyph.CARD,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
                 ) { TestCardVisual() }
             }
-            item(key = "methods") {
+            if (!play) item(key = "methods") {
                 AppCard(Modifier.selectableGroup()) {
                     PAY_METHODS.forEachIndexed { i, m ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -207,7 +218,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
                     GlyphIcon(Glyph.VERIFIED, contentDescription = null, size = IconSize.sm, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(Spacing.xs))
                     Text(
-                        "測試版：不會連線、不會扣款，付款後直接取得商品",
+                        if (play) "由 Google Play 安全付款；付款完成後馬上取得商品" else "測試版：不會連線、不會扣款，付款後直接取得商品",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -231,7 +242,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
                 ) {
                     GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md)
                     Spacer(Modifier.width(Spacing.sm))
-                    Text("確認付款", style = MaterialTheme.typography.titleMedium)
+                    Text(if (play) "用 Google Play 付款" else "確認付款", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

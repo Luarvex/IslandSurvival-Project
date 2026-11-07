@@ -9,6 +9,7 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.55.0 | Google Play Billing（預設關閉，`playBilling=true` 才開）：`platform/PlayBilling.kt`（billing-ktx 7.1.1，消耗型一次性商品、obfuscatedAccountId = sha256(user id)、伺服器確認後才發放與 consume、`unfinished()` 開 App 補發）；`domain/PlayProducts.kt`（折扣用獨立商品 `_off75`／`_off80`，`docs/play/products.md`）；結帳頁在 Play 模式改成「用 Google Play 付款」；Edge Function `docs/supabase/functions/verify-purchase`（Play Developer API、折扣規則、寫 `purchases`；`rules.test.ts` 用 Node 測）；`friends.sql` 的 `app_settings.verify_purchases` 開啟後付費送禮需已驗證付款；Play 版首購次數取伺服器 `purchase_discount_percent()`。豪華通行證已有時改給下一個月份 |
 | App 0.54.0 | 上架準備：`compileSdk`／`targetSdk` 36、AGP 8.13.0。防作弊（`schema.sql`：`saves.flagged`、`level_cap()`，`save_game` 標記不合理存檔；`social.sql` 排行榜排除；`friends.sql` 免費禮物需帳號滿 3 天、Lv5、未被標記；存檔歷史 10 → 3 份）。匿名閃退回報（`crash_reports.sql`：`report_crash()` 每機每天 10 筆、每小時全體 2,000 筆、90 天清除；`CrashLog.pending`、`vm.uploadCrashes()`、設定 → 關於開關）。經濟驗算（`tools/EconomyReport.kt` 產生 `docs/economy-report.md`，結論 `docs/economy-notes.md`）。服務條款草稿 `docs/play/terms-of-service.md` |
 | App 0.53.2 | 島主月卡會員儲值 8 折：`FirstPurchase.percent(paidBefore, memberTopUp)` 取首購折扣與會員 8 折較低者（不疊加），只用在鑽石與金幣方案（`vm.topUpPrice`、`PriceText(memberTopUp)`、結帳頁標示）；會員福利加一條 |
 | App 0.53.1 | 管理員數量全部顯示「無限」：送禮頁（金幣、鑽石、可抽的道具）、休息券（背包、商店、今日頁），`adminTopUp` 也把休息券補到上限（`StreakRules.MAX_TICKETS`） |

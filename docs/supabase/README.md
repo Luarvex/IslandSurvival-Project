@@ -210,6 +210,14 @@ select p.username, s.level, s.focus_minutes, s.updated_at from public.saves s jo
 select created_at, app_version, android, device, left(report, 300) from public.crash_reports order by created_at desc limit 50;
 ```
 
-## 10. 之後要做的事
+## 10. Google Play 付款驗證（0.55.0 起，預設關閉）
+
+完整步驟見 [`docs/play/billing.md`](../play/billing.md)。伺服器這邊：
+
+- Edge Function [`functions/verify-purchase/`](functions/verify-purchase/)：用服務帳戶向 Google 確認付款、檢查折扣、寫進 `purchases`。價格表 `catalog.json` 由 App 的測試自動產生，兩邊不一致時測試會失敗。規則的測試：`node --experimental-strip-types docs/supabase/functions/verify-purchase/rules.test.ts`。
+- `friends.sql` 新增 `app_settings`：`verify_purchases` 改成 `on` 之後，付費送禮必須是伺服器確認過的付款（`purchase_unverified`）。
+- App 的首購折扣在 Google Play 版改用伺服器的 `purchase_discount_percent()`，重裝 App 也不會再拿到首購價。
+
+## 11. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

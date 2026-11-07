@@ -281,6 +281,19 @@ class CloudClient(private val store: CloudStore) {
     suspend fun claimGifts(): List<com.islandsurvival.app.domain.FriendGift> =
         parseGifts(rpc("claim_gifts", JSONObject(), auth = true))
 
+    /**
+     * Asks the server (the verify-purchase Edge Function) to check a Google Play purchase with
+     * Google and record it. True when it is a real, paid purchase of [productId] for this account.
+     */
+    suspend fun verifyPurchase(productId: String, token: String): Boolean {
+        val body = JSONObject().put("productId", productId).put("purchaseToken", token)
+        val reply = call("POST", "/functions/v1/verify-purchase", body.toString(), auth = true)
+        return runCatching { JSONObject(reply).optBoolean("ok") }.getOrDefault(false)
+    }
+
+    /** The first-purchase discount the server gives this account (schema.sql): 75, 80 or 100. */
+    suspend fun discountPercent(): Int = rpc("purchase_discount_percent", JSONObject(), auth = true).trim().toIntOrNull() ?: 100
+
     /** An anonymous crash report (crash_reports.sql); works signed in or not. */
     suspend fun reportCrash(appVersion: String, device: String, report: String) {
         val body = JSONObject()

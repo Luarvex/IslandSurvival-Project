@@ -233,7 +233,7 @@ fun IsoIslandView(
             .filter { it.second.isNotEmpty() }
     }
     val walkState = rememberInfiniteTransition(label = "walk").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Restart), label = "w",
+        0f, 1f, infiniteRepeatable(tween(WALK_LOOP_MS, easing = LinearEasing), RepeatMode.Restart), label = "w",
     )
 
     // Performance: land, floors and buildings only change when the island does, so they are
@@ -260,6 +260,13 @@ fun IsoIslandView(
         }
     }
 
+    /** One standing building on its tile. */
+    fun DrawScope.drawBuilding(b: PlacedBuilding) {
+        val c = geo.center(b.x, b.y, geo.ownedElev)
+        val s = geo.w * 0.95f
+        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+    }
+
     /** Land, floors, the build grid, claimable tiles and buildings ([burnAt] for the wildfire). */
     fun DrawScope.drawLand(
         burnAt: (WorldTile) -> Float?,
@@ -284,13 +291,6 @@ fun IsoIslandView(
                 if (mode == IsoMode.BUILD) {
                     drawDiamond(geo.center(tile.x, tile.y, geo.ownedElev), geo.w, Color.White.copy(alpha = 0.22f), stroke = 1.2f / strokeScale)
                 }
-                byTile[tile.tile]?.let { b ->
-                    val c = geo.center(tile.x, tile.y, geo.ownedElev)
-                    if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / strokeScale)
-                    val s = geo.w * 0.95f
-                    // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
-                    with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
-                }
             } else {
                 // A claimable tile next to the territory (expand mode only); its pulse is drawn live.
                 val c = geo.center(tile.x, tile.y, 0f)
@@ -299,7 +299,20 @@ fun IsoIslandView(
                 drawFlag(c, geo.w)
             }
         }
+        // Then everything standing, back to front, on top of all the ground: a tile drawn later
+        // can no longer paint its ground over the lower part of a building beside it.
+        for (tile in sorted) {
+            if (!tile.owned) continue
+            if (visible != null && !visible.contains(geo.center(tile.x, tile.y, 0f))) continue
+            byTile[tile.tile]?.let { b ->
+                val c = geo.center(tile.x, tile.y, geo.ownedElev)
+                if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / strokeScale)
+                // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
+                drawBuilding(b)
+            }
+        }
     }
+
 
     Canvas(
         modifier
@@ -313,7 +326,6 @@ fun IsoIslandView(
             }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onDoubleTap = { camera.reset() },
                     onTap = { p ->
                         val handler = tapHandler ?: return@detectTapGestures
                         val wp = (p - camera.pan) / camera.scale
@@ -335,8 +347,18 @@ fun IsoIslandView(
         val sea = if (animate) seaState.value else 0.3f
         val scale = camera.scale
         val pan = camera.pan
-        drawSea(sea, phase)
+        drawSeaColour(phase)
         if (scale == 0f) return@Canvas
+        // The swells and foam belong to the world: they pan and zoom with the island.
+        withTransform({
+            translate(pan.x, pan.y)
+            scale(scale, scale, pivot = Offset.Zero)
+        }) {
+            drawSeaPattern(sea, phase, Offset(-pan.x / scale, -pan.y / scale), androidx.compose.ui.geometry.Size(this@Canvas.size.width / scale, this@Canvas.size.height / scale), this@Canvas.size)
+        }
+        // Sun, moon, clouds, birds and stars are far away: drawn under the island, so zooming in
+        // makes the land cover them instead of the sky lying on the ground.
+        drawPhaseScenery(phase, t, drift, sky = true)
         // The part of the world on screen, with room for buildings standing above their tile.
         val view = androidx.compose.ui.geometry.Rect(
             (0f - pan.x) / scale - geo.w * 1.5f, (0f - pan.y) / scale - geo.w * 1.5f,
@@ -392,20 +414,27 @@ fun IsoIslandView(
                 for (tile in damagedTiles) drawEmber(geo, tile, t)
             }
             // Walkers, then any building just in front of them again so it still covers them.
-            routes.forEachIndexed { i, (w, route) ->
-                val (fx, fy, right) = com.islandsurvival.app.domain.WalkerRules.position(route, walkT * 3f + i * 0.37f)
+            val placed = routes.mapIndexed { i, (w, route) ->
+                w to com.islandsurvival.app.domain.WalkerRules.position(route, walkT + i * 0.37f)
+            }.sortedBy { (_, p) -> p.first + p.second }
+            for ((w, p) in placed) {
+                val (fx, fy, right) = p
                 val ground = Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev + geo.w * 0.05f)
                 val step = ((t * 6f) % 1f) > 0.5f
                 val bob = if (step) geo.w * 0.02f else 0f
                 drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right)
-                val wx = kotlin.math.round(fx).toInt()
-                val wy = kotlin.math.round(fy).toInt()
-                for ((dx, dy) in FRONT) {
+                // Anything standing in front (deeper on screen) whose picture reaches the walker
+                // covers it: tall houses up to three rows ahead, fences and trees right beside it.
+                val wx = kotlin.math.floor(fx).toInt()
+                val wy = kotlin.math.floor(fy).toInt()
+                val front = mutableListOf<PlacedBuilding>()
+                for (dx in -2..4) for (dy in -2..4) {
                     val b = byTile[Tile(wx + dx, wy + dy)] ?: continue
-                    val c = geo.center(b.x, b.y, geo.ownedElev)
-                    val s = geo.w * 0.95f
-                    with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+                    val depth = (b.x + b.y) - (fx + fy)
+                    val across = kotlin.math.abs((b.x - b.y) - (fx - fy))
+                    if (depth > 0f && depth < 3.6f && across < 1.5f) front += b
                 }
+                front.sortedWith(compareBy({ it.x + it.y }, { it.x })).forEach { drawBuilding(it) }
             }
             if (ringTiles.isNotEmpty()) {
                 val pulse = 0.45f + 0.55f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
@@ -420,7 +449,7 @@ fun IsoIslandView(
             drawHpEffects(geo, hut, fireSpots, hp, maxHp, t)
         }
         // Time of day: each phase has its own light, sky and life over the island.
-        drawPhaseScenery(phase, t, drift)
+        drawPhaseScenery(phase, t, drift, sky = false)
         if (phase == DayPhase.NIGHT || phase == DayPhase.LATE_NIGHT) {
             val glowAlpha = if (phase == DayPhase.LATE_NIGHT) 0.55f else 0.45f
             withTransform({
@@ -442,6 +471,9 @@ fun IsoIslandView(
         }
     }
 }
+
+/** One there-and-back walk on a route of [com.islandsurvival.app.domain.WalkerRules.ROUTE_STEPS] tiles: about a tile a second. */
+private const val WALK_LOOP_MS = 80_000
 
 private const val FIRE_MS = 4200
 /** Share of the animation the front takes to cross the island; the rest is each tile's burn time. */
@@ -506,15 +538,38 @@ private const val SEA_LOOP_MS = 60_000
  * bobbing on them. [s] is the sea clock (0..1 over [SEA_LOOP_MS]); each motion turns a whole
  * number of times per loop, so it never jumps when the clock starts over.
  */
-private fun DrawScope.drawSea(s: Float, phase: DayPhase = DayPhase.DAY) {
+private fun DrawScope.drawSeaColour(phase: DayPhase) {
     drawRect(Brush.verticalGradient(seaColors(phase)))
+}
+
+/**
+ * Swells and foam in world space ([view]: the part of the world on screen, [screen]: the canvas
+ * size, which sets the size of one repeat of the pattern), so they move and zoom with the island.
+ */
+private fun DrawScope.drawSeaPattern(s: Float, phase: DayPhase, viewTopLeft: Offset, view: Size, screen: Size) {
+    val cellW = screen.width
+    val cellH = screen.height
+    if (cellW <= 0f || cellH <= 0f) return
+    val i0 = kotlin.math.floor(viewTopLeft.x / cellW).toInt()
+    val j0 = kotlin.math.floor(viewTopLeft.y / cellH).toInt()
+    val i1 = kotlin.math.floor((viewTopLeft.x + view.width) / cellW).toInt()
+    val j1 = kotlin.math.floor((viewTopLeft.y + view.height) / cellH).toInt()
+    for (i in i0..i1) for (j in j0..j1) {
+        translate(i * cellW, j * cellH) { drawSeaCell(s, phase, cellW, cellH) }
+    }
+}
+
+/**
+ * One repeat of the flowing sea: soft swells rolling across, and foam streaks drifting with the
+ * current and bobbing on them. [s] is the sea clock (0..1 over [SEA_LOOP_MS]); each motion turns
+ * a whole number of times per loop, so it never jumps when the clock starts over.
+ */
+private fun DrawScope.drawSeaCell(s: Float, phase: DayPhase, w: Float, h: Float) {
     val foamAlpha = when (phase) {
         DayPhase.NIGHT -> 0.2f
         DayPhase.LATE_NIGHT -> 0.12f
         else -> 0.35f
     }
-    val w = size.width
-    val h = size.height
     val px = w / 96f
     val tau = (2 * Math.PI).toFloat()
     // Swells: faint wavy lines rolling sideways, each band at its own pace.
@@ -554,17 +609,20 @@ private fun DrawScope.drawSea(s: Float, phase: DayPhase = DayPhase.DAY) {
  * 下午 warm golden light, a lower sun and seagulls · 夜晚 blue night, a crescent moon and stars ·
  * 深夜 deep dark, a full moon with a halo, many stars and fireflies.
  */
-private fun DrawScope.drawPhaseScenery(phase: DayPhase, t: Float, drift: Float) {
+private fun DrawScope.drawPhaseScenery(phase: DayPhase, t: Float, drift: Float, sky: Boolean) {
     val w = size.width
     val h = size.height
     val px = w / 96f
     fun wrap(v: Float) = ((v % 1f) + 1f) % 1f
     when (phase) {
         DayPhase.DAWN -> {
+            if (sky) {
+                val sun = Offset(w * 0.14f, h * 0.13f)
+                drawCircle(Color(0xFFFFC9A3), radius = w * 0.14f, center = sun, alpha = 0.25f)
+                drawCircle(Color(0xFFFFB074), radius = w * 0.07f, center = sun, alpha = 0.9f)
+                return
+            }
             drawRect(Color(0xFFFFB3C7), alpha = 0.10f)
-            val sun = Offset(w * 0.14f, h * 0.13f)
-            drawCircle(Color(0xFFFFC9A3), radius = w * 0.14f, center = sun, alpha = 0.25f)
-            drawCircle(Color(0xFFFFB074), radius = w * 0.07f, center = sun, alpha = 0.9f)
             for (k in 0 until 4) {
                 val y = h * (0.5f + k * 0.12f)
                 val x = (wrap(drift * (if (k % 2 == 0) 1f else -1f) + k * 0.27f) - 0.5f) * w
@@ -578,6 +636,7 @@ private fun DrawScope.drawPhaseScenery(phase: DayPhase, t: Float, drift: Float) 
             }
         }
         DayPhase.DAY -> {
+            if (!sky) return
             val sun = Offset(w * 0.86f, h * 0.08f)
             drawCircle(Color(0xFFFFF59D), radius = w * 0.16f, center = sun, alpha = 0.18f)
             drawCircle(Color(0xFFFFF176), radius = w * 0.1f, center = sun, alpha = 0.3f)
@@ -585,7 +644,10 @@ private fun DrawScope.drawPhaseScenery(phase: DayPhase, t: Float, drift: Float) 
             for (k in 0 until 3) drawCloud(Offset((wrap(drift + k * 0.37f) * 1.4f - 0.2f) * w, h * (0.06f + k * 0.07f)), w * (0.16f + k * 0.03f), Color.White, 0.85f)
         }
         DayPhase.AFTERNOON -> {
-            drawRect(Color(0xFFFFB74D), alpha = 0.12f)
+            if (!sky) {
+                drawRect(Color(0xFFFFB74D), alpha = 0.12f)
+                return
+            }
             val sun = Offset(w * 0.8f, h * 0.17f)
             drawCircle(Color(0xFFFFCC80), radius = w * 0.15f, center = sun, alpha = 0.22f)
             drawCircle(Color(0xFFFFA726), radius = w * 0.065f, center = sun, alpha = 0.95f)
@@ -599,7 +661,10 @@ private fun DrawScope.drawPhaseScenery(phase: DayPhase, t: Float, drift: Float) 
             }
         }
         DayPhase.NIGHT -> {
-            drawRect(Color(0xFF14204A), alpha = 0.32f)
+            if (!sky) {
+                drawRect(Color(0xFF14204A), alpha = 0.32f)
+                return
+            }
             drawStars(t, 30, 0.35f)
             val moon = Offset(w * 0.84f, h * 0.1f)
             drawCircle(Color(0xFFFFF4C2), radius = w * 0.1f, center = moon, alpha = 0.12f)
@@ -607,14 +672,18 @@ private fun DrawScope.drawPhaseScenery(phase: DayPhase, t: Float, drift: Float) 
             drawCircle(Color(0xFF1B2A55), radius = w * 0.045f, center = Offset(moon.x + w * 0.022f, moon.y - w * 0.012f))
         }
         DayPhase.LATE_NIGHT -> {
-            drawRect(Color(0xFF0A1633), alpha = 0.48f)
-            drawStars(t, 55, 0.5f)
-            val moon = Offset(w * 0.18f, h * 0.1f)
+            if (sky) {
+                drawStars(t, 55, 0.5f)
+                val moon = Offset(w * 0.18f, h * 0.1f)
             drawCircle(Color(0xFFE3F2FD), radius = w * 0.14f, center = moon, alpha = 0.1f)
             drawCircle(Color(0xFFE3F2FD), radius = w * 0.09f, center = moon, alpha = 0.14f)
             drawCircle(Color(0xFFF5F5F5), radius = w * 0.055f, center = moon)
             drawCircle(Color(0xFFCFD8DC), radius = w * 0.012f, center = Offset(moon.x - w * 0.015f, moon.y - w * 0.01f))
             drawCircle(Color(0xFFCFD8DC), radius = w * 0.008f, center = Offset(moon.x + w * 0.02f, moon.y + w * 0.015f))
+                return
+            }
+            drawRect(Color(0xFF0A1633), alpha = 0.48f)
+            // Fireflies float over the island.
             for (i in 0 until 14) {
                 val baseX = (i * 37 % 89) / 89f
                 val baseY = 0.4f + (i * 53 % 61) / 61f * 0.45f
@@ -733,8 +802,6 @@ private fun DrawScope.drawEmber(geo: IsoGeometry, tile: WorldTile, t: Float) {
 }
 
 /** Tiles in front of a walker, whose buildings can cover it. */
-private val FRONT = listOf(1 to 0, 0 to 1, 1 to 1)
-
 private fun DrawScope.drawTerrainDetail(c: Offset, w: Float, tile: WorldTile) {
     when (tile.terrain) {
         Terrain.FOREST -> {

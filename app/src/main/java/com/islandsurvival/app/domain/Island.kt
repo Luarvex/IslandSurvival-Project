@@ -583,7 +583,8 @@ object IslandRules {
         today: java.time.LocalDate? = null,
     ): PlaceCheck = when {
         !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
-        !inSeason(type, today) -> PlaceCheck.OUT_OF_SEASON
+        // level left at Int.MAX_VALUE means "not checked": the season still applies then.
+        !inSeason(type, today, if (level == Int.MAX_VALUE) 0 else level) -> PlaceCheck.OUT_OF_SEASON
         type.subscriberOnly && !subscribed -> PlaceCheck.MEMBERS_ONLY
         level < type.unlockLevel -> PlaceCheck.LOCKED
         !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
@@ -628,8 +629,11 @@ object IslandRules {
     }
 
     /** Seasonal buildings are only sold in their season ([today] null = not checked). */
-    fun inSeason(type: BuildingType, today: java.time.LocalDate?): Boolean =
-        type.season == null || today == null || type.season.isOpen(today)
+    /** From this level, seasonal buildings are sold all year (0.56.0). */
+    const val SEASON_FREE_LEVEL = 30
+
+    fun inSeason(type: BuildingType, today: java.time.LocalDate?, level: Int = 0): Boolean =
+        type.season == null || today == null || level >= SEASON_FREE_LEVEL || type.season.isOpen(today)
 
     fun checkRemove(building: PlacedBuilding): PlaceCheck =
         if (building.type.removable) PlaceCheck.OK else PlaceCheck.NOT_REMOVABLE

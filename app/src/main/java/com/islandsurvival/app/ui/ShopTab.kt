@@ -56,6 +56,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -159,45 +163,81 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     val buildings by vm.buildings.collectAsStateWithLifecycle()
     val placed = remember(buildings) { buildings.groupingBy { it.type }.eachCount() }
     val filter = vm.buildingFilter
-    val list = remember(filter, vm.onlyAffordable, level, p.coins, p.diamonds) {
+    val owned: (BuildingType) -> Int = { t -> (inventory[t] ?: 0) + (placed[t] ?: 0) }
+    val list = remember(filter, vm.onlyAffordable, vm.onlyNotOwned, level, p.coins, p.diamonds, inventory, placed) {
         BuildingType.entries
             .filter { it != BuildingType.HUT && filter.matches(it) }
-            .filter { !vm.onlyAffordable || (it.purchasable && level >= it.unlockLevel && canAfford(it, p) && IslandRules.inSeason(it, java.time.LocalDate.now())) }
+            .filter { !vm.onlyAffordable || (it.purchasable && level >= it.unlockLevel && canAfford(it, p) && IslandRules.inSeason(it, java.time.LocalDate.now(), level)) }
+            .filter { !vm.onlyNotOwned || owned(it) == 0 }
             .sortedBy { sortKey(it, level) }
     }
+    // A new category or filter starts from the top of the list.
+    val grid = rememberLazyGridState()
+    LaunchedEffect(filter, vm.onlyAffordable, vm.onlyNotOwned) { grid.scrollToItem(0) }
+    var pickAll by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        LazyRow(
-            modifier = Modifier.testTag("filter-row"),
-            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            items(vm.buildingFilters, key = { it.label }) { f ->
-                FilterChip(
-                    selected = filter == f,
-                    onClick = { vm.buildingFilter = f },
-                    label = { Text(f.label) },
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("filter-${f.label}"),
-                )
+        val chips = rememberLazyListState()
+        LaunchedEffect(filter) {
+            val i = vm.buildingFilters.indexOf(filter)
+            if (i >= 0) chips.animateScrollToItem((i - 1).coerceAtLeast(0))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(
+                state = chips,
+                modifier = Modifier.weight(1f).testTag("filter-row"),
+                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                items(vm.buildingFilters, key = { it.label }) { f ->
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { vm.buildingFilter = f },
+                        leadingIcon = filterIcon(f)?.let { icon -> { SpriteIcon(icon, Modifier.size(22.dp)) } },
+                        label = { Text(f.label) },
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("filter-${f.label}"),
+                    )
+                }
+            }
+            // Every category at once, as a grid of pictures.
+            FilledTonalIconButton(onClick = { pickAll = true }, modifier = Modifier.padding(end = Spacing.md).testTag("filter-all-categories")) {
+                GlyphIcon(Glyph.CHEVRON, contentDescription = "全部分類")
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
             Text("共 ${list.size} 款", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Text("只看買得起", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.width(Spacing.sm))
-            Switch(checked = vm.onlyAffordable, onCheckedChange = { vm.onlyAffordable = it })
+            FilterChip(
+                selected = vm.onlyAffordable,
+                onClick = { vm.onlyAffordable = !vm.onlyAffordable },
+                label = { Text("買得起") },
+                modifier = Modifier.testTag("filter-affordable"),
+            )
+            FilterChip(
+                selected = vm.onlyNotOwned,
+                onClick = { vm.onlyNotOwned = !vm.onlyNotOwned },
+                label = { Text("尚未擁有") },
+                modifier = Modifier.testTag("filter-not-owned"),
+            )
         }
+        if (pickAll) CategoryPicker(vm, onDismiss = { pickAll = false })
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
+            state = grid,
             modifier = Modifier.weight(1f).testTag("shop-grid"),
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm, bottom = Spacing.xl),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             if (list.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { HelpText("沒有買得起的建築") }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    HelpText(if (vm.onlyNotOwned && !vm.onlyAffordable) "這一類全部都有了" else "沒有符合的建築")
+                }
             }
             items(list, key = { it.name }) { t ->
-                BuildingCard(t, level, p, owned = (inventory[t] ?: 0) + (placed[t] ?: 0)) { vm.detailBuilding = t }
+                BuildingCard(t, level, p, owned = owned(t)) { vm.detailBuilding = t }
             }
         }
     }
@@ -319,7 +359,8 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             } else {
                 val season = t.season
                 val reason = when {
-                    season != null && !season.isOpen(java.time.LocalDate.now()) -> "${season.label}限定：${season.window}才買得到"
+                    season != null && !IslandRules.inSeason(t, java.time.LocalDate.now(), level) ->
+                        "${season.label}限定：${season.window}才買得到（Lv${IslandRules.SEASON_FREE_LEVEL} 起全年開放）"
                     t.subscriberOnly && !member -> "會員限定：開通月卡才能購買"
                     level < t.unlockLevel -> "升到 Lv${t.unlockLevel} 才能購買（目前 Lv$level）"
                     !canAfford(t, p) -> if (t.premium) "鑽石不足（還差 ${t.diamondCost - p.diamonds}）" else "金幣不足（還差 ${t.cost - p.coins}）"
@@ -856,5 +897,53 @@ fun PriceText(base: Int, paidBefore: Int, big: Boolean = false, memberTopUp: Boo
             style = if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelLarge,
             fontWeight = if (big) FontWeight.Bold else null,
         )
+    }
+}
+
+/** A building that pictures each filter on its chip. */
+private fun filterIcon(f: BuildingFilter): BuildingType? = when (f) {
+    BuildingFilter.All -> null
+    BuildingFilter.Winter -> BuildingType.entries.firstOrNull { it.season == com.islandsurvival.app.domain.Season.WINTER && it.purchasable }
+    BuildingFilter.Diamond -> BuildingType.entries.firstOrNull { it.premium && it.purchasable }
+    BuildingFilter.Member -> BuildingType.entries.firstOrNull { it.subscriberOnly && it.purchasable }
+    is BuildingFilter.Category -> BuildingType.entries.firstOrNull {
+        it.purchasable && com.islandsurvival.app.domain.BuildingCategory.of(it) == f.category
+    }
+}
+
+/** Every category as a grid of pictures with how many buildings each has. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryPicker(vm: GameViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("category-picker")) {
+        Column(Modifier.padding(horizontal = Spacing.lg).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Text("建築分類", style = MaterialTheme.typography.titleLarge)
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.heightIn(max = 480.dp),
+            ) {
+                items(vm.buildingFilters, key = { it.label }) { f ->
+                    val count = BuildingType.entries.count { it != BuildingType.HUT && f.matches(it) }
+                    val selected = vm.buildingFilter == f
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.buildingFilter = f; onDismiss() }
+                            .testTag("pick-${f.label}"),
+                    ) {
+                        Column(Modifier.padding(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+                            val icon = filterIcon(f)
+                            if (icon != null) SpriteIcon(icon, Modifier.size(40.dp)) else BadgeIcon(Badge.STAR, contentDescription = null, size = 40.dp)
+                            Text(f.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Text("$count 款", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

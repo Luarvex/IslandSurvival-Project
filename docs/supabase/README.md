@@ -218,6 +218,25 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 - `friends.sql` 新增 `app_settings`：`verify_purchases` 改成 `on` 之後，付費送禮必須是伺服器確認過的付款（`purchase_unverified`）。
 - App 的首購折扣在 Google Play 版改用伺服器的 `purchase_discount_percent()`，重裝 App 也不會再拿到首購價。
 
-## 11. 之後要做的事
+## 11. 禮包碼（0.56.0 起）
+
+SQL Editor 執行 [`gift_codes.sql`](gift_codes.sql)（可重複執行，已在 PostgreSQL 16 實測）。玩家在 **設定 → 帳號與雲端存檔 → 兌換禮包碼** 輸入，每個帳號每個碼只能用一次；猜錯每小時最多 10 次。
+
+新增一個禮包碼：
+
+```sql
+insert into public.gift_codes (code, reward, max_uses, starts_at, ends_at, note) values
+  ('WELCOME2026', '{"coins": 500, "diamonds": 30, "flags": 2, "items": {"POTION_SMALL": 3}, "buildings": {"PALM": 1}}',
+   null, null, '2026-12-31 23:59+08', '上架慶祝');
+```
+
+- `reward` 可以放：`coins`、`diamonds`、`flags`、`items`（道具英文名稱：數量）、`buildings`（建築英文名稱：數量）。名稱照 App 程式裡的英文名稱（例如 `POTION_SMALL`、`PALM`）。
+- `max_uses`：全部最多幾個帳號能用（`null` 不限）；`starts_at`／`ends_at`：使用期間（`null` 不限）。
+- 停用：`update public.gift_codes set active = false where code = 'WELCOME2026';`
+- 誰用過：`select * from public.gift_code_redemptions where code = 'WELCOME2026';`
+
+也可以在 **Table Editor → gift_codes** 直接新增一列。
+
+## 12. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

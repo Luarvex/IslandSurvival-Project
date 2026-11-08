@@ -524,6 +524,19 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a gift code pays once`() = runBlocking {
+        val before = repo.player.first()
+        val r = com.islandsurvival.app.domain.CodeReward("WELCOME", coins = 500, diamonds = 30, items = listOf(ShopItem.CAKE to 2), buildings = listOf(BuildingType.PALM to 1))
+        assertTrue(repo.grantCodeReward(r, t0.wallMs))
+        assertFalse(repo.grantCodeReward(r.copy(code = "welcome"), t0.wallMs))
+        val p = repo.player.first()
+        assertEquals(before.coins + 500, p.coins)
+        assertEquals(before.diamonds + 30, p.diamonds)
+        assertEquals(2, repo.items.first()[ShopItem.CAKE])
+        assertEquals(1, repo.inventory.first()[BuildingType.PALM])
+    }
+
+    @Test
     fun `a gifted membership and pass arrive once, and the pass moves to a month without one`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
         val member = com.islandsurvival.app.domain.FriendGift(21, "愛麗絲", GiftKind.MEMBERSHIP, 1)

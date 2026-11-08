@@ -505,6 +505,20 @@ class GameRepository(private val db: GameDatabase) {
         }
     }
 
+    /** A 禮包碼's reward, once per code on this save. */
+    suspend fun grantCodeReward(r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean = db.withTransaction {
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "CODE", delta = 0, reason = "GIFT_CODE", sessionId = null,
+                idempotencyKey = "giftcode:${r.code.uppercase()}", createdAtMs = nowMs),
+        )
+        if (id == -1L) return@withTransaction false
+        val p = dao.player()!!.toDomain()
+        dao.updatePlayer(p.copy(coins = p.coins + r.coins, diamonds = p.diamonds + r.diamonds, flags = p.flags + r.flags).toEntity())
+        r.items.forEach { (item, n) -> giveItem(item, n) }
+        r.buildings.forEach { (type, n) -> addInventory(type, n, countAsObtained = true) }
+        true
+    }
+
     /** A paid gift was bought: counted like any other purchase (first-purchase discounts). */
     suspend fun recordGiftPurchase(kind: GiftKind, purchaseToken: String, nowMs: Long): Boolean =
         dao.insertLedger(
@@ -977,7 +991,7 @@ class GameRepository(private val db: GameDatabase) {
         val n = quantity.coerceAtLeast(1)
         val check = when {
             !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
-            !IslandRules.inSeason(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()) -> PlaceCheck.OUT_OF_SEASON
+            !IslandRules.inSeason(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(), level) -> PlaceCheck.OUT_OF_SEASON
             type.subscriberOnly && !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
             level < type.unlockLevel -> PlaceCheck.LOCKED
             p.coins < type.cost * n -> PlaceCheck.NOT_ENOUGH_COINS

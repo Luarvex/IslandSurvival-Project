@@ -19,11 +19,12 @@ private val islanderColours: Map<Islander, Pair<Char, Char>> = mapOf(
     Islander.PAINTER to ('M' to 'q'),
 )
 
+// Two separate eyes (0.56.0: the old pair of touching pixels read as a black bar across the face).
 private val figure = listOf(
     "..HHHH..",
     ".HHHHHH.",
-    "..oooo..",
-    "..okko..",
+    ".oooooo.",
+    ".okooko.",
     "..oooo..",
     ".SSSSSS.",
     "oSSSSSSo",

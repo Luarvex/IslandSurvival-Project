@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +86,8 @@ fun AccountCard(vm: GameViewModel) {
                 PlayerIdSection(vm)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ReferralSection(vm)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                GiftCodeSection(vm)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 OutlinedButton(
                     onClick = { resetting = true },
@@ -207,3 +210,29 @@ fun CloudChoiceDialog(vm: GameViewModel) {
         },
     )
 }
+
+/** 設定 → 帳號: type a 禮包碼 and get its reward. */
+@Composable
+private fun GiftCodeSection(vm: GameViewModel) {
+    var code by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.testTag("gift-code")) {
+        Text("兌換禮包碼", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it.take(32) },
+                singleLine = true,
+                placeholder = { Text("輸入禮包碼") },
+                modifier = Modifier.weight(1f).testTag("gift-code-field"),
+            )
+            FilledTonalButton(
+                onClick = { vm.redeemGiftCode(code) { code = "" } },
+                enabled = code.isNotBlank() && !vm.cloudBusy,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-code-redeem"),
+            ) { Text("兌換") }
+        }
+        HelpText("每個帳號每個禮包碼只能用一次")
+    }
+}
+

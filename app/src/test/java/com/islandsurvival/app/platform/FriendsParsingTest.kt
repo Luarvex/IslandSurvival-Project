@@ -140,6 +140,19 @@ class FriendsParsingTest {
     }
 
     @Test
+    fun `a gift code's reward reads what this version knows`() {
+        val r = CloudClient.parseCodeReward(
+            "WELCOME",
+            org.json.JSONObject("""{"code":"WELCOME2026","coins":500,"diamonds":30,"items":{"POTION_SMALL":3,"FUTURE":1},"buildings":{"PALM":2}}"""),
+        )
+        assertEquals("WELCOME2026", r.code)
+        assertEquals(listOf("金幣 ×500", "鑽石 ×30", "${ShopItem.POTION_SMALL.label} ×3", "${BuildingType.PALM.label} ×2"), r.lines())
+        assertEquals("ABC_123", com.islandsurvival.app.domain.GiftCodeRules.clean(" abc_123 "))
+        assertNull(com.islandsurvival.app.domain.GiftCodeRules.clean("a b"))
+        assertEquals("你已經用過這個禮包碼了", com.islandsurvival.app.domain.AccountRules.message("code_already_used"))
+    }
+
+    @Test
     fun `server errors read as plain sentences`() {
         assertEquals("找不到這個帳號", FriendErrors.message("user_not_found"))
         assertEquals("今天的免費禮物送過了，明天再來", FriendErrors.message("gift_limit"))

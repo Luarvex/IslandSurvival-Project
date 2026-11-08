@@ -294,6 +294,14 @@ class CloudClient(private val store: CloudStore) {
     /** The first-purchase discount the server gives this account (schema.sql): 75, 80 or 100. */
     suspend fun discountPercent(): Int = rpc("purchase_discount_percent", JSONObject(), auth = true).trim().toIntOrNull() ?: 100
 
+    /** Uses a 禮包碼 (gift_codes.sql); its reward, or a CloudException("code_not_found") etc. */
+    suspend fun redeemGiftCode(code: String): com.islandsurvival.app.domain.CodeReward {
+        val reply = rpc("redeem_gift_code", JSONObject().put("p_code", code), auth = true)
+        val o = JSONObject(reply.trim())
+        o.str("error")?.let { throw CloudException(it) }
+        return parseCodeReward(code, o)
+    }
+
     /** An anonymous crash report (crash_reports.sql); works signed in or not. */
     suspend fun reportCrash(appVersion: String, device: String, report: String) {
         val body = JSONObject()
@@ -461,6 +469,21 @@ class CloudClient(private val store: CloudStore) {
                     items = items,
                 )
             }
+        }
+
+        fun parseCodeReward(code: String, o: JSONObject): com.islandsurvival.app.domain.CodeReward {
+            fun <T> pairs(key: String, of: (String) -> T?): List<Pair<T, Int>> {
+                val m = o.optJSONObject(key) ?: return emptyList()
+                return m.keys().asSequence().mapNotNull { k -> of(k)?.let { it to m.optInt(k) } }.filter { it.second > 0 }.toList()
+            }
+            return com.islandsurvival.app.domain.CodeReward(
+                code = o.str("code") ?: code,
+                coins = o.optInt("coins").coerceAtLeast(0),
+                diamonds = o.optInt("diamonds").coerceAtLeast(0),
+                flags = o.optInt("flags").coerceAtLeast(0),
+                items = pairs("items") { runCatching { com.islandsurvival.app.domain.ShopItem.valueOf(it) }.getOrNull() },
+                buildings = pairs("buildings") { runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(it) }.getOrNull() },
+            )
         }
 
         fun parseLeaderboard(json: String): List<com.islandsurvival.app.domain.LeaderRow> {

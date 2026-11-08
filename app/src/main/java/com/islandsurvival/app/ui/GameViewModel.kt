@@ -147,15 +147,17 @@ sealed interface BuildingFilter {
     data class Category(val category: BuildingCategory) : BuildingFilter { override val label = category.label }
 
     fun matches(t: BuildingType): Boolean = when (this) {
-        All -> t.purchasable || t.collectible
-        Diamond -> t.premium
-        Member -> t.subscriberOnly
-        Winter -> t.season == Season.WINTER
-        is Category -> BuildingCategory.of(t) == category && (t.purchasable || t.collectible)
+        // Collectibles (daily chest, streak milestones) are earned, not sold: only in 圖鑑 (0.56.0).
+        All -> t.purchasable
+        Diamond -> t.premium && t.purchasable
+        Member -> t.subscriberOnly && t.purchasable
+        Winter -> t.season == Season.WINTER && t.purchasable
+        is Category -> BuildingCategory.of(t) == category && t.purchasable
     }
 
     companion object {
-        val ALL: List<BuildingFilter> = listOf(All, Winter, Diamond, Member) + BuildingCategory.entries.map { Category(it) }
+        val ALL: List<BuildingFilter> = listOf(All, Winter, Diamond, Member) +
+            BuildingCategory.entries.filter { it != BuildingCategory.COLLECTIBLE }.map { Category(it) }
     }
 }
 
@@ -524,6 +526,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var shopSection by mutableStateOf(ShopSection.BUILDINGS)
     var buildingFilter by mutableStateOf<BuildingFilter>(BuildingFilter.All)
     var onlyAffordable by mutableStateOf(false)
+    /** Shop: only buildings the player has none of yet (bag or island). */
+    var onlyNotOwned by mutableStateOf(false)
     var detailBuilding by mutableStateOf<BuildingType?>(null)
 
     /** The bundle whose contents sheet is open; its 確認付款 goes on to the checkout page. */
@@ -1717,6 +1721,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             myUsername = name
             askPlayerId = false
             message = "玩家 ID 已設定：$name"
+            done()
+        }
+    }
+
+    /** 禮包碼: checked by the server (once per account), then given here. */
+    fun redeemGiftCode(raw: String, done: () -> Unit) {
+        val code = com.islandsurvival.app.domain.GiftCodeRules.clean(raw)
+        if (code == null) {
+            message = "禮包碼是 4～32 個英文字母、數字、- 或 _"
+            return
+        }
+        cloudTask {
+            val reward = cloud.redeemGiftCode(code)
+            if (repo.grantCodeReward(reward, System.currentTimeMillis())) {
+                Sounds.play(Sfx.CHEST)
+                val lines = reward.lines().joinToString("、").ifBlank { "（沒有內容）" }
+                message = "禮包碼兌換成功：$lines"
+                note(com.islandsurvival.app.domain.InboxKind.GIFT, "禮包碼 ${reward.code}", lines)
+                refresh()
+                loadDaily()
+            } else {
+                message = "這個禮包碼已經在這支手機上兌換過了"
+            }
             done()
         }
     }

@@ -23,6 +23,7 @@ object AccountRules {
     /** What to tell the player for an error from Supabase (its error code or message). */
     fun message(error: String?): String {
         ReferralRules.message(error)?.let { return it }
+        GiftCodeRules.message(error)?.let { return it }
         val e = error.orEmpty().lowercase()
         return when {
             "username_taken" in e -> "這個玩家 ID 已經有人用了"

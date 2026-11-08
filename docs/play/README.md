@@ -33,6 +33,7 @@ SQL Editor 依序執行（都可以重複跑）：
 2. `docs/supabase/friends.sql`（0.52.0 送禮、0.54.0 免費禮物門檻）
 3. `docs/supabase/social.sql`（排行榜、好友專注紀錄）
 4. `docs/supabase/crash_reports.sql`（匿名閃退紀錄）
+4b. `docs/supabase/gift_codes.sql`（禮包碼）
 5. `docs/supabase/account_delete.sql`（刪除帳號、重設遊戲資料）
 6. `docs/supabase/referral.sql`（推薦碼、玩家 ID）
 7. **Authentication → Sign In / Providers → Email**：關掉（不再用帳號密碼登入）。舊的帳號密碼帳號會登入不了，要改用 Google 登入

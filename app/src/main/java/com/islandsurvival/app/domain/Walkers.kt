@@ -36,8 +36,8 @@ data class WalkerPlan(val id: String, val route: List<Tile>)
 object WalkerRules {
     /** Owned tiles needed before the islanders come out to walk. */
     const val ISLANDERS_LAND = 30
-    /** Tiles in one walk (one way). */
-    const val ROUTE_STEPS = 6
+    /** Tiles in one walk (one way): long enough to wander across the whole island (0.56.0, was 6). */
+    const val ROUTE_STEPS = 40
 
     fun islandersOut(land: Int): Boolean = land >= ISLANDERS_LAND
 

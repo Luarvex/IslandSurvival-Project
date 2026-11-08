@@ -43,16 +43,20 @@ object WalkerRules {
 
     fun critters(land: Int): List<Critter> = Critter.entries.filter { land >= it.land }
 
+    /** Villagers out and about: one on a small island, one more for every 12 tiles, up to 10 (0.58.0). */
+    fun villagers(land: Int): Int = if (land < 9) 0 else (1 + (land - 9) / 12).coerceAtMost(10)
+
     /**
      * A random walk over [free] tiles (owned, not burnt, nothing standing on them), moving to a
      * side neighbour each step and not stepping straight back; the same for the same [seed].
      * Returns one tile when there is nowhere to go, nothing when [free] is empty.
      */
-    fun route(free: Set<Tile>, seed: Int, steps: Int = ROUTE_STEPS): List<Tile> {
+    fun route(free: Set<Tile>, seed: Int, steps: Int = ROUTE_STEPS, start: Tile? = null): List<Tile> {
         if (free.isEmpty()) return emptyList()
         val r = Random(seed * 7919L + 13)
         val sorted = free.sortedWith(compareBy({ it.x }, { it.y }))
-        val path = mutableListOf(sorted[r.nextInt(sorted.size)])
+        // An animal sets off from where it was placed (when that tile is free to walk on).
+        val path = mutableListOf(start?.takeIf { it in free } ?: sorted[r.nextInt(sorted.size)])
         repeat(steps) {
             val cur = path.last()
             val prev = path.getOrNull(path.size - 2)

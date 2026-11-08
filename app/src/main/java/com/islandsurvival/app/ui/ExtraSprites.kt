@@ -304,9 +304,9 @@ object ExtraSprites {
             "..K.........", "..K.........", ".EEE........", "EEEEE.......",
         ),
         BuildingType.AMBER_CRYSTAL to listOf(
-            "............", "....aaaa....", "...aUUUUa...", "..aUAUUUUa..",
-            "..aUUUUUUa..", ".aUUUkkUUUa.", ".aUUkkkkUUa.", ".aUUUkkUUUa.",
-            "..aUUUUUUa..", "...aUUUUa...", "..eeeeeeee..", ".eeeeeeeeee.",
+            "............", ".....aa.....", "....aAAa....", "...aAyAAa...",
+            "..aAAAAAAa..", "..aAAkAAAa..", "..aAkkkAAa..", "...aAAAAa...",
+            "....aAAa....", ".....aa.....", "...SSSSSS...", "..ssssssss..",
         ),
         BuildingType.PHARAOH_SHRINE to listOf(
             "............", ".....AA.....", "....EAEE....", "....EEEE....",
@@ -1091,9 +1091,9 @@ object ExtraSprites {
             ".....TT.....", "....TTTT....", "...TT..TT...", "............",
         ),
         BuildingType.WHEELBARROW to listOf(
-            "............", "............", "............", ".WWWWWWWW...",
-            ".WDDDDDDW...", ".WDdDDdDWT..", "..WWWWWW..T.", "...K..K....T",
-            "..KlK.K.....", "..KKK.K.....", "............", "............",
+            "............", "............", "............", "..GG.Y......",
+            ".GGGYYG.....", "RRRRRRRRR...", ".RRRRRRR.TT.", "..RRRRR...TT",
+            "...T.T......", "..kkk.T.....", ".k.l.k......", "..kkk.......",
         ),
         BuildingType.CLINIC to listOf(
             "............", "....VVVV....", "....VRRV....", "..VVVRRVVV..",
@@ -1476,9 +1476,9 @@ object ExtraSprites {
             ".....ff.....", "..F.fFFf....", "EEEEEEEEEEEE", "............",
         ),
         BuildingType.SPINNING_WHEEL to listOf(
-            "............", "....WWWW....", "...W.WW.W...", "..W..WW..W..",
-            "..WWWWWWWW..", "..W..WW..W..", "...W.WW.W...", "....WWWW....",
-            "......W..m..", "....WWWWWmm.", "...W.....W..", "..ww.....ww.",
+            "............", "....TTTT....", "...T.TT.T...", "..T..TT..T..",
+            "..TTTTTTTT..", "..T..TT..T..", "...T.TT.T...", "....TTTT....",
+            "......T..V..", ".....TT.VVV.", "....TTTTTTT.", "...T.....T..",
         ),
         BuildingType.STEAM_TRAIN to listOf(
             "..l.........", ".l..........", "..kk........", "..kk.RRRR...",
@@ -2050,6 +2050,127 @@ object ExtraSprites {
             "............", "..c..c..c...", ".cic.cic.cic", ".cAc.cAc.cAc",
             ".AAAAAAAAAAA", ".AMAAcAAMAAA", ".AAAAAAAAAAA", "..aaaaaaaaa.",
             "...SSSSSSS..", "..SSSSSSSSS.", ".SSSSSSSSSSS", ".llllllllll.",
+        ),
+        // 0.58.0: funny ones and animals
+        BuildingType.GIANT_DUCK to listOf(
+            "............", "......YYY...", ".....YYYYY..", ".....YkYYYa.",
+            ".....YYYYaa.", "..Y..YYYY...", ".YYYYYYYYY..", "YYYYYYYYYYY.",
+            "YYyYYYYYYYY.", ".YYYYYYYYY..", "bbbbbbbbbbbb", ".bbbbbbbbbb.",
+        ),
+        BuildingType.BANANA_PEEL to listOf(
+            "............", "............", "............", "............",
+            "....YY......", "...YyyY.....", "..Y.YY.Y....", ".YY.YY.YY...",
+            "YY..YY..YY..", "Y...YY...Y..", "..YYYYYY....", "..dddddd....",
+        ),
+        BuildingType.SALTED_FISH to listOf(
+            "............", "..l......l..", ".lll....lll.", "..lvvvvvvl..",
+            ".lvvvvvvvkv.", "lvvvvvvvvvvv", ".lvvvvvvvvv.", "..lvvvvvvl..",
+            ".......T....", ".......T....", "......TTT...", ".....TTTTT..",
+        ),
+        BuildingType.TOILET_THRONE to listOf(
+            "...A.A.A....", "...AAAAA....", "..VVVVVVV...", "..VlllllV...",
+            "..VlllllV...", "..VVVVVVV...", ".VVVVVVVVV..", ".VlbbbbblV..",
+            ".VVVVVVVVV..", "..VVVVVVV...", "...VVVVV....", "..SSSSSSS...",
+        ),
+        BuildingType.DANCING_CACTUS to listOf(
+            "............", "G....GG.....", "GG..GGGG..G.", ".G..GkGk.GG.",
+            ".GGGGGGGGG..", "....GrrG....", "....GGGG....", "....GGGG....",
+            "...GG..GG...", "..GG....GG..", "..T......T..", ".TTT....TTT.",
+        ),
+        BuildingType.GOLDEN_POOP to listOf(
+            "............", ".....H......", "....HAH.....", "....AAA.....",
+            "...HAAAH....", "...AAAAA....", "..HkAAkAH...", "..AAAAAAA...",
+            ".HAAArAAAH..", ".AAAAAAAAA..", "aaaaaaaaaaa.", "............",
+        ),
+        BuildingType.SLEEPY_CAT_PILE to listOf(
+            "..O.O.......", "..OOOOOO....", "..OdOdOOO...", ".OOOOOOOOO..",
+            "..S.S.......", "..SSSSSS....", "..SdSdSSS...", ".SSSSSSSSSS.",
+            "..K.K.......", "..KKKKKK....", "..KYKYKKK...", ".KKKKKKKKKKK",
+        ),
+        BuildingType.FLYING_PIG to listOf(
+            "..VV....VV..", ".VVVV..VVVV.", "..VVVhhVVV..", "....hhhh....",
+            "...hhhhhh...", "..hkhhhhkh..", "..hhhLLhhh..", "..hhhLLhhh..",
+            "...hhhhhh...", "...h.hh.h...", "............", "....SSSS....",
+        ),
+        BuildingType.CHICKEN_LEG to listOf(
+            "............", "...aaaa.....", "..aOOOOa....", ".aOOyOOOa...",
+            ".aOOOOOOa...", ".aOOOOOOa...", "..aOOOOa....", "...aOOa.....",
+            "....VV......", "...V..V.....", "...SSSSS....", "..SSSSSSS...",
+        ),
+        BuildingType.BOBA_TOWER to listOf(
+            ".....k......", ".....k......", "...lllll....", "..lWWWWWl...",
+            "..lWWWWWl...", "..lWWWWWl...", "..lWkWkWl...", "..lkWkWkl...",
+            "..lWkWkWl...", "...lllll....", "...ddddd....", "..dddddddd..",
+        ),
+        BuildingType.UFO_COW to listOf(
+            "....CCCC....", "..SSSSSSSS..", ".SlSlSlSlSS.", "..SSSSSSSS..",
+            "...cccccc...", "..cccccccc..", "..ccVVkVcc..", ".cccVkVVccc.",
+            ".cccVVVVccc.", "cccc.V.V.ccc", "............", "..GGGGGGGG..",
+        ),
+        BuildingType.MOAI_SUNGLASSES to listOf(
+            "...SSSSS....", "..SSSSSSS...", "..SsSSSsS...", "..kkkkkkkk..",
+            "..kk.SS.kk..", "..SSSSSSS...", "..SSSsSSS...", "..SSSSSSS...",
+            "..SssssSS...", "..SSSSSSS...", "..SSSSSSS...", ".lllllllll..",
+        ),
+        BuildingType.DUCKLING to listOf(
+            "............", "............", "............", "............",
+            "......YY....", ".....YkYa...", "......YY....", "...YYYYY....",
+            "..YYYYYYY...", "...YYYYY....", "....a..a....", "............",
+        ),
+        BuildingType.PIGLET to listOf(
+            "............", "............", "............", "..h....h....",
+            "..hhhhhh....", "..hkhhkh....", "..hhLLhh..h.", "...hhhhhhhh.",
+            "...hhhhhhhh.", "...hhhhhhhh.", "...h.h..h.h.", "............",
+        ),
+        BuildingType.SHIBA to listOf(
+            "............", "............", "..O....O....", "..OO..OO....",
+            "..OOOOOO....", "..OkOOkO....", "..VVVkVV.O..", "...VVVV..O..",
+            "..OOOOOOOO..", "..OVOOOOOO..", "..O.O..O.O..", "..k.k..k.k..",
+        ),
+        BuildingType.TURTLE to listOf(
+            "............", "............", "............", "............",
+            "....GzGz....", "...zGzGzG...", "..GzGzGzGz.g", "..zGzGzGzGgg",
+            "..GGGGGGGGkg", "..g.g..g.g..", "............", "............",
+        ),
+        BuildingType.CORGI to listOf(
+            "............", "............", ".O....O.....", ".OO..OO.....",
+            ".OOOOOO.....", ".OkOOkO.....", ".VVkVVV.....", "..VVVOOOOOO.",
+            "..OOOOOOOOO.", "..VVVVVVVV..", "..O.O..O.O..", "..k.k..k.k..",
+        ),
+        BuildingType.HEDGEHOG to listOf(
+            "............", "............", "............", "..d.d.d.....",
+            ".ddddddd....", "ddddddddd...", "dddddddWWW..", "ddddddWWkWk.",
+            "dddddWWWWWW.", ".ddddWWWWW..", "..W.W..W.W..", "............",
+        ),
+        BuildingType.PENGUIN to listOf(
+            "............", "....kkkk....", "...kkkkkk...", "...kVkkVk...",
+            "...kVVVVkk..", "..kkVaaVkk..", "..kkVVVVkk..", ".kkVVVVVVkk.",
+            "..kVVVVVVk..", "..kVVVVVVk..", "...kVVVVk...", "...aa..aa...",
+        ),
+        BuildingType.CAPYBARA to listOf(
+            "............", "....U.......", "...WW.......", "..WWWWWWWW..",
+            ".WkWWWWWWWW.", ".WWWWWWWWWW.", "wwWWWWWWWWW.", ".WWWWWWWWWW.",
+            "..WWWWWWWW..", "..W.W..W.W..", "..w.w..w.w..", "............",
+        ),
+        BuildingType.FOX to listOf(
+            ".O.....O....", ".OO...OO....", ".OOOOOOO....", ".OkOOOkO....",
+            ".VOOOOOV....", "..VVkVV.....", "...OOOOOOO..", "..OOOOOOOOO.",
+            "..OOOOOOOOOV", "..OVOOOOOOV.", "..O.O..O.O..", "..k.k..k.k..",
+        ),
+        BuildingType.ALPACA to listOf(
+            "..VV........", ".VVVV.......", ".VkVV.......", ".VVVV.......",
+            "..VV........", "..VV........", "..VVVVVVVV..", ".VVVVVVVVVV.",
+            ".VVVVVVVVVV.", "..VVVVVVVV..", "..V.V..V.V..", "..k.k..k.k..",
+        ),
+        BuildingType.PANDA to listOf(
+            "............", "..kk....kk..", "..kVVVVVVk..", "..VkkVVkkV..",
+            "..VkVVVVkV..", "..VVVkkVVV..", "...VVVVVV...", "..kkVVVVkk..",
+            ".kkVVVVVVkk.", "..kVVVVVVk..", "..kk....kk..", "............",
+        ),
+        BuildingType.DINO to listOf(
+            "......GGGG..", ".....GkGGGG.", ".....GGGGGG.", ".....GGrrr..",
+            "G....GGG....", "GG..GGGGG...", ".GGGGGGGGG..", "..GGGGGGGG..",
+            "..GGGGGGG...", "...G...G....", "...GG..GG...", "............",
         ),
     )
 }

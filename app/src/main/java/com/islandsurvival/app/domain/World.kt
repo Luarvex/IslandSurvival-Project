@@ -7,6 +7,11 @@ enum class Terrain(val label: String) {
     FOREST("森林"),
     HILL("丘陵"),
     SAND("沙灘"),
+    // 0.58.0: more kinds of land (new tiles only; land already claimed keeps its look).
+    BAMBOO("竹林"),
+    ROCKY("岩地"),
+    FLOWERS("花田"),
+    MUSHROOM("蘑菇地"),
 }
 
 data class WorldTile(
@@ -33,11 +38,13 @@ object World {
         val coarse = hash(Math.floorDiv(x, 3), Math.floorDiv(y, 3))
         val fine = hash(x * 7 + 3, y * 13 + 5)
         val n = (coarse * 6 + fine * 4) / 10
+        // A second, independent pattern splits each kind of land into variants.
+        val v = hash(Math.floorDiv(x * 5 + 11, 2), Math.floorDiv(y * 3 + 7, 2))
         return when {
-            n < 28 -> Terrain.FOREST
-            n < 40 -> Terrain.HILL
-            n < 56 -> Terrain.MEADOW
-            n < 86 -> Terrain.GRASS
+            n < 28 -> if (v < 35) Terrain.BAMBOO else Terrain.FOREST
+            n < 40 -> if (v < 40) Terrain.ROCKY else Terrain.HILL
+            n < 56 -> if (v < 30) Terrain.FLOWERS else Terrain.MEADOW
+            n < 86 -> if (v < 8) Terrain.MUSHROOM else Terrain.GRASS
             else -> Terrain.SAND
         }
     }

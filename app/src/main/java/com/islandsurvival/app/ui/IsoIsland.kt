@@ -52,6 +52,7 @@ import com.islandsurvival.app.domain.Tile
 import com.islandsurvival.app.domain.World
 import com.islandsurvival.app.domain.WorldTile
 import com.islandsurvival.app.domain.isFloor
+import com.islandsurvival.app.domain.isAnimal
 import kotlin.math.floor
 
 enum class IsoMode { VIEW, BUILD, EXPAND }
@@ -146,6 +147,10 @@ private object IsoColors {
         Terrain.FOREST -> if (odd) Color(0xFF558B2F) else Color(0xFF5E9732)
         Terrain.HILL -> if (odd) Color(0xFF8D9A5B) else Color(0xFF97A463)
         Terrain.SAND -> if (odd) Color(0xFFE9C46A) else Color(0xFFEFCD7A)
+        Terrain.BAMBOO -> if (odd) Color(0xFF6E9E3A) else Color(0xFF78A942)
+        Terrain.ROCKY -> if (odd) Color(0xFF9E9A88) else Color(0xFFA8A491)
+        Terrain.FLOWERS -> if (odd) Color(0xFF8FC45A) else Color(0xFF99CD62)
+        Terrain.MUSHROOM -> if (odd) Color(0xFF6F9B43) else Color(0xFF79A54A)
     }
 }
 
@@ -241,9 +246,12 @@ fun IsoIslandView(
     val byTile = remember(buildings) { buildings.filter { !it.type.isFloor }.associateBy { Tile(it.x, it.y) } }
 
     // Walkers: each has a short route over free land and walks it there and back.
-    val freeTiles = remember(world, byTile) { world.filter { it.owned && !it.damaged }.map { it.tile }.toSet() - byTile.keys }
+    // Animals walk instead of standing on their tile, except in build mode (to move or remove them).
+    val showAnimals = mode == IsoMode.BUILD
+    val standing = remember(byTile) { byTile.filterValues { !it.type.isAnimal } }
+    val freeTiles = remember(world, standing) { world.filter { it.owned && !it.damaged }.map { it.tile }.toSet() - standing.keys }
     val routes = remember(freeTiles, walkers) {
-        walkers.mapIndexed { i, w -> w to com.islandsurvival.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31 + i) }
+        walkers.mapIndexed { i, w -> w to com.islandsurvival.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31 + i, start = w.home) }
             .filter { it.second.isNotEmpty() }
     }
     val walkState = rememberInfiniteTransition(label = "walk").animateFloat(
@@ -318,7 +326,7 @@ fun IsoIslandView(
         for (tile in sorted) {
             if (!tile.owned) continue
             if (visible != null && !visible.contains(geo.center(tile.x, tile.y, 0f))) continue
-            byTile[tile.tile]?.let { b ->
+            byTile[tile.tile]?.takeIf { showAnimals || !it.type.isAnimal }?.let { b ->
                 val c = geo.center(tile.x, tile.y, geo.ownedElev)
                 if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / strokeScale)
                 // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
@@ -486,7 +494,7 @@ fun IsoIslandView(
                 val wy = kotlin.math.floor(fy).toInt()
                 val front = mutableListOf<PlacedBuilding>()
                 for (dx in -2..4) for (dy in -2..4) {
-                    val b = byTile[Tile(wx + dx, wy + dy)] ?: continue
+                    val b = standing[Tile(wx + dx, wy + dy)] ?: continue
                     val depth = (b.x + b.y) - (fx + fy)
                     val across = kotlin.math.abs((b.x - b.y) - (fx - fy))
                     if (depth > 0f && depth < 3.6f && across < 1.5f) front += b
@@ -892,6 +900,37 @@ private fun DrawScope.drawTerrainDetail(c: Offset, w: Float, tile: WorldTile) {
         }
         Terrain.SAND -> drawRect(Color(0xFFFFF1C1), Offset(c.x - w * 0.1f, c.y), Size(w / 24f, w / 24f), alpha = 0.8f)
         Terrain.GRASS -> drawRect(Color(0xFF689F38), Offset(c.x + ((tile.x * 3 + tile.y) % 5 - 2) * w / 14f, c.y - w / 24f), Size(w / 26f, w / 14f))
+        Terrain.BAMBOO -> {
+            // A few green stalks with joints.
+            for (k in 0 until 3) {
+                val x = c.x + (k - 1) * w * 0.11f + ((tile.x + k) % 3 - 1) * w / 40f
+                val h = w * (0.28f + ((tile.y + k) % 3) * 0.05f)
+                drawRect(Color(0xFF7CB342), Offset(x, c.y - h), Size(w / 28f, h))
+                drawRect(Color(0xFF33691E), Offset(x, c.y - h * 0.55f), Size(w / 28f, w / 70f))
+                drawRect(Color(0xFF9CCC65), Offset(x + w / 28f, c.y - h), Size(w / 22f, w / 60f))
+            }
+        }
+        Terrain.ROCKY -> {
+            drawOval(Color(0xFF8D8A7A), Offset(c.x - w * 0.18f, c.y - w * 0.06f), Size(w * 0.16f, w * 0.09f))
+            drawOval(Color(0xFFBDB9A6), Offset(c.x + w * 0.04f, c.y - w * 0.02f), Size(w * 0.12f, w * 0.07f))
+            drawOval(Color(0xFF77746A), Offset(c.x - w * 0.02f, c.y + w * 0.05f), Size(w * 0.08f, w * 0.05f))
+        }
+        Terrain.FLOWERS -> {
+            val petals = listOf(Color(0xFFE53935), Color(0xFFFFEB3B), Color(0xFFAB47BC), Color(0xFFFF8A65), Color.White)
+            for (k in 0 until 7) {
+                val ox = ((tile.x * 5 + k * 7) % 9 - 4) * w / 20f
+                val oy = ((tile.y * 3 + k * 5) % 7 - 3) * w / 32f
+                drawRect(petals[(k + tile.x) % petals.size], Offset(c.x + ox, c.y + oy), Size(w / 18f, w / 18f))
+            }
+        }
+        Terrain.MUSHROOM -> {
+            for (k in 0 until 2) {
+                val base = Offset(c.x + (k * 2 - 1) * w * 0.1f, c.y + (k - 0.5f) * w * 0.05f)
+                drawRect(Color(0xFFFFF3E0), Offset(base.x - w / 60f, base.y - w * 0.07f), Size(w / 30f, w * 0.07f))
+                drawOval(if (k == 0) Color(0xFFE53935) else Color(0xFFFF8F00), Offset(base.x - w * 0.05f, base.y - w * 0.11f), Size(w * 0.1f, w * 0.06f))
+                drawRect(Color.White, Offset(base.x - w / 50f, base.y - w * 0.1f), Size(w / 50f, w / 50f))
+            }
+        }
     }
 }
 

@@ -41,4 +41,25 @@ class WalkersTest {
         assertEquals(1f, back.first, 0.001f)
         assertFalse(back.third)
     }
+
+    @org.junit.Test
+    fun `villagers come with land, animals set off from their own tile`() {
+        assertEquals(0, WalkerRules.villagers(8))
+        assertEquals(1, WalkerRules.villagers(9))
+        assertEquals(3, WalkerRules.villagers(33))
+        assertEquals(10, WalkerRules.villagers(10_000))
+        val square = (0..5).flatMap { x -> (0..5).map { y -> Tile(x, y) } }.toSet()
+        assertEquals(Tile(4, 1), WalkerRules.route(square, seed = 9, start = Tile(4, 1)).first())
+        // A start that isn't free to walk on is ignored.
+        assertTrue(WalkerRules.route(square, seed = 9, start = Tile(40, 40)).first() in square)
+    }
+
+    @org.junit.Test
+    fun `new kinds of land appear and bought animals are their own category`() {
+        val seen = (-60..60).flatMap { x -> (-60..60).map { y -> World.terrainAt(x, y) } }.toSet()
+        assertTrue(seen.containsAll(listOf(Terrain.BAMBOO, Terrain.ROCKY, Terrain.FLOWERS, Terrain.MUSHROOM)))
+        assertTrue(BuildingType.SHIBA.isAnimal && !BuildingType.PALM.isAnimal)
+        assertEquals(12, BuildingType.entries.count { BuildingCategory.of(it) == BuildingCategory.FUNNY })
+        assertEquals(12, BuildingType.entries.count { it.isAnimal })
+    }
 }

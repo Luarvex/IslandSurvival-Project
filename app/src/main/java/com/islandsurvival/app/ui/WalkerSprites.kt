@@ -7,7 +7,13 @@ import com.islandsurvival.app.domain.Critter
 import com.islandsurvival.app.domain.Islander
 
 /** Something drawn walking on the island: two frames of pixel art (the second for the step). */
-data class WalkerSprite(val id: String, val frameA: List<String>, val frameB: List<String> = frameA)
+data class WalkerSprite(
+    val id: String,
+    val frameA: List<String>,
+    val frameB: List<String> = frameA,
+    /** Where it sets off from (an animal's tile); null = anywhere. */
+    val home: com.islandsurvival.app.domain.Tile? = null,
+)
 
 /** Hat/hair and shirt colours (sprite palette letters) for each islander's little walking figure. */
 private val islanderColours: Map<Islander, Pair<Char, Char>> = mapOf(
@@ -39,6 +45,24 @@ fun islanderWalker(who: Islander): WalkerSprite {
     val (hat, shirt) = islanderColours[who] ?: ('D' to 'B')
     fun frame(legs: String) = (figure + legs).map { row -> row.replace('H', hat).replace('S', shirt) }
     return WalkerSprite(who.name, frame(legsA), frame(legsB))
+}
+
+/** Hat and shirt colours for the villagers, so no two in a row look alike. */
+private val villagerColours = listOf('R' to 'Y', 'k' to 'G', 'T' to 'h', 'M' to 'V', 'B' to 'O', 'H' to 'N', 'd' to 'Q', 'C' to 'R', 'l' to 'M', 'G' to 'B')
+
+/** The [i]-th villager walking around (0.58.0). */
+fun villagerWalker(i: Int): WalkerSprite {
+    val (hat, shirt) = villagerColours[i % villagerColours.size]
+    fun frame(legs: String) = (figure + legs).map { row -> row.replace('H', hat).replace('S', shirt) }
+    return WalkerSprite("VILLAGER-$i", frame(legsA), frame(legsB))
+}
+
+/** A bought animal walking from its tile (0.58.0): its picture, legs shuffling on the bottom row. */
+fun animalWalker(b: com.islandsurvival.app.domain.PlacedBuilding): WalkerSprite? {
+    val art = ExtraSprites.sprites[b.type] ?: return null
+    val trimmed = art.dropWhile { it.all { c -> c == '.' } }
+    val step = trimmed.dropLast(1) + trimmed.last().let { it.drop(1) + it.first() }
+    return WalkerSprite("ANIMAL-${b.id}", trimmed, step, home = com.islandsurvival.app.domain.Tile(b.x, b.y))
 }
 
 /** The island owner (主角), dressed as the player chose. */

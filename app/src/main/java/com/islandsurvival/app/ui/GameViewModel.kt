@@ -2401,6 +2401,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Island view (not building): tapping something says what it is. */
+    fun inspectTile(x: Int, y: Int) {
+        val here = buildings.value.filter { it.x == x && it.y == y }.minByOrNull { if (it.type.isFloor) 1 else 0 } ?: return
+        message = "「${here.type.label}」・${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}"
+    }
+
     /** The bag building a long-press drag places (build mode, 放置, something picked from the bag). */
     fun dragPlaceType(): BuildingType? =
         if (buildMode && buildTool == BuildTool.PLACE && selectedFromBag && (inventory.value[selectedType] ?: 0) > 0) selectedType else null

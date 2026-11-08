@@ -16,6 +16,10 @@ enum class BuildingCategory(val label: String) {
     BANNER("旗幟"),
     STALL("攤位"),
     GEM("水晶寶石"),
+    /** 0.58.0: silly decorations. */
+    FUNNY("搞笑"),
+    /** 0.58.0: animals; once placed they walk around the island. */
+    ANIMAL("動物"),
     /** Drift items and streak milestones: earned, never bought. */
     COLLECTIBLE("收藏品"),
     ;
@@ -505,6 +509,30 @@ enum class BuildingCategory(val label: String) {
         BuildingType.WINTER_MEMBER_THRONE to BuildingCategory.FURNITURE,
         BuildingType.WINTER_MEMBER_CROWN to BuildingCategory.STATUE,
         BuildingType.WINTER_MEMBER_AURORA_RUG to BuildingCategory.FLOOR,
+        BuildingType.GIANT_DUCK to BuildingCategory.FUNNY,
+        BuildingType.BANANA_PEEL to BuildingCategory.FUNNY,
+        BuildingType.SALTED_FISH to BuildingCategory.FUNNY,
+        BuildingType.TOILET_THRONE to BuildingCategory.FUNNY,
+        BuildingType.DANCING_CACTUS to BuildingCategory.FUNNY,
+        BuildingType.GOLDEN_POOP to BuildingCategory.FUNNY,
+        BuildingType.SLEEPY_CAT_PILE to BuildingCategory.FUNNY,
+        BuildingType.FLYING_PIG to BuildingCategory.FUNNY,
+        BuildingType.CHICKEN_LEG to BuildingCategory.FUNNY,
+        BuildingType.BOBA_TOWER to BuildingCategory.FUNNY,
+        BuildingType.UFO_COW to BuildingCategory.FUNNY,
+        BuildingType.MOAI_SUNGLASSES to BuildingCategory.FUNNY,
+        BuildingType.DUCKLING to BuildingCategory.ANIMAL,
+        BuildingType.PIGLET to BuildingCategory.ANIMAL,
+        BuildingType.SHIBA to BuildingCategory.ANIMAL,
+        BuildingType.TURTLE to BuildingCategory.ANIMAL,
+        BuildingType.CORGI to BuildingCategory.ANIMAL,
+        BuildingType.HEDGEHOG to BuildingCategory.ANIMAL,
+        BuildingType.PENGUIN to BuildingCategory.ANIMAL,
+        BuildingType.CAPYBARA to BuildingCategory.ANIMAL,
+        BuildingType.FOX to BuildingCategory.ANIMAL,
+        BuildingType.ALPACA to BuildingCategory.ANIMAL,
+        BuildingType.PANDA to BuildingCategory.ANIMAL,
+        BuildingType.DINO to BuildingCategory.ANIMAL,
         )
 
         fun of(type: BuildingType): BuildingCategory = BY_TYPE[type] ?: DECOR
@@ -516,4 +544,7 @@ enum class BuildingCategory(val label: String) {
  * one thing standing on it.
  */
 val BuildingType.isFloor: Boolean get() = BuildingCategory.of(this) == BuildingCategory.FLOOR
+
+/** Animals walk around the island instead of standing on their tile (except while building). */
+val BuildingType.isAnimal: Boolean get() = BuildingCategory.of(this) == BuildingCategory.ANIMAL
 

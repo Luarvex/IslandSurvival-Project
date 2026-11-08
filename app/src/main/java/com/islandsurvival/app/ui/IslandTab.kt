@@ -1,5 +1,7 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.isAnimal
+
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -126,7 +128,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             },
             frontier = frontier,
             highlightId = vm.movingId,
-            onTileTap = if (vm.buildMode || vm.expandMode || vm.fertilizing != null) vm::onTileTap else null,
+            onTileTap = if (vm.buildMode || vm.expandMode || vm.fertilizing != null) vm::onTileTap else vm::inspectTile,
             dragPlaceType = vm.dragPlaceType(),
             onDragPlace = if (vm.buildMode) vm::onTileTap else null,
             onDragMove = if (vm.buildMode) vm::dragMove else null,
@@ -135,10 +137,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             fire = vm.pendingFire,
             phase = phase,
             onFireDone = { vm.pendingFire = null },
-            walkers = remember(owned.size, vm.village.islanders, vm.avatar) {
+            walkers = remember(owned.size, vm.village.islanders, vm.avatar, buildings, vm.buildMode) {
                 buildList {
                     // The island owner is always out walking.
                     add(ownerWalker(vm.avatar))
+                    // Bought animals walk from where they were placed (in build mode they stand still on it).
+                    if (!vm.buildMode) buildings.filter { it.type.isAnimal }.forEach { b -> animalWalker(b)?.let(::add) }
+                    repeat(com.islandsurvival.app.domain.WalkerRules.villagers(owned.size)) { add(villagerWalker(it)) }
                     if (com.islandsurvival.app.domain.WalkerRules.islandersOut(owned.size)) {
                         vm.village.islanders.forEach { add(islanderWalker(it.who)) }
                     }

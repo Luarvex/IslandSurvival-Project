@@ -174,18 +174,18 @@ class IslandRulesTest {
 
     @Test
     fun `levels follow the xp curve`() {
-        assertEquals(listOf(60, 153, 264, 390, 527), (1..5).map { Progression.xpToNext(it) })
+        assertEquals(listOf(60, 143, 237, 339, 449), (1..5).map { Progression.xpToNext(it) }) // 0.56.0: 60·L^1.25
         assertEquals(0, Progression.xpForLevel(1))
         assertEquals(60, Progression.xpForLevel(2))
-        assertEquals(867, Progression.xpForLevel(5))
-        assertEquals(5057, Progression.xpForLevel(10))
+        assertEquals(779, Progression.xpForLevel(5))
+        assertEquals(4216, Progression.xpForLevel(10))
         assertEquals(1, Progression.levelFor(0))
         assertEquals(1, Progression.levelFor(59))
         assertEquals(2, Progression.levelFor(60)) // one completed 25-minute session
         assertEquals(3, Progression.levelFor(213))
-        assertEquals(10, Progression.levelFor(5057))
+        assertEquals(10, Progression.levelFor(4216))
         assertEquals(0f, Progression.progress(60), 0.001f)
-        assertEquals(0.5f, Progression.progress(60 + 153 / 2), 0.01f)
+        assertEquals(0.5f, Progression.progress(60 + 143 / 2), 0.01f)
         // Each level takes longer than the last.
         assertTrue((1..30).zipWithNext().all { (a, b) -> Progression.xpToNext(b) > Progression.xpToNext(a) })
     }

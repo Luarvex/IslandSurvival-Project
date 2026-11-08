@@ -1602,6 +1602,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The account's 身份組 (DEFAULT when not signed in). */
     var role by mutableStateOf(com.islandsurvival.app.domain.Role.from(cloudStore.role)); private set
 
+    /** A quest's coins at the island's level (quests pay more as the island grows). */
+    fun questCoins(base: Int): Int = com.islandsurvival.app.domain.LevelScale.coins(base, Progression.levelFor(player.value?.xp ?: 0))
+
+    /** The island owner (主角) as the player dressed them. */
+    var avatar by mutableStateOf(com.islandsurvival.app.domain.Avatar.decode(uiPrefs.avatar)); private set
+
+    fun updateAvatar(a: com.islandsurvival.app.domain.Avatar) {
+        avatar = a
+        uiPrefs.avatar = a.encode()
+    }
+
     /** An amount as shown: admins have everything without limit, so theirs read 「無限」. */
     fun amount(n: Int): String = if (role.unlimited) "無限" else formatAmount(n)
 
@@ -2390,6 +2401,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The bag building a long-press drag places (build mode, 放置, something picked from the bag). */
+    fun dragPlaceType(): BuildingType? =
+        if (buildMode && buildTool == BuildTool.PLACE && selectedFromBag && (inventory.value[selectedType] ?: 0) > 0) selectedType else null
+
+    /** A long-press drag dropped [b] on (x, y): moved there (free), with 上一步 like any move. */
+    fun dragMove(b: com.islandsurvival.app.domain.PlacedBuilding, x: Int, y: Int) {
+        if (!buildMode) return
+        viewModelScope.launch {
+            val check = repo.move(b.id, x, y)
+            if (check == PlaceCheck.OK) push(BuildStep.Moved(b.id, b.x, b.y, x, y))
+            movingId = null
+            report(check, "${b.type.label}移好了")
+        }
+    }
+
     fun cancelRepair() {
         repairTarget = null
         repairQuote = null
@@ -2595,7 +2621,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val d = daily ?: return@launch
         if (repo.claimQuestBonus(d.today, System.currentTimeMillis())) {
             Sounds.play(Sfx.CHEST)
-            message = "今日任務全清！+${DailyQuests.ALL_DONE_BONUS} 金幣"
+            message = "今日任務全清！+${questCoins(DailyQuests.ALL_DONE_BONUS)} 金幣"
         }
         refreshDaily()
     }

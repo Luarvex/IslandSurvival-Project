@@ -256,7 +256,7 @@ private fun QuestsCard(vm: GameViewModel, d: DailyUi) {
                         )
                         BadgeIcon(Badge.COIN, contentDescription = "金幣", size = IconSize.sm)
                         Spacer(Modifier.width(Spacing.xs))
-                        Text("${q.progress.type.reward}", style = MaterialTheme.typography.bodySmall)
+                        Text("${vm.questCoins(q.progress.type.reward)}", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.width(Spacing.sm))
                         BadgeIcon(Badge.FLAG, contentDescription = "開拓旗", size = IconSize.sm)
                         Spacer(Modifier.width(Spacing.xs))
@@ -278,7 +278,7 @@ private fun QuestsCard(vm: GameViewModel, d: DailyUi) {
                 onClick = vm::claimQuestBonus,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
-            ) { Text("全部完成！領取 ${DailyQuests.ALL_DONE_BONUS} 金幣＋${Territory.FLAGS_ALL_QUESTS} 面開拓旗") }
+            ) { Text("全部完成！領取 ${vm.questCoins(DailyQuests.ALL_DONE_BONUS)} 金幣＋${Territory.FLAGS_ALL_QUESTS} 面開拓旗") }
         } else if (d.bonusClaimed) {
             HelpText("今日任務全清")
         }

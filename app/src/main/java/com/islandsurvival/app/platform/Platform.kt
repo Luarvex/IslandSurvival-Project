@@ -361,6 +361,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("gift_intent", "") ?: ""
         set(v) = prefs.edit().putString("gift_intent", v).apply()
 
+    /** The island owner's look ([com.islandsurvival.app.domain.Avatar.encode]); "" = default. */
+    var avatar: String
+        get() = prefs.getString("avatar", "") ?: ""
+        set(v) = prefs.edit().putString("avatar", v).apply()
+
     /** Paid gifts bought but not yet on the server ("friendId|KIND|token"); sent again until they go through. */
     var pendingGifts: Set<String>
         get() = prefs.getStringSet("pending_gifts", emptySet()) ?: emptySet()

@@ -89,7 +89,9 @@ class EconomyReport {
                 }
             }
             // Daily quests: three of them and the all-done bonus.
-            val questCoins = DailyQuests.forDate(date).sumOf { it.reward } + DailyQuests.ALL_DONE_BONUS
+            val questCoins = com.islandsurvival.app.domain.LevelScale.coins(
+                DailyQuests.forDate(date).sumOf { it.reward } + DailyQuests.ALL_DONE_BONUS, Progression.levelFor(p.xp),
+            )
             coinsToday += questCoins
             p = p.copy(coins = p.coins + questCoins)
             // The free pass track: quest points, focus points and (spread over the week) weekly goals.

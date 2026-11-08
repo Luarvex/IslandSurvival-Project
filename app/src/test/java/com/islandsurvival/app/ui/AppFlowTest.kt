@@ -795,5 +795,15 @@ class FriendsFlowTest : FlowTestBase("") {
         shot("16g_friend_focus")
         rule.runOnUiThread { vm.back() }
         waitTag("settings-list")
+
+        // The island owner's look: 設定 → 我的島.
+        settingsBack()
+        openSettings("ISLAND")
+        waitTag("avatar-card")
+        rule.onNodeWithTag("avatar-hair-STRAW_HAT").performScrollTo().performClick()
+        rule.onNodeWithTag("avatar-extra-GLASSES").performScrollTo().performClick()
+        rule.waitUntil(5_000) { vm.avatar.hair == com.islandsurvival.app.domain.HairStyle.STRAW_HAT && vm.avatar.extra == com.islandsurvival.app.domain.FaceExtra.GLASSES }
+        rule.onNodeWithTag("avatar-preview").performScrollTo()
+        shot("16h_avatar")
     }
 }

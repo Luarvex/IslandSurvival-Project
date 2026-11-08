@@ -9,6 +9,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -168,6 +171,11 @@ fun IsoIslandView(
     onFireDone: () -> Unit = {},
     /** Islanders and animals walking around (a big enough island has them). */
     walkers: List<WalkerSprite> = emptyList(),
+    /** Build mode: long-press and drag places this bag building where the finger is let go. */
+    dragPlaceType: BuildingType? = null,
+    onDragPlace: ((Int, Int) -> Unit)? = null,
+    /** Build mode: long-press a building and drag it somewhere else. */
+    onDragMove: ((PlacedBuilding, Int, Int) -> Unit)? = null,
 ) {
     val size = camera.viewport
     val tapHandler by rememberUpdatedState(onTileTap)
@@ -175,6 +183,12 @@ fun IsoIslandView(
     val currentFrontier by rememberUpdatedState(frontier)
     val ownedSet = remember(world) { world.filter { it.owned }.map { it.tile }.toSet() }
     val currentOwned by rememberUpdatedState(ownedSet)
+    val currentPlaceType by rememberUpdatedState(dragPlaceType)
+    val currentOnPlace by rememberUpdatedState(onDragPlace)
+    val currentOnMove by rememberUpdatedState(onDragMove)
+    val currentBuildings by rememberUpdatedState(buildings)
+    /** What is being dragged and where it would go now (drawn see-through under the finger). */
+    var ghost by remember { mutableStateOf<DragGhost?>(null) }
 
     val geo = remember(size) { IsoGeometry(if (size.width == 0) 1f else size.width / IsoCameraState.VIEW_TILES) }
 
@@ -338,6 +352,49 @@ fun IsoIslandView(
                         handler(hit.x, hit.y)
                     },
                 )
+            }
+            // Build mode: long-press, then drag a building (or the picked bag building) to a tile.
+            // Last in the chain, so it sees the moves first and keeps the map from panning.
+            .pointerInput(Unit) {
+                fun tileAt(p: Offset): Tile {
+                    val wp = (p - camera.pan) / camera.scale
+                    val raised = geo.tileAt(wp, geo.ownedElev)
+                    return if (raised in currentOwned) raised else geo.tileAt(wp, 0f)
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (currentMode != IsoMode.BUILD) return@awaitEachGesture
+                    val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    val start = tileAt(held.position)
+                    val here = currentBuildings.filter { it.x == start.x && it.y == start.y }
+                        .minByOrNull { if (it.type.isFloor) 1 else 0 }
+                    val picked = when {
+                        here != null && currentOnMove != null -> DragGhost(here.type, start, here)
+                        currentPlaceType != null && start in currentOwned -> DragGhost(currentPlaceType!!, start, null)
+                        else -> null
+                    } ?: return@awaitEachGesture
+                    ghost = picked
+                    held.consume()
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.size > 1) break // a second finger: zooming, not dragging
+                        val change = event.changes.first()
+                        if (!change.pressed) {
+                            val to = ghost?.tile ?: break
+                            val moving = picked.moving
+                            if (moving != null) {
+                                if (to.x != moving.x || to.y != moving.y) currentOnMove?.invoke(moving, to.x, to.y)
+                            } else {
+                                currentOnPlace?.invoke(to.x, to.y)
+                            }
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                        ghost = picked.copy(tile = tileAt(change.position))
+                    }
+                    ghost = null
+                }
             },
     ) {
         val t = if (animate) tState.value else 0.25f // reduced motion: a still frame
@@ -442,6 +499,16 @@ fun IsoIslandView(
                     drawDiamond(geo.center(tile.x, tile.y, 0f), geo.w, IslandColors.Sand.copy(alpha = pulse), stroke = 3f / scale)
                 }
             }
+            // The building being dragged, see-through on the tile under the finger.
+            ghost?.let { g ->
+                val c = geo.center(g.tile.x, g.tile.y, geo.ownedElev)
+                drawDiamond(c, geo.w, Color.White.copy(alpha = 0.35f))
+                drawDiamond(c, geo.w, Color.White, stroke = 3f / scale)
+                val s = geo.w * 0.95f
+                drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(c.x - s, c.y - s * 1.5f, c.x + s, c.y + s), androidx.compose.ui.graphics.Paint().apply { alpha = 0.7f })
+                with(Sprites) { drawSprite(g.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+                drawContext.canvas.restore()
+            }
             highlightTile?.let { h ->
                 val pulse = 0.55f + 0.45f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
                 drawDiamond(geo.center(h.x, h.y, geo.ownedElev), geo.w, Color(0xFFFFEB3B).copy(alpha = pulse), stroke = 3f / scale)
@@ -471,6 +538,9 @@ fun IsoIslandView(
         }
     }
 }
+
+/** A building being dragged: what it is, the tile under the finger, and (when moving) which one. */
+private data class DragGhost(val type: BuildingType, val tile: Tile, val moving: PlacedBuilding?)
 
 /** One there-and-back walk on a route of [com.islandsurvival.app.domain.WalkerRules.ROUTE_STEPS] tiles: about a tile a second. */
 private const val WALK_LOOP_MS = 80_000

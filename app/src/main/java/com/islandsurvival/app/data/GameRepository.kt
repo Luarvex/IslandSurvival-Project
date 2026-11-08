@@ -785,7 +785,8 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimQuest(type: QuestType, today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         if (type !in DailyQuests.forDate(today)) return@withTransaction false
         if (!DailyQuests.progress(type, dayDigest(today)).done) return@withTransaction false
-        val ok = addCoins(type.reward, "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
+        val level = Progression.levelFor(dao.player()!!.xp)
+        val ok = addCoins(LevelScale.coins(type.reward, level), "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
         val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_PER_QUEST * mult, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
         if (ok) addPassPoints(MonthlyPass.QUEST_POINTS, MonthlyPass.season(today), "quest:$today:${type.name}", nowMs)
@@ -795,7 +796,8 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimQuestBonus(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         val all = DailyQuests.forDate(today).all { dao.ledgerKeyCount("quest:$today:${it.name}") > 0 }
         if (!all) return@withTransaction false
-        val ok = addCoins(DailyQuests.ALL_DONE_BONUS, "QUEST_BONUS", "quest:$today:all", nowMs)
+        val level = Progression.levelFor(dao.player()!!.xp)
+        val ok = addCoins(LevelScale.coins(DailyQuests.ALL_DONE_BONUS, level), "QUEST_BONUS", "quest:$today:all", nowMs)
         val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_ALL_QUESTS * mult, "QUEST_BONUS", "quest-flag:$today:all", nowMs)
         if (ok) addPassPoints(MonthlyPass.ALL_QUESTS_POINTS, MonthlyPass.season(today), "quest:$today:all", nowMs)

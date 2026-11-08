@@ -795,7 +795,8 @@ object LevelRewards {
 object Progression {
     const val MAX_LEVEL = 100
     const val XP_BASE = 60
-    const val XP_EXPONENT = 1.35
+    /** 0.56.0: 1.25 (was 1.35), so 60 minutes a day reaches Lv100 in about 2–3 years instead of ~5. */
+    const val XP_EXPONENT = 1.25
 
     /**
      * XP from [level] to the next: 60·L^1.35 → 60, 153, 265, 390, 527 ...

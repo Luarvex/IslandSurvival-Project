@@ -127,6 +127,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) { FriendsCard(vm, onSignIn = { section = SettingsSection.ACCOUNT }) }
         }
 
+        if (section == SettingsSection.ISLAND) item(key = "avatar") { AvatarCard(vm) }
         if (section == SettingsSection.ISLAND) item(key = "island") {
             AppCard(Modifier.testTag("island-settings")) {
                 SectionTitle("我的島")

@@ -387,7 +387,7 @@ class LevelScaleTest {
         org.junit.Assert.assertEquals(120, LevelScale.xp(60, 21))
         org.junit.Assert.assertEquals(357, LevelScale.xp(60, 100)) // ×5.95
         org.junit.Assert.assertEquals(91, LevelScale.coins(91, 1))
-        org.junit.Assert.assertEquals(182, LevelScale.coins(91, 51))
+        org.junit.Assert.assertEquals(470, LevelScale.coins(91, 51)) // ×5.17 (0.56.0: (level − 1) / 12)
         org.junit.Assert.assertEquals(15, LevelScale.hp(15, 1))
         // HP moves keep their share of the bar: −15 of 50 at Lv1 is about −30% at any level.
         for (lv in listOf(10, 50, 100)) {

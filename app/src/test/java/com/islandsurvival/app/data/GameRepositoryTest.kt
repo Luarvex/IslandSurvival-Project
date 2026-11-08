@@ -205,9 +205,11 @@ class GameRepositoryTest {
         val done = quests.filter { DailyQuests.progress(it, digest).done }
         assertTrue(done.isNotEmpty())
         val before = repo.player.first().coins
+        val level = com.islandsurvival.app.domain.Progression.levelFor(repo.player.first().xp)
         done.forEach { assertTrue(repo.claimQuest(it, today, morning)) }
         done.forEach { assertFalse(repo.claimQuest(it, today, morning)) }
-        assertEquals(before + done.sumOf { it.reward }, repo.player.first().coins)
+        // Quest coins grow with the island's level (0.56.0).
+        assertEquals(before + done.sumOf { com.islandsurvival.app.domain.LevelScale.coins(it.reward, level) }, repo.player.first().coins)
         assertFalse(repo.claimQuest(QuestType.entries.first { it !in quests }, today, morning)) // not today's quest
     }
 

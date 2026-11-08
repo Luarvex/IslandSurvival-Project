@@ -127,13 +127,18 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             frontier = frontier,
             highlightId = vm.movingId,
             onTileTap = if (vm.buildMode || vm.expandMode || vm.fertilizing != null) vm::onTileTap else null,
+            dragPlaceType = vm.dragPlaceType(),
+            onDragPlace = if (vm.buildMode) vm::onTileTap else null,
+            onDragMove = if (vm.buildMode) vm::dragMove else null,
             animate = !reduced,
             camera = camera,
             fire = vm.pendingFire,
             phase = phase,
             onFireDone = { vm.pendingFire = null },
-            walkers = remember(owned.size, vm.village.islanders) {
+            walkers = remember(owned.size, vm.village.islanders, vm.avatar) {
                 buildList {
+                    // The island owner is always out walking.
+                    add(ownerWalker(vm.avatar))
                     if (com.islandsurvival.app.domain.WalkerRules.islandersOut(owned.size)) {
                         vm.village.islanders.forEach { add(islanderWalker(it.who)) }
                     }
@@ -418,8 +423,8 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
         HelpText(
             modifier = Modifier.weight(1f),
             text = when (vm.buildTool) {
-                BuildTool.PLACE -> "選背包裡的建築，再點空地"
-                BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築" else "再點目的地"
+                BuildTool.PLACE -> "選背包裡的建築，再點空地（也可以長按拖曳）"
+                BuildTool.MOVE -> if (vm.movingId == null) "點要移動的建築，或長按直接拖曳" else "再點目的地"
                 BuildTool.REMOVE -> "點建築收回背包"
                 BuildTool.REPAIR -> "點焦土看價格"
                 BuildTool.EXPAND -> if (flags > 0) "點閃爍的土地開拓（目前 $frontier 格）" else "開拓旗用完了，做每日任務可以拿"

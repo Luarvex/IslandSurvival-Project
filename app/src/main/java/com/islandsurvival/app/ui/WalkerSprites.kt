@@ -41,6 +41,10 @@ fun islanderWalker(who: Islander): WalkerSprite {
     return WalkerSprite(who.name, frame(legsA), frame(legsB))
 }
 
+/** The island owner (主角), dressed as the player chose. */
+fun ownerWalker(a: com.islandsurvival.app.domain.Avatar): WalkerSprite =
+    WalkerSprite("OWNER", com.islandsurvival.app.domain.Avatar.rows(a), com.islandsurvival.app.domain.Avatar.rows(a, step = true))
+
 /** An animal: its legs shuffle by shifting the bottom row one pixel. */
 fun critterWalker(c: Critter): WalkerSprite {
     val b = c.art.dropLast(1) + c.art.last().let { it.drop(1) + it.first() }

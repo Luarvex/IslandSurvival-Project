@@ -904,6 +904,7 @@ fun PriceText(base: Int, paidBefore: Int, big: Boolean = false, memberTopUp: Boo
 private fun filterIcon(f: BuildingFilter): BuildingType? = when (f) {
     BuildingFilter.All -> null
     BuildingFilter.Winter -> BuildingType.entries.firstOrNull { it.season == com.islandsurvival.app.domain.Season.WINTER && it.purchasable }
+    BuildingFilter.Big -> BuildingType.FERRIS_WHEEL
     BuildingFilter.Diamond -> BuildingType.entries.firstOrNull { it.premium && it.purchasable }
     BuildingFilter.Member -> BuildingType.entries.firstOrNull { it.subscriberOnly && it.purchasable }
     is BuildingFilter.Category -> BuildingType.entries.firstOrNull {

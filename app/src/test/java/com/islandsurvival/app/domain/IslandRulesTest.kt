@@ -173,6 +173,28 @@ class IslandRulesTest {
     }
 
     @Test
+    fun `a big building covers 2 by 2 tiles and needs all of them`() {
+        val land = (0..5).flatMap { x -> (0..5).map { y -> Tile(x, y) } }.toSet()
+        val wheel = BuildingType.FERRIS_WHEEL
+        assertEquals(2, wheel.size)
+        assertEquals(listOf(Tile(1, 1), Tile(1, 2), Tile(2, 1), Tile(2, 2)), IslandRules.footprint(wheel, 1, 1))
+        fun place(type: BuildingType, x: Int, y: Int, b: List<PlacedBuilding> = emptyList(), damaged: Set<Tile> = emptySet()) =
+            IslandRules.checkPlaceCollected(type, x, y, b, damaged, owned = 1, land = land)
+        assertEquals(PlaceCheck.OK, place(wheel, 1, 1))
+        assertEquals(PlaceCheck.OUT_OF_BOUNDS, place(wheel, 5, 5)) // its other tiles are off the land
+        assertEquals(PlaceCheck.DAMAGED_TILE, place(wheel, 1, 1, damaged = setOf(Tile(2, 2))))
+        val placed = PlacedBuilding(1, wheel, 1, 1)
+        assertTrue(placed.covers(2, 2) && !placed.covers(3, 1))
+        // Nothing else stands on any of its tiles; a floor still fits under it.
+        assertEquals(PlaceCheck.OCCUPIED, place(BuildingType.PALM, 2, 2, listOf(placed)))
+        assertEquals(PlaceCheck.OCCUPIED, place(wheel, 2, 2, listOf(placed)))
+        assertEquals(PlaceCheck.OK, place(BuildingType.WOOD_FLOOR, 2, 2, listOf(placed)))
+        assertEquals(PlaceCheck.OK, place(BuildingType.PALM, 3, 1, listOf(placed)))
+        // Moving it next to itself is fine (its own tiles don't block it).
+        assertEquals(PlaceCheck.OK, IslandRules.checkMove(placed, 2, 1, listOf(placed), emptySet(), land))
+    }
+
+    @Test
     fun `levels follow the xp curve`() {
         assertEquals(listOf(60, 143, 237, 339, 449), (1..5).map { Progression.xpToNext(it) }) // 0.56.0: 60·L^1.25
         assertEquals(0, Progression.xpForLevel(1))

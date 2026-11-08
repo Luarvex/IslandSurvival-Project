@@ -15,6 +15,8 @@ enum class BuildingType(
     val subscriberOnly: Boolean = false,
     /** Seasonal buildings are only sold while their season is open. */
     val season: Season? = null,
+    /** Tiles per side: 1, or 2 for a big building that covers 2×2 tiles (0.58.0). */
+    val size: Int = 1,
 ) {
     HUT("島主小屋", 0, removable = false, purchasable = false),
 
@@ -506,7 +508,13 @@ enum class BuildingType(
     WINTER_MEMBER_CROWN("冬之皇冠", 2600, unlockLevel = 95, subscriberOnly = true, season = Season.WINTER),
     WINTER_MEMBER_AURORA_RUG("極光雪毯", 1950, unlockLevel = 70, subscriberOnly = true, season = Season.WINTER),
 
-    // 0.58.0: funny ones, and animals that walk around once placed.
+    // 0.58.0: big buildings (2×2 tiles), funny ones, and animals that walk around once placed.
+    BIG_WINDMILL("大風車", 3000, unlockLevel = 15, size = 2),
+    GIANT_TREE("巨木", 4000, unlockLevel = 20, size = 2),
+    CAROUSEL("旋轉木馬", 6500, unlockLevel = 25, size = 2),
+    FERRIS_WHEEL("摩天輪", 9000, unlockLevel = 30, size = 2),
+    GRAND_CASTLE("大城堡", 18000, unlockLevel = 45, size = 2),
+    BIG_TEMPLE("大神殿", 26000, unlockLevel = 60, size = 2),
     GIANT_DUCK("巨型小鴨", 120, unlockLevel = 2),
     BANANA_PEEL("香蕉皮陷阱", 60, unlockLevel = 1),
     SALTED_FISH("鹹魚翻身", 200, unlockLevel = 4),
@@ -556,7 +564,12 @@ enum class BuildingType(
 }
 
 /** [flipped]: left from the 0.21 turning feature (removed in 0.23.0); kept in storage, not drawn. */
-data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int, val flipped: Boolean = false)
+data class PlacedBuilding(val id: Long, val type: BuildingType, val x: Int, val y: Int, val flipped: Boolean = false) {
+    /** Every tile it stands on: just (x, y), or x..x+1 × y..y+1 for a big building. */
+    val tiles: List<Tile> get() = IslandRules.footprint(type, x, y)
+
+    fun covers(tx: Int, ty: Int): Boolean = tx in x until x + type.size && ty in y until y + type.size
+}
 
 enum class PlaceCheck(val message: String) {
     OK("OK"),
@@ -591,9 +604,26 @@ object IslandRules {
     /** On the player's land: the owned tiles when known, otherwise the starting 5×5. */
     fun onLand(x: Int, y: Int, land: Set<Tile>?): Boolean = land?.contains(Tile(x, y)) ?: inBounds(x, y)
 
-    /** Taken for [type]: a floor only clashes with another floor, anything else with a non-floor. */
-    fun occupied(x: Int, y: Int, buildings: List<PlacedBuilding>, ignoreId: Long?, type: BuildingType): Boolean =
-        buildings.any { it.id != ignoreId && it.x == x && it.y == y && it.type.isFloor == type.isFloor }
+    /** The tiles a [type] placed at (x, y) covers: (x, y) and, for a big one, the tiles right and below it. */
+    fun footprint(type: BuildingType, x: Int, y: Int): List<Tile> =
+        if (type.size <= 1) listOf(Tile(x, y)) else (0 until type.size).flatMap { dx -> (0 until type.size).map { dy -> Tile(x + dx, y + dy) } }
+
+    /** All of a [type] at (x, y) is on the player's land. */
+    fun fits(type: BuildingType, x: Int, y: Int, land: Set<Tile>?): Boolean = footprint(type, x, y).all { onLand(it.x, it.y, land) }
+
+    /** Any tile a [type] at (x, y) would cover is burnt. */
+    fun onDamaged(type: BuildingType, x: Int, y: Int, damaged: Set<Tile>): Boolean = footprint(type, x, y).any { it in damaged }
+
+    /**
+     * Taken for [type]: a floor only clashes with another floor, anything else with a non-floor;
+     * big buildings clash on any tile they share.
+     */
+    fun occupied(x: Int, y: Int, buildings: List<PlacedBuilding>, ignoreId: Long?, type: BuildingType): Boolean {
+        val mine = footprint(type, x, y)
+        return buildings.any { b ->
+            b.id != ignoreId && b.type.isFloor == type.isFloor && mine.any { b.covers(it.x, it.y) }
+        }
+    }
 
     fun checkPlace(
         type: BuildingType,
@@ -613,9 +643,9 @@ object IslandRules {
         !inSeason(type, today, if (level == Int.MAX_VALUE) 0 else level) -> PlaceCheck.OUT_OF_SEASON
         type.subscriberOnly && !subscribed -> PlaceCheck.MEMBERS_ONLY
         level < type.unlockLevel -> PlaceCheck.LOCKED
-        !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
+        !fits(type, x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null, type) -> PlaceCheck.OCCUPIED
-        Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
+        onDamaged(type, x, y, damaged) -> PlaceCheck.DAMAGED_TILE
         coins < type.cost -> PlaceCheck.NOT_ENOUGH_COINS
         diamonds < type.diamondCost -> PlaceCheck.NOT_ENOUGH_DIAMONDS
         else -> PlaceCheck.OK
@@ -633,9 +663,9 @@ object IslandRules {
     ): PlaceCheck = when {
         !type.removable -> PlaceCheck.NOT_PURCHASABLE
         owned <= 0 -> PlaceCheck.NOT_IN_COLLECTION
-        !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
+        !fits(type, x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null, type) -> PlaceCheck.OCCUPIED
-        Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
+        onDamaged(type, x, y, damaged) -> PlaceCheck.DAMAGED_TILE
         else -> PlaceCheck.OK
     }
 
@@ -648,9 +678,9 @@ object IslandRules {
         damaged: Set<Tile>,
         land: Set<Tile>? = null,
     ): PlaceCheck = when {
-        !onLand(x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
+        !fits(building.type, x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, building.id, building.type) -> PlaceCheck.OCCUPIED
-        Tile(x, y) in damaged -> PlaceCheck.DAMAGED_TILE
+        onDamaged(building.type, x, y, damaged) -> PlaceCheck.DAMAGED_TILE
         else -> PlaceCheck.OK
     }
 

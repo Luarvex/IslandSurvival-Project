@@ -144,6 +144,7 @@ sealed interface BuildingFilter {
     data object Diamond : BuildingFilter { override val label = "鑽石限定" }
     data object Member : BuildingFilter { override val label = "會員限定" }
     data object Winter : BuildingFilter { override val label = "冬季限定" }
+    data object Big : BuildingFilter { override val label = "大型（2×2）" }
     data class Category(val category: BuildingCategory) : BuildingFilter { override val label = category.label }
 
     fun matches(t: BuildingType): Boolean = when (this) {
@@ -152,11 +153,12 @@ sealed interface BuildingFilter {
         Diamond -> t.premium && t.purchasable
         Member -> t.subscriberOnly && t.purchasable
         Winter -> t.season == Season.WINTER && t.purchasable
+        Big -> t.size > 1 && t.purchasable
         is Category -> BuildingCategory.of(t) == category && t.purchasable
     }
 
     companion object {
-        val ALL: List<BuildingFilter> = listOf(All, Winter, Diamond, Member) +
+        val ALL: List<BuildingFilter> = listOf(All, Big, Winter, Diamond, Member) +
             BuildingCategory.entries.filter { it != BuildingCategory.COLLECTIBLE }.map { Category(it) }
     }
 }
@@ -2324,7 +2326,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!buildMode) return
         // What stands on the tile comes before the floor under it.
-        val at = buildings.value.filter { it.x == x && it.y == y }.minByOrNull { if (it.type.isFloor) 1 else 0 }
+        val at = buildings.value.filter { it.covers(x, y) }.minByOrNull { if (it.type.isFloor) 1 else 0 }
         val nowMs = System.currentTimeMillis()
         viewModelScope.launch {
             when (buildTool) {
@@ -2403,7 +2405,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Island view (not building): tapping something says what it is. */
     fun inspectTile(x: Int, y: Int) {
-        val here = buildings.value.filter { it.x == x && it.y == y }.minByOrNull { if (it.type.isFloor) 1 else 0 } ?: return
+        val here = buildings.value.filter { it.covers(x, y) }.minByOrNull { if (it.type.isFloor) 1 else 0 } ?: return
         message = "「${here.type.label}」・${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}"
     }
 

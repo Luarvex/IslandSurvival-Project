@@ -15,8 +15,8 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 88
-        versionName = "0.58.0"
+        versionCode = 89
+        versionName = "0.59.0"
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         // Test builds: the simulated payment page, the simulated ad and the test tools.

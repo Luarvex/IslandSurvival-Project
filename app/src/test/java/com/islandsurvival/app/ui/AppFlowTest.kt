@@ -697,6 +697,8 @@ class FriendsFlowTest : FlowTestBase("") {
             com.islandsurvival.app.domain.PlacedBuilding(1, com.islandsurvival.app.domain.BuildingType.HUT, 4, 4),
             com.islandsurvival.app.domain.PlacedBuilding(2, com.islandsurvival.app.domain.BuildingType.PALM, 2, 3),
             com.islandsurvival.app.domain.PlacedBuilding(3, com.islandsurvival.app.domain.BuildingType.BENCH, 6, 5),
+            com.islandsurvival.app.domain.PlacedBuilding(4, com.islandsurvival.app.domain.BuildingType.FERRIS_WHEEL, 5, 1),
+            com.islandsurvival.app.domain.PlacedBuilding(5, com.islandsurvival.app.domain.BuildingType.GIANT_DUCK, 2, 6),
         )
         val friend = com.islandsurvival.app.domain.Friend("b", "bob", "鮑伯", "鮑伯島", 37, "accepted", false, true, false, null)
         rule.runOnUiThread {

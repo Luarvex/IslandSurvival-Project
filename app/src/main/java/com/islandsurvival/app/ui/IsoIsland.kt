@@ -243,7 +243,15 @@ fun IsoIslandView(
     }
     // A tile can hold a floor (drawn flat on it) and one thing standing on top.
     val floorByTile = remember(buildings) { buildings.filter { it.type.isFloor }.associateBy { Tile(it.x, it.y) } }
-    val byTile = remember(buildings) { buildings.filter { !it.type.isFloor }.associateBy { Tile(it.x, it.y) } }
+    // Every tile a standing building covers (a big one covers 2×2) → that building.
+    val byTile = remember(buildings) {
+        buildings.filter { !it.type.isFloor }.flatMap { b -> b.tiles.map { it to b } }.toMap()
+    }
+    // Standing buildings back to front, by the front-most tile they cover.
+    val standingOrder = remember(buildings) {
+        buildings.filter { !it.type.isFloor }
+            .sortedWith(compareBy({ it.x + it.y + 2 * (it.type.size - 1) }, { it.x + it.type.size - 1 }))
+    }
 
     // Walkers: each has a short route over free land and walks it there and back.
     // Animals walk instead of standing on their tile, except in build mode (to move or remove them).
@@ -283,11 +291,22 @@ fun IsoIslandView(
     }
 
     /** One standing building on its tile. */
-    fun DrawScope.drawBuilding(b: PlacedBuilding) {
-        val c = geo.center(b.x, b.y, geo.ownedElev)
-        val s = geo.w * 0.95f
-        with(Sprites) { drawSprite(b.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+    /** The centre of an n×n footprint whose top tile is (x, y), on the raised land. */
+    fun footCenter(x: Int, y: Int, n: Int): Offset {
+        val fx = x + (n - 1) / 2f
+        val fy = y + (n - 1) / 2f
+        return Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev)
     }
+
+    /** A [type] standing at (x, y): one tile, or a big one drawn twice as large over its 2×2 tiles. */
+    fun DrawScope.drawStanding(type: BuildingType, x: Int, y: Int) {
+        val n = type.size
+        val c = footCenter(x, y, n)
+        val s = geo.w * 0.95f * n
+        with(Sprites) { drawSprite(type, Offset(c.x - s / 2f, c.y + geo.w / 8f * n - s), s) }
+    }
+
+    fun DrawScope.drawBuilding(b: PlacedBuilding) = drawStanding(b.type, b.x, b.y)
 
     /** Land, floors, the build grid, claimable tiles and buildings ([burnAt] for the wildfire). */
     fun DrawScope.drawLand(
@@ -323,15 +342,12 @@ fun IsoIslandView(
         }
         // Then everything standing, back to front, on top of all the ground: a tile drawn later
         // can no longer paint its ground over the lower part of a building beside it.
-        for (tile in sorted) {
-            if (!tile.owned) continue
-            if (visible != null && !visible.contains(geo.center(tile.x, tile.y, 0f))) continue
-            byTile[tile.tile]?.takeIf { showAnimals || !it.type.isAnimal }?.let { b ->
-                val c = geo.center(tile.x, tile.y, geo.ownedElev)
-                if (b.id == highlightId) drawDiamond(c, geo.w, Color(0xFFFFEB3B), stroke = 3f / strokeScale)
-                // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
-                drawBuilding(b)
-            }
+        for (b in standingOrder) {
+            if (!showAnimals && b.type.isAnimal) continue
+            if (visible != null && b.tiles.none { visible.contains(geo.center(it.x, it.y, 0f)) }) continue
+            if (b.id == highlightId) b.tiles.forEach { drawDiamond(geo.center(it.x, it.y, geo.ownedElev), geo.w, Color(0xFFFFEB3B), stroke = 3f / strokeScale) }
+            // Buildings face the viewer; fences run along the tile edges (Sprites.drawSprite).
+            drawBuilding(b)
         }
     }
 
@@ -374,7 +390,7 @@ fun IsoIslandView(
                     if (currentMode != IsoMode.BUILD) return@awaitEachGesture
                     val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                     val start = tileAt(held.position)
-                    val here = currentBuildings.filter { it.x == start.x && it.y == start.y }
+                    val here = currentBuildings.filter { it.covers(start.x, start.y) }
                         .minByOrNull { if (it.type.isFloor) 1 else 0 }
                     val picked = when {
                         here != null && currentOnMove != null -> DragGhost(here.type, start, here)
@@ -492,14 +508,16 @@ fun IsoIslandView(
                 // covers it: tall houses up to three rows ahead, fences and trees right beside it.
                 val wx = kotlin.math.floor(fx).toInt()
                 val wy = kotlin.math.floor(fy).toInt()
-                val front = mutableListOf<PlacedBuilding>()
-                for (dx in -2..4) for (dy in -2..4) {
+                val front = LinkedHashSet<PlacedBuilding>()
+                for (dx in -3..5) for (dy in -3..5) {
                     val b = standing[Tile(wx + dx, wy + dy)] ?: continue
-                    val depth = (b.x + b.y) - (fx + fy)
+                    val n = b.type.size
+                    // Depth of its front tile; big buildings reach further up and wider.
+                    val depth = (b.x + b.y + 2 * (n - 1)) - (fx + fy)
                     val across = kotlin.math.abs((b.x - b.y) - (fx - fy))
-                    if (depth > 0f && depth < 3.6f && across < 1.5f) front += b
+                    if (depth > 0f && depth < 3.6f * n && across < 1.5f * n) front += b
                 }
-                front.sortedWith(compareBy({ it.x + it.y }, { it.x })).forEach { drawBuilding(it) }
+                front.sortedWith(compareBy({ it.x + it.y + 2 * (it.type.size - 1) }, { it.x })).forEach { drawBuilding(it) }
             }
             if (ringTiles.isNotEmpty()) {
                 val pulse = 0.45f + 0.55f * (if (t < 0.5f) t * 2 else (1 - t) * 2)
@@ -509,12 +527,15 @@ fun IsoIslandView(
             }
             // The building being dragged, see-through on the tile under the finger.
             ghost?.let { g ->
-                val c = geo.center(g.tile.x, g.tile.y, geo.ownedElev)
-                drawDiamond(c, geo.w, Color.White.copy(alpha = 0.35f))
-                drawDiamond(c, geo.w, Color.White, stroke = 3f / scale)
-                val s = geo.w * 0.95f
+                for (t in com.islandsurvival.app.domain.IslandRules.footprint(g.type, g.tile.x, g.tile.y)) {
+                    val c = geo.center(t.x, t.y, geo.ownedElev)
+                    drawDiamond(c, geo.w, Color.White.copy(alpha = 0.35f))
+                    drawDiamond(c, geo.w, Color.White, stroke = 3f / scale)
+                }
+                val c = footCenter(g.tile.x, g.tile.y, g.type.size)
+                val s = geo.w * 0.95f * g.type.size
                 drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(c.x - s, c.y - s * 1.5f, c.x + s, c.y + s), androidx.compose.ui.graphics.Paint().apply { alpha = 0.7f })
-                with(Sprites) { drawSprite(g.type, Offset(c.x - s / 2f, c.y + geo.w / 8f - s), s) }
+                drawStanding(g.type, g.tile.x, g.tile.y)
                 drawContext.canvas.restore()
             }
             highlightTile?.let { h ->

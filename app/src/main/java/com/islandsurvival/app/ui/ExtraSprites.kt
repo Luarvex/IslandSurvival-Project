@@ -2172,5 +2172,36 @@ object ExtraSprites {
             "G....GGG....", "GG..GGGGG...", ".GGGGGGGGG..", "..GGGGGGGG..",
             "..GGGGGGG...", "...G...G....", "...GG..GG...", "............",
         ),
+        // 0.58.0: big buildings (drawn over 2×2 tiles)
+        BuildingType.BIG_WINDMILL to listOf(
+            "V.........V.", ".V.......V..", "..V.....V...", "...V.R.V....",
+            "....RRR.....", "...V.R.V....", "..VWWWWWV...", ".V.WWkWW.V..",
+            "V..WWWWW..V.", "...WkkkW....", "...WkkkW....", "..dddddddd..",
+        ),
+        BuildingType.GIANT_TREE to listOf(
+            "...GGGGGG...", ".GGgGGGGgGG.", "GGGGGgGGGGGG", "GgGGGGGGGgGG",
+            "GGGGgGGGGGGG", ".GGGGGGgGGG.", "...GTTTTG...", "....TTTT....",
+            "....TTTT....", "...TTTTTT...", "..TT.TT.TT..", ".tt..tt..tt.",
+        ),
+        BuildingType.CAROUSEL to listOf(
+            ".....A......", "....RRR.....", "..RRVRVRR...", ".RVRVRVRVR..",
+            "RRRRRRRRRRR.", ".A..A..A..A.", ".A..A..A..A.", "hW.bW.YW.MW.",
+            ".A..A..A..A.", "VVVVVVVVVVV.", "RRRRRRRRRRR.", "............",
+        ),
+        BuildingType.FERRIS_WHEEL to listOf(
+            "....SSSS....", "..SR.SS.BS..", ".S..S..S..S.", "SY..S..S..GS",
+            "S.SSSSSSSS.S", "S...SSSS...S", "SM..S..S..RS", ".S..S..S..S.",
+            "..SB.SS.YS..", "....SKKS....", "...K....K...", "..KKKKKKKK..",
+        ),
+        BuildingType.GRAND_CASTLE to listOf(
+            "R.R.....R.R.", "SSS..B..SSS.", "SSS.BBB.SSS.", "SsS.SSS.SsS.",
+            "SSSSSSSSSSS.", "SsSSsSSsSsS.", "SSSSSSSSSSS.", "SSSSkkkSSSS.",
+            "SsSkkkkkSsS.", "SSSkkkkkSSS.", "SSSkkkkkSSS.", "llllllllllll",
+        ),
+        BuildingType.BIG_TEMPLE to listOf(
+            ".....AA.....", "....AAAA....", "..AAAAAAAA..", ".AAAAAAAAAA.",
+            "VVVVVVVVVVVV", ".V.V.V.V.V..", ".V.V.V.V.V..", ".V.V.V.V.V..",
+            ".V.V.V.V.V..", "VVVVVVVVVVVV", "llllllllllll", "SSSSSSSSSSSS",
+        ),
     )
 }

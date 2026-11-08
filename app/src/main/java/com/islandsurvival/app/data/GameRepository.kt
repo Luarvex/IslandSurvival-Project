@@ -576,7 +576,7 @@ class GameRepository(private val db: GameDatabase) {
         val id = dao.insertLedger(LedgerEntity(currency = "ITEM", delta = 1, reason = "FRIEND_BUILT_${c.type.name}", sessionId = null, idempotencyKey = "contrib:${c.id}", createdAtMs = nowMs))
         if (id == -1L) return@withTransaction ContributionResult.ALREADY
         val (_, buildings, damaged) = islandState()
-        val free = Tile(c.x, c.y) in ownedLand() && Tile(c.x, c.y) !in damaged &&
+        val free = IslandRules.fits(c.type, c.x, c.y, ownedLand()) && !IslandRules.onDamaged(c.type, c.x, c.y, damaged) &&
             !IslandRules.occupied(c.x, c.y, buildings, null, c.type)
         if (free) {
             dao.insertBuilding(BuildingEntity(type = c.type.name, x = c.x, y = c.y, createdAtMs = nowMs))
@@ -664,13 +664,13 @@ class GameRepository(private val db: GameDatabase) {
     /** What it takes to repair ([x], [y]), by the building standing on it. */
     suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
         val p = dao.player()!!.toDomain()
-        val on = dao.buildings().mapNotNull { it.toDomain() }.filter { it.x == x && it.y == y }.map { it.type }
+        val on = dao.buildings().mapNotNull { it.toDomain() }.filter { it.covers(x, y) }.map { it.type }
         return IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs), Progression.levelFor(p.xp))
     }
 
     suspend fun repair(x: Int, y: Int, nowMs: Long): PlaceCheck = db.withTransaction {
         val (p, b, d) = islandState()
-        val on = b.filter { it.x == x && it.y == y }.map { it.type }
+        val on = b.filter { it.covers(x, y) }.map { it.type }
         val cost = IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs), Progression.levelFor(p.xp))
         val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
@@ -840,7 +840,7 @@ class GameRepository(private val db: GameDatabase) {
      */
     suspend fun unclaimTile(x: Int, y: Int, nowMs: Long): Boolean = db.withTransaction {
         if (Tile(x, y) !in ownedLand()) return@withTransaction false
-        if (dao.buildings().any { it.x == x && it.y == y }) return@withTransaction false
+        if (dao.buildings().mapNotNull { it.toDomain() }.any { it.covers(x, y) }) return@withTransaction false
         dao.insertLedger(
             LedgerEntity(currency = "FLAG", delta = 1, reason = "UNCLAIM_${x}_$y", sessionId = null,
                 idempotencyKey = "unclaim:$x:$y:${UUID.randomUUID()}", createdAtMs = nowMs),

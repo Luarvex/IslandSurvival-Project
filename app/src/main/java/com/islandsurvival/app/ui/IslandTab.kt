@@ -299,7 +299,10 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     // Expressive floating toolbar: build (開拓 is one of its tools) and focus.
                     HorizontalFloatingToolbar(
                         expanded = true,
-                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                            toolbarContainerColor = IslandChrome.container,
+                            toolbarContentColor = IslandChrome.content,
+                        ),
                         modifier = Modifier.testTag("island-toolbar"),
                     ) {
                         ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
@@ -308,11 +311,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
             AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) {
-                BuildSheet(vm, p.coins, p.diamonds, level, p.flags, frontier.size, blocked)
+                IslandJournal { BuildSheet(vm, p.coins, p.diamonds, level, p.flags, frontier.size, blocked) }
             }
             val fert = vm.fertilizing
             AnimatedVisibility(visible = fert != null, enter = sheetIn, exit = sheetOut) {
-                if (fert != null) BottomSheetCard { FertilizeSheetContent(vm, fert) }
+                if (fert != null) {
+                    IslandJournal { BottomSheetCard { FertilizeSheetContent(vm, fert) } }
+                }
             }
         }
     }
@@ -365,7 +370,8 @@ private fun MapNotice(text: String) {
 private fun BottomSheetCard(onHandle: (() -> Unit)? = null, handleLabel: String? = null, content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

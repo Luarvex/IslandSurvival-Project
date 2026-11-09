@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,8 @@ import com.islandsurvival.app.ui.FocusTab
 import com.islandsurvival.app.ui.GameViewModel
 import com.islandsurvival.app.ui.GlyphIcon
 import com.islandsurvival.app.ui.IconSize
+import com.islandsurvival.app.ui.IslandChrome
+import com.islandsurvival.app.ui.IslandJournal
 import com.islandsurvival.app.ui.IslandTab
 import com.islandsurvival.app.ui.IslandTheme
 import com.islandsurvival.app.ui.LocalReducedMotion
@@ -190,8 +193,8 @@ private fun AppRoot(vm: GameViewModel) {
         when {
             // Focus and its result are immersive: no tab bar.
             // On a tablet these keep a readable width, centred.
-            active != null -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { RunningScreen(vm, active) } }
-            route is Route.Result -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { ResultScreen(vm, route.sessionId) } }
+            active != null -> JournalPage(Modifier.safeDrawingPadding()) { RunningScreen(vm, active) }
+            route is Route.Result -> JournalPage(Modifier.safeDrawingPadding()) { ResultScreen(vm, route.sessionId) }
             route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AppPickerScreen(vm) } }
             route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { CheckoutScreen(vm) } }
             route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { StatsScreen(vm) } }
@@ -254,17 +257,30 @@ private fun TabPages(vm: GameViewModel, wide: Boolean) {
             Tab.ISLAND -> IslandTab(vm)
             Tab.SHOP -> ShopTab(vm)
             Tab.TODAY -> ReadableWidth { TodayTab(vm) }
-            Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
+            Tab.FOCUS -> JournalPage { FocusTab(vm) }
             Tab.BAG -> ReadableWidth { BagTab(vm) }
             Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
         }
     }
 }
 
-// The theme's main colour marks the current tab (amber in the amber theme).
+@Composable
+private fun JournalPage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    IslandJournal {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+            Box(modifier) { ReadableWidth(content = content) }
+        }
+    }
+}
+
 @Composable
 private fun TabBar(vm: GameViewModel) {
-    ShortNavigationBar(modifier = Modifier.testTag("tab-bar")) {
+    ShortNavigationBar(
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).testTag("tab-bar"),
+        containerColor = IslandChrome.container,
+        contentColor = IslandChrome.content,
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+    ) {
         Tab.entries.filter { it.inBar }.forEach { t ->
             ShortNavigationBarItem(
                 selected = vm.tab == t,
@@ -272,9 +288,11 @@ private fun TabBar(vm: GameViewModel) {
                 icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
                 label = { Text(t.label) },
                 colors = ShortNavigationBarItemDefaults.colors(
-                    selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    selectedIndicatorColor = IslandChrome.selected,
+                    selectedIconColor = IslandChrome.container,
+                    selectedTextColor = IslandChrome.selected,
+                    unselectedIconColor = IslandChrome.muted,
+                    unselectedTextColor = IslandChrome.muted,
                 ),
                 modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
             )
@@ -286,8 +304,10 @@ private fun TabBar(vm: GameViewModel) {
 @Composable
 private fun TabRail(vm: GameViewModel) {
     NavigationRail(
-        modifier = Modifier.testTag("tab-bar"),
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).testTag("tab-bar"),
+        containerColor = IslandChrome.container,
+        contentColor = IslandChrome.content,
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start),
     ) {
         Spacer(Modifier.weight(1f))
         Tab.entries.filter { it.inBar }.forEach { t ->
@@ -297,9 +317,11 @@ private fun TabRail(vm: GameViewModel) {
                 icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
                 label = { Text(t.label) },
                 colors = NavigationRailItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = IslandChrome.selected,
+                    selectedIconColor = IslandChrome.container,
+                    selectedTextColor = IslandChrome.selected,
+                    unselectedIconColor = IslandChrome.muted,
+                    unselectedTextColor = IslandChrome.muted,
                 ),
                 modifier = Modifier.padding(vertical = Spacing.xs).testTag("tab-${t.name.lowercase()}"),
             )

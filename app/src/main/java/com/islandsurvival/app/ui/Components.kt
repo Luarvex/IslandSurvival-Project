@@ -3,6 +3,7 @@ package com.islandsurvival.app.ui
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.border
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
@@ -64,17 +65,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.islandsurvival.app.domain.FocusStatus
 
-/** Content block used by every tab: an elevated card (extra-large expressive corners). */
+/** Shared content card. Journal pages give it a thin outline and flatter corners. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = MaterialTheme.shapes.extraLarge
+    val frame = if (LocalIslandJournal.current) {
+        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+    } else {
+        Modifier
+    }
     ElevatedCard(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = shape,
         colors = CardDefaults.elevatedCardColors(containerColor = color),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(frame),
     ) {
         Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md), content = content)
     }
@@ -212,7 +219,7 @@ fun ProgressRing(
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     wavelength: Dp = 44.dp,
     content: @Composable () -> Unit = {},
-) = ProgressRing({ fraction }, color, modifier, stroke, track, wavelength, content)
+) = ProgressRing({ fraction }, color, modifier, stroke, track, wavelength, content = content)
 
 /** Same ring, with the fraction read while drawing (no recomposition when it changes every frame). */
 @Composable
@@ -224,6 +231,7 @@ fun ProgressRing(
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     /** Length of one ripple; long and shallow so the ring reads as a calm line, not a chain of beads. */
     wavelength: Dp = 44.dp,
+    amplitude: Float = 0.5f,
     content: @Composable () -> Unit = {},
 ) {
     val px = with(LocalDensity.current) { stroke.toPx() }
@@ -235,7 +243,7 @@ fun ProgressRing(
             trackColor = track,
             stroke = Stroke(width = px, cap = StrokeCap.Round),
             trackStroke = Stroke(width = px, cap = StrokeCap.Round),
-            amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else 0.5f },
+            amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else amplitude },
             wavelength = wavelength,
             modifier = Modifier.fillMaxSize(),
         )

@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
@@ -123,9 +124,10 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         )
         ProgressRing(
             fraction = ringFraction,
-            // The theme's main colour while running (not the success green), amber-orange when paused.
             color = if (paused) game.hpWarn else MaterialTheme.colorScheme.primary,
-            stroke = 10.dp,
+            stroke = 5.dp,
+            track = MaterialTheme.colorScheme.outlineVariant,
+            amplitude = 0f,
             modifier = Modifier.size(264.dp).semantics { stateDescription = "剩餘 ${formatMs(remaining)}" },
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -139,7 +141,11 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
             Row(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 GlyphIcon(
                     Glyph.SHIELD, contentDescription = null, size = IconSize.md,
@@ -164,7 +170,11 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         Spacer(Modifier.weight(1f))
 
         if (paused) {
-            Button(onClick = vm::resume, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Button(
+                onClick = vm::resume,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) {
                 GlyphIcon(Glyph.PLAY, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
                 Text("繼續專注", style = MaterialTheme.typography.titleMedium)
@@ -173,6 +183,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             FilledTonalButton(
                 onClick = vm::pause,
                 enabled = FocusEngine.canPause(session),
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {
                 GlyphIcon(Glyph.PAUSE, contentDescription = null, size = IconSize.md)
@@ -181,10 +192,18 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            OutlinedButton(onClick = { confirmAbandon = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-abandon")) {
+            OutlinedButton(
+                onClick = { confirmAbandon = true },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-abandon"),
+            ) {
                 Text("放棄")
             }
-            OutlinedButton(onClick = { showEmergency = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget)) {
+            OutlinedButton(
+                onClick = { showEmergency = true },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget),
+            ) {
                 Text("緊急退出（$emergencyLeft）")
             }
         }
@@ -395,6 +414,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Button(
                 onClick = { vm.route = Route.Tabs; vm.selectTab(Tab.ISLAND) },
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 56.dp).testTag("btn-back-island"),
             ) { Text("回到島嶼", style = MaterialTheme.typography.titleMedium) }
         }
@@ -404,7 +424,12 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
 
 @Composable
 private fun RewardTile(badge: Badge, label: String, value: String, modifier: Modifier) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
         Column(
             Modifier.padding(vertical = Spacing.lg).semantics(mergeDescendants = true) {},
             horizontalAlignment = Alignment.CenterHorizontally,

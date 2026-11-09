@@ -199,7 +199,10 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Button(
                 onClick = { vm.startFocus(minutes) },
-                shapes = ButtonDefaults.shapes(),
+                shapes = ButtonDefaults.shapes(
+                    shape = MaterialTheme.shapes.large,
+                    pressedShape = MaterialTheme.shapes.small,
+                ),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 56.dp).testTag("btn-start"),
             ) {
                 GlyphIcon(Glyph.PLAY, contentDescription = null, size = IconSize.md)

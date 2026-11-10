@@ -577,6 +577,7 @@ enum class PlaceCheck(val message: String) {
     DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
     NO_FREE_LAND("島上沒有空地了，先開拓或整理一下"),
+    STALL_LIMIT("攤位已經開滿了：領土越大能開越多攤位，先去開拓"),
     NOT_ON_ISLAND("島上沒有這種動物"),
     NOT_ENOUGH_DIAMONDS("鑽石不足"),
     NOT_PURCHASABLE("這個建築不能購買"),

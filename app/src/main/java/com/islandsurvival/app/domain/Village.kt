@@ -4,50 +4,96 @@ import java.time.LocalDate
 import kotlin.random.Random
 
 /**
- * Production: every stall (攤位) on the island earns coins while the player focuses. Only
- * completed focus minutes count; the takings wait in a till until collected, and the till of
- * each stall holds at most [CAP_PER_STALL].
+ * Stalls (攤位, 競賽版): each stall on the island has its own progress bar, filled by completed
+ * focus minutes. A full bar is one round of business (a short mini-game, [StallGame]) that
+ * pays the stall's coins; the bar then starts over. A full bar waits for the player and holds
+ * no more than one round.
+ *
+ * Stalls unlocked later take longer to fill but pay more, per round and per minute. How many
+ * stalls do business at once grows with the island ([slots]); the others rest.
  */
-object HarvestRules {
-    const val COINS_PER_HOUR_PER_STALL = 12
-    const val CAP_PER_STALL = 60
+object StallRules {
+    /** The first stall (帳篷, Lv4) fills in 30 focused minutes. */
+    const val BASE_MINUTES = 30
+    const val FIRST_UNLOCK = 4
+    /** One more stall in business for every this many tiles of land; at most [MAX_SLOTS]. */
+    const val TILES_PER_SLOT = 12
+    const val MAX_SLOTS = 12
 
-    fun capacity(stalls: Int): Int = stalls.coerceAtLeast(0) * CAP_PER_STALL
+    /** How hard a stall is, 0 (the first) to 1 (unlocked at Lv80). */
+    fun difficulty(type: BuildingType): Float = ((type.unlockLevel - FIRST_UNLOCK) / 76f).coerceIn(0f, 1f)
 
-    /** The till after [minutes] of completed focus with [stalls] stalls on the island. */
-    fun after(till: Int, minutes: Int, stalls: Int): Int {
-        if (stalls <= 0 || minutes <= 0) return till.coerceAtMost(capacity(stalls).coerceAtLeast(till))
-        val produced = minutes * stalls * COINS_PER_HOUR_PER_STALL / 60
-        return (till + produced).coerceAtMost(capacity(stalls)).coerceAtLeast(till)
+    /** Focused minutes to fill [type]'s bar: 30 for the first stall, up to 145 (rounded to 5). */
+    fun minutesToFill(type: BuildingType): Int {
+        val raw = BASE_MINUTES + (type.unlockLevel - FIRST_UNLOCK).coerceAtLeast(0) * 1.5
+        return (Math.round(raw / 5.0) * 5).toInt()
     }
 
-    fun key(nowMs: Long) = "harvest:$nowMs"
+    /** Coins a full bar pays before the mini-game bonus: the minutes times a rate that grows with the stall. */
+    fun reward(type: BuildingType): Int {
+        val perMinute = 1.0 + (type.unlockLevel - FIRST_UNLOCK).coerceAtLeast(0) * 0.03
+        return Math.round(minutesToFill(type) * perMinute).toInt()
+    }
+
+    /** Stalls in business at once for [land] tiles: 25 tiles (the first island) → 2, 144+ → 12. */
+    fun slots(land: Int): Int = (land / TILES_PER_SLOT).coerceIn(1, MAX_SLOTS)
+
+    /** Tiles needed for one more stall in business. */
+    fun landForNextSlot(land: Int): Int? =
+        if (slots(land) >= MAX_SLOTS) null else (slots(land) + 1) * TILES_PER_SLOT - land
+
+    /** Progress: [minutes] focused since the bar last started, capped at a full bar. */
+    fun progress(type: BuildingType, minutes: Int): Float = (minutes.toFloat() / minutesToFill(type)).coerceIn(0f, 1f)
+
+    fun ready(type: BuildingType, minutes: Int): Boolean = minutes >= minutesToFill(type)
+
+    /** Ledger key of one round of business at stall [id] (its time is the bar's new start). */
+    fun key(id: Long, nowMs: Long) = "stall:$id:$nowMs"
 }
 
-/** One customer at a stall: who, what they ask for, and what they pay for it. */
-data class StallOrder(
-    val customer: String,
-    val stall: BuildingType,
-    val wants: String,
-    /** What the player can hand over: [wants] and two others, shuffled. */
-    val choices: List<String>,
-    val coins: Int,
-)
+/** How well one dish came out in [StallGame]. */
+enum class ServeGrade(val label: String, val bonusPercent: Int) {
+    PERFECT("完美", 15),
+    GOOD("不錯", 8),
+    OK("還可以", 0),
+}
 
 /**
- * Collecting the stalls' takings is serving customers (競賽版), not a single tap: the till is
- * split into a few orders; each customer asks for something from one of the island's stalls and
- * the player hands it over. The right thing earns a chance of a tip; the wrong one is still
- * paid for (the till was earned by focusing), just without a tip.
+ * The round of business when a bar is full: [ROUNDS] customers order something from the stall's
+ * menu; a marker sweeps back and forth over a bar and the player taps 出餐 while it is in the
+ * "just right" zone. The coins are always paid; good timing adds a tip (up to +45%). Harder
+ * stalls (unlocked later) have a faster marker and a narrower zone.
  */
-object StallService {
-    const val MAX_CUSTOMERS = 6
-    const val MIN_ORDER = 5
-    /** A tip is this share of the order, with [TIP_CHANCE] percent chance, only for the right item. */
-    const val TIP_PERCENT = 25
-    const val TIP_CHANCE = 60
+object StallGame {
+    const val ROUNDS = 3
+    val MAX_BONUS: Int get() = ServeGrade.PERFECT.bonusPercent * ROUNDS
 
-    private val GENERIC = listOf("飯糰", "烤玉米", "鮮榨果汁", "手作餅乾", "烤地瓜", "冰紅茶", "章魚燒", "棉花糖")
+    /** Half the width of the "just right" zone (the bar is 0..1): narrower for harder stalls and later rounds. */
+    fun zoneHalf(type: BuildingType, round: Int): Float =
+        (0.16f - 0.06f * StallRules.difficulty(type) - 0.01f * round).coerceAtLeast(0.06f)
+
+    /** Sweeps (one way across the bar) per second: faster for harder stalls and later rounds. */
+    fun speed(type: BuildingType, round: Int): Float = 0.7f + 0.6f * StallRules.difficulty(type) + 0.15f * round
+
+    /** Where the marker is at [ms] into the round: back and forth between 0 and 1. */
+    fun marker(ms: Long, sweepsPerSecond: Float): Float {
+        val t = (ms / 1000f * sweepsPerSecond) % 2f
+        return if (t <= 1f) t else 2f - t
+    }
+
+    /** How a tap at [marker] went, for a zone centred on [center]. */
+    fun grade(marker: Float, center: Float, half: Float): ServeGrade {
+        val off = kotlin.math.abs(marker - center)
+        return when {
+            off <= half * 0.35f -> ServeGrade.PERFECT
+            off <= half -> ServeGrade.GOOD
+            else -> ServeGrade.OK
+        }
+    }
+
+    fun bonusPercent(grades: List<ServeGrade>): Int = grades.take(ROUNDS).sumOf { it.bonusPercent }.coerceIn(0, MAX_BONUS)
+
+    fun total(base: Int, bonusPercent: Int): Int = base + base * bonusPercent.coerceIn(0, MAX_BONUS) / 100
 
     /** What a stall sells, by its kind. */
     fun menu(stall: BuildingType): List<String> {
@@ -59,38 +105,19 @@ object StallService {
             "ICE_CREAM" in n -> listOf("香草冰淇淋", "芒果雪酪", "巧克力甜筒")
             "CHESTNUT" in n -> listOf("糖炒栗子", "栗子蛋糕", "烤栗子")
             "HOTPOT" in n -> listOf("小火鍋", "關東煮", "熱湯圓")
-            "TENT" in n -> listOf("椰子水", "仙人掌果汁", "烤餅")
+            "DESERT" in n -> listOf("椰棗茶", "仙人掌果汁", "烤餅")
+            "TENT" in n -> listOf("椰子水", "烤棉花糖", "熱茶")
             "CART" in n -> listOf("烤香腸", "爆米花", "雞蛋糕")
             else -> listOf("飯糰", "烤玉米", "鮮榨果汁")
         }
     }
 
-    /** [till] split into a few orders from [stalls] for [customers] (both must not be empty). */
-    fun orders(till: Int, stalls: List<BuildingType>, customers: List<String>, random: kotlin.random.Random): List<StallOrder> {
-        if (till <= 0 || stalls.isEmpty() || customers.isEmpty()) return emptyList()
-        val count = minOf(MAX_CUSTOMERS, (till + MIN_ORDER - 1) / MIN_ORDER).coerceAtLeast(1)
-        val base = till / count
-        return (0 until count).map { i ->
-            val stall = stalls[random.nextInt(stalls.size)]
-            val wants = menu(stall).let { it[random.nextInt(it.size)] }
-            val others = (stalls.flatMap(::menu) + GENERIC).distinct().filter { it != wants }.shuffled(random).take(2)
-            StallOrder(
-                customer = customers[random.nextInt(customers.size)],
-                stall = stall,
-                wants = wants,
-                choices = (others + wants).shuffled(random),
-                // The last customer pays what is left, so the orders add up to the till exactly.
-                coins = if (i == count - 1) till - base * (count - 1) else base,
-            )
-        }
+    /** What each grade gets from the customer. */
+    fun reaction(grade: ServeGrade): String = when (grade) {
+        ServeGrade.PERFECT -> "「剛剛好！太好吃了，這是小費！」"
+        ServeGrade.GOOD -> "「好吃！多給你一點。」"
+        ServeGrade.OK -> "「謝謝，下次再來。」"
     }
-
-    /** The most a tip for [coins] can be. */
-    fun maxTip(coins: Int): Int = (coins * TIP_PERCENT + 99) / 100
-
-    /** The tip for handing over [given] for [order]: none for the wrong item. */
-    fun tip(order: StallOrder, given: String, random: kotlin.random.Random): Int =
-        if (given == order.wants && random.nextInt(100) < TIP_CHANCE) maxTip(order.coins).coerceAtLeast(1) else 0
 }
 
 /** Someone who moves to the island once there are enough houses. [art] is a 12×12 portrait. */

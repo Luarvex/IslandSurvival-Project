@@ -580,31 +580,43 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `stalls earn while focusing and the till is paid out customer by customer`() = runBlocking {
+    fun `each stall's bar fills with focus, a full bar pays one round, and land limits the stalls`() = runBlocking {
         val dao = db.dao()
-        // Two stalls on the island.
-        val stall = BuildingType.entries.first { com.islandsurvival.app.domain.BuildingCategory.of(it) == com.islandsurvival.app.domain.BuildingCategory.STALL }
-        dao.insertBuilding(BuildingEntity(type = stall.name, x = 3, y = 3, createdAtMs = t0.wallMs))
-        dao.insertBuilding(BuildingEntity(type = stall.name, x = 4, y = 3, createdAtMs = t0.wallMs))
-        assertEquals(2, repo.stallCount())
+        val tent = BuildingType.TENT // the first stall: 30 minutes
+        val id1 = dao.insertBuilding(BuildingEntity(type = tent.name, x = 3, y = 3, createdAtMs = t0.wallMs))
+        val id2 = dao.insertBuilding(BuildingEntity(type = BuildingType.SEAFOOD_STALL.name, x = 4, y = 3, createdAtMs = t0.wallMs))
+        repo.stalls().forEach { assertEquals(0, it.minutes); assertFalse(it.ready) }
+        assertEquals(0, repo.runStall(id1, 0, t0.wallMs)) // not full yet
+        // 30 focused minutes: the tent is full, the seafood stall (Lv38, 80 minutes) isn't.
         val id = repo.insertSession(FocusEngine.start(30, t0))
         repo.saveSession(FocusEngine.normalize(repo.activeSession()!!, after(30 * 60_000L)))
         repo.settle(id, emptyList(), true, today, after(31 * 60_000L).wallMs, zone)
-        val till = repo.player.first().harvestCoins
-        assertEquals(com.islandsurvival.app.domain.HarvestRules.after(0, 30, 2), till)
-        assertTrue(till > 0)
+        val (a, b) = repo.stalls()
+        assertTrue(a.ready)
+        assertEquals(30, a.minutes)
+        assertFalse(b.ready)
+        assertEquals(30f / com.islandsurvival.app.domain.StallRules.minutesToFill(BuildingType.SEAFOOD_STALL), b.progress)
+        // A full bar pays the stall's coins plus the game's tip, once; the bar starts over.
         val coins = repo.player.first().coins
-        assertEquals(listOf(stall, stall), repo.stallTypes())
-        val orders = com.islandsurvival.app.domain.StallService.orders(till, repo.stallTypes(), listOf("阿海"), kotlin.random.Random(3))
-        // The first customer tips (as much as allowed), the rest don't; a tip can't be more than the cap.
-        val first = orders.first()
-        assertTrue(repo.serveCustomer(first.coins, 999, after(40 * 60_000L).wallMs))
-        orders.drop(1).forEach { assertTrue(repo.serveCustomer(it.coins, 0, after(40 * 60_000L).wallMs)) }
-        val tip = com.islandsurvival.app.domain.StallService.maxTip(first.coins)
-        assertEquals(coins + till + tip, repo.player.first().coins)
-        assertEquals(0, repo.player.first().harvestCoins)
-        // Nothing left in the till: no more customers.
-        assertFalse(repo.serveCustomer(1, 0, after(41 * 60_000L).wallMs))
+        val paid = repo.runStall(id1, 45, after(40 * 60_000L).wallMs)
+        assertEquals(com.islandsurvival.app.domain.StallGame.total(com.islandsurvival.app.domain.StallRules.reward(tent), 45), paid)
+        assertEquals(coins + paid, repo.player.first().coins)
+        assertEquals(0, repo.runStall(id1, 45, after(41 * 60_000L).wallMs))
+        assertEquals(0, repo.stalls().first { it.id == id1 }.minutes)
+        // The first island (25 tiles) runs 2 stalls: a third can't be placed, and one put there anyway rests.
+        dao.upsertInventory(com.islandsurvival.app.data.InventoryEntity(tent.name, 1, 1))
+        val taken = dao.buildings().map { it.x to it.y }.toSet()
+        val free = dao.tiles().filter { it.owned && !it.damaged && (it.x to it.y) !in taken }.first()
+        assertEquals(PlaceCheck.STALL_LIMIT, repo.placeCollected(tent, free.x, free.y, t0.wallMs).check)
+        val id3 = dao.insertBuilding(BuildingEntity(type = tent.name, x = free.x, y = free.y, createdAtMs = t0.wallMs))
+        assertFalse(repo.stalls().first { it.id == id3 }.open)
+        // The old till (before progress bars) is paid out once.
+        dao.updatePlayer(dao.player()!!.copy(harvestCoins = 50))
+        val before = repo.player.first().coins
+        assertEquals(50, repo.cashOldTill(t0.wallMs))
+        assertEquals(before + 50, repo.player.first().coins)
+        assertEquals(0, repo.cashOldTill(t0.wallMs))
+        assertTrue(id2 > 0)
     }
 
     @Test

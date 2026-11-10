@@ -36,7 +36,9 @@
 
 0.60.0（見 [`releases/competition-0.60.0.md`](releases/competition-0.60.0.md)）：系統 App 不封印、自動存檔與離線上傳（`platform/AutoSave.kt`、`CloudUploadJob`）、參觀好友有日夜布景、底部「我的」分頁、排行榜島嶼面積（**伺服器要執行 [`supabase/leaderboard_land.sql`](supabase/leaderboard_land.sql)**）、動物直接放到島上、攤位營業互動（`StallService`）、20 個新成就。
 
-合併時要特別看：`StallService` 和 `serveCustomer` 取代了正式版的 `collectHarvest`；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
+0.60.1：攤位改成每個攤位一條進度條（`StallRules`、`StallGame`、`GameRepository.stalls()`／`runStall()`），進度從完成的專注紀錄算出來，不用改資料庫；能營業的攤位數跟土地大小走。
+
+合併時要特別看：攤位的 `StallRules`／`StallGame`／`runStall` 取代了正式版的 `HarvestRules`／`collectHarvest`（正式版的 `harvestCoins` 收銀台在競賽版只剩一次性的 `cashOldTill`）；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
 
 ## 比賽後合併回 `main`
 

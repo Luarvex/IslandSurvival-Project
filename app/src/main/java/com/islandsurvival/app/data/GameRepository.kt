@@ -20,7 +20,6 @@ import com.islandsurvival.app.domain.AppealCheck
 import com.islandsurvival.app.domain.Achievement
 import com.islandsurvival.app.domain.AchievementRules
 import com.islandsurvival.app.domain.AchievementStats
-import com.islandsurvival.app.domain.HarvestRules
 import com.islandsurvival.app.domain.LevelRewards
 import com.islandsurvival.app.domain.LevelScale
 import com.islandsurvival.app.domain.LevelUpGift
@@ -192,11 +191,9 @@ class GameRepository(private val db: GameDatabase) {
                     idempotencyKey = "settle:$sessionId:${it.currency}", createdAtMs = nowMs),
             )
         }
-        // Stalls earn while the player focuses (completed minutes only).
-        val completed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
-        val stalls = if (completed) stallCount() else 0
+        // Stalls fill their bars from completed sessions (read back in stalls(), nothing to store here).
         val np = result.newPlayer
-        dao.updatePlayer(np.copy(harvestCoins = HarvestRules.after(np.harvestCoins, if (completed) result.effectiveMinutes else 0, stalls)).toEntity())
+        dao.updatePlayer(np.toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
             listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { "通行證點數 +$it" })
@@ -264,25 +261,67 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun houseCount(): Int = placedOf(BuildingCategory.HOUSE)
 
-    /** The stalls standing on the island (one entry per stall). */
-    suspend fun stallTypes(): List<BuildingType> =
-        dao.buildings().mapNotNull { it.toDomain() }.map { it.type }.filter { BuildingCategory.of(it) == BuildingCategory.STALL }
+    /** One stall on the island and its bar ([com.islandsurvival.app.domain.StallRules]). */
+    data class StallState(val id: Long, val type: BuildingType, val x: Int, val y: Int, val open: Boolean, val minutes: Int) {
+        val fill: Int get() = com.islandsurvival.app.domain.StallRules.minutesToFill(type)
+        val progress: Float get() = com.islandsurvival.app.domain.StallRules.progress(type, minutes)
+        val ready: Boolean get() = open && com.islandsurvival.app.domain.StallRules.ready(type, minutes)
+        val reward: Int get() = com.islandsurvival.app.domain.StallRules.reward(type)
+    }
 
     /**
-     * One customer served ([com.islandsurvival.app.domain.StallService]): [coins] move from the
-     * till into the coins, plus a [tip] of at most [com.islandsurvival.app.domain.StallService.maxTip].
-     * False when the till doesn't hold that much.
+     * Every stall on the island, the earliest placed first. Only the first
+     * [com.islandsurvival.app.domain.StallRules.slots] are [StallState.open]; their bars hold the
+     * completed focus minutes since they were placed or last did business (capped at full).
      */
-    suspend fun serveCustomer(coins: Int, tip: Int, nowMs: Long): Boolean = db.withTransaction {
+    suspend fun stalls(): List<StallState> {
+        val placed = dao.buildings().filter { b -> runCatching { BuildingType.valueOf(b.type) }.getOrNull()?.let { BuildingCategory.of(it) == BuildingCategory.STALL } == true }
+            .sortedBy { it.id }
+        if (placed.isEmpty()) return emptyList()
+        val slots = com.islandsurvival.app.domain.StallRules.slots(dao.tiles().count { it.owned })
+        val lastRound = dao.ledgerKeysWithPrefix("stall:").mapNotNull { k ->
+            val parts = k.split(':')
+            if (parts.size == 3) parts[1].toLongOrNull()?.let { id -> parts[2].toLongOrNull()?.let { id to it } } else null
+        }.groupBy({ it.first }, { it.second }).mapValues { (_, v) -> v.max() }
+        val since = placed.minOf { maxOf(it.createdAtMs, lastRound[it.id] ?: 0L) }
+        val sessions = dao.settledSessionsBetween(since, Long.MAX_VALUE)
+            .filter { it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name }
+        return placed.mapIndexed { i, b ->
+            val type = BuildingType.valueOf(b.type)
+            val start = maxOf(b.createdAtMs, lastRound[b.id] ?: 0L)
+            val minutes = sessions.filter { it.wallStartMs >= start }.sumOf { it.effectiveMinutes ?: 0 }
+            StallState(b.id, type, b.x, b.y, open = i < slots, minutes = minutes.coerceAtMost(com.islandsurvival.app.domain.StallRules.minutesToFill(type)))
+        }
+    }
+
+    /**
+     * One round of business at stall [id] with a full bar: its coins plus the mini-game's
+     * [bonusPercent] (capped). The bar starts over. Returns the coins paid, 0 when not ready.
+     */
+    suspend fun runStall(id: Long, bonusPercent: Int, nowMs: Long): Int = db.withTransaction {
+        val st = stalls().firstOrNull { it.id == id } ?: return@withTransaction 0
+        if (!st.ready) return@withTransaction 0
+        val coins = com.islandsurvival.app.domain.StallGame.total(st.reward, bonusPercent)
+        if (!addCoins(coins, "STALL", com.islandsurvival.app.domain.StallRules.key(id, nowMs), nowMs)) return@withTransaction 0
+        coins
+    }
+
+    /** Another stall would be more than the land allows ([com.islandsurvival.app.domain.StallRules.slots]). */
+    private suspend fun stallsFull(type: BuildingType, placed: List<PlacedBuilding>): Boolean =
+        BuildingCategory.of(type) == BuildingCategory.STALL &&
+            placed.count { BuildingCategory.of(it.type) == BuildingCategory.STALL } >= com.islandsurvival.app.domain.StallRules.slots(ownedLand().size)
+
+    /** Takings left in the old till (before progress bars): paid out once. Returns how many. */
+    suspend fun cashOldTill(nowMs: Long): Int = db.withTransaction {
         val p = dao.player()!!.toDomain()
-        if (coins <= 0 || coins > p.harvestCoins) return@withTransaction false
-        val extra = tip.coerceIn(0, com.islandsurvival.app.domain.StallService.maxTip(coins))
+        val amount = p.harvestCoins
+        if (amount <= 0) return@withTransaction 0
         dao.insertLedger(
-            LedgerEntity(currency = "COINS", delta = coins + extra, reason = if (extra > 0) "HARVEST_TIP" else "HARVEST", sessionId = null,
-                idempotencyKey = "stall:${UUID.randomUUID()}", createdAtMs = nowMs),
+            LedgerEntity(currency = "COINS", delta = amount, reason = "HARVEST", sessionId = null,
+                idempotencyKey = "harvest:$nowMs", createdAtMs = nowMs),
         )
-        dao.updatePlayer(p.copy(coins = p.coins + coins + extra, harvestCoins = p.harvestCoins - coins).toEntity())
-        true
+        dao.updatePlayer(p.copy(coins = p.coins + amount, harvestCoins = 0).toEntity())
+        amount
     }
 
     suspend fun islanderClaimed(today: LocalDate): Set<String> = dao.ledgerKeysWithPrefix("islander:$today:").toSet()
@@ -313,7 +352,9 @@ class GameRepository(private val db: GameDatabase) {
             // Buildings standing on the island: not floors, animals or the hut.
             buildings = placed.count { !it.isFloor && !it.isAnimal && it != BuildingType.HUT },
             animals = placed.count { it.isAnimal },
-            customers = dao.ledgerKeysWithPrefix("stall:").size,
+            // Each round of business serves StallGame.ROUNDS customers ("stall:<id>:<time>");
+            // the test builds before progress bars wrote one key per customer.
+            customers = dao.ledgerKeysWithPrefix("stall:").sumOf { if (it.count { c -> c == ':' } == 2) com.islandsurvival.app.domain.StallGame.ROUNDS else 1 },
             quests = dao.ledgerKeysWithPrefix("quest:").count { !it.endsWith(":all") },
         )
     }
@@ -553,6 +594,7 @@ class GameRepository(private val db: GameDatabase) {
             Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
         )
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
+        if (stallsFull(type, b)) return@withTransaction BuildResult(PlaceCheck.STALL_LIMIT)
         if (type.premium) spendDiamonds(p, type.diamondCost, "BUY_${type.name}", nowMs) else spend(p, type.cost, "BUY_${type.name}", nowMs)
         val id = dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs))
         BuildResult(PlaceCheck.OK, id)
@@ -618,6 +660,7 @@ class GameRepository(private val db: GameDatabase) {
         val owned = dao.inventory(type.name)?.count ?: 0
         val check = IslandRules.checkPlaceCollected(type, x, y, b, d, owned, ownedLand())
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
+        if (stallsFull(type, b)) return@withTransaction BuildResult(PlaceCheck.STALL_LIMIT)
         addInventory(type, -1, countAsObtained = false)
         dao.insertLedger(
             LedgerEntity(currency = "ITEM", delta = -1, reason = "PLACE_${type.name}", sessionId = null,

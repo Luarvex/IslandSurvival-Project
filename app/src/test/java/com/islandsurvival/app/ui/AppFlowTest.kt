@@ -369,45 +369,44 @@ class AppFlowTest : FlowTestBase("") {
     }
 
     @Test
-    fun f_stallsServeCustomersOneByOne() {
+    fun f_aFullStallRunsTheServingGame() {
         waitTag("island-map")
         val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
-        kotlinx.coroutines.runBlocking {
-            dao.insertBuilding(com.islandsurvival.app.data.BuildingEntity(type = "SEAFOOD_STALL", x = 3, y = 3, createdAtMs = 0))
-            dao.updatePlayer(dao.player()!!.copy(coins = 0, harvestCoins = 30))
+        // A tent placed an hour ago, and a 30-minute session since: its bar is full.
+        val placedAt = System.currentTimeMillis() - 3_600_000L
+        val stallId = kotlinx.coroutines.runBlocking {
+            dao.updatePlayer(dao.player()!!.copy(coins = 0))
+            val id = dao.insertBuilding(com.islandsurvival.app.data.BuildingEntity(type = "TENT", x = 3, y = 3, createdAtMs = placedAt))
+            dao.insertSession(
+                com.islandsurvival.app.data.FocusSessionEntity(
+                    targetMinutes = 30, status = "COMPLETED", wallStartMs = placedAt + 60_000, elapsedStartMs = 0, bootCount = 0,
+                    pausedTotalMs = 0, pauseCount = 0, pauseStartElapsedMs = null, pauseStartWallMs = null, pausesWall = "",
+                    endWallMs = placedAt + 31 * 60_000L, activeMsAtEnd = 30 * 60_000L, crossedReboot = false, clockChanged = false,
+                    emergencyReason = null, effectiveMinutes = 30, settled = true,
+                ),
+            )
+            id
         }
-        // The takings aren't on the island's HUD any more; 今日 → 島上生活 has them.
+        // No coins on the island's HUD; 今日 → 島上生活 has each stall's bar.
         assertTrue(rule.onAllNodesWithTag("pill-harvest").fetchSemanticsNodes().isEmpty())
         tab("today")
         tapUntil("today-tab-OVERVIEW", "goal-card") // the day is loaded
         rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("village"))
-        waitText("收銀台有 30 金幣")
-        tapUntil("collect-harvest", "stall-sheet")
-        waitTag("stall-customer")
-        shot("17_stall")
-        // Serve everyone: the first choice each time (right or wrong, the customer pays).
-        fun shownNow(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        waitText("可以營業了")
+        shot("17_stalls")
+        tapUntil("open-stall-$stallId", "stall-sheet")
+        waitTag("serve-bar")
+        // Three dishes, served right on the middle of the zone: 完美 ×3, +45%.
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
-        repeat(10) {
-            rule.waitUntil(5_000) { shownNow("stall-done") || shownNow("stall-choice-0") }
-            if (shownNow("stall-done")) return@repeat
-            if (it == 0) {
-                // Two taps before the first is saved: the customer is served once.
-                rule.runOnUiThread {
-                    val choice = vm.stall!!.current!!.choices.first()
-                    vm.serveCustomer(choice)
-                    vm.serveCustomer(choice)
-                }
-            } else {
-                rule.onNodeWithTag("stall-choice-0").performClick()
-            }
-            repeat(100) { if (vm.serving) { rule.waitForIdle(); Thread.sleep(50) } }
+        repeat(com.islandsurvival.app.domain.StallGame.ROUNDS) {
+            rule.runOnUiThread { vm.stallGame?.let { g -> vm.serveDish(g.zones[g.round]) } }
+            rule.waitForIdle()
         }
+        repeat(100) { if (vm.stallGame?.paid == null) { rule.waitForIdle(); Thread.sleep(50) } }
+        val reward = com.islandsurvival.app.domain.StallRules.reward(com.islandsurvival.app.domain.BuildingType.TENT)
+        org.junit.Assert.assertEquals(com.islandsurvival.app.domain.StallGame.total(reward, 45), vm.stallGame?.paid)
         waitTag("stall-done")
-        val p = kotlinx.coroutines.runBlocking { dao.player()!! }
-        org.junit.Assert.assertEquals(0, p.harvestCoins)
-        assertTrue(p.coins >= 30) // the till, plus any tips
-        org.junit.Assert.assertEquals(vm.stall!!.orders.size, vm.stall!!.index) // each customer served once
+        org.junit.Assert.assertEquals(com.islandsurvival.app.domain.StallGame.total(reward, 45), kotlinx.coroutines.runBlocking { dao.player()!!.coins })
         rule.onNodeWithTag("stall-close").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("stall-sheet").fetchSemanticsNodes().isEmpty() }
     }

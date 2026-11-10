@@ -118,7 +118,7 @@ data class PlayerState(
     val coinBoosts: Int = 0,
     /** Active buff items (time-limited or charge-based). */
     val buffs: Map<BuffType, BuffState> = emptyMap(),
-    /** Coins the stalls earned, waiting to be collected ([HarvestRules]). */
+    /** The old stalls' till (before progress bars), paid out once by GameRepository.cashOldTill. */
     val harvestCoins: Int = 0,
     /** Permanent extra max HP and hunger cap from the monthly pass. */
     val maxHpBonus: Int = 0,

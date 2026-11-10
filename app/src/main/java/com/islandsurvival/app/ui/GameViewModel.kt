@@ -182,11 +182,14 @@ data class QuestUi(val progress: QuestProgress, val claimed: Boolean)
 /** An islander and today's request. */
 data class IslanderUi(val who: com.islandsurvival.app.domain.Islander, val request: QuestProgress, val claimed: Boolean)
 
-/** Stalls' till, islanders, achievements and the collection, for 今日 and their pages. */
+/** Stalls and their bars, islanders, achievements and the collection, for 今日 and their pages. */
 data class VillageUi(
-    val harvest: Int = 0,
-    val capacity: Int = 0,
-    val stalls: Int = 0,
+    /** Every stall on the island, the earliest placed first ([com.islandsurvival.app.data.GameRepository.stalls]). */
+    val stalls: List<com.islandsurvival.app.data.GameRepository.StallState> = emptyList(),
+    /** Stalls in business at once for this much land. */
+    val stallSlots: Int = 1,
+    /** Tiles still to claim before one more stall can do business (null at the most). */
+    val landForNextStall: Int? = null,
     val houses: Int = 0,
     val islanders: List<IslanderUi> = emptyList(),
     val next: com.islandsurvival.app.domain.Islander? = null,
@@ -278,15 +281,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var village by mutableStateOf(VillageUi()); private set
 
     private suspend fun loadVillage(today: LocalDate) {
-        val p = repo.currentPlayer() ?: return
-        val stalls = repo.stallCount()
+        repo.currentPlayer() ?: return
+        // The old till (before progress bars) is paid out once.
+        repo.cashOldTill(System.currentTimeMillis()).takeIf { it > 0 }?.let {
+            message = "攤位改用進度條了：舊收銀台的 $it 金幣已經存進來"
+        }
+        val land = world.value.count { it.owned }.takeIf { it > 0 } ?: repo.achievementStats().land
         val houses = repo.houseCount()
         val digest = repo.dayDigest(today)
         val claimed = repo.islanderClaimed(today)
         village = VillageUi(
-            harvest = p.harvestCoins,
-            capacity = com.islandsurvival.app.domain.HarvestRules.capacity(stalls),
-            stalls = stalls,
+            stalls = repo.stalls(),
+            stallSlots = com.islandsurvival.app.domain.StallRules.slots(land),
+            landForNextStall = com.islandsurvival.app.domain.StallRules.landForNextSlot(land),
             houses = houses,
             islanders = com.islandsurvival.app.domain.Islander.livingWith(houses).map { who ->
                 IslanderUi(
@@ -302,77 +309,79 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    // ---- Stalls (競賽版): collecting the till is serving the customers one by one ----
+    // ---- Stalls (競賽版): a progress bar each; a full bar is one round of the 出餐 mini-game ----
 
-    /** The stall sheet: the customers waiting, who is being served, and how the day went. */
-    data class StallUi(
-        val orders: List<com.islandsurvival.app.domain.StallOrder>,
-        val index: Int = 0,
-        val earned: Int = 0,
-        val tips: Int = 0,
-        /** What the last customer said, after being served. */
-        val reply: String? = null,
+    /** One round of business: [StallGame.ROUNDS][com.islandsurvival.app.domain.StallGame.ROUNDS] customers, one dish each. */
+    data class StallGameUi(
+        val stall: com.islandsurvival.app.data.GameRepository.StallState,
+        /** Who orders what, one per round. */
+        val orders: List<Pair<String, String>>,
+        /** Where each round's "just right" zone sits on the bar (0..1). */
+        val zones: List<Float>,
+        val grades: List<com.islandsurvival.app.domain.ServeGrade> = emptyList(),
+        /** What the last customer said. */
+        val reaction: String? = null,
+        /** The coins paid, once every dish is out. */
+        val paid: Int? = null,
     ) {
-        val current: com.islandsurvival.app.domain.StallOrder? get() = orders.getOrNull(index)
-        val done: Boolean get() = index >= orders.size
+        val round: Int get() = grades.size
+        val finished: Boolean get() = round >= com.islandsurvival.app.domain.StallGame.ROUNDS
+        val zoneHalf: Float get() = com.islandsurvival.app.domain.StallGame.zoneHalf(stall.type, round)
+        val speed: Float get() = com.islandsurvival.app.domain.StallGame.speed(stall.type, round)
     }
 
-    var stall by mutableStateOf<StallUi?>(null); private set
+    var stallGame by mutableStateOf<StallGameUi?>(null); private set
 
-    /** Opens the stalls for business: the till becomes a few customers to serve. */
-    fun openStall() = viewModelScope.launch {
-        val till = player.value?.harvestCoins ?: 0
-        val stalls = repo.stallTypes()
+    /** Opens stall [id] for business when its bar is full; otherwise says how far along it is. */
+    fun openStall(id: Long) = viewModelScope.launch {
+        val st = repo.stalls().firstOrNull { it.id == id } ?: return@launch
         when {
-            stalls.isEmpty() -> message = "還沒有攤位：到商店買一個攤位放到島上"
-            till <= 0 -> message = "收銀台還是空的：專注的時候攤位才會營業"
+            !st.open -> message = "${st.type.label}休息中：領土越大能同時營業越多攤位"
+            !st.ready -> message = "${st.type.label}：再專注 ${st.fill - st.minutes} 分鐘就能營業"
             else -> {
-                val customers = village.islanders.map { it.who.label } + listOf("旅人", "觀光客", "小朋友", "老奶奶", "釣客")
-                stall = StallUi(com.islandsurvival.app.domain.StallService.orders(till, stalls, customers, kotlin.random.Random.Default))
+                val random = kotlin.random.Random.Default
+                val names = village.islanders.map { it.who.label } + listOf("旅人", "觀光客", "小朋友", "老奶奶", "釣客")
+                val menu = com.islandsurvival.app.domain.StallGame.menu(st.type)
+                val rounds = com.islandsurvival.app.domain.StallGame.ROUNDS
+                stallGame = StallGameUi(
+                    stall = st,
+                    orders = List(rounds) { names.random(random) to menu.random(random) },
+                    zones = List(rounds) { 0.25f + random.nextFloat() * 0.5f },
+                )
             }
         }
     }
 
-    /** A customer is being served (saved); taps wait, so nobody is served twice. */
+    /** True while a finished round is being paid (taps wait, so it is paid once). */
     var serving by mutableStateOf(false); private set
 
-    /** Hands [given] to the customer being served. */
-    fun serveCustomer(given: String) {
-        if (serving) return
-        val st = stall ?: return
-        val order = st.current ?: return
+    /** 出餐 with the marker at [marker] (0..1) for the current customer. */
+    fun serveDish(marker: Float) {
+        val g = stallGame ?: return
+        if (g.finished || serving) return
+        val grade = com.islandsurvival.app.domain.StallGame.grade(marker, g.zones[g.round], g.zoneHalf)
+        val (who, _) = g.orders[g.round]
+        val next = g.copy(grades = g.grades + grade, reaction = who + "：" + com.islandsurvival.app.domain.StallGame.reaction(grade))
+        Sounds.play(if (grade == com.islandsurvival.app.domain.ServeGrade.OK) Sfx.TAP else Sfx.COIN)
+        stallGame = next
+        if (!next.finished) return
         serving = true
         viewModelScope.launch {
             try {
-                serve(st, order, given)
+                val bonus = com.islandsurvival.app.domain.StallGame.bonusPercent(next.grades)
+                val paid = repo.runStall(next.stall.id, bonus, System.currentTimeMillis())
+                if (paid > 0) Sounds.play(Sfx.CHEST)
+                stallGame = next.copy(paid = paid)
             } finally {
                 serving = false
             }
-        }
-    }
-
-    private suspend fun serve(st: StallUi, order: com.islandsurvival.app.domain.StallOrder, given: String) {
-        val tip = com.islandsurvival.app.domain.StallService.tip(order, given, kotlin.random.Random.Default)
-        if (!repo.serveCustomer(order.coins, tip, System.currentTimeMillis())) {
-            stall = null
             loadDaily()
-            return
         }
-        Sounds.play(Sfx.COIN)
-        val reply = when {
-            given != order.wants -> "${order.customer}：「咦，我要的是${order.wants}……算了，還是付給你。」金幣 +${order.coins}"
-            tip > 0 -> "${order.customer}：「就是這個！太好吃了，這是小費！」金幣 +${order.coins}，小費 +$tip"
-            else -> "${order.customer}：「謝謝！」金幣 +${order.coins}"
-        }
-        stall = st.copy(index = st.index + 1, earned = st.earned + order.coins, tips = st.tips + tip, reply = reply)
-        // The next customer can be served right away; the 今日 numbers catch up in the background.
-        serving = false
-        viewModelScope.launch { loadDaily() }
     }
 
-    /** Closes the stalls; customers not served yet stay in the till for next time. */
+    /** Closes the round; a round left half way keeps its full bar for next time. */
     fun closeStall() {
-        stall = null
+        stallGame = null
     }
 
     fun claimIslander(who: com.islandsurvival.app.domain.Islander) = viewModelScope.launch {
@@ -2238,11 +2247,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Island view (not building): tapping something says what it is. */
     fun inspectTile(x: Int, y: Int) {
         val here = buildings.value.filter { it.covers(x, y) }.minByOrNull { if (it.type.isFloor) 1 else 0 } ?: return
-        // Tapping a stall with takings opens it for business.
-        if (com.islandsurvival.app.domain.BuildingCategory.of(here.type) == com.islandsurvival.app.domain.BuildingCategory.STALL &&
-            (player.value?.harvestCoins ?: 0) > 0
-        ) {
-            openStall()
+        // Tapping a stall opens it for business (or says how long until it can).
+        if (com.islandsurvival.app.domain.BuildingCategory.of(here.type) == com.islandsurvival.app.domain.BuildingCategory.STALL) {
+            openStall(here.id)
             return
         }
         message = "「${here.type.label}」・${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}"

@@ -9,17 +9,6 @@ import java.time.LocalDate
 
 class VillageTest {
     @Test
-    fun `stalls fill their till while the player focuses`() {
-        assertEquals(0, HarvestRules.after(0, 60, 0)) // no stalls, nothing
-        assertEquals(12, HarvestRules.after(0, 60, 1))
-        assertEquals(36, HarvestRules.after(0, 60, 3))
-        assertEquals(60, HarvestRules.after(50, 120, 1)) // capped per stall
-        assertEquals(10, HarvestRules.after(10, 0, 1))
-        // A stall moved away doesn't take coins already in the till.
-        assertEquals(80, HarvestRules.after(80, 10, 1))
-    }
-
-    @Test
     fun `islanders move in with houses and ask for something new each day`() {
         assertEquals(listOf(Islander.FISHER), Islander.livingWith(1))
         assertEquals(Islander.CARPENTER, Islander.next(3))

@@ -173,6 +173,14 @@ fun VisitScreen(vm: GameViewModel) {
     val f = vm.visiting ?: return
     val island = vm.visitIsland
     androidx.activity.compose.BackHandler { vm.closeVisit() }
+    // The friend's island shows the same time of day as home (sky, light, lamps after dark).
+    var phase by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(vm.dayPhase()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            phase = vm.dayPhase()
+        }
+    }
     Column(Modifier.fillMaxSize().testTag("visit")) {
         ScreenHeader(
             title = island?.islandName?.let { "「$it」" } ?: "${f.name} 的島",
@@ -191,6 +199,7 @@ fun VisitScreen(vm: GameViewModel) {
                     mode = IsoMode.VIEW,
                     frontier = emptySet(),
                     onTileTap = null,
+                    phase = phase,
                     modifier = Modifier.fillMaxSize().testTag("visit-map"),
                 )
             }
@@ -198,7 +207,6 @@ fun VisitScreen(vm: GameViewModel) {
         if (island != null) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    HelpText("${f.name} 最近備份的島，只能參觀。")
                     OutlinedButton(onClick = { vm.closeVisit(home = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("visit-home")) { Text("回到我的島") }
                     Spacer(Modifier.size(0.dp))
                 }

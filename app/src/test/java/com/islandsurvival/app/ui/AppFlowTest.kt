@@ -658,7 +658,8 @@ class FriendsFlowTest : FlowTestBase("") {
         }
         waitTag("visit-map")
         waitText("「鮑伯島」")
-        waitText("鮑伯 最近備份的島，只能參觀。") // friends only look; no building on their island
+        waitTag("visit-home") // friends only look: no building tools, and no note about it
+        rule.onAllNodesWithText("最近備份的島", substring = true).assertCountEquals(0)
         shot("16_visit")
         rule.onNodeWithText("回到我的島").performClick()
         waitTag("island-map")

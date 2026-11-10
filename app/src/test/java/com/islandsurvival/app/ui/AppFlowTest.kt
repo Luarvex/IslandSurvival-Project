@@ -132,12 +132,12 @@ abstract class FlowTestBase(
         }
     }
 
-    /** Opens a tab; 專注 is a button on the island since 0.22.0 (背包 took its place in the bar). */
+    /** Opens a dock tab, or the inventory via the island toolbar. */
     protected fun tab(name: String) {
-        if (name == "focus") {
+        if (name == "bag") {
             rule.onNodeWithTag("tab-island").performClick()
-            waitTag("btn-focus")
-            rule.onNodeWithTag("btn-focus").performClick()
+            waitTag("btn-bag")
+            rule.onNodeWithTag("btn-bag").performClick()
         } else {
             rule.onNodeWithTag("tab-$name").performClick()
         }

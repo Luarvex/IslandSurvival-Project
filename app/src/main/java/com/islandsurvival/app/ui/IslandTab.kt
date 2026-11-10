@@ -289,7 +289,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         HorizontalDivider(color = IslandChrome.divider)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
-                            ToolbarAction("專注", { GlyphIcon(Glyph.HOURGLASS, contentDescription = null) }, "btn-focus") { vm.selectTab(Tab.FOCUS) }
+                            ToolbarAction(Tab.BAG.label, { GlyphIcon(Tab.BAG.glyph, contentDescription = null) }, "btn-bag") { vm.selectTab(Tab.BAG) }
                         }
                     }
                 }

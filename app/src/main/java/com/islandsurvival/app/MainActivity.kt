@@ -9,6 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +33,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -43,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -267,20 +270,24 @@ private fun JournalPage(modifier: Modifier = Modifier, content: @Composable () -
     }
 }
 
+private val dockTabs = listOf(Tab.ISLAND, Tab.TODAY, Tab.FOCUS, Tab.SHOP, Tab.SETTINGS)
+
 @Composable
 private fun TabBar(vm: GameViewModel) {
     Surface(
         modifier = Modifier.windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-        ).testTag("tab-bar"),
+        ).padding(horizontal = Spacing.md, vertical = Spacing.sm).testTag("tab-bar"),
         color = IslandChrome.container,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, IslandChrome.divider),
     ) {
-        Column {
-            HorizontalDivider(color = IslandChrome.divider)
-            Row(Modifier.fillMaxWidth().selectableGroup()) {
-                Tab.entries.filter { it.inBar }.forEach { tab ->
-                    ChromeTab(vm, tab, Modifier.weight(1f))
-                }
+        Row(
+            Modifier.fillMaxWidth().padding(Spacing.xs).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            dockTabs.forEach { tab ->
+                ChromeTab(vm, tab, Modifier.weight(if (tab == Tab.FOCUS) 1.3f else 1f))
             }
         }
     }
@@ -300,7 +307,7 @@ private fun TabRail(vm: GameViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
-            Tab.entries.filter { it.inBar }.forEach { tab ->
+            dockTabs.forEach { tab ->
                 ChromeTab(vm, tab, Modifier.fillMaxWidth())
             }
             Spacer(Modifier.weight(1f))
@@ -311,9 +318,20 @@ private fun TabRail(vm: GameViewModel) {
 @Composable
 private fun ChromeTab(vm: GameViewModel, tab: Tab, modifier: Modifier = Modifier) {
     val selected = vm.tab == tab
-    val tint = if (selected) IslandChrome.selected else IslandChrome.muted
+    val primary = tab == Tab.FOCUS
+    val tint = when {
+        primary -> IslandChrome.container
+        selected -> IslandChrome.selected
+        else -> IslandChrome.muted
+    }
+    val itemShape = RoundedCornerShape(10.dp)
+    val item = if (primary) {
+        modifier.clip(itemShape).background(if (selected) IslandChrome.content else IslandChrome.selected)
+    } else {
+        modifier.clip(itemShape)
+    }
     Column(
-        modifier.heightIn(min = 56.dp)
+        item.heightIn(min = 56.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = { vm.selectTab(tab) })
             .testTag("tab-${tab.name.lowercase()}")
             .padding(horizontal = Spacing.xs, vertical = Spacing.sm),

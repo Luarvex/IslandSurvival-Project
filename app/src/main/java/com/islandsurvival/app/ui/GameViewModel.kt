@@ -91,18 +91,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** Bottom navigation tabs (≤ 5, per the ui-ux-pro-max navigation rules). */
-/**
- * Top-level pages. [inBar] = shown in the bottom navigation bar; 專注 is opened from the island's
- * toolbar instead (0.22.0 swapped it with 背包).
- */
-enum class Tab(val label: String, val glyph: Glyph, val inBar: Boolean = true) {
+/** Top-level pages, including the island toolbar's inventory entry. */
+enum class Tab(val label: String, val glyph: Glyph) {
     ISLAND("島嶼", Glyph.ISLAND),
     TODAY("今日", Glyph.CALENDAR),
     BAG("背包", Glyph.BACKPACK),
     SHOP("商店", Glyph.BAG),
     SETTINGS("設定", Glyph.GEAR),
-    FOCUS("專注", Glyph.HOURGLASS, inBar = false),
+    FOCUS("專注", Glyph.HOURGLASS),
 }
 
 /** Full-screen pages shown above the tabs (no tab bar). */

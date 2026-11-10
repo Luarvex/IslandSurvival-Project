@@ -274,6 +274,7 @@ private fun QuestsCard(vm: GameViewModel, d: DailyUi) {
 @Composable
 fun ChestDialog(name: String, item: com.islandsurvival.app.domain.BuildingType, onDismiss: () -> Unit) {
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         title = { Text("今日寶箱") },
         text = {

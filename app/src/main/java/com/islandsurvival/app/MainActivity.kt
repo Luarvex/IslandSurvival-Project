@@ -39,6 +39,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -78,6 +79,7 @@ import com.islandsurvival.app.ui.CollectionScreen
 import com.islandsurvival.app.ui.Spacing
 import com.islandsurvival.app.ui.Tab
 import com.islandsurvival.app.ui.TodayTab
+import com.islandsurvival.app.ui.buttonSounds
 
 class IslandApp : Application() {
     override fun onCreate() {
@@ -86,6 +88,7 @@ class IslandApp : Application() {
         FocusNotifications.createChannel(this)
         com.islandsurvival.app.platform.Reminders.createChannel(this)
         Sounds.init(this)
+        com.islandsurvival.app.platform.Music.init(this)
         forgetGitHubUpdater()
     }
 
@@ -123,11 +126,21 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         setContent {
             IslandTheme(dynamicColor = vm.dynamicColor, palette = vm.palette) {
-                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().buttonSounds()) {
                     AppRoot(vm)
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        com.islandsurvival.app.platform.Music.onStart()
+    }
+
+    override fun onStop() {
+        com.islandsurvival.app.platform.Music.onStop()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -148,6 +161,21 @@ class MainActivity : ComponentActivity() {
 private fun AppRoot(vm: GameViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onStop() }
+    // The background music follows the screen (and, on the island, the time of day).
+    val phase by androidx.compose.runtime.produceState(vm.dayPhase()) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            value = vm.dayPhase()
+        }
+    }
+    val track = com.islandsurvival.app.ui.MusicChoice.track(
+        signIn = vm.ready && (vm.showLogin || !vm.onboarded || vm.story != null),
+        gameOver = vm.gameOver != null,
+        focusing = vm.active != null,
+        tab = vm.tab,
+        phase = phase,
+    )
+    androidx.compose.runtime.LaunchedEffect(track) { com.islandsurvival.app.platform.Music.want(track) }
 
     if (!vm.ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }

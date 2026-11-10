@@ -128,7 +128,7 @@ fun AnnouncementPopup(vm: GameViewModel, a: Announcement) {
         confirmButton = {
             Button(onClick = vm::confirmAnnouncement, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("announcement-ok")) { Text("確認") }
         },
-        modifier = Modifier.testTag("announcement-popup"),
+        modifier = Modifier.testTag("announcement-popup").buttonSounds(),
     )
 }
 

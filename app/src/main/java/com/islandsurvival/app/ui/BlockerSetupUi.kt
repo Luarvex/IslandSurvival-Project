@@ -66,6 +66,7 @@ fun BlockerSetupContent(vm: GameViewModel) {
 @Composable
 fun GuardSetupDialog(vm: GameViewModel, onDismiss: () -> Unit) {
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         title = { Text("開啟封印守護") },
         text = {

@@ -42,6 +42,8 @@
 
 0.60.9：Game Over（`domain/GameOver.kt`：HP 從 1 以上掉到 0 時等級 −1、經驗值回到該級起點；`Settlement.compute` 和 `GameRepository.applyHunger` 都會判斷，畫面是 `ui/GameOverOverlay.kt`）；商店依等級揭曉（`domain/ShopReveal.kt`：高 2 級以上顯示「？」，下一級半透明）。
 
+0.60.10：8-bit 背景音樂與音效（`tools/chiptune.py`、`generate_music.py`、`generate_sfx.py` 產生 `res/raw/bgm_*.ogg`、`sfx_*.ogg`；播放 `platform/Music.kt`，曲目選擇 `ui/MusicChoice.kt`；每個按鈕的嗶聲 `ui/ButtonSounds.kt`，掛在主畫面和每個對話框、底部選單的 modifier 上；`UiPrefs.music` 開關）。
+
 合併時要特別看：攤位的 `StallRules`／`StallGame`／`runStall` 取代了正式版的 `HarvestRules`／`collectHarvest`（正式版的 `harvestCoins` 收銀台在競賽版只剩一次性的 `cashOldTill`）；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
 
 ## 比賽後合併回 `main`

@@ -373,6 +373,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
     val inBag = inventory[t] ?: 0
     val onIsland = buildings.count { it.type == t }
     ModalBottomSheet(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = { vm.detailBuilding = null },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -481,6 +482,7 @@ private fun BuyItemDialog(item: ShopItem, p: PlayerState, onDismiss: () -> Unit,
     val maxQty = ItemRules.maxQuantity(item, p.coins, p.streak.restTickets, p.saleNow())
     var qty by remember(item) { mutableIntStateOf(1) }
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         icon = { BadgeIcon(itemBadge(item), contentDescription = null, size = 48.dp) },
         title = { Text("購買${item.label}") },
@@ -631,7 +633,7 @@ private fun filterIcon(f: BuildingFilter): BuildingType? = when (f) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryPicker(vm: GameViewModel, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("category-picker")) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("category-picker").buttonSounds()) {
         Column(Modifier.padding(horizontal = Spacing.lg).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text("建築分類", style = MaterialTheme.typography.titleLarge)
             LazyVerticalGrid(

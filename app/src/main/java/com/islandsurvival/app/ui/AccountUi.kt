@@ -117,6 +117,7 @@ fun AccountCard(vm: GameViewModel) {
 private fun ResetDataDialog(vm: GameViewModel, onClose: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onClose,
         title = { Text("重設遊戲資料？") },
         text = {
@@ -148,6 +149,7 @@ private fun ResetDataDialog(vm: GameViewModel, onClose: () -> Unit) {
 private fun DeleteAccountDialog(vm: GameViewModel, onClose: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onClose,
         title = { Text("刪除帳號？") },
         text = {
@@ -181,6 +183,7 @@ private val syncTime = SimpleDateFormat("M/d HH:mm", Locale.TAIWAN)
 fun CloudChoiceDialog(vm: GameViewModel) {
     val c = vm.cloudConflict ?: return
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = vm::dismissCloudChoice,
         title = { Text("要使用哪一份資料？") },
         text = {
@@ -214,6 +217,7 @@ fun CloudChoiceDialog(vm: GameViewModel) {
 fun GiftCodeDialog(vm: GameViewModel, onDismiss: () -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         icon = { BadgeIcon(Badge.GIFT, contentDescription = null, size = 40.dp) },
         title = { Text("兌換禮包碼") },

@@ -17,6 +17,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertTextEquals
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
@@ -849,6 +853,53 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.waitUntil(5_000) { vm.avatar.hair == com.islandsurvival.app.domain.HairStyle.STRAW_HAT && vm.avatar.extra == com.islandsurvival.app.domain.FaceExtra.GLASSES }
         rule.onNodeWithTag("avatar-preview").performScrollTo()
         shot("16h_avatar")
+    }
+}
+
+/** 8-bit sounds: every button pips (dialogs too), plain text doesn't; the music has its own switch. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class SoundFlowTest : FlowTestBase("sound_") {
+
+    @Test
+    fun buttonsPipAndTheMusicCanBeTurnedOff() {
+        waitTag("island-map")
+        val heard = java.util.Collections.synchronizedList(mutableListOf<com.islandsurvival.app.platform.Sfx>())
+        com.islandsurvival.app.platform.Sounds.heard = { heard += it }
+        try {
+            fun taps() = heard.count { it == com.islandsurvival.app.platform.Sfx.TAP }
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1)) // well after any earlier test's taps
+            tab("shop")
+            waitTag("shop-grid")
+            rule.waitForIdle()
+            assertEquals(1, taps()) // the tab button
+            // Plain text is not a button: no pip.
+            rule.onNodeWithText("共", substring = true).performTouchInput { click() }
+            rule.waitForIdle()
+            assertEquals(1, taps())
+            // A dialog is a window of its own: its buttons pip too. (Taps a moment apart, as by hand:
+            // two pips within 150 ms count once.)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            rule.onNodeWithTag("open-gift-code").performClick()
+            waitTag("gift-code")
+            rule.waitForIdle()
+            assertEquals(2, taps())
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            rule.onNodeWithText("取消").performClick()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("gift-code").fetchSemanticsNodes().isEmpty() }
+            assertEquals(3, taps())
+        } finally {
+            com.islandsurvival.app.platform.Sounds.heard = null
+        }
+        // 外觀與音效: background music and sound effects are separate switches.
+        tab("settings")
+        openSettings("APPEARANCE")
+        waitTag("music-toggle")
+        rule.onNodeWithTag("music-toggle").performClick()
+        rule.waitForIdle()
+        assertFalse(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).music)
+        assertTrue(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).sound)
     }
 }
 

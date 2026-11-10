@@ -67,6 +67,7 @@ fun ReferralSection(vm: GameViewModel) {
 private fun CodeDialog(title: String, hint: String, initial: String, tag: String, maxLength: Int = 16, onClose: () -> Unit, onSubmit: (String) -> Unit) {
     var code by remember { mutableStateOf(initial) }
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onClose,
         title = { Text(title) },
         text = {

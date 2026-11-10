@@ -192,6 +192,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
 
     if (confirmAbandon) {
         AlertDialog(
+            modifier = Modifier.buttonSounds(),
             onDismissRequest = { confirmAbandon = false },
             title = { Text("確定要放棄嗎？") },
             text = {
@@ -214,6 +215,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
     if (showEmergency) {
         var reason by remember { mutableStateOf<String?>(null) }
         AlertDialog(
+            modifier = Modifier.buttonSounds(),
             onDismissRequest = { showEmergency = false },
             title = { Text("緊急退出") },
             text = {
@@ -489,6 +491,7 @@ private fun AppealDialog(vm: GameViewModel) {
     var reason by remember { mutableStateOf<com.islandsurvival.app.domain.AppealRules.Reason?>(null) }
     val left = vm.appealsLeft
     androidx.compose.material3.AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = vm::closeAppeal,
         title = { Text("申訴這筆紀錄") },
         text = {

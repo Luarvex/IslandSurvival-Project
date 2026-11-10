@@ -562,6 +562,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var hungerReminder by mutableStateOf(uiPrefs.hungerReminder); private set
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var soundOn by mutableStateOf(uiPrefs.sound); private set
+    var musicOn by mutableStateOf(uiPrefs.music); private set
     var palette by mutableStateOf(ThemePalette.from(uiPrefs.palette)); private set
     var onboarded by mutableStateOf(uiPrefs.onboarded); private set
     var installedApps by mutableStateOf<List<InstalledApp>?>(null); private set
@@ -685,7 +686,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (r.burned.isNotEmpty()) pendingFire = r.burned.toSet()
         r.gameOver?.let {
             gameOver = it
-            Sounds.play(Sfx.FIRE)
+            Sounds.play(Sfx.GAME_OVER)
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, "Game Over", com.islandsurvival.app.domain.GameOverRules.note(it))
         }
         if (r.hpLoss > 0) {
@@ -798,7 +799,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val c = repo.useItem(item, System.currentTimeMillis())
-            repo.takeGameOver()?.let { gameOver = it }
+            repo.takeGameOver()?.let { gameOver = it; Sounds.play(Sfx.GAME_OVER) }
             Sounds.play(if (c == ItemCheck.OK) Sfx.ITEM else Sfx.ERROR)
             message = if (c == ItemCheck.OK) {
                 when (item.kind) {
@@ -871,6 +872,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openBlockerStep(step: BlockerStep) = BlockerSetup.open(getApplication(), step)
+
+    fun updateMusic(v: Boolean) {
+        uiPrefs.music = v
+        musicOn = v
+        com.islandsurvival.app.platform.Music.refresh()
+    }
 
     fun updateSound(v: Boolean) {
         uiPrefs.sound = v
@@ -1935,6 +1942,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun reloadPrefs() {
         dynamicColor = uiPrefs.dynamicColor
         soundOn = uiPrefs.sound
+        musicOn = uiPrefs.music
         palette = ThemePalette.from(uiPrefs.palette)
         hungerReminder = uiPrefs.hungerReminder
         islandName = uiPrefs.islandName
@@ -2040,6 +2048,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         Sounds.play(
             when {
+                lost != null -> Sfx.GAME_OVER
                 settled.disaster -> Sfx.FIRE
                 leveledUp -> Sfx.LEVEL_UP
                 status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED -> Sfx.FOCUS_COMPLETE

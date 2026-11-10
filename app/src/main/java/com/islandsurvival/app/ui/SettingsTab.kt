@@ -268,8 +268,17 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             AppCard {
                 SectionTitle("外觀與音效")
                 ListRow(
+                    title = "背景音樂",
+                    supporting = if (vm.musicOn) "8-bit 背景音樂，島嶼、夜晚、專注、商店各有曲子（跟隨媒體音量；正在播放其他音樂時不會打斷）" else "已關閉",
+                    modifier = Modifier
+                        .toggleable(value = vm.musicOn, onValueChange = vm::updateMusic, role = Role.Switch)
+                        .testTag("music-toggle"),
+                    trailing = { Switch(checked = vm.musicOn, onCheckedChange = null) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ListRow(
                     title = "音效",
-                    supporting = if (vm.soundOn) "專注、獎勵、建造時播放音效（跟隨媒體音量）" else "已關閉",
+                    supporting = if (vm.soundOn) "按鈕、專注、獎勵、建造時的 8-bit 音效（跟隨媒體音量）" else "已關閉",
                     modifier = Modifier
                         .toggleable(value = vm.soundOn, onValueChange = vm::updateSound, role = Role.Switch)
                         .testTag("sound-toggle"),
@@ -424,6 +433,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     if (renaming) {
         var name by remember { mutableStateOf(vm.islandName) }
         AlertDialog(
+            modifier = Modifier.buttonSounds(),
             onDismissRequest = { renaming = false },
             title = { Text("幫島改名") },
             text = {
@@ -450,6 +460,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
     if (confirmClear) {
         AlertDialog(
+            modifier = Modifier.buttonSounds(),
             onDismissRequest = { confirmClear = false },
             title = { Text("清除所有資料？") },
             text = { Text("這支手機上的所有遊戲資料都會刪除，無法復原。") },
@@ -520,7 +531,7 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
             "飢餓提醒".takeIf { vm.hungerReminder },
             "晚間提醒".takeIf { vm.eveningReminder },
         ).let { if (it.isEmpty()) "都已關閉" else it.joinToString("、") + "開啟中" } to false
-        SettingsSection.APPEARANCE -> (if (vm.soundOn) "音效開" else "音效關") + "・配色" to false
+        SettingsSection.APPEARANCE -> (if (vm.musicOn) "音樂開" else "音樂關") + "・" + (if (vm.soundOn) "音效開" else "音效關") + "・配色" to false
         SettingsSection.DATA -> (if (vm.uploadPending && vm.cloudSignedIn) "有存檔等待上傳" else "自動存檔、清除資料") to false
         SettingsSection.ABOUT -> when {
             vm.playUpdateDownloaded -> "新版本已下載，點這裡重新啟動" to true
@@ -611,6 +622,7 @@ private fun ReportProblemDialog(onClose: () -> Unit) {
     var note by remember { mutableStateOf("") }
     val crashes = remember { com.islandsurvival.app.platform.CrashLog.recent(context).size }
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onClose,
         title = { Text("回報問題") },
         text = {

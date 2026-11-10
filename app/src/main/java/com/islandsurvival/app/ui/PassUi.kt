@@ -165,6 +165,7 @@ private fun TrackAction(reached: Boolean, claimed: Boolean, tag: String, onClaim
 @Composable
 fun PassRewardDialog(lines: List<String>, onDismiss: () -> Unit) {
     AlertDialog(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         title = { Text("通行證獎勵") },
         text = {

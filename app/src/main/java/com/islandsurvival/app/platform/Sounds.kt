@@ -6,11 +6,13 @@ import android.media.SoundPool
 import com.islandsurvival.app.R
 
 /**
- * Sound effects. Every file in res/raw/sfx_*.ogg is synthesised by `tools/generate_sfx.py`
- * (no third-party samples). Files are peak-normalised, so [volume] sets how loud each one plays.
+ * Sound effects, all 8-bit (競賽版 0.60.10). Every file in res/raw/sfx_*.ogg is synthesised by
+ * `tools/generate_sfx.py` from pulse, triangle and noise channels (no third-party samples).
+ * Files are peak-normalised, so [volume] sets how loud each one plays.
  */
 enum class Sfx(val res: Int, val volume: Float) {
-    TAP(R.raw.sfx_tap, 0.25f),
+    /** Every button ([com.islandsurvival.app.ui.buttonSounds]). */
+    TAP(R.raw.sfx_tap, 0.3f),
     FOCUS_START(R.raw.sfx_focus_start, 0.7f),
     FOCUS_COMPLETE(R.raw.sfx_focus_complete, 0.8f),
     ABANDON(R.raw.sfx_abandon, 0.6f),
@@ -23,6 +25,7 @@ enum class Sfx(val res: Int, val volume: Float) {
     ITEM(R.raw.sfx_item, 0.6f),
     ERROR(R.raw.sfx_error, 0.45f),
     FIRE(R.raw.sfx_fire, 0.7f),
+    GAME_OVER(R.raw.sfx_game_over, 0.8f),
 }
 
 /**
@@ -39,7 +42,7 @@ object Sounds {
         if (pool != null) return
         prefs = UiPrefs(context)
         val p = SoundPool.Builder()
-            .setMaxStreams(4)
+            .setMaxStreams(6)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
@@ -52,11 +55,34 @@ object Sounds {
         pool = p
     }
 
+    private var lastTapMs = -TAP_GAP_MS
+    private var lastTapStream = 0
+
+    /** Tests: told about every sound that plays (after the sound switch and the pip dedupe). */
+    @androidx.annotation.VisibleForTesting
+    var heard: ((Sfx) -> Unit)? = null
+
     fun play(sfx: Sfx) {
         if (prefs?.sound == false) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val pipJustPlayed = now - lastTapMs in 0 until TAP_GAP_MS
+        if (sfx == Sfx.TAP) {
+            // The button pip and an explicit TAP for the same press: once is enough.
+            if (pipJustPlayed) return
+            lastTapMs = now
+        }
+        heard?.invoke(sfx)
         val p = pool ?: return
         val id = ids[sfx] ?: return
         if (synchronized(loaded) { id !in loaded }) return // still loading right after launch
+        if (sfx == Sfx.TAP) {
+            lastTapStream = p.play(id, sfx.volume, sfx.volume, 1, 0, 1f)
+            return
+        }
+        // The button's own sound (a coin, a purchase) takes over from its pip.
+        if (pipJustPlayed && lastTapStream != 0) p.stop(lastTapStream)
         p.play(id, sfx.volume, sfx.volume, 1, 0, 1f)
     }
+
+    private const val TAP_GAP_MS = 150L
 }

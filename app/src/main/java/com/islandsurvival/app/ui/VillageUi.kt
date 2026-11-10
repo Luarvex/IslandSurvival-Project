@@ -265,6 +265,7 @@ private fun StallRow(vm: GameViewModel, st: com.islandsurvival.app.data.GameRepo
 @Composable
 fun StallGameSheet(vm: GameViewModel, g: GameViewModel.StallGameUi) {
     androidx.compose.material3.ModalBottomSheet(
+        modifier = Modifier.buttonSounds(),
         onDismissRequest = vm::closeStall,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {

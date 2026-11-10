@@ -127,6 +127,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
 
     removing?.let { f ->
         AlertDialog(
+            modifier = Modifier.buttonSounds(),
             onDismissRequest = { removing = null },
             title = { Text("解除和 ${f.name} 的好友關係？") },
             confirmButton = { TextButton(onClick = { vm.removeFriend(f); removing = null }) { Text("解除", color = MaterialTheme.colorScheme.error) } },

@@ -314,6 +314,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()
 
+    /** The 8-bit background music ([Music]). */
+    var music: Boolean
+        get() = prefs.getBoolean("music", true)
+        set(v) = prefs.edit().putBoolean("music", v).apply()
+
     /** The island's name, chosen by the player ("" = not named yet). */
     var islandName: String
         get() = prefs.getString("island_name", "") ?: ""

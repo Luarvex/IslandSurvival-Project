@@ -288,7 +288,7 @@ class DevPrefs(context: Context) {
     val skipLogin: Boolean
         get() = prefs.getBoolean("skip_login", false)
 
-    /** The test tools card in settings is hidden until the version line is tapped seven times. */
+    /** UI tests only: show the test tools without an Admin account (競賽版: admins only). */
     var toolsVisible: Boolean
         get() = prefs.getBoolean("tools_visible", false)
         set(v) = prefs.edit().putBoolean("tools_visible", v).apply()

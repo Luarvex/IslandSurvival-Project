@@ -14,6 +14,9 @@ enum class Role(val key: String, val label: String) {
 
     val canAnnounce: Boolean get() = this == ADMIN
 
+    /** The test tools (set the level, 1-minute sessions, skip a session) are for admins only. */
+    val devTools: Boolean get() = this == ADMIN
+
     companion object {
         fun from(key: String?): Role = entries.firstOrNull { it.key == key?.trim()?.lowercase() } ?: DEFAULT
     }

@@ -20,8 +20,8 @@ class RolesTest {
 
     @Test
     fun `what each role gets`() {
-        assertTrue(Role.ADMIN.canAnnounce && Role.ADMIN.unlimited)
-        assertFalse(Role.DEFAULT.canAnnounce || Role.DEFAULT.unlimited)
+        assertTrue(Role.ADMIN.canAnnounce && Role.ADMIN.unlimited && Role.ADMIN.devTools)
+        assertFalse(Role.DEFAULT.canAnnounce || Role.DEFAULT.unlimited || Role.DEFAULT.devTools)
     }
 
     @Test

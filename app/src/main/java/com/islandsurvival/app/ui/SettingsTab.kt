@@ -363,7 +363,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .clickable(onClickLabel = null, onClick = vm::tapVersion)
                         .padding(vertical = Spacing.xs)
                         .testTag("version"),
                 )
@@ -374,9 +373,8 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         if (section == SettingsSection.DEV) item(key = "dev") {
             AppCard(Modifier.testTag("dev-tools")) {
-                SectionTitle("測試工具") {
-                    TextButton(onClick = vm::hideDevTools, modifier = Modifier.heightIn(min = TouchTarget).testTag("hide-dev-tools")) { Text("隱藏") }
-                }
+                SectionTitle("測試工具")
+                HelpText("只有管理員看得到")
                 ListRow(
                     title = "允許 1 分鐘專注",
                     supporting = "方便試玩完整流程；結算頁也會顯示偵測診斷",
@@ -387,6 +385,20 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     ),
                     trailing = { Switch(checked = vm.shortSessions, onCheckedChange = null) },
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // Skip a session: settled as if it had just been completed.
+                var skipMinutes by remember { mutableIntStateOf(25) }
+                Text("跳過專注", style = MaterialTheme.typography.bodyLarge)
+                HelpText("設定時間，直接當作已經完成一場這麼長的專注來結算")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    QuantityStepper(skipMinutes, { skipMinutes = it }, 1..com.islandsurvival.app.domain.FocusRules.MAX_MINUTES, tag = "skip-minutes")
+                    Spacer(Modifier.weight(1f))
+                    FilledTonalButton(
+                        onClick = { vm.devSkipFocus(skipMinutes) },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("skip-focus"),
+                    ) { Text("直接完成") }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val current = player?.let { com.islandsurvival.app.domain.Progression.levelFor(it.xp) } ?: 1
                 var level by remember(current) { mutableIntStateOf(current) }

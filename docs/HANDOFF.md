@@ -112,7 +112,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | HP | `domain/Settlement.kt` 的 `EconomyRules`：最高 HP 50 起，每級加 5～20、越高加越多（`HpRules.gain`；Lv10 = 97、Lv100 = 1,239，0.36.0 起），新島 HP 50。0.28.0～0.29.1 曾經是 60 起，使用者要求改回 50（0.30.0）。舊存檔的 HP 可能超過新上限，所以 `GameViewModel.applyHunger()` 會先呼叫 `repo.clampHpToMax()`（0.33.0）。改數值時，`SettlementTest`、`GameRepositoryTest` 和 `AppFlowTest` 裡的「HP 50/50」都要跟著改。 |
 | 升級禮 | `LevelRewards`（`domain/Island.kt`）：每級金幣 30 + 10 × 等級，開拓旗 1 面（5 的倍數級給 3 面）。帳本鍵是 `levelup:<等級>`，每個等級只送一次。測試工具設定等級不送。 |
 | 禮包定價 | `domain/Bundles.kt` 的 `BundlePricing`：內容物照商店價換成金幣價值，用第一個金幣方案換算新台幣，鑽石用第一個鑽石方案換算，相加後 × 0.8，再四捨五入到 5 元。金幣或鑽石方案一改價，禮包價格會自動跟著變。 |
-| 測試工具 | 「允許 1 分鐘專注」和「自由設定等級」從 0.24.0 起預設隱藏。在設定最下方的版本號上點 7 次就會出現。使用者曾以為功能不見了，再被問到時直接這樣回答。 |
+| 測試工具 | 競賽版（0.60.3 起）：**只有管理員身份組（Admin）看得到**，直接出現在「我的 → 設定 → 進階 → 測試工具」，不用再點版本號。內容：允許 1 分鐘專注、跳過專注（設定分鐘數，直接當作完成一場來結算，不檢查封印 App 的使用紀錄）、自由設定等級。UI 測試用 dev prefs 的 `tools_visible` 打開。正式版（`main`）仍是點版本號 7 次 |
 
 ### 4.4b 地圖效能（0.43.0、0.44.1，`ui/IsoIsland.kt`）
 

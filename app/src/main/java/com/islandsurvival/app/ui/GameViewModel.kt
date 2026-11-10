@@ -545,15 +545,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** How sealing works on this phone (method, skin, what is still missing). */
     var blockerPlan by mutableStateOf(BlockerPlanner.plan(DeviceInfo.rom, BlockerGrants())); private set
-    /** Test tools are shown (seven taps on the version line); the 1-minute session needs them on. */
-    var devTools by mutableStateOf(dev.toolsVisible && com.islandsurvival.app.BuildConfig.DEV_TOOLS); private set
+    /**
+     * Test tools: only for Admin accounts (競賽版; no more seven taps on the version line).
+     * UI tests turn them on through the dev prefs instead, like skipLogin.
+     */
+    val devTools: Boolean
+        get() = com.islandsurvival.app.BuildConfig.DEV_TOOLS && (role.devTools || devToolsForTests)
+    private val devToolsForTests = dev.toolsVisible
 
     val shopSections: List<ShopSection> get() = ShopSection.entries
 
     val buildingFilters: List<BuildingFilter> get() = BuildingFilter.ALL
-    var shortSessions by mutableStateOf(dev.toolsVisible && dev.shortSessions); private set
+    private var shortSessionsOn by mutableStateOf(dev.shortSessions)
+    /** The 1-minute session (a test tool). */
+    val shortSessions: Boolean get() = devTools && shortSessionsOn
     var hungerReminder by mutableStateOf(uiPrefs.hungerReminder); private set
-    private var versionTaps = 0
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var soundOn by mutableStateOf(uiPrefs.sound); private set
     var palette by mutableStateOf(ThemePalette.from(uiPrefs.palette)); private set
@@ -944,7 +950,28 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateShortSessions(v: Boolean) {
         dev.shortSessions = v
-        shortSessions = v && devTools
+        shortSessionsOn = v
+    }
+
+    /**
+     * Test tools: a focus session of [minutes] that finished just now, settled like a real one
+     * (XP, coins, HP, quests, the pass, stall bars) without looking for sealed-app use.
+     */
+    fun devSkipFocus(minutes: Int) = viewModelScope.launch {
+        if (!devTools) return@launch
+        sessionLock.withLock {
+            if (repo.activeSession() != null) {
+                message = "專注進行中，先結束才能跳過"
+                return@withLock
+            }
+            val now = time.now()
+            val span = minutes.coerceIn(1, com.islandsurvival.app.domain.FocusRules.MAX_MINUTES) * 60_000L
+            val started = FocusEngine.start(minutes.coerceIn(1, com.islandsurvival.app.domain.FocusRules.MAX_MINUTES), TimeReading(now.wallMs - span, now.elapsedMs - span, now.bootCount))
+            val id = repo.insertSession(started, focusTag)
+            val done = FocusEngine.normalize(started.copy(id = id), now)
+            repo.saveSession(done)
+            settleLocked(done, showResult = true, checkUsage = false)
+        }
     }
 
     // ---- In-app updates (test builds; see platform/Updater.kt) -------------------------
@@ -1048,27 +1075,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissLevelUp() {
         levelUp = null
-    }
-
-    /** Seven taps on the version line show the test tools. */
-    fun tapVersion() {
-        if (devTools || !com.islandsurvival.app.BuildConfig.DEV_TOOLS) return
-        versionTaps++
-        if (versionTaps >= 7) {
-            versionTaps = 0
-            dev.toolsVisible = true
-            devTools = true
-            shortSessions = dev.shortSessions
-            message = "已顯示測試工具"
-        }
-    }
-
-    /** Hides the test tools again and turns the 1-minute session off. */
-    fun hideDevTools() {
-        dev.toolsVisible = false
-        dev.shortSessions = false
-        devTools = false
-        shortSessions = false
     }
 
     /** Replaces the island with a cloud save's JSON. False when it couldn't. */
@@ -1929,10 +1935,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun settleLocked(s: FocusSession, showResult: Boolean) {
+    private suspend fun settleLocked(s: FocusSession, showResult: Boolean, checkUsage: Boolean = true) {
         val now = time.now()
         val blocked = repo.blockedPackages()
-        var monitoring = blocked.isNotEmpty()
+        var monitoring = checkUsage && blocked.isNotEmpty()
         var violations = emptyList<Violation>()
         if (monitoring) {
             val end = s.endWallMs ?: now.wallMs
@@ -2487,8 +2493,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             FocusNotifications.cancelCompletion(getApplication())
             withContext(Dispatchers.IO) { repo.clearAll(System.currentTimeMillis()) }
             dev.clear()
-            shortSessions = false
-            devTools = false
+            shortSessionsOn = false
             publish(null)
             exitBuildMode()
             route = Route.Tabs

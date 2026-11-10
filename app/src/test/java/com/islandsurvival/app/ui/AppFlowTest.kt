@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertTextEquals
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
@@ -99,8 +100,8 @@ abstract class FlowTestBase(
             waitTag("me-list")
             rule.onNodeWithTag("me-list").performScrollToNode(hasTestTag("settings-cat-$section"))
         } else {
+            if (!shown("settings-categories")) settingsBack()
             if (!shown("settings-categories")) {
-                settingsBack()
                 rule.onNodeWithTag("me-list").performScrollToNode(hasTestTag("open-settings"))
                 tapUntil("open-settings", "settings-categories")
             }
@@ -298,19 +299,22 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("story-skip").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("story").fetchSemanticsNodes().isEmpty() }
 
-        // Test tools hide, and come back after seven taps on the version line.
-        rule.onNodeWithTag("hide-dev-tools").performClick()
-        // Its page closes with it.
-        waitTag("settings-categories")
-        assertTrue(rule.onAllNodesWithTag("settings-cat-DEV").fetchSemanticsNodes().isEmpty())
+        // Skip a session: a 45-minute session settles as completed right away.
+        val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        val sessionsBefore = kotlinx.coroutines.runBlocking { dao.countCompletedSessions() }
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("skip-focus"))
+        rule.onNodeWithTag("skip-minutes-value").performTextReplacement("45")
+        rule.onNodeWithTag("skip-focus").performClick()
+        waitText("專注完成")
+        waitTag("btn-back-island")
+        org.junit.Assert.assertEquals(sessionsBefore + 1, kotlinx.coroutines.runBlocking { dao.countCompletedSessions() })
+        org.junit.Assert.assertEquals(45, kotlinx.coroutines.runBlocking { dao.observeRecentSessions(1).first().first().effectiveMinutes })
+        // The version line no longer unlocks anything: the tools come with the Admin role.
+        rule.onNodeWithTag("btn-back-island").performClick()
+        tab("settings")
         openSettings("ABOUT")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("version"))
-        repeat(7) {
-            rule.onNodeWithTag("version").performClick()
-            rule.mainClock.advanceTimeBy(400) // separate taps, not one gesture
-        }
-        val dev = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("dev", Context.MODE_PRIVATE)
-        rule.waitUntil(5_000) { dev.getBoolean("tools_visible", false) }
+        assertTrue(rule.onAllNodesWithText("隱藏").fetchSemanticsNodes().isEmpty())
         settingsBack()
         waitTag("settings-cat-DEV")
         openSettings("DATA")

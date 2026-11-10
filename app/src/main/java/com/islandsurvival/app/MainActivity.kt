@@ -10,7 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -266,14 +268,15 @@ private fun TabPages(vm: GameViewModel, wide: Boolean) {
 @Composable
 private fun TabBar(vm: GameViewModel) {
     val cs = MaterialTheme.colorScheme
-    Surface(color = cs.surfaceContainerLowest, modifier = Modifier.testTag("tab-bar")) {
+    // Same colour as the page so the bar doesn't read as a stark white slab; a hairline separates them.
+    Surface(color = cs.surface, modifier = Modifier.testTag("tab-bar")) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
-            HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
-            Row(Modifier.fillMaxWidth().height(56.dp)) {
+            HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.6f))
+            Row(Modifier.fillMaxWidth().height(52.dp)) {
                 Tab.entries.filter { it.inBar }.forEach { t ->
                     val selected = vm.tab == t
-                    val tint = if (selected) cs.primary else cs.onSurfaceVariant
-                    Column(
+                    val tint = if (selected) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.55f)
+                    Box(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -285,16 +288,28 @@ private fun TabBar(vm: GameViewModel) {
                                 indication = null,
                             )
                             .testTag("tab-${t.name.lowercase()}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
                     ) {
-                        GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg, tint = tint)
-                        Text(
-                            t.label,
-                            color = tint,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        )
+                        // A short line on top marks the current tab.
+                        if (selected) {
+                            Box(
+                                Modifier.align(Alignment.TopCenter).size(width = 24.dp, height = 2.dp)
+                                    .background(cs.primary, RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)),
+                            )
+                        }
+                        Column(
+                            Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            GlyphIcon(t.glyph, contentDescription = null, size = 22.dp, tint = tint)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                t.label,
+                                color = tint,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                            )
+                        }
                     }
                 }
             }

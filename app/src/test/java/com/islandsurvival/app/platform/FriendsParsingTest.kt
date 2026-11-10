@@ -163,4 +163,20 @@ class FriendsParsingTest {
         assertTrue(FriendErrors.message("PGRST202").contains("尚未啟用"))
         assertFalse(FriendErrors.message("something_else").isBlank())
     }
+
+    @Test
+    fun `gift code rewards read the shop sale and the coin multiplier`() {
+        val r = CloudClient.parseCodeReward("TEST3", org.json.JSONObject(
+            """{"code":"test3","coinMultiplier":1.5,"flags":5,"items":{"FERTILIZER_SMALL":1,"FERTILIZER_MEDIUM":1,"FERTILIZER_LARGE":1}}""",
+        ))
+        assertEquals(1.5, r.coinMultiplier, 0.0)
+        assertEquals(5, r.flags)
+        assertEquals(3, r.items.size)
+        assertEquals(24, CloudClient.parseCodeReward("TEST1", org.json.JSONObject("""{"shopSaleHours":24}""")).shopSaleHours)
+        assertEquals(100, CloudClient.parseCodeReward("TEST2", org.json.JSONObject("""{"diamonds":100}""")).diamonds)
+        // Out of range: capped.
+        val wild = CloudClient.parseCodeReward("X", org.json.JSONObject("""{"coinMultiplier":500,"shopSaleHours":99999}"""))
+        assertEquals(10.0, wild.coinMultiplier, 0.0)
+        assertEquals(24 * 30, wild.shopSaleHours)
+    }
 }

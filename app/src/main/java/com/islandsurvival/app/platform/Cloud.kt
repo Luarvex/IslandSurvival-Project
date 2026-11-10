@@ -470,6 +470,8 @@ class CloudClient(private val store: CloudStore) {
                 flags = o.optInt("flags").coerceAtLeast(0),
                 items = pairs("items") { runCatching { com.islandsurvival.app.domain.ShopItem.valueOf(it) }.getOrNull() },
                 buildings = pairs("buildings") { runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(it) }.getOrNull() },
+                coinMultiplier = o.optDouble("coinMultiplier", 1.0).takeIf { !it.isNaN() }?.coerceIn(1.0, com.islandsurvival.app.domain.GiftCodeRules.MAX_MULTIPLIER) ?: 1.0,
+                shopSaleHours = o.optInt("shopSaleHours").coerceIn(0, com.islandsurvival.app.domain.GiftCodeRules.MAX_SALE_HOURS),
             )
         }
 

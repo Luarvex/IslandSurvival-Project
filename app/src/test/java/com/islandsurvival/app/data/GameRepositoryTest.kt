@@ -801,4 +801,35 @@ class GameRepositoryTest {
         // They count for the animal achievements.
         assertEquals(ducks.size, repo.achievementStats().animals)
     }
+
+    @Test
+    fun `the three test codes - half-price shop, 100 diamonds, coins x1_5 with flags and fertilizers`() = runBlocking {
+        giveCoins(1_000)
+        // test1: half price for 24 hours, buildings and items.
+        assertTrue(repo.grantCodeReward(com.islandsurvival.app.domain.CodeReward("TEST1", shopSaleHours = 24), t0.wallMs))
+        assertTrue(repo.player.first().onSale(t0.wallMs + 23 * 3_600_000L))
+        assertFalse(repo.player.first().onSale(t0.wallMs + 25 * 3_600_000L))
+        assertEquals(com.islandsurvival.app.domain.ItemCheck.OK, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs))
+        assertEquals(1_000 - 30, repo.player.first().coins) // 60 → 30
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs))
+        assertEquals(1_000 - 30 - (BuildingType.PALM.cost + 1) / 2, repo.player.first().coins)
+        // test2: 100 diamonds.
+        val d = repo.player.first().diamonds
+        assertTrue(repo.grantCodeReward(com.islandsurvival.app.domain.CodeReward("TEST2", diamonds = 100), t0.wallMs))
+        assertEquals(d + 100, repo.player.first().diamonds)
+        // test3: the coins the player has now ×1.5, 5 flags, one of each fertilizer.
+        giveCoins(400)
+        val flags = repo.player.first().flags
+        val r = com.islandsurvival.app.domain.CodeReward(
+            "TEST3", flags = 5, coinMultiplier = 1.5,
+            items = listOf(ShopItem.FERTILIZER_SMALL to 1, ShopItem.FERTILIZER_MEDIUM to 1, ShopItem.FERTILIZER_LARGE to 1),
+        )
+        assertTrue(repo.grantCodeReward(r, t0.wallMs))
+        assertEquals(600, repo.player.first().coins)
+        assertEquals(flags + 5, repo.player.first().flags)
+        listOf(ShopItem.FERTILIZER_SMALL, ShopItem.FERTILIZER_MEDIUM, ShopItem.FERTILIZER_LARGE).forEach { assertEquals(1, repo.items.first()[it]) }
+        // Once each on this save.
+        assertFalse(repo.grantCodeReward(r, t0.wallMs))
+        assertEquals(600, repo.player.first().coins)
+    }
 }

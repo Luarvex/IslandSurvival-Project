@@ -111,19 +111,19 @@ enum class ItemCheck(val message: String) {
 }
 
 object ItemRules {
-    fun price(item: ShopItem): Int = item.coinCost
+    fun price(item: ShopItem, onSale: Boolean = false): Int = ShopSale.price(item.coinCost, onSale)
 
-    fun checkBuy(item: ShopItem, level: Int, coins: Int, restTickets: Int, quantity: Int = 1): ItemCheck = when {
+    fun checkBuy(item: ShopItem, level: Int, coins: Int, restTickets: Int, quantity: Int = 1, onSale: Boolean = false): ItemCheck = when {
         quantity < 1 -> ItemCheck.NOT_USABLE
         level < item.unlockLevel -> ItemCheck.LOCKED
-        coins < price(item) * quantity -> ItemCheck.NOT_ENOUGH_COINS
+        coins < price(item, onSale) * quantity -> ItemCheck.NOT_ENOUGH_COINS
         item.kind == ItemKind.REST && restTickets + quantity > StreakRules.MAX_TICKETS -> ItemCheck.TICKETS_FULL
         else -> ItemCheck.OK
     }
 
     /** The most of [item] one purchase can buy now (0 when none). */
-    fun maxQuantity(item: ShopItem, coins: Int, restTickets: Int): Int {
-        val byCoins = coins / price(item).coerceAtLeast(1)
+    fun maxQuantity(item: ShopItem, coins: Int, restTickets: Int, onSale: Boolean = false): Int {
+        val byCoins = coins / price(item, onSale).coerceAtLeast(1)
         val cap = if (item.kind == ItemKind.REST) StreakRules.MAX_TICKETS - restTickets else MAX_PER_PURCHASE
         return minOf(byCoins, cap, MAX_PER_PURCHASE).coerceAtLeast(0)
     }

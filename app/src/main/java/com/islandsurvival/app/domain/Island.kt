@@ -650,6 +650,7 @@ object IslandRules {
         land: Set<Tile>? = null,
         diamonds: Int = Int.MAX_VALUE,
         today: java.time.LocalDate? = null,
+        onSale: Boolean = false,
     ): PlaceCheck = when {
         !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
         // level left at Int.MAX_VALUE means "not checked": the season still applies then.
@@ -658,8 +659,8 @@ object IslandRules {
         !fits(type, x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null, type) -> PlaceCheck.OCCUPIED
         onDamaged(type, x, y, damaged) -> PlaceCheck.DAMAGED_TILE
-        coins < type.cost -> PlaceCheck.NOT_ENOUGH_COINS
-        diamonds < type.diamondCost -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+        coins < ShopSale.price(type.cost, onSale) -> PlaceCheck.NOT_ENOUGH_COINS
+        diamonds < ShopSale.price(type.diamondCost, onSale) -> PlaceCheck.NOT_ENOUGH_DIAMONDS
         else -> PlaceCheck.OK
     }
 

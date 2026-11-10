@@ -8,6 +8,8 @@
 --   insert into public.gift_codes (code, reward, max_uses, ends_at, note) values
 --     ('WELCOME2026', '{"coins": 500, "diamonds": 30, "items": {"POTION_SMALL": 3}}', null, '2026-12-31 23:59+08', '上架慶祝');
 -- reward keys (all optional): coins, diamonds, flags, items {ShopItem name: n}, buildings {BuildingType name: n}
+-- 競賽版 (App 0.60.4+) also reads: shopSaleHours (hours of half price in the shop) and
+-- coinMultiplier (the coins the player has now times this, e.g. 1.5). See test_codes.sql.
 -- max_uses: how many accounts in all (null = no limit). starts_at / ends_at: when it works (null = always).
 -- Turning a code off: update public.gift_codes set active = false where code = 'WELCOME2026';
 -- Who used it: select * from public.gift_code_redemptions where code = 'WELCOME2026';

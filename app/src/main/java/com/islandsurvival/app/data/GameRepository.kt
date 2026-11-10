@@ -510,7 +510,18 @@ class GameRepository(private val db: GameDatabase) {
         )
         if (id == -1L) return@withTransaction false
         val p = dao.player()!!.toDomain()
-        dao.updatePlayer(p.copy(coins = p.coins + r.coins, diamonds = p.diamonds + r.diamonds, flags = p.flags + r.flags).toEntity())
+        // "現有金幣 ×1.5" multiplies what the player has before this code's own coins.
+        val bonus = com.islandsurvival.app.domain.GiftCodeRules.multiplierBonus(p.coins, r.coinMultiplier)
+        var buffs = p.buffs
+        if (r.shopSaleHours > 0) {
+            val cur = buffs[BuffType.SHOP_SALE] ?: com.islandsurvival.app.domain.BuffState()
+            buffs = buffs + (BuffType.SHOP_SALE to cur.copy(untilMs = maxOf(cur.untilMs, nowMs) + r.shopSaleHours * 3_600_000L))
+        }
+        dao.updatePlayer(
+            p.copy(
+                coins = p.coins + bonus + r.coins, diamonds = p.diamonds + r.diamonds, flags = p.flags + r.flags, buffs = buffs,
+            ).toEntity(),
+        )
         r.items.forEach { (item, n) -> giveItem(item, n) }
         r.buildings.forEach { (type, n) -> addInventory(type, n, countAsObtained = true) }
         true
@@ -592,10 +603,16 @@ class GameRepository(private val db: GameDatabase) {
         val check = IslandRules.checkPlace(
             type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand(), p.diamonds,
             Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
+            p.onSale(nowMs),
         )
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
         if (stallsFull(type, b)) return@withTransaction BuildResult(PlaceCheck.STALL_LIMIT)
-        if (type.premium) spendDiamonds(p, type.diamondCost, "BUY_${type.name}", nowMs) else spend(p, type.cost, "BUY_${type.name}", nowMs)
+        val sale = p.onSale(nowMs)
+        if (type.premium) {
+            spendDiamonds(p, com.islandsurvival.app.domain.ShopSale.price(type.diamondCost, sale), "BUY_${type.name}", nowMs)
+        } else {
+            spend(p, com.islandsurvival.app.domain.ShopSale.price(type.cost, sale), "BUY_${type.name}", nowMs)
+        }
         val id = dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs))
         BuildResult(PlaceCheck.OK, id)
     }
@@ -865,9 +882,9 @@ class GameRepository(private val db: GameDatabase) {
     /** Buys [quantity] of [item] in one go: all of them or none. */
     suspend fun buyItem(item: ShopItem, nowMs: Long, quantity: Int = 1): ItemCheck = db.withTransaction {
         val p = dao.player()!!.toDomain()
-        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, quantity)
+        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, quantity, p.onSale(nowMs))
         if (check != ItemCheck.OK) return@withTransaction check
-        val total = ItemRules.price(item) * quantity
+        val total = ItemRules.price(item, p.onSale(nowMs)) * quantity
         dao.insertLedger(
             LedgerEntity(currency = "COINS", delta = -total, reason = "ITEM_BUY_${item.name}", sessionId = null,
                 idempotencyKey = "item:${UUID.randomUUID()}", createdAtMs = nowMs),
@@ -968,12 +985,17 @@ class GameRepository(private val db: GameDatabase) {
             !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
             !IslandRules.inSeason(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(), level) -> PlaceCheck.OUT_OF_SEASON
             level < type.unlockLevel -> PlaceCheck.LOCKED
-            p.coins < type.cost * n -> PlaceCheck.NOT_ENOUGH_COINS
-            p.diamonds < type.diamondCost * n -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+            p.coins < com.islandsurvival.app.domain.ShopSale.price(type.cost, p.onSale(nowMs)) * n -> PlaceCheck.NOT_ENOUGH_COINS
+            p.diamonds < com.islandsurvival.app.domain.ShopSale.price(type.diamondCost, p.onSale(nowMs)) * n -> PlaceCheck.NOT_ENOUGH_DIAMONDS
             else -> PlaceCheck.OK
         }
         if (check != PlaceCheck.OK) return@withTransaction check
-        if (type.premium) spendDiamonds(p, type.diamondCost * n, "BUY_${type.name}", nowMs) else spend(p, type.cost * n, "BUY_${type.name}", nowMs)
+        val sale = p.onSale(nowMs)
+        if (type.premium) {
+            spendDiamonds(p, com.islandsurvival.app.domain.ShopSale.price(type.diamondCost, sale) * n, "BUY_${type.name}", nowMs)
+        } else {
+            spend(p, com.islandsurvival.app.domain.ShopSale.price(type.cost, sale) * n, "BUY_${type.name}", nowMs)
+        }
         addInventory(type, +n, countAsObtained = true)
         PlaceCheck.OK
     }

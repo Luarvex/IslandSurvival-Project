@@ -76,6 +76,15 @@ enum class BuffType(val label: String, val description: String, val hours: Int =
     MINER_LAMP("礦工頭燈", "下次星期一礦坑挖到更多鑽石", charges = 1),
     GRIT_BADGE("堅毅徽章", "一段時間內放棄的扣分減少", hours = 24),
     FLAG_COUPON("雙倍旗幟券", "一段時間內每日任務的開拓旗翻倍", hours = 24),
+    /** From a 禮包碼 (競賽版): everything in the shop at [ShopSale.PERCENT]% for a while. */
+    SHOP_SALE("商店半價", "一段時間內，商店的建築和道具都是半價", hours = 24),
+}
+
+/** The shop's prices while [BuffType.SHOP_SALE] is on: half, rounded up (a 5-coin path costs 3). */
+object ShopSale {
+    const val PERCENT = 50
+
+    fun price(base: Int, onSale: Boolean): Int = if (!onSale || base <= 0) base else (base * PERCENT + 99) / 100
 }
 
 data class BuffState(val untilMs: Long = 0, val charges: Int = 0) {

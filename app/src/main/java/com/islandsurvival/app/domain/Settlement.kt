@@ -129,6 +129,9 @@ data class PlayerState(
 
     fun buff(type: BuffType, nowMs: Long): Boolean = Buffs.active(buffs, type, nowMs)
 
+    /** The shop is half price ([ShopSale]). */
+    fun onSale(nowMs: Long): Boolean = buff(BuffType.SHOP_SALE, nowMs)
+
     fun mineMinutesOn(day: LocalDate): Int = if (mineDate == day) mineMinutes else 0
 
     fun emergencyLeft(today: LocalDate): Int =

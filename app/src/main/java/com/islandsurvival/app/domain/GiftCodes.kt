@@ -8,8 +8,14 @@ data class CodeReward(
     val flags: Int = 0,
     val items: List<Pair<ShopItem, Int>> = emptyList(),
     val buildings: List<Pair<BuildingType, Int>> = emptyList(),
+    /** The coins the player has now, times this (1.5 → half as many again). 1 = none. */
+    val coinMultiplier: Double = 1.0,
+    /** Hours of [BuffType.SHOP_SALE] (half price in the shop). 0 = none. */
+    val shopSaleHours: Int = 0,
 ) {
     fun lines(): List<String> = buildList {
+        if (coinMultiplier > 1.0) add("現有金幣 ×${GiftCodeRules.formatMultiplier(coinMultiplier)}")
+        if (shopSaleHours > 0) add("商店半價 $shopSaleHours 小時")
         if (coins > 0) add("金幣 ×$coins")
         if (diamonds > 0) add("鑽石 ×$diamonds")
         if (flags > 0) add("開拓旗 ×$flags")
@@ -21,6 +27,16 @@ data class CodeReward(
 }
 
 object GiftCodeRules {
+    const val MAX_MULTIPLIER = 10.0
+    const val MAX_SALE_HOURS = 24 * 30
+
+    /** Coins added by [CodeReward.coinMultiplier] to [coins] the player has now. */
+    fun multiplierBonus(coins: Int, multiplier: Double): Int =
+        Math.round(coins.coerceAtLeast(0) * (multiplier.coerceIn(1.0, MAX_MULTIPLIER) - 1.0)).toInt()
+
+    /** 1.5 → "1.5", 2.0 → "2". */
+    fun formatMultiplier(m: Double): String = if (m == Math.floor(m)) m.toLong().toString() else m.toString()
+
     /** Letters, digits, - and _, 4–32 long (case doesn't matter). */
     fun clean(raw: String): String? = raw.trim().uppercase().takeIf { Regex("^[A-Z0-9_-]{4,32}$").matches(it) }
 

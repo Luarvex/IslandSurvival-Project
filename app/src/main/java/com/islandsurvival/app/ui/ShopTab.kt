@@ -122,6 +122,21 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int) {
             Text("Lv $level", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.size(Spacing.sm))
+        val saleUntil = p.buffs[com.islandsurvival.app.domain.BuffType.SHOP_SALE]?.untilMs ?: 0L
+        if (p.saleNow()) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.padding(bottom = Spacing.sm).testTag("shop-sale"),
+            ) {
+                Text(
+                    "商店半價中・到 ${formatDate(saleUntil)} ${formatTime(saleUntil)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             StatPill(Badge.COIN, vm.amount(p.coins), "金幣")
             StatPill(Badge.DIAMOND, vm.amount(p.diamonds), "鑽石")
@@ -138,7 +153,13 @@ private fun sortKey(t: BuildingType, level: Int): Int = when {
     else -> 10_000 + t.unlockLevel * 100
 }
 
-private fun canAfford(t: BuildingType, p: PlayerState) = p.coins >= t.cost && p.diamonds >= t.diamondCost
+/** The shop is half price right now (a 禮包碼's [com.islandsurvival.app.domain.BuffType.SHOP_SALE]). */
+private fun PlayerState.saleNow(): Boolean = onSale(System.currentTimeMillis())
+
+private fun costOf(t: BuildingType, p: PlayerState) = com.islandsurvival.app.domain.ShopSale.price(t.cost, p.saleNow())
+private fun diamondsOf(t: BuildingType, p: PlayerState) = com.islandsurvival.app.domain.ShopSale.price(t.diamondCost, p.saleNow())
+
+private fun canAfford(t: BuildingType, p: PlayerState) = p.coins >= costOf(t, p) && p.diamonds >= diamondsOf(t, p)
 
 @Composable
 private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
@@ -227,15 +248,16 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
 }
 
 @Composable
-private fun PriceTag(t: BuildingType, dim: Boolean = false) {
+private fun PriceTag(t: BuildingType, p: PlayerState, dim: Boolean = false) {
+    val sale = p.saleNow()
     when {
         t.collectible -> Text(
             if (t in StreakRules.MILESTONES.values) "連續里程碑" else "每日寶箱",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        t.premium -> PriceChip(t.diamondCost, Currency.DIAMONDS, dim = dim)
-        else -> PriceChip(t.cost, Currency.COINS, dim = dim)
+        t.premium -> PriceChip(diamondsOf(t, p), Currency.DIAMONDS, original = t.diamondCost.takeIf { sale }, dim = dim)
+        else -> PriceChip(costOf(t, p), Currency.COINS, original = t.cost.takeIf { sale }, dim = dim)
     }
 }
 
@@ -255,8 +277,8 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
                 contentDescription = "${t.label}，" + when {
                     t.collectible -> "收藏品"
                     locked -> "Lv${t.unlockLevel} 解鎖"
-                    t.premium -> "${t.diamondCost} 鑽石"
-                    else -> "${t.cost} 金幣"
+                    t.premium -> "${diamondsOf(t, p)} 鑽石"
+                    else -> "${costOf(t, p)} 金幣"
                 }
             },
     ) {
@@ -297,7 +319,7 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
             Spacer(Modifier.size(Spacing.xs))
             Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Spacer(Modifier.size(2.dp))
-            PriceTag(t, dim = locked || (!t.collectible && !canAfford(t, p)))
+            PriceTag(t, p, dim = locked || (!t.collectible && !canAfford(t, p)))
         }
     }
 }
@@ -340,19 +362,19 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                     season != null && !IslandRules.inSeason(t, java.time.LocalDate.now(), level) ->
                         "${season.label}限定：${season.window}才買得到（Lv${IslandRules.SEASON_FREE_LEVEL} 起全年開放）"
                     level < t.unlockLevel -> "升到 Lv${t.unlockLevel} 才能購買（目前 Lv$level）"
-                    !canAfford(t, p) -> if (t.premium) "鑽石不足（還差 ${t.diamondCost - p.diamonds}）" else "金幣不足（還差 ${t.cost - p.coins}）"
+                    !canAfford(t, p) -> if (t.premium) "鑽石不足（還差 ${diamondsOf(t, p) - p.diamonds}）" else "金幣不足（還差 ${costOf(t, p) - p.coins}）"
                     else -> null
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("價格", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.width(Spacing.sm))
-                    PriceTag(t)
+                    PriceTag(t, p)
                 }
                 reason?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
                 val maxQty = when {
                     reason != null -> 1
-                    t.premium -> p.diamonds / t.diamondCost.coerceAtLeast(1)
-                    else -> p.coins / t.cost.coerceAtLeast(1)
+                    t.premium -> p.diamonds / diamondsOf(t, p).coerceAtLeast(1)
+                    else -> p.coins / costOf(t, p).coerceAtLeast(1)
                 }.coerceIn(1, ItemRules.MAX_PER_PURCHASE)
                 var qty by remember(t) { mutableIntStateOf(1) }
                 if (reason == null) {
@@ -361,7 +383,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                         Text("合計", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.width(Spacing.sm))
                         PriceChip(
-                            if (t.premium) t.diamondCost * qty else t.cost * qty,
+                            if (t.premium) diamondsOf(t, p) * qty else costOf(t, p) * qty,
                             if (t.premium) Currency.DIAMONDS else Currency.COINS,
                         )
                     }
@@ -414,8 +436,8 @@ private fun LockedPill(level: Int, modifier: Modifier = Modifier) {
 /** Buy several of an item: quantity picker, total price, confirm. */
 @Composable
 private fun BuyItemDialog(item: ShopItem, p: PlayerState, onDismiss: () -> Unit, onBuy: (Int) -> Unit) {
-    val price = ItemRules.price(item)
-    val maxQty = ItemRules.maxQuantity(item, p.coins, p.streak.restTickets)
+    val price = ItemRules.price(item, p.saleNow())
+    val maxQty = ItemRules.maxQuantity(item, p.coins, p.streak.restTickets, p.saleNow())
     var qty by remember(item) { mutableIntStateOf(1) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -510,8 +532,9 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                     Text(item.description, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PriceChip(
-                            ItemRules.price(item), Currency.COINS,
-                            dim = locked || p.coins < ItemRules.price(item),
+                            ItemRules.price(item, p.saleNow()), Currency.COINS,
+                            original = item.coinCost.takeIf { p.saleNow() },
+                            dim = locked || p.coins < ItemRules.price(item, p.saleNow()),
                         )
                         Spacer(Modifier.weight(1f))
                         if (locked) {

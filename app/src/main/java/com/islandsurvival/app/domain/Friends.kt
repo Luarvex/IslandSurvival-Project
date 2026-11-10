@@ -120,6 +120,8 @@ object FriendErrors {
         code.contains("too_many_friends") -> "好友數已達上限"
         code.contains("not_friends") -> "你們還不是好友"
         code.contains("no_cloud_save") -> "對方還沒有把島嶼備份到雲端"
+        // The server hasn't got leaderboard_land.sql yet.
+        code.contains("bad_kind") -> "這個排行榜還沒開放，稍後再試"
         code.contains("gift_limit") -> "今天的免費禮物送過了，明天再來"
         code.contains("gift_sent") -> "這份禮物已經送出了"
         code.contains("gift_too_new") -> "註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、島嶼 Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送免費禮物"

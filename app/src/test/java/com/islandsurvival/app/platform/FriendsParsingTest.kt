@@ -105,7 +105,7 @@ class FriendsParsingTest {
     fun `the leaderboard reads in place order with your own row`() {
         val rows = CloudClient.parseLeaderboard(
             """[{"place":522,"name":"我","username":"me_1","island_name":null,"level":3,"focus_minutes":100,"is_me":true},
-                {"place":2,"name":"小卡","username":null,"island_name":"卡島","level":59,"focus_minutes":5000,"is_me":false},
+                {"place":2,"name":"小卡","username":null,"island_name":"卡島","level":59,"focus_minutes":5000,"is_me":false,"land":144},
                 {"place":1,"name":"鮑伯","username":"bob","island_name":"鮑伯島","level":99,"focus_minutes":99999,"is_me":false},
                 {"place":0,"name":"壞資料"}]""",
         )
@@ -113,6 +113,10 @@ class FriendsParsingTest {
         assertTrue(rows.last().me)
         assertEquals("卡島", rows[1].islandName)
         assertNull(rows[1].username)
+        // Island area: from servers with leaderboard_land.sql; 0 from older ones.
+        assertEquals(144, rows[1].land)
+        assertEquals(0, rows[0].land)
+        assertEquals("144 格" to "Lv 59", com.islandsurvival.app.domain.Leaderboard.figures(rows[1], com.islandsurvival.app.domain.LeaderBy.LAND))
     }
 
     @Test

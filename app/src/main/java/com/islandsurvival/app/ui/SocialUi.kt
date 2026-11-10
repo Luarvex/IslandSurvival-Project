@@ -39,7 +39,7 @@ import com.islandsurvival.app.domain.LeaderBy
 import com.islandsurvival.app.domain.LeaderRow
 import com.islandsurvival.app.domain.Leaderboard
 
-/** 排行榜: the top island owners by level or focus time, and your own place (admins aren't ranked). */
+/** 排行榜: the top island owners by level, focus time or island area, and your own place (admins aren't ranked). */
 @Composable
 fun LeaderboardScreen(vm: GameViewModel) {
     val rows = vm.leaderRows
@@ -138,14 +138,14 @@ private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true)
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            val levelFirst = by == LeaderBy.LEVEL
+            val (main, side) = Leaderboard.figures(r, by)
             Text(
-                if (levelFirst) "Lv ${r.level}" else FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                main,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                if (levelFirst) FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) else "Lv ${r.level}",
+                side,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

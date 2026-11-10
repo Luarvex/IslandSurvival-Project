@@ -485,6 +485,7 @@ class CloudClient(private val store: CloudStore) {
                     level = r.optInt("level", 1),
                     focusMinutes = r.optLong("focus_minutes"),
                     me = r.optBoolean("is_me"),
+                    land = r.optInt("land"),
                 )
             }.sortedWith(compareBy({ it.place }, { !it.me }))
         }

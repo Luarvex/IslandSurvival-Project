@@ -7,6 +7,8 @@ import java.time.ZoneId
 enum class LeaderBy(val wire: String, val label: String) {
     LEVEL("level", "等級"),
     FOCUS("focus", "專注時間"),
+    /** Owned tiles (docs/supabase/leaderboard_land.sql). */
+    LAND("land", "島嶼面積"),
 }
 
 /** One island owner on the leaderboard ([me]: the player). */
@@ -18,10 +20,19 @@ data class LeaderRow(
     val level: Int,
     val focusMinutes: Long,
     val me: Boolean,
+    /** Owned tiles; 0 from a server without leaderboard_land.sql. */
+    val land: Int = 0,
 )
 
 object Leaderboard {
     const val TOP = 500
+
+    /** The main number for [by] and the one beside it, as shown on a row. */
+    fun figures(r: LeaderRow, by: LeaderBy): Pair<String, String> = when (by) {
+        LeaderBy.LEVEL -> "Lv ${r.level}" to FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        LeaderBy.FOCUS -> FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) to "Lv ${r.level}"
+        LeaderBy.LAND -> "${r.land} 格" to "Lv ${r.level}"
+    }
 }
 
 /** A player's focus record as friends see it: the last [FocusShareRules.DAYS] days and totals. */

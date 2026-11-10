@@ -33,4 +33,16 @@ class SpritesTest {
             }
         }
     }
+
+    @Test
+    fun `every stall has its own 12 by 12 art`() {
+        val stalls = BuildingType.entries.filter { com.islandsurvival.app.domain.BuildingCategory.of(it) == com.islandsurvival.app.domain.BuildingCategory.STALL }
+        stalls.forEach { t ->
+            val rows = Sprites.sprites[t]
+            assertNotNull("$t", rows)
+            assertEquals("$t", 12, rows!!.size)
+            rows.forEach { assertEquals("$t", 12, it.length) }
+        }
+        assertEquals(stalls.size, stalls.map { Sprites.sprites.getValue(it) }.toSet().size)
+    }
 }

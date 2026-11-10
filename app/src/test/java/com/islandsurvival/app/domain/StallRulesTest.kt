@@ -59,4 +59,14 @@ class StallRulesTest {
         assertEquals(0.5f, StallGame.marker(1_500, 1f), 0.001f)
         stalls.forEach { assertEquals(3, StallGame.menu(it).size) }
     }
+
+    @Test
+    fun `stalls all the way to Lv98, each with its own menu and art`() {
+        assertTrue(stalls.size >= 23)
+        assertEquals(98, stalls.last().unlockLevel)
+        assertEquals(1f, StallRules.difficulty(stalls.last()))
+        assertEquals(stalls.size, stalls.map { StallGame.menu(it) }.toSet().size)
+        assertEquals(stalls.size, stalls.map { it.label }.toSet().size)
+        stalls.forEach { assertTrue("$it", it.purchasable && it.cost > 0) }
+    }
 }

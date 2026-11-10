@@ -394,6 +394,20 @@ enum class BuildingType(
     FIREWORKS("煙火台", 0, unlockLevel = 99, diamondCost = 250),
     AZURE_DRAGON("青龍", 0, unlockLevel = 100, diamondCost = 250),
 
+    // 競賽版: twelve more stalls, unlocked along the way to Lv98 (StallRules: later = slower bar, bigger pay).
+    LEMONADE_STAND("檸檬水攤", 620, unlockLevel = 13),
+    NOODLE_STALL("拉麵攤", 1600, unlockLevel = 18),
+    TAKOYAKI_STALL("章魚燒攤", 3000, unlockLevel = 22),
+    BOBA_STALL("珍奶攤", 7600, unlockLevel = 33),
+    FLOWER_STALL("花束攤", 9000, unlockLevel = 45),
+    BBQ_STALL("燒烤攤", 12000, unlockLevel = 52),
+    TEA_HOUSE_STALL("茶屋", 17000, unlockLevel = 58),
+    SPICE_BAZAAR("香料市集", 23000, unlockLevel = 70),
+    CANDY_FLOSS_CART("棉花糖車", 20000, unlockLevel = 75),
+    PASTRY_STALL("甜點舖", 30000, unlockLevel = 86),
+    STARGAZE_CAFE("星空咖啡車", 34000, unlockLevel = 92),
+    GOLDEN_FEAST_STALL("黃金盛宴攤", 38000, unlockLevel = 98),
+
     // Glory series (榮耀系列).
     MEMBER_TEMPLE("榮耀神殿", 500),
     MEMBER_GARDEN("榮耀花園", 500),

@@ -20,8 +20,8 @@ object StallRules {
     const val TILES_PER_SLOT = 12
     const val MAX_SLOTS = 12
 
-    /** How hard a stall is, 0 (the first) to 1 (unlocked at Lv80). */
-    fun difficulty(type: BuildingType): Float = ((type.unlockLevel - FIRST_UNLOCK) / 76f).coerceIn(0f, 1f)
+    /** How hard a stall is, 0 (the first) to 1 (the last, unlocked at Lv98). */
+    fun difficulty(type: BuildingType): Float = ((type.unlockLevel - FIRST_UNLOCK) / 94f).coerceIn(0f, 1f)
 
     /** Focused minutes to fill [type]'s bar: 30 for the first stall, up to 145 (rounded to 5). */
     fun minutesToFill(type: BuildingType): Int {
@@ -97,6 +97,7 @@ object StallGame {
 
     /** What a stall sells, by its kind. */
     fun menu(stall: BuildingType): List<String> {
+        MENUS[stall]?.let { return it }
         val n = stall.name
         return when {
             "SEAFOOD" in n -> listOf("烤魷魚", "鮮蝦串", "海鮮粥")
@@ -111,6 +112,22 @@ object StallGame {
             else -> listOf("飯糰", "烤玉米", "鮮榨果汁")
         }
     }
+
+    private val MENUS: Map<BuildingType, List<String>> = mapOf(
+        BuildingType.WINTER_COCOA_STALL to listOf("熱巧克力", "薑餅人", "肉桂捲"),
+        BuildingType.LEMONADE_STAND to listOf("檸檬水", "蜂蜜檸檬汁", "檸檬塔"),
+        BuildingType.NOODLE_STALL to listOf("豚骨拉麵", "味噌拉麵", "煎餃"),
+        BuildingType.TAKOYAKI_STALL to listOf("章魚燒", "大阪燒", "炒麵麵包"),
+        BuildingType.BOBA_STALL to listOf("珍珠奶茶", "黑糖鮮奶", "芋圓冰"),
+        BuildingType.FLOWER_STALL to listOf("玫瑰花束", "向日葵", "滿天星"),
+        BuildingType.BBQ_STALL to listOf("烤肉串", "烤玉米", "烤香菇"),
+        BuildingType.TEA_HOUSE_STALL to listOf("抹茶", "烏龍茶", "糰子"),
+        BuildingType.SPICE_BAZAAR to listOf("咖哩飯", "香料奶茶", "烤餅"),
+        BuildingType.CANDY_FLOSS_CART to listOf("粉紅棉花糖", "彩虹棉花糖", "焦糖蘋果"),
+        BuildingType.PASTRY_STALL to listOf("草莓蛋糕", "可頌", "馬卡龍"),
+        BuildingType.STARGAZE_CAFE to listOf("星空拿鐵", "流星鬆餅", "銀河氣泡飲"),
+        BuildingType.GOLDEN_FEAST_STALL to listOf("黃金烤雞", "龍蝦湯", "皇家布丁"),
+    )
 
     /** What each grade gets from the customer. */
     fun reaction(grade: ServeGrade): String = when (grade) {

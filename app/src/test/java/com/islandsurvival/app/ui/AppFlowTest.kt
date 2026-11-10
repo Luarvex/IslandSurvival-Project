@@ -900,6 +900,37 @@ class SoundFlowTest : FlowTestBase("sound_") {
         rule.waitForIdle()
         assertFalse(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).music)
         assertTrue(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).sound)
+        settingsBack()
+
+        // 測試工具: play any track (even with the music switched off) or any sound effect.
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        openSettings("DEV")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("music-preview-NIGHT"))
+        rule.onNodeWithTag("music-preview-NIGHT").performClick()
+        waitText("正在播放：夜晚")
+        assertEquals(com.islandsurvival.app.platform.Bgm.NIGHT, vm.previewTrack)
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("music-preview-stop"))
+        rule.onNodeWithTag("music-preview-stop").performClick()
+        rule.waitForIdle()
+        assertEquals(null, vm.previewTrack)
+        val previewed = java.util.Collections.synchronizedList(mutableListOf<com.islandsurvival.app.platform.Sfx>())
+        com.islandsurvival.app.platform.Sounds.heard = { previewed += it }
+        try {
+            rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("sfx-preview-GAME_OVER"))
+            rule.onNodeWithTag("sfx-preview-GAME_OVER").performClick()
+            rule.waitForIdle()
+            assertTrue(com.islandsurvival.app.platform.Sfx.GAME_OVER in previewed)
+        } finally {
+            com.islandsurvival.app.platform.Sounds.heard = null
+        }
+        // Leaving the page stops a preview.
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("music-preview-SHOP"))
+        rule.onNodeWithTag("music-preview-SHOP").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-back"))
+        settingsBack()
+        rule.waitForIdle()
+        assertEquals(null, vm.previewTrack)
     }
 }
 

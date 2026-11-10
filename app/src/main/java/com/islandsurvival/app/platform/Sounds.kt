@@ -10,22 +10,22 @@ import com.islandsurvival.app.R
  * `tools/generate_sfx.py` from pulse, triangle and noise channels (no third-party samples).
  * Files are peak-normalised, so [volume] sets how loud each one plays.
  */
-enum class Sfx(val res: Int, val volume: Float) {
+enum class Sfx(val res: Int, val volume: Float, val label: String) {
     /** Every button ([com.islandsurvival.app.ui.buttonSounds]). */
-    TAP(R.raw.sfx_tap, 0.3f),
-    FOCUS_START(R.raw.sfx_focus_start, 0.7f),
-    FOCUS_COMPLETE(R.raw.sfx_focus_complete, 0.8f),
-    ABANDON(R.raw.sfx_abandon, 0.6f),
-    COIN(R.raw.sfx_coin, 0.5f),
-    PLACE(R.raw.sfx_place, 0.7f),
-    EXPAND(R.raw.sfx_expand, 0.7f),
-    CHEST(R.raw.sfx_chest, 0.7f),
-    LEVEL_UP(R.raw.sfx_level_up, 0.8f),
-    PURCHASE(R.raw.sfx_purchase, 0.7f),
-    ITEM(R.raw.sfx_item, 0.6f),
-    ERROR(R.raw.sfx_error, 0.45f),
-    FIRE(R.raw.sfx_fire, 0.7f),
-    GAME_OVER(R.raw.sfx_game_over, 0.8f),
+    TAP(R.raw.sfx_tap, 0.3f, "按鈕"),
+    FOCUS_START(R.raw.sfx_focus_start, 0.7f, "專注開始"),
+    FOCUS_COMPLETE(R.raw.sfx_focus_complete, 0.8f, "專注完成"),
+    ABANDON(R.raw.sfx_abandon, 0.6f, "放棄"),
+    COIN(R.raw.sfx_coin, 0.5f, "金幣"),
+    PLACE(R.raw.sfx_place, 0.7f, "放置建築"),
+    EXPAND(R.raw.sfx_expand, 0.7f, "開拓土地"),
+    CHEST(R.raw.sfx_chest, 0.7f, "寶箱"),
+    LEVEL_UP(R.raw.sfx_level_up, 0.8f, "升級"),
+    PURCHASE(R.raw.sfx_purchase, 0.7f, "購買"),
+    ITEM(R.raw.sfx_item, 0.6f, "使用道具"),
+    ERROR(R.raw.sfx_error, 0.45f, "錯誤"),
+    FIRE(R.raw.sfx_fire, 0.7f, "大火"),
+    GAME_OVER(R.raw.sfx_game_over, 0.8f, "Game Over"),
 }
 
 /**

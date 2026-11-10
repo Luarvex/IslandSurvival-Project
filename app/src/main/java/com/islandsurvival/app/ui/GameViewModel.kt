@@ -873,6 +873,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openBlockerStep(step: BlockerStep) = BlockerSetup.open(getApplication(), step)
 
+    /** 測試工具 → 試聽音樂: the track playing instead of the screen's (null = none). */
+    var previewTrack by mutableStateOf<com.islandsurvival.app.platform.Bgm?>(null); private set
+
+    fun previewMusic(track: com.islandsurvival.app.platform.Bgm?) {
+        previewTrack = track
+        com.islandsurvival.app.platform.Music.preview(track)
+    }
+
+    /** 測試工具 → 試聽音效 (follows the 音效 switch like every other sound). */
+    fun previewSound(sfx: Sfx) = Sounds.play(sfx)
+
     fun updateMusic(v: Boolean) {
         uiPrefs.music = v
         musicOn = v

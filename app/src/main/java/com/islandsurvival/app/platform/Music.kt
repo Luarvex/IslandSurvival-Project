@@ -14,16 +14,16 @@ import com.islandsurvival.app.R
  * tune composed and rendered by `tools/generate_music.py`; each loops seamlessly. [volume] is how
  * loud each one plays (the focus music is the quietest).
  */
-enum class Bgm(val res: Int, val volume: Float) {
+enum class Bgm(val res: Int, val volume: Float, val label: String) {
     /** Sign-in, first launch and the story. */
-    TITLE(R.raw.bgm_title, 0.45f),
+    TITLE(R.raw.bgm_title, 0.45f, "標題"),
     /** The island and the other tabs in the daytime (清晨, 白天, 下午). */
-    ISLAND(R.raw.bgm_island, 0.4f),
+    ISLAND(R.raw.bgm_island, 0.4f, "島嶼（白天）"),
     /** The same at night (夜晚, 深夜): a slow lullaby. */
-    NIGHT(R.raw.bgm_night, 0.4f),
+    NIGHT(R.raw.bgm_night, 0.4f, "夜晚"),
     /** The focus page and a running focus session: calm and sparse. */
-    FOCUS(R.raw.bgm_focus, 0.28f),
-    SHOP(R.raw.bgm_shop, 0.4f),
+    FOCUS(R.raw.bgm_focus, 0.28f, "專注"),
+    SHOP(R.raw.bgm_shop, 0.4f, "商店"),
 }
 
 /**
@@ -39,6 +39,8 @@ object Music {
 
     /** What the screen asks for (null = silence, e.g. the Game Over screen). */
     private var wanted: Bgm? = null
+    /** 測試工具 → 試聽: plays this instead, even with 背景音樂 off or other music playing. */
+    private var preview: Bgm? = null
     private var visible = false
     private var player: MediaPlayer? = null
     private var playing: Bgm? = null
@@ -75,9 +77,16 @@ object Music {
     /** The 背景音樂 switch changed. */
     fun refresh() = update()
 
+    /** 測試工具: listen to [track] (null = back to the screen's own music). */
+    fun preview(track: Bgm?) {
+        preview = track
+        update()
+    }
+
     private fun update() {
         val ctx = app ?: return
-        val target = wanted.takeIf { visible && prefs?.music != false && !disabled }
+        val forced = preview != null
+        val target = (preview ?: wanted).takeIf { visible && (forced || prefs?.music != false) && !disabled }
         if (target == null) {
             stop()
             return
@@ -90,7 +99,7 @@ object Music {
         }
         // Nothing of ours is playing yet: leave someone else's music alone.
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        if (player == null && am.isMusicActive) return
+        if (player == null && am.isMusicActive && !forced) return
         if (!requestFocus(am)) return
         val old = player
         player = null

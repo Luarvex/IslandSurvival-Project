@@ -424,6 +424,50 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("apply-level"),
                     ) { Text("套用") }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // Listen to the music and sounds. The preview stops when this page closes.
+                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.previewMusic(null) } }
+                Text("試聽音樂", style = MaterialTheme.typography.bodyLarge)
+                HelpText(
+                    vm.previewTrack?.let { "正在播放：${it.label}（背景音樂關閉時也會播）" }
+                        ?: "點一首直接播放；離開這一頁就回到原本的音樂",
+                )
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    com.islandsurvival.app.platform.Bgm.entries.forEach { t ->
+                        androidx.compose.material3.FilterChip(
+                            selected = vm.previewTrack == t,
+                            onClick = { vm.previewMusic(if (vm.previewTrack == t) null else t) },
+                            label = { Text(t.label) },
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("music-preview-${t.name}"),
+                        )
+                    }
+                    if (vm.previewTrack != null) {
+                        androidx.compose.material3.AssistChip(
+                            onClick = { vm.previewMusic(null) },
+                            label = { Text("停止") },
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("music-preview-stop"),
+                        )
+                    }
+                }
+                Text("試聽音效", style = MaterialTheme.typography.bodyLarge)
+                HelpText(if (vm.soundOn) "點一下播放" else "「音效」關閉中，要先打開才聽得到")
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    com.islandsurvival.app.platform.Sfx.entries.forEach { fx ->
+                        androidx.compose.material3.AssistChip(
+                            onClick = { vm.previewSound(fx) },
+                            label = { Text(fx.label) },
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("sfx-preview-${fx.name}"),
+                        )
+                    }
+                }
             }
         }
     }
@@ -538,7 +582,7 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
             vm.playAvailable > 0 -> "Google Play 上有新版本" to true
             else -> (if (vm.fromPlay) "檢查更新・" else "") + "隱私・版本 ${BuildConfigInfo.versionName(context)}" to false
         }
-        SettingsSection.DEV -> "1 分鐘專注、跳過專注、自由設定等級" to false
+        SettingsSection.DEV -> "1 分鐘專注、跳過專注、自由設定等級、試聽音樂" to false
         SettingsSection.ADMIN -> "發布公告" to false
     }
 

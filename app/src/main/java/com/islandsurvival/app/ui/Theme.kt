@@ -4,8 +4,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -21,8 +24,9 @@ import com.islandsurvival.app.platform.UiPrefs
 import androidx.compose.ui.unit.dp
 
 /**
- * Design system: Material 3 Expressive (MaterialExpressiveTheme with the expressive motion
- * scheme, Material You dynamic colour, M3 type scale, shapes and expressive components). The brand scheme (streak amber + progress green) is the fallback below Android 12
+ * Design system: a plain "classic messenger" shell on top of Material 3 — small, flat corners,
+ * the standard (not expressive) motion scheme, no ripples, instant tab switches. Material You
+ * dynamic colour is still available. The brand scheme (streak amber + progress green) is the fallback below Android 12
  * or when dynamic colour is off; the map and game values keep their pixel-art layer.
  *
  * Rules: UI reads colours from [MaterialTheme.colorScheme] and [LocalGameTokens] only;
@@ -155,14 +159,25 @@ fun IslandTheme(
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
     }
-    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive()) {
+    MaterialTheme(colorScheme = scheme, shapes = ClassicShapes, motionScheme = MotionScheme.standard()) {
         CompositionLocalProvider(
+            // Classic shell: presses don't ripple.
+            LocalRippleConfiguration provides null,
             LocalGameTokens provides if (dark) DarkGame else LightGame,
             LocalReducedMotion provides reducedMotion,
             content = content,
         )
     }
 }
+
+/** Small, flat corners everywhere (old-style messenger look instead of M3E's big rounded shapes). */
+private val ClassicShapes = Shapes(
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(10.dp),
+)
 
 @Composable
 private fun rememberDynamicColorPref(): Boolean {

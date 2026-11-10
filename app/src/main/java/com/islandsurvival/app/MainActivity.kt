@@ -9,9 +9,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -29,9 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -45,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -243,41 +247,57 @@ private fun PaddingValues.withoutStart(): PaddingValues {
 
 @Composable
 private fun TabPages(vm: GameViewModel, wide: Boolean) {
-    val reduced = LocalReducedMotion.current
-    Crossfade(
-        targetState = vm.tab,
-        animationSpec = tween(if (reduced) 0 else 180),
-        label = "tab",
-    ) { tab ->
-        when (tab) {
-            // The map and the shop's grid use all the room they get.
-            Tab.ISLAND -> IslandTab(vm)
-            Tab.SHOP -> ShopTab(vm)
-            Tab.TODAY -> ReadableWidth { TodayTab(vm) }
-            Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
-            Tab.BAG -> ReadableWidth { BagTab(vm) }
-            Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
-        }
+    // Classic shell: tabs switch instantly, no crossfade.
+    when (vm.tab) {
+        // The map and the shop's grid use all the room they get.
+        Tab.ISLAND -> IslandTab(vm)
+        Tab.SHOP -> ShopTab(vm)
+        Tab.TODAY -> ReadableWidth { TodayTab(vm) }
+        Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
+        Tab.BAG -> ReadableWidth { BagTab(vm) }
+        Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
     }
 }
 
-// The theme's main colour marks the current tab (amber in the amber theme).
+/**
+ * Classic flat tab bar (old messenger style): a thin top line, icon over label, the current tab
+ * just tinted with the theme's main colour. No pill indicator, no animation.
+ */
 @Composable
 private fun TabBar(vm: GameViewModel) {
-    ShortNavigationBar(modifier = Modifier.testTag("tab-bar")) {
-        Tab.entries.filter { it.inBar }.forEach { t ->
-            ShortNavigationBarItem(
-                selected = vm.tab == t,
-                onClick = { vm.selectTab(t) },
-                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
-                label = { Text(t.label) },
-                colors = ShortNavigationBarItemDefaults.colors(
-                    selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                ),
-                modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
-            )
+    val cs = MaterialTheme.colorScheme
+    Surface(color = cs.surfaceContainerLowest, modifier = Modifier.testTag("tab-bar")) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
+            HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+            Row(Modifier.fillMaxWidth().height(56.dp)) {
+                Tab.entries.filter { it.inBar }.forEach { t ->
+                    val selected = vm.tab == t
+                    val tint = if (selected) cs.primary else cs.onSurfaceVariant
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .selectable(
+                                selected = selected,
+                                onClick = { vm.selectTab(t) },
+                                role = Role.Tab,
+                                interactionSource = null,
+                                indication = null,
+                            )
+                            .testTag("tab-${t.name.lowercase()}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg, tint = tint)
+                        Text(
+                            t.label,
+                            color = tint,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -297,8 +317,8 @@ private fun TabRail(vm: GameViewModel) {
                 icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
                 label = { Text(t.label) },
                 colors = NavigationRailItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
                 ),
                 modifier = Modifier.padding(vertical = Spacing.xs).testTag("tab-${t.name.lowercase()}"),
@@ -324,21 +344,11 @@ private fun Toast(vm: GameViewModel) {
             if (vm.message == msg) vm.message = null
         }
     }
-    val reduced = com.islandsurvival.app.ui.LocalReducedMotion.current
     // Just below the screen titles, so the title of the page stays readable.
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 64.dp), contentAlignment = Alignment.TopCenter) {
         SnackbarHost(host, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("toast")) { data ->
-            // Drops in from above the screen's top edge.
-            val drop = remember(data) { androidx.compose.animation.core.Animatable(if (reduced) 0f else 1f) }
-            LaunchedEffect(data) {
-                drop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 400f))
-            }
-            androidx.compose.material3.Snackbar(
-                data,
-                modifier = Modifier.graphicsLayer {
-                    translationY = -drop.value * (size.height + 48.dp.toPx())
-                },
-            )
+            // Classic shell: it just appears, no slide.
+            androidx.compose.material3.Snackbar(data)
         }
     }
 }

@@ -41,7 +41,7 @@ PY
 }
 
 i=1
-for tab in 今日 背包 商店 設定 島嶼; do
+for tab in 今日 背包 商店 我的 島嶼; do
   pos=$(tap_text "$tab")
   if [ -z "$pos" ]; then
     echo "::warning::Tab $tab not found on screen"

@@ -597,11 +597,26 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         shot("0_onboarding")
 
         // Usage access says what it reads, and waits for a yes, before the system screen.
+        // (Robolectric allows the app-op by default, so take it away for this step.)
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val ops = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.AppOpsManager::class.java))
+        fun usageAccess(mode: Int) =
+            ops.setMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName, mode)
+        fun resume() = rule.activityRule.scenario.run {
+            moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        }
+        usageAccess(android.app.AppOpsManager.MODE_IGNORED)
+        resume()
+        waitTag("perm-usage-action")
         rule.onNodeWithTag("perm-usage-action").performScrollTo().performClick()
         waitTag("usage-disclosure")
         waitText("不會上傳")
         rule.onNodeWithTag("usage-disclosure-decline").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("usage-disclosure").fetchSemanticsNodes().isEmpty() }
+        usageAccess(android.app.AppOpsManager.MODE_ALLOWED)
+        resume()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("perm-usage-action").fetchSemanticsNodes().isEmpty() }
 
         // The guard step explains itself and lists its settings.
         rule.onNodeWithTag("perm-blocker-action").performScrollTo().performClick()

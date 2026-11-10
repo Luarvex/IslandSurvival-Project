@@ -9,9 +9,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +32,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -45,7 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -69,7 +69,8 @@ import com.islandsurvival.app.ui.FocusTab
 import com.islandsurvival.app.ui.GameViewModel
 import com.islandsurvival.app.ui.GlyphIcon
 import com.islandsurvival.app.ui.IconSize
-import com.islandsurvival.app.ui.IslandChrome
+import com.islandsurvival.app.ui.AmberDark
+import com.islandsurvival.app.ui.AmberLight
 import com.islandsurvival.app.ui.IslandJournal
 import com.islandsurvival.app.ui.IslandTab
 import com.islandsurvival.app.ui.IslandTheme
@@ -274,41 +275,37 @@ private val dockTabs = listOf(Tab.ISLAND, Tab.TODAY, Tab.FOCUS, Tab.SHOP, Tab.SE
 
 @Composable
 private fun TabBar(vm: GameViewModel) {
-    Surface(
-        modifier = Modifier.windowInsetsPadding(
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-        ).padding(horizontal = Spacing.md, vertical = Spacing.sm).testTag("tab-bar"),
-        color = IslandChrome.container,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, IslandChrome.divider),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(Spacing.xs).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-        ) {
-            dockTabs.forEach { tab ->
-                ChromeTab(vm, tab, Modifier.weight(if (tab == Tab.FOCUS) 1.3f else 1f))
+    val colors = if (isSystemInDarkTheme()) AmberDark else AmberLight
+    Surface(color = colors.surface, modifier = Modifier.testTag("tab-bar")) {
+        Column {
+            HorizontalDivider(color = colors.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .selectableGroup(),
+            ) {
+                dockTabs.forEach { tab ->
+                    ChromeTab(vm, tab, colors, Modifier.weight(1f))
+                }
             }
         }
     }
 }
 
-/** Tablet navigation uses the same flat tabs, stacked vertically. */
+/** Tablet navigation uses the same tabs, stacked vertically. */
 @Composable
 private fun TabRail(vm: GameViewModel) {
-    Surface(
-        modifier = Modifier.windowInsetsPadding(
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
-        ).testTag("tab-bar"),
-        color = IslandChrome.container,
-    ) {
+    val colors = if (isSystemInDarkTheme()) AmberDark else AmberLight
+    Surface(color = colors.surface, modifier = Modifier.testTag("tab-bar")) {
         Column(
-            Modifier.widthIn(max = 88.dp).selectableGroup(),
+            Modifier.windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+            ).widthIn(max = 88.dp).selectableGroup(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
             dockTabs.forEach { tab ->
-                ChromeTab(vm, tab, Modifier.fillMaxWidth())
+                ChromeTab(vm, tab, colors, Modifier.fillMaxWidth())
             }
             Spacer(Modifier.weight(1f))
         }
@@ -316,30 +313,26 @@ private fun TabRail(vm: GameViewModel) {
 }
 
 @Composable
-private fun ChromeTab(vm: GameViewModel, tab: Tab, modifier: Modifier = Modifier) {
+private fun ChromeTab(vm: GameViewModel, tab: Tab, colors: ColorScheme, modifier: Modifier = Modifier) {
     val selected = vm.tab == tab
-    val primary = tab == Tab.FOCUS
-    val tint = when {
-        primary -> IslandChrome.container
-        selected -> IslandChrome.selected
-        else -> IslandChrome.muted
-    }
-    val itemShape = RoundedCornerShape(10.dp)
-    val item = if (primary) {
-        modifier.clip(itemShape).background(if (selected) IslandChrome.content else IslandChrome.selected)
-    } else {
-        modifier.clip(itemShape)
-    }
-    Column(
-        item.heightIn(min = 56.dp)
+    val tint = if (selected) colors.primary else colors.onSurfaceVariant
+    Box(
+        modifier.heightIn(min = 56.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = { vm.selectTab(tab) })
-            .testTag("tab-${tab.name.lowercase()}")
-            .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
+            .testTag("tab-${tab.name.lowercase()}"),
+        contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(tab.glyph, contentDescription = null, size = IconSize.lg, tint = tint)
-        Text(tab.label, color = tint, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        if (selected) {
+            Spacer(Modifier.align(Alignment.TopCenter).size(width = 22.dp, height = 2.dp).background(tint))
+        }
+        Column(
+            Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            GlyphIcon(tab.glyph, contentDescription = null, size = IconSize.lg, tint = tint)
+            Text(tab.label, color = tint, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        }
     }
 }
 

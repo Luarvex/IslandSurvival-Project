@@ -34,8 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -281,16 +281,14 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 vm.buildMode -> IslandJournal { BuildSheet(vm, p.coins, p.diamonds, level, p.flags, frontier.size, blocked) }
                 fertilizing != null -> IslandJournal { BottomSheetCard { FertilizeSheetContent(vm, fertilizing) } }
                 !vm.expandMode -> Surface(
-                    color = IslandChrome.container,
-                    contentColor = IslandChrome.content,
-                    modifier = Modifier.fillMaxWidth().testTag("island-toolbar"),
+                    color = game.mapScrim,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(Spacing.md).testTag("island-toolbar"),
                 ) {
-                    Column {
-                        HorizontalDivider(color = IslandChrome.divider)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
-                            ToolbarAction(Tab.BAG.label, { GlyphIcon(Tab.BAG.glyph, contentDescription = null) }, "btn-bag") { vm.selectTab(Tab.BAG) }
-                        }
+                    Row {
+                        ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
+                        ToolbarAction(Tab.BAG.label, { GlyphIcon(Tab.BAG.glyph, contentDescription = null) }, "btn-bag") { vm.selectTab(Tab.BAG) }
                     }
                 }
                 else -> Unit
@@ -304,7 +302,7 @@ private fun ToolbarAction(label: String, icon: @Composable () -> Unit, tag: Stri
     TextButton(
         onClick = onClick,
         shape = androidx.compose.ui.graphics.RectangleShape,
-        colors = ButtonDefaults.textButtonColors(contentColor = IslandChrome.content),
+        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
         contentPadding = PaddingValues(horizontal = Spacing.md),
         modifier = Modifier.heightIn(min = TouchTarget).testTag(tag),
     ) {

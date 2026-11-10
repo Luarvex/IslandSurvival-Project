@@ -11,15 +11,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/** Shared colors for controls that sit against the ocean and the rest of the game. */
-internal object IslandChrome {
-    val container = IslandColors.OceanDeep
-    val content = Color(0xFFF5EAD6)
-    val muted = IslandColors.TextDim
-    val divider = Color(0xFF345269)
-    val selected = IslandColors.Sand
-}
-
 private val JournalLight = AmberLight.copy(
     surfaceContainerLow = Color(0xFFFFFCF5),
     surfaceContainer = Color(0xFFF9EFD9),

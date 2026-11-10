@@ -75,8 +75,6 @@ data class LevelUpUi(
     val items: List<Pair<com.islandsurvival.app.domain.ShopItem, Int>> = emptyList(),
     val diamonds: Int = 0,
     val hungerGain: Int = 0,
-    /** The 島主月卡 bonus was included. */
-    val member: Boolean = false,
 ) {
     /** What the level-ups actually gave (coins, flags, diamonds, items, the extra max HP and hunger cap). */
     fun with(gifts: List<com.islandsurvival.app.domain.LevelUpGift>): LevelUpUi = if (gifts.isEmpty()) this else copy(
@@ -86,7 +84,6 @@ data class LevelUpUi(
         diamonds = gifts.sumOf { it.diamonds },
         maxHpGain = maxHpGain + gifts.sumOf { it.maxHp },
         hungerGain = hungerGain + gifts.sumOf { it.hungerCap },
-        member = gifts.any { it.member },
     )
 
     companion object {
@@ -230,9 +227,6 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 )
                 if (ui.to - ui.from > 1) {
                     Text("連升 ${ui.to - ui.from} 級（Lv ${ui.from} → Lv ${ui.to}）", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                }
-                if (ui.member) {
-                    Text("島主月卡加成", style = MaterialTheme.typography.labelLarge, color = Gold, modifier = Modifier.testTag("level-up-member"))
                 }
             }
             Spacer(Modifier.height(Spacing.lg))

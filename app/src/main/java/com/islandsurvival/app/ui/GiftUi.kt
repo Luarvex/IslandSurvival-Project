@@ -40,13 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandsurvival.app.domain.GiftKind
 import com.islandsurvival.app.domain.GiftRules
-import com.islandsurvival.app.domain.MonthlyPass
-import com.islandsurvival.app.domain.Subscription
 
 /**
  * Choosing a gift for a friend, full screen: today's free gift (coins, diamonds or a random
- * pack from the bag; one a day in all), and, where buying is open, a membership or pass paid
- * for on the checkout page (any number).
+ * pack from the bag; one a day in all).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -161,26 +158,9 @@ fun GiftScreen(vm: GameViewModel) {
                     }
                 }
             }
-            if (vm.payments) {
-                item(key = "paid-title") {
-                    SectionTitle("付費禮物") { StatusPill("不限次數", on = true, tag = "gift-paid-unlimited") }
-                }
-                item(key = "paid-membership") {
-                    PaidGiftCard(
-                        vm, GiftKind.MEMBERSHIP, listOf(ArtPart(Badge.CROWN, 0.1f, 0.1f, 0.8f)),
-                        "30 天會員福利，含豪華通行證", Subscription.PRICE_TWD,
-                    ) { vm.buyGift(f, GiftKind.MEMBERSHIP) }
-                }
-                item(key = "paid-pass") {
-                    PaidGiftCard(
-                        vm, GiftKind.PASS, listOf(ArtPart(Badge.TICKET, 0.1f, 0.1f, 0.8f)),
-                        "${MonthlyPass.TIERS} 階豪華獎勵；對方這個月已經有，就給下個月", MonthlyPass.PREMIUM_PRICE_TWD,
-                    ) { vm.buyGift(f, GiftKind.PASS) }
-                }
-            }
             item(key = "note") {
                 HelpText(
-                    "免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計），註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送" + if (vm.payments) "，付費禮物不限次數。" else "。",
+                    "免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計），註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送。",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -245,26 +225,4 @@ private fun AmountChips(title: String, steps: List<Int>, value: Int, have: Int, 
         }
     }
     if (have < steps.first()) HelpText("不夠送最少的 ${steps.first()}", color = MaterialTheme.colorScheme.error)
-}
-
-@Composable
-private fun PaidGiftCard(vm: GameViewModel, kind: GiftKind, art: List<ArtPart>, detail: String, base: Int, onBuy: () -> Unit) {
-    AppCard(Modifier.testTag("gift-paid-${kind.wire}")) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            BadgeArt(art, 56.dp)
-            Column(Modifier.weight(1f)) {
-                Text(kind.label, style = MaterialTheme.typography.titleMedium)
-                HelpText(detail)
-            }
-        }
-        Button(
-            onClick = onBuy,
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("gift-buy-${kind.wire}"),
-        ) {
-            Text("買來送出")
-            androidx.compose.foundation.layout.Spacer(Modifier.padding(horizontal = Spacing.xs))
-            PriceText(base, vm.paidBefore)
-        }
-    }
 }

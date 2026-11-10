@@ -40,14 +40,13 @@ class LevelUpOverlayTest {
         assertEquals(LevelRewards.flags(5) + LevelRewards.flags(6), ui.flags) // Lv5 gives 3
         assertEquals(10, ui.maxHpGain) // +5 at Lv5 and Lv6 (5–20 a level, rising with the level)
         assertEquals(20, ui.hungerGain)
-        // With what was actually given: diamonds at Lv5, the extra max HP and hunger cap, the member bonus.
-        val gifts = listOf(LevelRewards.gift(5, 1L, true), LevelRewards.gift(6, 1L, true))
+        // With what was actually given: diamonds at Lv5, the extra max HP and hunger cap.
+        val gifts = listOf(LevelRewards.gift(5, 1L), LevelRewards.gift(6, 1L))
         val shown = ui.with(gifts)
         assertEquals(gifts.sumOf { it.coins }, shown.coins)
-        assertEquals(LevelRewards.diamonds(5, true), shown.diamonds)
+        assertEquals(LevelRewards.diamonds(5), shown.diamonds)
         assertEquals(10 + gifts.sumOf { it.maxHp }, shown.maxHpGain)
         assertEquals(20 + gifts.sumOf { it.hungerCap }, shown.hungerGain)
-        assertTrue(shown.member)
     }
 
     @Test

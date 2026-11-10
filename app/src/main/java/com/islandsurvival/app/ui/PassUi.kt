@@ -38,9 +38,7 @@ fun LazyListScope.passItems(vm: GameViewModel) {
     item(key = "pass-header") { PassHeaderCard(vm, pass) }
     item(key = "pass-weekly") { WeeklyGoalsCard(vm, pass) }
     item(key = "pass-tiers-title") {
-        SectionTitle("獎勵") {
-            Text("左：免費　右：豪華版", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        SectionTitle("獎勵")
     }
     items(MonthlyPass.TIERS, key = { "pass-tier-${it + 1}" }) { i -> PassTierCard(vm, pass, i + 1) }
 }
@@ -76,28 +74,6 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.testTag("pass-focus-today"),
         )
-        if (pass.premium) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md)
-                Spacer(Modifier.width(Spacing.sm))
-                Text(
-                    if (vm.subscribed()) "豪華版已開通（島主月卡）" else "豪華版已開通",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.testTag("pass-premium-on"),
-                )
-            }
-        } else if (vm.payments) {
-            Button(
-                onClick = vm::buyPassPremium,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("pass-buy-premium"),
-            ) {
-                Text("開通豪華版")
-                Spacer(Modifier.width(Spacing.sm))
-                PriceText(MonthlyPass.PREMIUM_PRICE_TWD, vm.paidBefore)
-            }
-            HelpText("每階多一份更好的獎勵，已達到的階級可補領。月卡已包含。", color = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
         if (pass.claimable > 0) {
             FilledTonalButton(
                 onClick = vm::claimAllPass,
@@ -164,20 +140,8 @@ private fun PassTierCard(vm: GameViewModel, pass: PassUi, tier: Int) {
             }
             Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                TrackRewards("免費", MonthlyPass.free(tier, pass.month))
-                TrackAction(reached, tier in pass.freeClaimed, owned = true, tag = "pass-free-$tier") { vm.claimPassTier(tier, false) }
-            }
-            Spacer(Modifier.width(Spacing.sm))
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f))
-                    .padding(Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                TrackRewards("豪華", MonthlyPass.premium(tier, pass.month))
-                TrackAction(reached, tier in pass.premiumClaimed, owned = pass.premium, tag = "pass-plus-$tier", payments = vm.payments) { vm.claimPassTier(tier, true) }
+                TrackRewards("獎勵", MonthlyPass.free(tier, pass.month))
+                TrackAction(reached, tier in pass.freeClaimed, tag = "pass-free-$tier") { vm.claimPassTier(tier) }
             }
         }
     }
@@ -190,14 +154,9 @@ private fun ColumnScope.TrackRewards(label: String, gift: PassGift) {
 }
 
 @Composable
-private fun TrackAction(reached: Boolean, claimed: Boolean, owned: Boolean, tag: String, payments: Boolean = true, onClaim: () -> Unit) {
+private fun TrackAction(reached: Boolean, claimed: Boolean, tag: String, onClaim: () -> Unit) {
     when {
         claimed -> Text("已領取", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        !owned -> Row(verticalAlignment = Alignment.CenterVertically) {
-            GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.sm, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(Spacing.xs))
-            Text(if (payments) "開通豪華版" else "豪華版", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         reached -> TextButton(onClick = onClaim, modifier = Modifier.heightIn(min = TouchTarget).testTag(tag)) { Text("領取") }
         else -> Unit
     }

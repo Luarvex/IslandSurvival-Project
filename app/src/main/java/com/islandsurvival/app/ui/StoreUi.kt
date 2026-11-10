@@ -38,11 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.islandsurvival.app.domain.AdReward
 import com.islandsurvival.app.domain.BuildingCategory
 import com.islandsurvival.app.domain.BuildingType
-import com.islandsurvival.app.domain.DiamondPack
-import com.islandsurvival.app.domain.DiamondShop
 import com.islandsurvival.app.domain.ItemKind
 import com.islandsurvival.app.domain.ItemRules
 import com.islandsurvival.app.domain.MineRules
@@ -53,7 +50,6 @@ import com.islandsurvival.app.domain.Progression
 import com.islandsurvival.app.domain.ShopItem
 import com.islandsurvival.app.domain.StreakRules
 import com.islandsurvival.app.domain.SleepRules
-import com.islandsurvival.app.domain.Subscription
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -126,23 +122,6 @@ private fun ShopRow(
                 }
             }
         }
-    }
-}
-
-// ---- Dialogs shown above everything --------------------------------------------------------
-
-@Composable
-fun StoreDialogs(vm: GameViewModel) {
-    if (vm.showAd) {
-        AlertDialog(
-            onDismissRequest = vm::cancelAd,
-            title = { Text("廣告") },
-            text = { Text("（測試版：代替廣告影片）\n金幣 +${AdReward.COINS}、開拓旗 +${AdReward.FLAGS}，每天一次。") },
-            confirmButton = {
-                TextButton(onClick = { vm.finishAd() }, modifier = Modifier.testTag("finish-ad")) { Text("看完了，領取獎勵") }
-            },
-            dismissButton = { TextButton(onClick = vm::cancelAd) { Text("關閉") } },
-        )
     }
 }
 
@@ -290,39 +269,6 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
         }
     }
 }
-
-@Composable
-fun AdCard(vm: GameViewModel) {
-    if (!vm.ads) return
-    val member = vm.subscribed()
-    AppCard {
-        SectionTitle("看廣告領獎勵")
-        HelpText(
-            if (member) "會員免看廣告，獎勵加倍"
-            else "每天一次",
-        )
-        FilledTonalButton(
-            onClick = vm::watchAd,
-            enabled = !vm.adClaimed,
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("watch-ad"),
-        ) { Text(if (vm.adClaimed) "今天已領取" else if (member) "直接領取" else "看廣告") }
-    }
-}
-
-@Composable
-fun MemberDailyCard(vm: GameViewModel) {
-    if (!vm.subscribed()) return
-    AppCard {
-        SectionTitle("會員禮包") { BadgeIcon(Badge.CROWN, contentDescription = null, size = IconSize.md) }
-        HelpText("每天一份")
-        Button(
-            onClick = vm::claimMemberDaily,
-            enabled = !vm.memberDailyClaimed,
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
-        ) { Text(if (vm.memberDailyClaimed) "今日已領取" else "領取") }
-    }
-}
-
 
 @Composable
 fun SleepRewardCard(vm: GameViewModel) {

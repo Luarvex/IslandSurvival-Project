@@ -20,7 +20,7 @@ data class HungerState(
 data class HungerTick(val state: HungerState, val hpLoss: Int)
 
 object HungerRules {
-    /** Hunger points gained per hour without focus at Lv1 (half that for subscribers). */
+    /** Hunger points gained per hour without focus at Lv1 . */
     const val PER_HOUR = 5
     /** Hunger removed per focused minute at Lv1. */
     const val FEED_PER_MINUTE = 2
@@ -44,20 +44,20 @@ object HungerRules {
 
     /**
      * Brings hunger up to [nowMs]. Never moves time backwards (a clock set back just pauses it).
-     * Time before [restUntilMs] (a rest ticket's day) doesn't count; [slow] halves the rate.
+     * Time before [restUntilMs] (a rest ticket's day) doesn't count.
      */
-    fun advance(s: HungerState, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false, capBonus: Int = 0): HungerTick {
+    fun advance(s: HungerState, nowMs: Long, level: Int, restUntilMs: Long = 0, capBonus: Int = 0): HungerTick {
         if (s.updatedAtMs <= 0L) return HungerTick(s.copy(updatedAtMs = nowMs), 0)
         if (restUntilMs > s.updatedAtMs) {
             // Resting: skip that time entirely, starvation included.
             val resumed = s.copy(updatedAtMs = minOf(restUntilMs, nowMs), starveCarryMs = 0)
             if (restUntilMs >= nowMs) return HungerTick(resumed, 0)
-            return advance(resumed, nowMs, level, 0, slow, capBonus)
+            return advance(resumed, nowMs, level, 0, capBonus)
         }
         val elapsed = nowMs - s.updatedAtMs
         if (elapsed <= 0L) return HungerTick(s, 0)
         // The pass bonus raises the cap without speeding up hunger: it is extra time.
-        val msPerPoint = msPerPoint(level).let { if (slow) it * 2 else it }
+        val msPerPoint = msPerPoint(level)
         val cap = max(level) + capBonus
         val hunger = s.hunger.coerceAtMost(cap)
         val msToFull = (cap - hunger) * msPerPoint
@@ -95,12 +95,12 @@ object HungerRules {
      * and when starvation would bring [hp] to 0 ([HungerOutlook.zeroHpAtMs]). Used to schedule the
      * hunger reminders; both are ≥ [nowMs].
      */
-    fun outlook(s: HungerState, hp: Int, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false, capBonus: Int = 0): HungerOutlook {
-        val tick = advance(s, nowMs, level, restUntilMs, slow, capBonus)
+    fun outlook(s: HungerState, hp: Int, nowMs: Long, level: Int, restUntilMs: Long = 0, capBonus: Int = 0): HungerOutlook {
+        val tick = advance(s, nowMs, level, restUntilMs, capBonus)
         val st = tick.state
         val hpNow = (hp - tick.hpLoss).coerceAtLeast(0)
         val cap = max(level) + capBonus
-        val msPerPoint = msPerPoint(level).let { if (slow) it * 2 else it }
+        val msPerPoint = msPerPoint(level)
         val fullAt: Long
         val carry: Long
         if (st.hunger >= cap) {

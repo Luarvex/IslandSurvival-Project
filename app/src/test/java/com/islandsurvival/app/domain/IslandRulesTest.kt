@@ -35,7 +35,7 @@ class IslandRulesTest {
     @Test
     fun `buildings unlock at every level up to 100, with a diamond collection`() {
         val shop = BuildingType.entries.filter { it.purchasable }
-        val coin = shop.filter { !it.premium && !it.subscriberOnly }
+        val coin = shop.filter { !it.premium }
         assertEquals((1..100).toSet(), coin.map { it.unlockLevel }.toSet()) // something new at every level
         assertTrue(coin.size >= 146)
         assertTrue(shop.count { it.premium } >= 55)
@@ -59,9 +59,9 @@ class IslandRulesTest {
     }
 
     @Test
-    fun `members-only buildings need a membership`() {
-        assertEquals(PlaceCheck.MEMBERS_ONLY, IslandRules.checkPlace(BuildingType.MEMBER_TEMPLE, 3, 4, buildings, emptySet(), 999, subscribed = false))
-        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.MEMBER_TEMPLE, 3, 4, buildings, emptySet(), 999, subscribed = true))
+    fun `the glory series is sold to everyone for coins`() {
+        assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.MEMBER_TEMPLE, 3, 4, buildings, emptySet(), 999))
+        assertEquals(PlaceCheck.NOT_ENOUGH_COINS, IslandRules.checkPlace(BuildingType.MEMBER_TEMPLE, 3, 4, buildings, emptySet(), 499))
     }
 
     @Test
@@ -96,7 +96,6 @@ class IslandRulesTest {
         assertEquals(IslandRules.RepairCost(26, 0), IslandRules.repairCost(BuildingType.HUT))
         assertEquals(IslandRules.RepairCost(50, 10), IslandRules.repairCost(BuildingType.HEART_OF_ISLAND)) // Lv100
         assertEquals(IslandRules.RepairCost(50, 10), IslandRules.repairCost(BuildingType.UNICORN)) // diamond building
-        assertEquals(IslandRules.RepairCost(25, 5), IslandRules.repairCost(BuildingType.UNICORN, subscribed = true)) // members half
         // 500 coins exactly is not "over 500"
         val at500 = BuildingType.entries.filter { !it.premium && it.cost == 500 }
         at500.forEach { assertEquals(0, IslandRules.repairCost(it).diamonds) }
@@ -118,7 +117,6 @@ class IslandRulesTest {
         assertEquals(IslandRules.RepairCost(20, 0), IslandRules.repairCost(null, level = 50)) // 10 × 1.98
         assertEquals(IslandRules.RepairCost(30, 0), IslandRules.repairCost(null, level = 100)) // 10 × 2.98
         assertEquals(IslandRules.RepairCost(149, 20), IslandRules.repairCost(BuildingType.UNICORN, level = 100))
-        assertEquals(IslandRules.RepairCost(75, 10), IslandRules.repairCost(BuildingType.UNICORN, subscribed = true, level = 100))
         // Never cheaper at a higher level, for anything on the tile.
         for (t in listOf(null, BuildingType.PALM, BuildingType.HUT, BuildingType.UNICORN, BuildingType.HEART_OF_ISLAND)) {
             val costs = (1..100).map { IslandRules.repairCost(t, level = it) }
@@ -224,24 +222,20 @@ class LevelRewardsTest {
     }
 
     @org.junit.Test
-    fun `diamonds every fifth level, max HP and hunger cap every level, a bit more for members`() {
+    fun `diamonds every fifth level, max HP and hunger cap every level`() {
         org.junit.Assert.assertEquals(0, LevelRewards.diamonds(4))
         org.junit.Assert.assertEquals(3, LevelRewards.diamonds(5))
         org.junit.Assert.assertEquals(8, LevelRewards.diamonds(50))
         org.junit.Assert.assertEquals(13, LevelRewards.diamonds(100))
         for (level in 2..100) {
-            val plain = LevelRewards.gift(level, 7L, member = false)
-            val member = LevelRewards.gift(level, 7L, member = true)
+            val plain = LevelRewards.gift(level, 7L)
             org.junit.Assert.assertTrue(plain.maxHp >= 1 && plain.hungerCap >= 2)
-            org.junit.Assert.assertTrue(member.coins > plain.coins)
-            org.junit.Assert.assertTrue(member.maxHp > plain.maxHp && member.hungerCap > plain.hungerCap)
-            org.junit.Assert.assertTrue(member.diamonds >= plain.diamonds && member.flags >= plain.flags)
-            org.junit.Assert.assertTrue(member.items.size >= plain.items.size)
+            org.junit.Assert.assertTrue(plain.items.isNotEmpty())
             org.junit.Assert.assertEquals(level % 5 == 0, plain.diamonds > 0)
         }
         // Later levels give more.
-        org.junit.Assert.assertTrue(LevelRewards.gift(60, 7L, false).coins > LevelRewards.gift(10, 7L, false).coins)
-        org.junit.Assert.assertTrue(LevelRewards.gift(60, 7L, false).maxHp > LevelRewards.gift(10, 7L, false).maxHp)
+        org.junit.Assert.assertTrue(LevelRewards.gift(60, 7L).coins > LevelRewards.gift(10, 7L).coins)
+        org.junit.Assert.assertTrue(LevelRewards.gift(60, 7L).maxHp > LevelRewards.gift(10, 7L).maxHp)
     }
 }
 

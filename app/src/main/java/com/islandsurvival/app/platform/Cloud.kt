@@ -260,9 +260,8 @@ class CloudClient(private val store: CloudStore) {
     suspend fun visitIsland(friend: String): com.islandsurvival.app.domain.VisitedIsland =
         parseVisit(rpc("visit_island", JSONObject().put("p_friend", friend), auth = true))
 
-    /** Coins ([item] null) or [amount] of an item. */
-    /** Sends [g] to [to]. Paid gifts carry the purchase [token] (each one can be sent once). */
-    suspend fun sendGift(to: String, g: com.islandsurvival.app.domain.FriendGift, token: String? = null) {
+    /** Sends [g] to [to]. */
+    suspend fun sendGift(to: String, g: com.islandsurvival.app.domain.FriendGift) {
         val items = if (g.items.isEmpty()) JSONObject.NULL else JSONArray().apply {
             g.items.forEach { (item, n) -> put(JSONObject().put("item", item.name).put("n", n)) }
         }
@@ -270,7 +269,8 @@ class CloudClient(private val store: CloudStore) {
             .put("p_kind", g.kind.wire)
             .put("p_amount", g.amount.coerceAtLeast(1))
             .put("p_items", items)
-            .put("p_token", token ?: JSONObject.NULL)
+            // The server's send_gift also takes a purchase token; gifts here are never bought.
+            .put("p_token", JSONObject.NULL)
         rpc("send_gift", body, auth = true)
     }
 
@@ -280,19 +280,6 @@ class CloudClient(private val store: CloudStore) {
     /** Gifts waiting for the player; the server marks them claimed in the same call. */
     suspend fun claimGifts(): List<com.islandsurvival.app.domain.FriendGift> =
         parseGifts(rpc("claim_gifts", JSONObject(), auth = true))
-
-    /**
-     * Asks the server (the verify-purchase Edge Function) to check a Google Play purchase with
-     * Google and record it. True when it is a real, paid purchase of [productId] for this account.
-     */
-    suspend fun verifyPurchase(productId: String, token: String): Boolean {
-        val body = JSONObject().put("productId", productId).put("purchaseToken", token)
-        val reply = call("POST", "/functions/v1/verify-purchase", body.toString(), auth = true)
-        return runCatching { JSONObject(reply).optBoolean("ok") }.getOrDefault(false)
-    }
-
-    /** The first-purchase discount the server gives this account (schema.sql): 75, 80 or 100. */
-    suspend fun discountPercent(): Int = rpc("purchase_discount_percent", JSONObject(), auth = true).trim().toIntOrNull() ?: 100
 
     /** Uses a 禮包碼 (gift_codes.sql); its reward, or a CloudException("code_not_found") etc. */
     suspend fun redeemGiftCode(code: String): com.islandsurvival.app.domain.CodeReward {

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -200,13 +201,13 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("open-stats")
         tapUntil("today-tab-QUESTS", "quests-card")
         shot("5e_today_quests")
-        // The monthly pass: free track open, 豪華版 offered, this week's goals listed.
+        // The monthly pass: one track of rewards, this week's goals listed.
         tapUntil("today-tab-PASS", "pass-header")
-        waitTag("pass-buy-premium")
+        rule.onAllNodesWithTag("pass-buy-premium").assertCountEquals(0)
         rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("pass-weekly"))
         shot("5f_today_pass")
         rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("pass-tier-10"))
-        waitText("開通豪華版")
+        waitTag("pass-tier-10")
         tapUntil("today-tab-OVERVIEW", "goal-card")
 
         tab("bag")
@@ -303,10 +304,6 @@ class AppFlowTest : FlowTestBase("") {
         tab("today")
         waitText("今日目標")
         shot("9c_today_amber") // the original amber look
-        tab("shop")
-        rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("bundle-bundle_starter") // bundles sit in the grid like the packs
-        shot("9d_bundles_amber")
     }
 
     @Test
@@ -326,68 +323,23 @@ class AppFlowTest : FlowTestBase("") {
     }
 
     @Test
-    fun d_shopSimulatedPaymentGrantsDiamondsAndMembership() {
+    fun d_shopSellsBuildingsAndItemsOnly() {
         waitTag("island-map")
-        waitTag("pill-diamonds")
-        rule.onNodeWithTag("pill-diamonds").performClick()
-        waitTag("shop-diamonds")
-        waitTag("bundle-bundle_starter")
-        shot("10_shop_diamonds")
-        rule.onNodeWithTag("shop-diamonds").performScrollToNode(hasTestTag("buy-diamonds_80"))
-        rule.onNodeWithTag("buy-diamonds_80").performClick()
-        waitTag("checkout")
-        shot("11_checkout")
-        rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
-        waitText("付款處理中")
-        rule.mainClock.autoAdvance = false
-        rule.mainClock.advanceTimeBy(500) // second step of the payment sequence
-        shot("11a_checkout_processing")
-        rule.mainClock.autoAdvance = true
-        waitTag("checkout-success")
-        shot("11b_checkout_success")
-        val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
-        org.junit.Assert.assertEquals(80, kotlinx.coroutines.runBlocking { dao.player()!!.diamonds })
-        rule.onNodeWithTag("checkout-done").performSemanticsAction(SemanticsActions.OnClick)
+        // No paid products in the competition build: the shop has only 建築 and 道具.
+        tab("shop")
         waitTag("shop-sections")
-
-        rule.onNodeWithTag("shop-tab-MEMBERSHIP").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("buy-membership")
-        rule.onNodeWithTag("buy-membership").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("confirm-purchase")
-        rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("checkout-success")
-        waitText("島主月卡 30 天")
-        org.junit.Assert.assertTrue(kotlinx.coroutines.runBlocking { dao.player()!!.subscriptionUntilMs } > System.currentTimeMillis())
-        rule.onNodeWithTag("checkout-done").performSemanticsAction(SemanticsActions.OnClick)
-
-        kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 100)) } // new islands start at 0 coins
+        rule.onAllNodesWithTag("shop-tab-DIAMONDS").assertCountEquals(0)
+        rule.onAllNodesWithTag("shop-tab-MEMBERSHIP").assertCountEquals(0)
+        val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 130)) } // new islands start at 0 coins
         rule.onNodeWithTag("shop-tab-ITEMS").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-POTION_SMALL")
         shot("12a_shop_items")
         rule.onNodeWithTag("buy-POTION_SMALL").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("item-qty-value")
-        rule.onNodeWithTag("item-qty-plus").performClick() // 100 coins at the member price: up to 2
+        rule.onNodeWithTag("item-qty-plus").performClick() // 130 coins at 60 each: up to 2
         rule.onNodeWithTag("confirm-buy").performClick()
         waitText("買好了：小傷藥 ×2")
-
-        // Bundles: the starter pack grants its contents and then shows as bought.
-        rule.onNodeWithTag("shop-tab-DIAMONDS").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("buy-bundle_starter")
-        rule.onNodeWithTag("buy-bundle_starter").performSemanticsAction(SemanticsActions.OnClick)
-        // First the contents, each with what it does; 確認付款 goes on to the checkout.
-        waitTag("bundle-detail")
-        waitText("禮包內容")
-        waitText("開拓一塊相鄰的土地")
-        shot("12a_bundle_detail")
-        rule.onNodeWithTag("confirm-bundle").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("confirm-purchase")
-        shot("12_checkout_bundle")
-        rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("checkout-success")
-        waitText("開拓旗 ×3")
-        rule.onNodeWithTag("checkout-done").performSemanticsAction(SemanticsActions.OnClick)
-        waitTag("buy-bundle_starter")
-        waitText("已購買")
     }
 
     @Test
@@ -711,7 +663,7 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.onNodeWithText("回到我的島").performClick()
         waitTag("island-map")
 
-        // The gift page: free gifts (one a day) and paid ones (any number) for a friend.
+        // The gift page: one gift a day for a friend, nothing paid.
         rule.runOnUiThread { vm.openGiftForTest(friend) }
         waitTag("gift")
         waitText("送禮給 鮑伯")
@@ -720,12 +672,7 @@ class FriendsFlowTest : FlowTestBase("") {
         waitText("從背包隨機抽 5 樣道具")
         rule.onNodeWithTag("gift-kind-coins").performClick()
         shot("16b_gift")
-        rule.onNodeWithTag("gift-list").performScrollToNode(hasTestTag("gift-buy-membership"))
-        rule.onNodeWithTag("gift-buy-membership").performClick()
-        waitTag("checkout")
-        waitText("送給 鮑伯：島主月卡")
-        rule.runOnUiThread { vm.back() }
-        waitTag("gift")
+        rule.onAllNodesWithTag("gift-buy-membership").assertCountEquals(0)
         rule.runOnUiThread { vm.back() }
         waitTag("island-map")
 

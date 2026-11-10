@@ -35,13 +35,11 @@ data class VisitedIsland(
     val canBuild: Boolean,
 )
 
-/** What a friend can be sent. Free kinds: one a day in all; paid kinds: any number. */
-enum class GiftKind(val wire: String, val label: String, val paid: Boolean) {
-    COINS("coins", "金幣", false),
-    DIAMONDS("diamonds", "鑽石", false),
-    PACK("pack", "隨機禮包", false),
-    MEMBERSHIP("membership", "島主月卡", true),
-    PASS("pass", "豪華通行證", true),
+/** What a friend can be sent: one gift a day in all. */
+enum class GiftKind(val wire: String, val label: String) {
+    COINS("coins", "金幣"),
+    DIAMONDS("diamonds", "鑽石"),
+    PACK("pack", "隨機禮包"),
     ;
 
     companion object {
@@ -65,8 +63,6 @@ data class FriendGift(
         GiftKind.COINS -> listOf("金幣 ×$amount")
         GiftKind.DIAMONDS -> listOf("鑽石 ×$amount")
         GiftKind.PACK -> items.map { (item, n) -> "${item.label} ×$n" }
-        GiftKind.MEMBERSHIP -> listOf("島主月卡 30 天")
-        GiftKind.PASS -> listOf("豪華通行證")
     }
 }
 
@@ -79,7 +75,7 @@ object GiftRules {
     const val MAX_DIAMONDS = 100
     /** A random pack holds this many things from the sender's bag. */
     const val PACK_SIZE = 5
-    /** Free gifts (coins, diamonds, a pack) a day, to all friends together. Paid ones don't count. */
+    /** Free gifts (coins, diamonds, a pack) a day, to all friends together. */
     const val FREE_PER_DAY = 1
     /** Free gifts only from accounts this many days old with an island of [FREE_MIN_LEVEL]+ (the server checks). */
     const val FREE_MIN_DAYS = 3
@@ -126,7 +122,6 @@ object FriendErrors {
         code.contains("no_cloud_save") -> "對方還沒有把島嶼備份到雲端"
         code.contains("gift_limit") -> "今天的免費禮物送過了，明天再來"
         code.contains("gift_sent") -> "這份禮物已經送出了"
-        code.contains("purchase_unverified") -> "付款還沒確認完成，稍後會自動再送"
         code.contains("gift_too_new") -> "註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、島嶼 Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送免費禮物"
         code.contains("gift_blocked") -> "這個帳號暫時不能送免費禮物"
         code.contains("bad_amount") -> "數量超過上限"

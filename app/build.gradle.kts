@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -19,14 +17,8 @@ android {
         versionName = "0.59.0"
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
-        // Test builds: the simulated payment page, the simulated ad and the test tools.
-        // The Play build (store) turns all three off until real billing is in.
-        buildConfigField("boolean", "PAYMENTS", "true")
-        buildConfigField("boolean", "ADS", "true")
+        // The test tools (hidden until the version line is tapped seven times).
         buildConfigField("boolean", "DEV_TOOLS", "true")
-        // Real Google Play Billing (store build only, and only with playBilling=true in
-        // gradle.properties once the products exist in Play Console; docs/play/billing.md).
-        buildConfigField("boolean", "PLAY_BILLING", "false")
         buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")
 
         // Supabase project and Google sign-in client (gradle.properties; empty = cloud off).
@@ -34,34 +26,13 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"${prop("supabaseUrl")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${prop("supabaseAnonKey")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${prop("googleWebClientId")}\"")
-        // The public privacy-policy page Google Play asks for (gradle.properties privacyPolicyUrl).
+        // A public privacy-policy page (gradle.properties privacyPolicyUrl); shown in 設定 → 關於 when set.
         buildConfigField("String", "PRIVACY_URL", "\"${prop("privacyPolicyUrl")}\"")
     }
 
     // Test builds (debug and release) share one key committed to the repo, so every new test
-    // APK installs over the previous one and keeps the player's island. NOT for Play Store use.
-    // Play upload key: never in the repo. Read from keystore.properties (git-ignored, at the
-    // project root) or, on CI, from UPLOAD_* environment variables. Without it the store build
-    // is unsigned. See docs/play/README.md.
-    val upload = Properties().apply {
-        val f = rootProject.file("keystore.properties")
-        if (f.exists()) f.inputStream().use { load(it) }
-        System.getenv("UPLOAD_STORE_FILE")?.let { setProperty("storeFile", it) }
-        System.getenv("UPLOAD_STORE_PASSWORD")?.let { setProperty("storePassword", it) }
-        System.getenv("UPLOAD_KEY_ALIAS")?.let { setProperty("keyAlias", it) }
-        System.getenv("UPLOAD_KEY_PASSWORD")?.let { setProperty("keyPassword", it) }
-    }
-    val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { !upload.getProperty(it).isNullOrBlank() }
-
+    // APK installs over the previous one and keeps the player's island.
     signingConfigs {
-        if (hasUploadKey) {
-            create("upload") {
-                storeFile = rootProject.file(upload.getProperty("storeFile"))
-                storePassword = upload.getProperty("storePassword")
-                keyAlias = upload.getProperty("keyAlias")
-                keyPassword = upload.getProperty("keyPassword")
-            }
-        }
         create("test") {
             storeFile = file("signing/test.keystore")
             storePassword = "islandrebirth-test"
@@ -77,21 +48,6 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("test")
-        }
-        // The Google Play build (./gradlew bundleStore → AAB): no in-app updater (and
-        // src/store/AndroidManifest.xml drops the install permission), no simulated payments,
-        // ads or test tools. Signed with the upload key when one is configured.
-        create("store") {
-            initWith(getByName("release"))
-            signingConfig = if (hasUploadKey) signingConfigs.getByName("upload") else null
-            matchingFallbacks += "release"
-            buildConfigField("boolean", "IN_APP_UPDATE", "false")
-            // Paying needs real Play Billing; until it is switched on the store build sells nothing.
-            val playBilling = (project.findProperty("playBilling") as String?)?.trim() == "true"
-            buildConfigField("boolean", "PAYMENTS", playBilling.toString())
-            buildConfigField("boolean", "PLAY_BILLING", playBilling.toString())
-            buildConfigField("boolean", "ADS", "false")
-            buildConfigField("boolean", "DEV_TOOLS", "false")
         }
     }
     compileOptions {
@@ -163,9 +119,6 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-
-    // Google Play Billing (used only when PLAY_BILLING is on; see platform/PlayBilling.kt).
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
     // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
     implementation("androidx.credentials:credentials:1.3.0")

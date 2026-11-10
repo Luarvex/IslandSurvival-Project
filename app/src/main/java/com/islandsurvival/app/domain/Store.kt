@@ -111,20 +111,19 @@ enum class ItemCheck(val message: String) {
 }
 
 object ItemRules {
-    fun price(item: ShopItem, subscribed: Boolean): Int =
-        if (subscribed) item.coinCost * (100 - Subscription.ITEM_DISCOUNT_PERCENT) / 100 else item.coinCost
+    fun price(item: ShopItem): Int = item.coinCost
 
-    fun checkBuy(item: ShopItem, level: Int, coins: Int, restTickets: Int, subscribed: Boolean, quantity: Int = 1): ItemCheck = when {
+    fun checkBuy(item: ShopItem, level: Int, coins: Int, restTickets: Int, quantity: Int = 1): ItemCheck = when {
         quantity < 1 -> ItemCheck.NOT_USABLE
         level < item.unlockLevel -> ItemCheck.LOCKED
-        coins < price(item, subscribed) * quantity -> ItemCheck.NOT_ENOUGH_COINS
+        coins < price(item) * quantity -> ItemCheck.NOT_ENOUGH_COINS
         item.kind == ItemKind.REST && restTickets + quantity > StreakRules.MAX_TICKETS -> ItemCheck.TICKETS_FULL
         else -> ItemCheck.OK
     }
 
     /** The most of [item] one purchase can buy now (0 when none). */
-    fun maxQuantity(item: ShopItem, coins: Int, restTickets: Int, subscribed: Boolean): Int {
-        val byCoins = coins / price(item, subscribed).coerceAtLeast(1)
+    fun maxQuantity(item: ShopItem, coins: Int, restTickets: Int): Int {
+        val byCoins = coins / price(item).coerceAtLeast(1)
         val cap = if (item.kind == ItemKind.REST) StreakRules.MAX_TICKETS - restTickets else MAX_PER_PURCHASE
         return minOf(byCoins, cap, MAX_PER_PURCHASE).coerceAtLeast(0)
     }
@@ -146,7 +145,7 @@ object ItemRules {
 /**
  * Every Monday the mine opens. Focused minutes that day dig it: one layer per 15 minutes, up
  * to 8 layers (120 minutes). Each layer pays coins and diamonds; at most 20 diamonds per
- * Monday (40 for subscribers, who also get double coins). Levelling up gives no diamonds.
+ * Monday. Levelling up gives no diamonds.
  */
 object MineRules {
     const val LAYER_MINUTES = 15
@@ -168,13 +167,12 @@ object MineRules {
     data class Dig(val minutesToday: Int, val newLayers: Int, val diamonds: Int, val coins: Int)
 
     /** Digging with [minutes] more on a Monday when [before] minutes were already dug. */
-    fun dig(before: Int, minutes: Int, subscribed: Boolean): Dig {
+    fun dig(before: Int, minutes: Int): Dig {
         val after = (before + minutes).coerceAtMost(MAX_LAYERS * LAYER_MINUTES)
         val from = layers(before)
         val to = layers(after)
-        val mult = if (subscribed) 2 else 1
-        val diamonds = (from until to).sumOf { DIAMONDS_BY_LAYER[it] } * mult
-        return Dig(after, to - from, diamonds, (to - from) * COINS_PER_LAYER * mult)
+        val diamonds = (from until to).sumOf { DIAMONDS_BY_LAYER[it] }
+        return Dig(after, to - from, diamonds, (to - from) * COINS_PER_LAYER)
     }
 }
 
@@ -198,56 +196,4 @@ object NewbieRewards {
     const val COINS = 100
     val ITEMS = listOf(ShopItem.POTION_SMALL to 1, ShopItem.FERTILIZER_SMALL to 1)
     const val LEDGER_KEY = "newbie:reward"
-}
-
-// ---- Daily ad reward ---------------------------------------------------------------------
-
-object AdReward {
-    const val COINS = 50
-    const val FLAGS = 1
-    fun key(day: LocalDate) = "ad:$day"
-}
-
-// ---- Subscription ------------------------------------------------------------------------
-
-/** Monthly membership (月卡). The test build grants it after a confirmation dialog, no payment. */
-object Subscription {
-    /** 0.39.0: NT$250 → 300, now including 豪華通行證. */
-    const val PRICE_TWD = 300
-    const val PERIOD_MS = 30L * 24 * 3_600_000
-
-    // On every purchase / renewal
-    const val WELCOME_REST_TICKETS = 2
-    const val WELCOME_FLAGS = 5
-    val WELCOME_ITEMS = listOf(ShopItem.POTION_LARGE to 1, ShopItem.FIRE_CHARM to 1)
-
-    // Daily gift while active
-    const val DAILY_FLAGS = 1
-    val DAILY_ITEMS = listOf(ShopItem.POTION_SMALL to 1, ShopItem.FERTILIZER_SMALL to 1, ShopItem.RICEBALL to 1)
-
-    const val FOCUS_BONUS_PERCENT = 20
-    const val ITEM_DISCOUNT_PERCENT = 20
-    const val EXTRA_DAILY_HP = 10
-
-    val PERKS = listOf(
-        "開通／續訂立即送多種實用道具",
-        "包含每個月的豪華通行證",
-        "每天可以領會員禮包",
-        "專注得到的 XP 與金幣提升",
-        "飢餓上升變慢",
-        "星期一礦坑挖得更多",
-        "鑽石、金幣儲值 8 折",
-        "商店道具享折扣",
-        "修復燒焦土地享折扣",
-        "每天第一次完成專注，額外回復 HP",
-        "廣告獎勵免看廣告，而且更多",
-        "會員限定建築",
-        "島嶼畫面顯示會員徽章",
-    )
-
-    fun active(untilMs: Long, nowMs: Long): Boolean = untilMs > nowMs
-
-    fun extend(untilMs: Long, nowMs: Long): Long = maxOf(untilMs, nowMs) + PERIOD_MS
-
-    fun dailyKey(day: LocalDate) = "member-daily:$day"
 }

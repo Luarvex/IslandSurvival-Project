@@ -204,10 +204,6 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                                 BadgeIcon(Badge.STAR, contentDescription = null, size = IconSize.sm)
                                 Spacer(Modifier.width(Spacing.xs))
                                 Text("Lv $level", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                                if (vm.subscribed()) {
-                                    Spacer(Modifier.width(Spacing.xs))
-                                    BadgeIcon(Badge.CROWN, contentDescription = "會員", size = IconSize.sm)
-                                }
                             }
                             LinearMeter(Progression.progress(p.xp), IslandColors.Sand, height = 6.dp)
                         }
@@ -254,8 +250,8 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             ) {
                 StatPill(Badge.COIN, vm.amount(p.coins), "金幣", container = game.mapScrim, content = Color.White)
                 StatPill(
-                    Badge.DIAMOND, vm.amount(p.diamonds), "鑽石，點一下開啟鑽石商店",
-                    modifier = Modifier.clickable(onClick = vm::openDiamondShop).testTag("pill-diamonds"),
+                    Badge.DIAMOND, vm.amount(p.diamonds), "鑽石",
+                    modifier = Modifier.testTag("pill-diamonds"),
                     container = game.mapScrim, content = Color.White,
                 )
                 StatPill(Badge.FLAG, vm.amount(p.flags), "開拓旗", container = game.mapScrim, content = Color.White)

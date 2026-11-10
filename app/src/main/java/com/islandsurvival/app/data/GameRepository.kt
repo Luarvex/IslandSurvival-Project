@@ -2,8 +2,6 @@ package com.islandsurvival.app.data
 
 import androidx.room.withTransaction
 import com.islandsurvival.app.domain.BuildingType
-import com.islandsurvival.app.domain.Bundle
-import com.islandsurvival.app.domain.BundleShop
 import com.islandsurvival.app.domain.ClaimCheck
 import com.islandsurvival.app.domain.Terrain
 import com.islandsurvival.app.domain.Territory
@@ -37,7 +35,6 @@ import com.islandsurvival.app.domain.BuffType
 import com.islandsurvival.app.domain.Buffs
 import com.islandsurvival.app.domain.EconomyRules
 import com.islandsurvival.app.domain.StreakRules
-import com.islandsurvival.app.domain.Subscription
 import com.islandsurvival.app.domain.MonthlyPass
 import com.islandsurvival.app.domain.PassGift
 import com.islandsurvival.app.domain.WeekDigest
@@ -45,7 +42,6 @@ import com.islandsurvival.app.domain.WeekSession
 import com.islandsurvival.app.domain.WeeklyGoal
 import com.islandsurvival.app.domain.WeeklyGoals
 import java.time.YearMonth
-import com.islandsurvival.app.domain.AdReward
 import com.islandsurvival.app.domain.NewbieRewards
 import com.islandsurvival.app.domain.NewbieTask
 import com.islandsurvival.app.domain.NewbieProgress
@@ -220,10 +216,6 @@ class GameRepository(private val db: GameDatabase) {
         settled
     }
 
-    /** Real-money purchases made so far (each grants under one `purchase:<token>` key). */
-    suspend fun paidPurchases(): Int =
-        dao.ledgerKeysWithPrefix("purchase:").count { ':' !in it.removePrefix("purchase:") }
-
     /** Level-ups from settlements not yet celebrated on screen. */
     @Volatile private var pendingLevelUps: List<LevelUpGift> = emptyList()
 
@@ -234,10 +226,8 @@ class GameRepository(private val db: GameDatabase) {
     private suspend fun grantLevelUps(fromXp: Int, toXp: Int, createdAtMs: Long, nowMs: Long): List<String> {
         val notes = mutableListOf<String>()
         val gifts = mutableListOf<LevelUpGift>()
-        // 島主月卡 members get a little more of everything.
-        val member = dao.player()?.toDomain()?.subscribed(nowMs) == true
         for (level in LevelRewards.reached(fromXp, toXp)) {
-            val g = LevelRewards.gift(level, createdAtMs, member)
+            val g = LevelRewards.gift(level, createdAtMs)
             if (addCoins(g.coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
                 addFlags(g.flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
                 g.items.forEach { (item, n) -> addItem(item, n) }
@@ -384,60 +374,11 @@ class GameRepository(private val db: GameDatabase) {
         dao.updatePlayer(p.copy(diamonds = p.diamonds - amount).toEntity())
     }
 
-    /** Adds purchased coins once per purchase token. */
-    suspend fun grantCoins(amount: Int, purchaseToken: String, nowMs: Long): Boolean =
-        db.withTransaction { addCoins(amount, "PURCHASE", "purchase:$purchaseToken", nowMs) }
-
     /** The sleep-mode reward for the night ending on [night], once. */
     suspend fun claimSleepReward(night: LocalDate, coins: Int, nowMs: Long): Boolean =
         db.withTransaction { addCoins(coins, "SLEEP", "sleep:$night", nowMs) }
 
     suspend fun sleepClaimed(night: LocalDate): Boolean = dao.countLedgerKey("sleep:$night") > 0
-
-    /** Adds purchased diamonds once per purchase token (for the future payment integration). */
-    suspend fun grantDiamonds(amount: Int, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
-        val id = dao.insertLedger(
-            LedgerEntity(currency = "DIAMONDS", delta = amount, reason = "PURCHASE", sessionId = null,
-                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
-        )
-        if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
-        dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
-        true
-    }
-
-    /** How many times this island has bought [bundle]. */
-    suspend fun bundlesBought(bundle: Bundle): Int = dao.countLedgerReason(bundle.ledgerReason)
-
-    /**
-     * Grants everything in [bundle] once per purchase token, and only while under its limit.
-     * Returns false (and grants nothing) for a repeated token or a sold-out bundle.
-     */
-    suspend fun grantBundle(bundle: Bundle, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
-        if (!BundleShop.canBuy(bundle, dao.countLedgerReason(bundle.ledgerReason))) return@withTransaction false
-        val id = dao.insertLedger(
-            LedgerEntity(currency = "BUNDLE", delta = 1, reason = bundle.ledgerReason, sessionId = null,
-                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
-        )
-        if (id == -1L) return@withTransaction false
-        if (bundle.coins > 0) addCoins(bundle.coins, "PURCHASE", "purchase:$purchaseToken:coins", nowMs)
-        if (bundle.diamonds > 0) {
-            dao.insertLedger(
-                LedgerEntity(currency = "DIAMONDS", delta = bundle.diamonds, reason = "PURCHASE", sessionId = null,
-                    idempotencyKey = "purchase:$purchaseToken:diamonds", createdAtMs = nowMs),
-            )
-        }
-        val p = dao.player()!!.toDomain()
-        dao.updatePlayer(
-            p.copy(
-                diamonds = p.diamonds + bundle.diamonds,
-                flags = p.flags + bundle.flags,
-                streak = StreakRules.addTickets(p.streak, bundle.restTickets),
-            ).toEntity(),
-        )
-        bundle.items.forEach { (item, n) -> giveItem(item, n) }
-        true
-    }
 
     data class HungerResult(val hpLoss: Int, val burned: List<Tile>)
 
@@ -485,8 +426,6 @@ class GameRepository(private val db: GameDatabase) {
                     addItem(item, -n)
                 }
             }
-            // Paid gifts are bought, not taken from the save.
-            GiftKind.MEMBERSHIP, GiftKind.PASS -> Unit
         }
         true
     }
@@ -501,7 +440,6 @@ class GameRepository(private val db: GameDatabase) {
                 dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
             }
             GiftKind.PACK -> g.items.forEach { (item, n) -> addItem(item, n) }
-            GiftKind.MEMBERSHIP, GiftKind.PASS -> Unit
         }
     }
 
@@ -519,17 +457,7 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
-    /** A paid gift was bought: counted like any other purchase (first-purchase discounts). */
-    suspend fun recordGiftPurchase(kind: GiftKind, purchaseToken: String, nowMs: Long): Boolean =
-        dao.insertLedger(
-            LedgerEntity(currency = "GIFT", delta = 0, reason = "GIFT_PAID_${kind.name}", sessionId = null,
-                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
-        ) != -1L
-
-    /**
-     * A friend's gift, paid once per gift (its server id is the ledger key). A gifted pass opens
-     * 豪華版 for this month, or the first month after it that doesn't have it yet.
-     */
+    /** A friend's gift, paid once per gift (its server id is the ledger key). */
     suspend fun receiveGift(g: FriendGift, nowMs: Long): Boolean = db.withTransaction {
         val key = "gift:${g.id}"
         when (g.kind) {
@@ -547,22 +475,7 @@ class GameRepository(private val db: GameDatabase) {
                 g.items.forEach { (item, n) -> giveItem(item, n) }
                 true
             }
-            // "purchase:gift:<id>": not counted as the player's own purchase.
-            GiftKind.MEMBERSHIP -> subscribe(key, nowMs)
-            GiftKind.PASS -> giftedPassMonth(nowMs).let { month ->
-                dao.insertLedger(
-                    LedgerEntity(currency = "PASS_PREMIUM", delta = 1, reason = "PASS_PREMIUM_$month", sessionId = null,
-                        idempotencyKey = key, createdAtMs = nowMs),
-                ) != -1L
-            }
         }
-    }
-
-    /** The month a gifted pass goes to: this one, or the next without 豪華版. */
-    suspend fun giftedPassMonth(nowMs: Long): YearMonth {
-        var month = MonthlyPass.season(java.time.Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate())
-        repeat(24) { if (passPremium(month)) month = month.plusMonths(1) else return month }
-        return month
     }
 
     /** What happened to a friend's building: placed on its tile, or put in the bag. */
@@ -589,7 +502,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction HungerResult(0, emptyList())
-        val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
+        val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.hungerCapBonus)
         if (tick.state == p.hunger) return@withTransaction HungerResult(0, emptyList())
         var newHp = (p.hp - tick.hpLoss).coerceAtLeast(0)
         if (newHp == 0 && p.hp > 0 && itemCount(ShopItem.FIRE_CHARM) > 0) {
@@ -618,7 +531,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun place(type: BuildingType, x: Int, y: Int, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): BuildResult = db.withTransaction {
         val (p, b, d) = islandState()
         val check = IslandRules.checkPlace(
-            type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand(), p.diamonds, p.subscribed(nowMs),
+            type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand(), p.diamonds,
             Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
         )
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
@@ -665,13 +578,13 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
         val p = dao.player()!!.toDomain()
         val on = dao.buildings().mapNotNull { it.toDomain() }.filter { it.covers(x, y) }.map { it.type }
-        return IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs), Progression.levelFor(p.xp))
+        return IslandRules.repairCost(IslandRules.mostValuable(on), Progression.levelFor(p.xp))
     }
 
     suspend fun repair(x: Int, y: Int, nowMs: Long): PlaceCheck = db.withTransaction {
         val (p, b, d) = islandState()
         val on = b.filter { it.covers(x, y) }.map { it.type }
-        val cost = IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs), Progression.levelFor(p.xp))
+        val cost = IslandRules.repairCost(IslandRules.mostValuable(on), Progression.levelFor(p.xp))
         val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
             spend(p, cost.coins, "REPAIR", nowMs)
@@ -891,10 +804,9 @@ class GameRepository(private val db: GameDatabase) {
     /** Buys [quantity] of [item] in one go: all of them or none. */
     suspend fun buyItem(item: ShopItem, nowMs: Long, quantity: Int = 1): ItemCheck = db.withTransaction {
         val p = dao.player()!!.toDomain()
-        val subscribed = p.subscribed(nowMs)
-        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, subscribed, quantity)
+        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, quantity)
         if (check != ItemCheck.OK) return@withTransaction check
-        val total = ItemRules.price(item, subscribed) * quantity
+        val total = ItemRules.price(item) * quantity
         dao.insertLedger(
             LedgerEntity(currency = "COINS", delta = -total, reason = "ITEM_BUY_${item.name}", sessionId = null,
                 idempotencyKey = "item:${UUID.randomUUID()}", createdAtMs = nowMs),
@@ -911,7 +823,7 @@ class GameRepository(private val db: GameDatabase) {
             if (p.restUntilMs > nowMs) return@withTransaction ItemCheck.ALREADY_RESTING
             if (p.streak.restTickets <= 0) return@withTransaction ItemCheck.NONE_OWNED
             // Hunger up to now first, so the pause starts now.
-            val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
+            val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.hungerCapBonus)
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
             dao.updatePlayer(
                 p.copy(
@@ -952,7 +864,7 @@ class GameRepository(private val db: GameDatabase) {
             ItemKind.BUFF -> p.copy(buffs = Buffs.activate(p.buffs, item.buff!!, nowMs))
             ItemKind.FULL -> {
                 // Hunger up to now, then no hunger for the pill's hours.
-                val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
+                val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.hungerCapBonus)
                 p.copy(
                     hunger = tick.state,
                     hp = (p.hp - tick.hpLoss).coerceAtLeast(0),
@@ -994,7 +906,6 @@ class GameRepository(private val db: GameDatabase) {
         val check = when {
             !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
             !IslandRules.inSeason(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(), level) -> PlaceCheck.OUT_OF_SEASON
-            type.subscriberOnly && !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
             level < type.unlockLevel -> PlaceCheck.LOCKED
             p.coins < type.cost * n -> PlaceCheck.NOT_ENOUGH_COINS
             p.diamonds < type.diamondCost * n -> PlaceCheck.NOT_ENOUGH_DIAMONDS
@@ -1013,7 +924,7 @@ class GameRepository(private val db: GameDatabase) {
         dao.updatePlayer(p.copy(xp = Progression.xpForLevel(target), hp = p.hp.coerceAtMost(p.maxHp(target))).toEntity())
     }
 
-    // ---- Newbie quests, ads, membership ---------------------------------------------------
+    // ---- Newbie quests -----------------------------------------------------------------
 
     suspend fun newbieProgress(): NewbieProgress {
         val done = buildSet {
@@ -1046,41 +957,6 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
-    suspend fun adClaimed(today: LocalDate): Boolean = dao.countLedgerKey(AdReward.key(today)) > 0
-
-    /** The daily ad reward (members get it doubled without an ad). Once per day. */
-    suspend fun claimAdReward(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
-        val p = dao.player()!!.toDomain()
-        val mult = if (p.subscribed(nowMs)) 2 else 1
-        val id = dao.insertLedger(
-            LedgerEntity(currency = "COINS", delta = AdReward.COINS * mult, reason = "AD", sessionId = null,
-                idempotencyKey = AdReward.key(today), createdAtMs = nowMs),
-        )
-        if (id == -1L) return@withTransaction false
-        dao.updatePlayer(p.copy(coins = p.coins + AdReward.COINS * mult, flags = p.flags + AdReward.FLAGS * mult).toEntity())
-        true
-    }
-
-    /** Starts or extends the membership by a month and hands out the welcome pack (once per token). */
-    suspend fun subscribe(purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
-        val id = dao.insertLedger(
-            LedgerEntity(currency = "MEMBER", delta = 1, reason = "SUBSCRIBE", sessionId = null,
-                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
-        )
-        if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
-        dao.updatePlayer(
-            p.copy(
-                subscriptionUntilMs = Subscription.extend(p.subscriptionUntilMs, nowMs),
-                flags = p.flags + Subscription.WELCOME_FLAGS,
-                streak = StreakRules.addTickets(p.streak, Subscription.WELCOME_REST_TICKETS),
-            ).toEntity(),
-        )
-        Subscription.WELCOME_ITEMS.forEach { (item, n) -> giveItem(item, n) }
-        markMemberPass(MonthlyPass.season(java.time.Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()), nowMs)
-        true
-    }
-
     // ---- Monthly pass ----------------------------------------------------------------------
 
     private suspend fun addPassPoints(amount: Int, month: YearMonth, source: String, nowMs: Long): Boolean =
@@ -1103,31 +979,8 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /**
-     * Members get 豪華版 for every month they are members in: the mark is written on subscribing
-     * and whenever the pass is opened while the membership is active, and it stays for that month.
-     */
-    suspend fun markMemberPass(month: YearMonth, nowMs: Long) {
-        dao.insertLedger(
-            LedgerEntity(currency = "PASS_PREMIUM", delta = 0, reason = "PASS_MEMBER", sessionId = null,
-                idempotencyKey = "pass-member:$month", createdAtMs = nowMs),
-        )
-    }
-
-    suspend fun passPremium(month: YearMonth): Boolean =
-        dao.countLedgerKey("pass-member:$month") > 0 || dao.countLedgerKey("pass-role:$month") > 0 ||
-            dao.countLedgerReason("PASS_PREMIUM_$month") > 0
-
-    /** Admin and Glory accounts get 豪華版 for every month they open the pass in. */
-    suspend fun markRolePass(month: YearMonth, nowMs: Long) {
-        dao.insertLedger(
-            LedgerEntity(currency = "PASS_PREMIUM", delta = 0, reason = "PASS_ROLE", sessionId = null,
-                idempotencyKey = "pass-role:$month", createdAtMs = nowMs),
-        )
-    }
-
-    /**
      * 0.47.3 filled admins' pass to tier 50 and claimed everything; that was a misunderstanding
-     * (admins get 豪華版, not the rewards). This takes it back once: the filled points and the
+     * (admins never got the rewards for free). This takes it back once: the filled points and the
      * month's claims go, so the pass shows real progress again, and the permanent max HP and
      * hunger cap those claims gave are removed. XP, items and coins stay. Returns true if it ran.
      */
@@ -1141,11 +994,8 @@ class GameRepository(private val db: GameDatabase) {
         var hungerCap = 0
         for (m in months) {
             val month = runCatching { YearMonth.parse(m) }.getOrNull() ?: continue
-            passClaimed(month, false).forEach { t ->
+            passClaimed(month).forEach { t ->
                 MonthlyPass.free(t, month).let { maxHp += it.maxHp; hungerCap += it.hungerCap }
-            }
-            passClaimed(month, true).forEach { t ->
-                MonthlyPass.premium(t, month).let { maxHp += it.maxHp; hungerCap += it.hungerCap }
             }
             dao.deleteLedgerWithPrefix("pass-pt:$m:admin:")
             dao.deleteLedgerWithPrefix("pass-free:$m:")
@@ -1190,31 +1040,21 @@ class GameRepository(private val db: GameDatabase) {
         }
     }
 
-    /** Buys 豪華版 for [month] (one purchase token, once a month). */
-    suspend fun grantPassPremium(month: YearMonth, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
-        if (passPremium(month)) return@withTransaction false
-        dao.insertLedger(
-            LedgerEntity(currency = "PASS_PREMIUM", delta = 1, reason = "PASS_PREMIUM_$month", sessionId = null,
-                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
-        ) != -1L
-    }
+    /** Tiers already claimed this month. */
+    suspend fun passClaimed(month: YearMonth): Set<Int> =
+        dao.ledgerKeysWithPrefix(passClaimPrefix(month)).mapNotNull { it.substringAfterLast(':').toIntOrNull() }.toSet()
 
-    /** Tiers already claimed on each track this month. */
-    suspend fun passClaimed(month: YearMonth, premium: Boolean): Set<Int> =
-        dao.ledgerKeysWithPrefix(passClaimPrefix(month, premium)).mapNotNull { it.substringAfterLast(':').toIntOrNull() }.toSet()
+    private fun passClaimPrefix(month: YearMonth) = "pass-free:$month:"
 
-    private fun passClaimPrefix(month: YearMonth, premium: Boolean) = if (premium) "pass-plus:$month:" else "pass-free:$month:"
-
-    /** Claims one tier on one track. Returns what it gave, or null if it can't be claimed. */
-    suspend fun claimPassTier(month: YearMonth, tier: Int, premium: Boolean, nowMs: Long): PassGift? = db.withTransaction {
+    /** Claims one tier. Returns what it gave, or null if it can't be claimed. */
+    suspend fun claimPassTier(month: YearMonth, tier: Int, nowMs: Long): PassGift? = db.withTransaction {
         if (tier !in 1..MonthlyPass.TIERS || tier > MonthlyPass.tier(passPoints(month))) return@withTransaction null
-        if (premium && !passPremium(month)) return@withTransaction null
         val id = dao.insertLedger(
-            LedgerEntity(currency = "PASS_TIER", delta = 0, reason = if (premium) "PASS_PLUS" else "PASS_FREE", sessionId = null,
-                idempotencyKey = passClaimPrefix(month, premium) + tier, createdAtMs = nowMs),
+            LedgerEntity(currency = "PASS_TIER", delta = 0, reason = "PASS_FREE", sessionId = null,
+                idempotencyKey = passClaimPrefix(month) + tier, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction null
-        val gift = if (premium) MonthlyPass.premium(tier, month) else MonthlyPass.free(tier, month)
+        val gift = MonthlyPass.free(tier, month)
         val p = dao.player()!!.toDomain()
         dao.updatePlayer(
             p.copy(
@@ -1234,18 +1074,11 @@ class GameRepository(private val db: GameDatabase) {
         gift
     }
 
-    /** Claims every open tier on both tracks (豪華版 only when owned). */
+    /** Claims every open tier. */
     suspend fun claimAllPass(month: YearMonth, nowMs: Long): List<PassGift> {
         val reached = MonthlyPass.tier(passPoints(month))
-        val premium = passPremium(month)
-        val free = passClaimed(month, false)
-        val plus = passClaimed(month, true)
-        return (1..reached).flatMap { t ->
-            listOfNotNull(
-                if (t !in free) claimPassTier(month, t, false, nowMs) else null,
-                if (premium && t !in plus) claimPassTier(month, t, true, nowMs) else null,
-            )
-        }
+        val claimed = passClaimed(month)
+        return (1..reached).filter { it !in claimed }.mapNotNull { claimPassTier(month, it, nowMs) }
     }
 
     suspend fun weekDigest(today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): WeekDigest {
@@ -1286,21 +1119,6 @@ class GameRepository(private val db: GameDatabase) {
         )
         if (id == -1L) return@withTransaction false
         addPassPoints(WeeklyGoals.POINTS, MonthlyPass.season(today), "week:$start:${goal.name}", nowMs)
-    }
-
-    suspend fun memberDailyClaimed(today: LocalDate): Boolean = dao.countLedgerKey(Subscription.dailyKey(today)) > 0
-
-    suspend fun claimMemberDaily(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
-        val p = dao.player()!!.toDomain()
-        if (!p.subscribed(nowMs)) return@withTransaction false
-        val id = dao.insertLedger(
-            LedgerEntity(currency = "REWARD", delta = 0, reason = "MEMBER_DAILY", sessionId = null,
-                idempotencyKey = Subscription.dailyKey(today), createdAtMs = nowMs),
-        )
-        if (id == -1L) return@withTransaction false
-        dao.updatePlayer(p.copy(flags = p.flags + Subscription.DAILY_FLAGS).toEntity())
-        Subscription.DAILY_ITEMS.forEach { (item, n) -> giveItem(item, n) }
-        true
     }
 
     suspend fun clearAll(nowMs: Long) {

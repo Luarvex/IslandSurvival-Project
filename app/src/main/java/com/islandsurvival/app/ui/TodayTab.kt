@@ -88,8 +88,6 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 item(key = "newbie") { NewbieCard(vm) }
                 item(key = "quests") { QuestsCard(vm, d) }
                 item(key = "mine") { MineCard(vm, d.today) }
-                item(key = "ad") { AdCard(vm) }
-                item(key = "member-daily") { MemberDailyCard(vm) }
             }
             TodaySection.PASS -> passItems(vm)
             TodaySection.PROGRESS -> {

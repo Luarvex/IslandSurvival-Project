@@ -27,12 +27,12 @@ class StoreTest {
     }
 
     @Test
-    fun `buying checks level, coins, the ticket cap and gives members a discount`() {
-        assertEquals(ItemCheck.LOCKED, ItemRules.checkBuy(ShopItem.POTION_LARGE, 24, 9999, 0, false))
-        assertEquals(ItemCheck.NOT_ENOUGH_COINS, ItemRules.checkBuy(ShopItem.POTION_SMALL, 1, 59, 0, false))
-        assertEquals(ItemCheck.OK, ItemRules.checkBuy(ShopItem.POTION_SMALL, 1, 48, 0, true)) // 60 × 0.8
-        assertEquals(ItemCheck.TICKETS_FULL, ItemRules.checkBuy(ShopItem.REST_TICKET, 1, 9999, 3, false))
-        assertEquals(48, ItemRules.price(ShopItem.POTION_SMALL, true))
+    fun `buying checks level, coins and the ticket cap`() {
+        assertEquals(ItemCheck.LOCKED, ItemRules.checkBuy(ShopItem.POTION_LARGE, 24, 9999, 0))
+        assertEquals(ItemCheck.NOT_ENOUGH_COINS, ItemRules.checkBuy(ShopItem.POTION_SMALL, 1, 59, 0))
+        assertEquals(ItemCheck.OK, ItemRules.checkBuy(ShopItem.POTION_SMALL, 1, 60, 0))
+        assertEquals(ItemCheck.TICKETS_FULL, ItemRules.checkBuy(ShopItem.REST_TICKET, 1, 9999, 3))
+        assertEquals(60, ItemRules.price(ShopItem.POTION_SMALL))
     }
 
     @Test
@@ -41,33 +41,6 @@ class StoreTest {
         assertFalse(MineRules.isOpen(LocalDate.of(2026, 11, 3)))
         assertEquals(LocalDate.of(2026, 11, 9), MineRules.nextMonday(LocalDate.of(2026, 11, 2)))
         assertEquals(20, MineRules.MAX_DIAMONDS)
-        assertEquals(40, MineRules.dig(0, 500, subscribed = true).diamonds)
-    }
-
-    @Test
-    fun `a membership extends by a month from now or from its end`() {
-        val now = 1_000_000L
-        assertEquals(now + Subscription.PERIOD_MS, Subscription.extend(0, now))
-        assertEquals(now + 2 * Subscription.PERIOD_MS, Subscription.extend(now + Subscription.PERIOD_MS, now))
-        assertTrue(Subscription.PERKS.size >= 10)
-    }
-}
-
-class FirstPurchaseTest {
-    @org.junit.Test
-    fun `the first purchase is 25 percent off, the second 20 percent, then full price`() {
-        org.junit.Assert.assertEquals(225, FirstPurchase.price(300, 0))
-        org.junit.Assert.assertEquals(240, FirstPurchase.price(300, 1))
-        org.junit.Assert.assertEquals(300, FirstPurchase.price(300, 2))
-        org.junit.Assert.assertEquals(300, FirstPurchase.price(300, 9))
-        // 島主月卡 members top up at 8 折; the better discount applies, they don't add up.
-        org.junit.Assert.assertEquals(240, FirstPurchase.price(300, 9, memberTopUp = true))
-        org.junit.Assert.assertEquals(240, FirstPurchase.price(300, 1, memberTopUp = true))
-        org.junit.Assert.assertEquals(225, FirstPurchase.price(300, 0, memberTopUp = true))
-        org.junit.Assert.assertEquals("島主月卡 8 折", FirstPurchase.label(5, memberTopUp = true))
-        org.junit.Assert.assertEquals(null, FirstPurchase.label(5))
-        org.junit.Assert.assertEquals(23, FirstPurchase.price(30, 0)) // 22.5 rounds up
-        org.junit.Assert.assertEquals("首購 75 折", FirstPurchase.label(0))
-        org.junit.Assert.assertNull(FirstPurchase.label(2))
+        assertEquals(20, MineRules.dig(0, 500).diamonds)
     }
 }

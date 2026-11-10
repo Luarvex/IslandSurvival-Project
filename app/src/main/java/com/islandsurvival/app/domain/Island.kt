@@ -11,8 +11,6 @@ enum class BuildingType(
     val unlockLevel: Int = 1,
     /** Premium items are bought with diamonds instead of coins. */
     val diamondCost: Int = 0,
-    /** Only members (月卡) can buy it. */
-    val subscriberOnly: Boolean = false,
     /** Seasonal buildings are only sold while their season is open. */
     val season: Season? = null,
     /** Tiles per side: 1, or 2 for a big building that covers 2×2 tiles (0.58.0). */
@@ -396,61 +394,61 @@ enum class BuildingType(
     FIREWORKS("煙火台", 0, unlockLevel = 99, diamondCost = 250),
     AZURE_DRAGON("青龍", 0, unlockLevel = 100, diamondCost = 250),
 
-    // Members only (月卡).
-    MEMBER_TEMPLE("會員神殿", 500, subscriberOnly = true),
-    MEMBER_GARDEN("會員花園", 500, subscriberOnly = true),
+    // Glory series (榮耀系列).
+    MEMBER_TEMPLE("榮耀神殿", 500),
+    MEMBER_GARDEN("榮耀花園", 500),
 
-    // 1.0: 50 more members-only buildings.
-    MEMBER_GATE("會員之門", 180, unlockLevel = 1, subscriberOnly = true),
-    AURORA_HOUSE("極光小屋", 220, unlockLevel = 3, subscriberOnly = true),
-    SAKURA_HOUSE("櫻花小屋", 280, unlockLevel = 5, subscriberOnly = true),
-    SUN_THRONE("太陽王座", 320, unlockLevel = 7, subscriberOnly = true),
-    GOLD_FOUNTAIN("黃金噴泉", 380, unlockLevel = 9, subscriberOnly = true),
-    MEMBER_FOUNTAIN("會員噴泉", 420, unlockLevel = 11, subscriberOnly = true),
-    AURORA_TREE("極光樹", 480, unlockLevel = 13, subscriberOnly = true),
-    SAKURA_BRIDGE("櫻花橋", 520, unlockLevel = 15, subscriberOnly = true),
-    MOON_SWING("月亮鞦韆", 580, unlockLevel = 17, subscriberOnly = true),
-    GOLD_PIANO("黃金鋼琴", 620, unlockLevel = 19, subscriberOnly = true),
-    MEMBER_STATUE("會員雕像", 680, unlockLevel = 21, subscriberOnly = true),
-    AURORA_POOL("極光池", 720, unlockLevel = 23, subscriberOnly = true),
-    SAKURA_LANTERN("櫻花燈籠", 780, unlockLevel = 25, subscriberOnly = true),
-    STAR_FOUNTAIN("星之泉", 820, unlockLevel = 27, subscriberOnly = true),
-    GOLD_GAZEBO("黃金涼亭", 880, unlockLevel = 29, subscriberOnly = true),
-    MEMBER_TOWER("會員塔", 920, unlockLevel = 31, subscriberOnly = true),
-    AURORA_TOWER("極光塔", 980, unlockLevel = 33, subscriberOnly = true),
-    SAKURA_SWING("櫻花鞦韆", 1000, unlockLevel = 35, subscriberOnly = true),
-    ZODIAC_WHEEL("星座輪", 1100, unlockLevel = 37, subscriberOnly = true),
-    GOLD_LION("黃金獅子", 1100, unlockLevel = 39, subscriberOnly = true),
-    MEMBER_LAMP("會員燈", 1200, unlockLevel = 41, subscriberOnly = true),
-    AURORA_ARCH("極光拱門", 1200, unlockLevel = 43, subscriberOnly = true),
-    SAKURA_FOUNTAIN("櫻花噴泉", 1300, unlockLevel = 45, subscriberOnly = true),
-    CELESTIAL_GLOBE("天球儀", 1300, unlockLevel = 47, subscriberOnly = true),
-    GOLD_CLOCK("黃金時鐘", 1400, unlockLevel = 49, subscriberOnly = true),
-    MEMBER_TREE("會員之樹", 1450, unlockLevel = 52, subscriberOnly = true),
-    AURORA_CRYSTAL("極光水晶", 1500, unlockLevel = 54, subscriberOnly = true),
-    SAKURA_PAVILION("櫻花亭", 1550, unlockLevel = 56, subscriberOnly = true),
-    MOON_RABBIT("玉兔", 1600, unlockLevel = 58, subscriberOnly = true),
-    GOLD_FLOOR("黃金地磚", 1650, unlockLevel = 60, subscriberOnly = true),
-    MEMBER_BANNER("會員旗", 1700, unlockLevel = 62, subscriberOnly = true),
-    AURORA_BENCH("極光長椅", 1750, unlockLevel = 64, subscriberOnly = true),
-    SAKURA_FLOOR("櫻花地毯", 1800, unlockLevel = 66, subscriberOnly = true),
-    STAR_BRIDGE("星橋", 1850, unlockLevel = 68, subscriberOnly = true),
-    GOLD_LEAF_TREE("金葉樹", 1900, unlockLevel = 70, subscriberOnly = true),
-    MEMBER_THRONE("會員王座", 1950, unlockLevel = 72, subscriberOnly = true),
-    AURORA_FLOOR("極光地板", 2000, unlockLevel = 74, subscriberOnly = true),
-    SAKURA_BENCH("櫻花長椅", 2050, unlockLevel = 76, subscriberOnly = true),
-    SOLAR_LAMP("太陽燈", 2100, unlockLevel = 78, subscriberOnly = true),
-    GOLD_VAULT("金庫", 2150, unlockLevel = 80, subscriberOnly = true),
-    MEMBER_CARRIAGE("會員馬車", 2200, unlockLevel = 82, subscriberOnly = true),
-    AURORA_BANNER("極光旗", 2250, unlockLevel = 84, subscriberOnly = true),
-    SAKURA_SHRINE("櫻花神社", 2300, unlockLevel = 86, subscriberOnly = true),
-    ECLIPSE_GATE("日蝕之門", 2350, unlockLevel = 88, subscriberOnly = true),
-    GOLD_HARP("黃金豎琴", 2400, unlockLevel = 90, subscriberOnly = true),
-    MEMBER_CRYSTAL("會員水晶", 2450, unlockLevel = 92, subscriberOnly = true),
-    AURORA_STATUE("極光雕像", 2500, unlockLevel = 94, subscriberOnly = true),
-    SAKURA_GOLD_TREE("金櫻樹", 2550, unlockLevel = 96, subscriberOnly = true),
-    NEBULA_TREE("星雲樹", 2600, unlockLevel = 98, subscriberOnly = true),
-    CROWN_STATUE("皇冠雕像", 2650, unlockLevel = 100, subscriberOnly = true),
+    // 1.0: 50 more of the glory series.
+    MEMBER_GATE("榮耀之門", 180, unlockLevel = 1),
+    AURORA_HOUSE("極光小屋", 220, unlockLevel = 3),
+    SAKURA_HOUSE("櫻花小屋", 280, unlockLevel = 5),
+    SUN_THRONE("太陽王座", 320, unlockLevel = 7),
+    GOLD_FOUNTAIN("黃金噴泉", 380, unlockLevel = 9),
+    MEMBER_FOUNTAIN("榮耀噴泉", 420, unlockLevel = 11),
+    AURORA_TREE("極光樹", 480, unlockLevel = 13),
+    SAKURA_BRIDGE("櫻花橋", 520, unlockLevel = 15),
+    MOON_SWING("月亮鞦韆", 580, unlockLevel = 17),
+    GOLD_PIANO("黃金鋼琴", 620, unlockLevel = 19),
+    MEMBER_STATUE("榮耀雕像", 680, unlockLevel = 21),
+    AURORA_POOL("極光池", 720, unlockLevel = 23),
+    SAKURA_LANTERN("櫻花燈籠", 780, unlockLevel = 25),
+    STAR_FOUNTAIN("星之泉", 820, unlockLevel = 27),
+    GOLD_GAZEBO("黃金涼亭", 880, unlockLevel = 29),
+    MEMBER_TOWER("榮耀塔", 920, unlockLevel = 31),
+    AURORA_TOWER("極光塔", 980, unlockLevel = 33),
+    SAKURA_SWING("櫻花鞦韆", 1000, unlockLevel = 35),
+    ZODIAC_WHEEL("星座輪", 1100, unlockLevel = 37),
+    GOLD_LION("黃金獅子", 1100, unlockLevel = 39),
+    MEMBER_LAMP("榮耀燈", 1200, unlockLevel = 41),
+    AURORA_ARCH("極光拱門", 1200, unlockLevel = 43),
+    SAKURA_FOUNTAIN("櫻花噴泉", 1300, unlockLevel = 45),
+    CELESTIAL_GLOBE("天球儀", 1300, unlockLevel = 47),
+    GOLD_CLOCK("黃金時鐘", 1400, unlockLevel = 49),
+    MEMBER_TREE("榮耀之樹", 1450, unlockLevel = 52),
+    AURORA_CRYSTAL("極光水晶", 1500, unlockLevel = 54),
+    SAKURA_PAVILION("櫻花亭", 1550, unlockLevel = 56),
+    MOON_RABBIT("玉兔", 1600, unlockLevel = 58),
+    GOLD_FLOOR("黃金地磚", 1650, unlockLevel = 60),
+    MEMBER_BANNER("榮耀旗", 1700, unlockLevel = 62),
+    AURORA_BENCH("極光長椅", 1750, unlockLevel = 64),
+    SAKURA_FLOOR("櫻花地毯", 1800, unlockLevel = 66),
+    STAR_BRIDGE("星橋", 1850, unlockLevel = 68),
+    GOLD_LEAF_TREE("金葉樹", 1900, unlockLevel = 70),
+    MEMBER_THRONE("榮耀王座", 1950, unlockLevel = 72),
+    AURORA_FLOOR("極光地板", 2000, unlockLevel = 74),
+    SAKURA_BENCH("櫻花長椅", 2050, unlockLevel = 76),
+    SOLAR_LAMP("太陽燈", 2100, unlockLevel = 78),
+    GOLD_VAULT("金庫", 2150, unlockLevel = 80),
+    MEMBER_CARRIAGE("榮耀馬車", 2200, unlockLevel = 82),
+    AURORA_BANNER("極光旗", 2250, unlockLevel = 84),
+    SAKURA_SHRINE("櫻花神社", 2300, unlockLevel = 86),
+    ECLIPSE_GATE("日蝕之門", 2350, unlockLevel = 88),
+    GOLD_HARP("黃金豎琴", 2400, unlockLevel = 90),
+    MEMBER_CRYSTAL("榮耀水晶", 2450, unlockLevel = 92),
+    AURORA_STATUE("極光雕像", 2500, unlockLevel = 94),
+    SAKURA_GOLD_TREE("金櫻樹", 2550, unlockLevel = 96),
+    NEBULA_TREE("星雲樹", 2600, unlockLevel = 98),
+    CROWN_STATUE("皇冠雕像", 2650, unlockLevel = 100),
     // Winter-limited (冬季限定): sold only while Season.WINTER is open
     WINTER_SNOWBALLS("雪球堆", 15, unlockLevel = 1, season = Season.WINTER),
     WINTER_ICICLE_FENCE("冰柱圍籬（╲）", 40, unlockLevel = 2, season = Season.WINTER),
@@ -502,11 +500,11 @@ enum class BuildingType(
     WINTER_ICE_LIGHTHOUSE("冰燈塔", 0, unlockLevel = 77, diamondCost = 205, season = Season.WINTER),
     WINTER_NORTH_STAR("北極星台", 0, unlockLevel = 85, diamondCost = 225, season = Season.WINTER),
     WINTER_PALACE("冬宮", 0, unlockLevel = 93, diamondCost = 245, season = Season.WINTER),
-    WINTER_MEMBER_GLOBE("會員雪景球", 220, unlockLevel = 1, subscriberOnly = true, season = Season.WINTER),
-    WINTER_MEMBER_CHALET("會員木屋", 700, unlockLevel = 20, subscriberOnly = true, season = Season.WINTER),
-    WINTER_MEMBER_THRONE("冰晶王座", 1350, unlockLevel = 45, subscriberOnly = true, season = Season.WINTER),
-    WINTER_MEMBER_CROWN("冬之皇冠", 2600, unlockLevel = 95, subscriberOnly = true, season = Season.WINTER),
-    WINTER_MEMBER_AURORA_RUG("極光雪毯", 1950, unlockLevel = 70, subscriberOnly = true, season = Season.WINTER),
+    WINTER_MEMBER_GLOBE("榮耀雪景球", 220, unlockLevel = 1, season = Season.WINTER),
+    WINTER_MEMBER_CHALET("榮耀木屋", 700, unlockLevel = 20, season = Season.WINTER),
+    WINTER_MEMBER_THRONE("冰晶王座", 1350, unlockLevel = 45, season = Season.WINTER),
+    WINTER_MEMBER_CROWN("冬之皇冠", 2600, unlockLevel = 95, season = Season.WINTER),
+    WINTER_MEMBER_AURORA_RUG("極光雪毯", 1950, unlockLevel = 70, season = Season.WINTER),
 
     // 0.58.0: big buildings (2×2 tiles), funny ones, and animals that walk around once placed.
     BIG_WINDMILL("大風車", 3000, unlockLevel = 15, size = 2),
@@ -579,7 +577,6 @@ enum class PlaceCheck(val message: String) {
     DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
     NOT_ENOUGH_DIAMONDS("鑽石不足"),
-    MEMBERS_ONLY("會員限定：開通月卡才能購買"),
     NOT_PURCHASABLE("這個建築不能購買"),
     NOT_REMOVABLE("島主小屋不能移除"),
     NOT_DAMAGED("這塊地沒有受損"),
@@ -635,13 +632,11 @@ object IslandRules {
         level: Int = Int.MAX_VALUE,
         land: Set<Tile>? = null,
         diamonds: Int = Int.MAX_VALUE,
-        subscribed: Boolean = true,
         today: java.time.LocalDate? = null,
     ): PlaceCheck = when {
         !type.purchasable -> PlaceCheck.NOT_PURCHASABLE
         // level left at Int.MAX_VALUE means "not checked": the season still applies then.
         !inSeason(type, today, if (level == Int.MAX_VALUE) 0 else level) -> PlaceCheck.OUT_OF_SEASON
-        type.subscriberOnly && !subscribed -> PlaceCheck.MEMBERS_ONLY
         level < type.unlockLevel -> PlaceCheck.LOCKED
         !fits(type, x, y, land) -> PlaceCheck.OUT_OF_BOUNDS
         occupied(x, y, buildings, null, type) -> PlaceCheck.OCCUPIED
@@ -729,9 +724,9 @@ object IslandRules {
      * Repairing a tile costs 10–50 coins by what stands on it: bare land is the cheapest, shop
      * buildings rise with their unlock level, diamond buildings cost the most. Only a tile whose
      * building is worth more than 500 coins (or was bought with diamonds) also costs 5–10
-     * diamonds. Members pay half of each (rounded up).
+     * diamonds.
      */
-    fun repairCost(building: BuildingType?, subscribed: Boolean = false, level: Int = 1): RepairCost {
+    fun repairCost(building: BuildingType?, level: Int = 1): RepairCost {
         val v = repairValue(building).coerceIn(0f, 1f)
         val baseCoins = REPAIR_MIN_COINS + (REPAIR_MAX_COINS - REPAIR_MIN_COINS) * v
         val coins = Math.round(baseCoins * repairLevelFactor(level))
@@ -741,7 +736,7 @@ object IslandRules {
         } else {
             0
         }
-        return if (subscribed) RepairCost((coins + 1) / 2, (diamonds + 1) / 2) else RepairCost(coins, diamonds)
+        return RepairCost(coins, diamonds)
     }
 
     /**
@@ -765,7 +760,6 @@ object IslandRules {
 /**
  * What one level-up gave (for the level-up celebration): coins, flags, diamonds (every fifth
  * level), items, and a permanent extra max HP and hunger cap on top of the level's own rise.
- * [member]: given with the 島主月卡 bonus.
  */
 data class LevelUpGift(
     val level: Int,
@@ -775,59 +769,49 @@ data class LevelUpGift(
     val diamonds: Int = 0,
     val maxHp: Int = 0,
     val hungerCap: Int = 0,
-    val member: Boolean = false,
 )
 
-/**
- * Gifts for reaching a level. Everything grows with the level; 島主月卡 members get a little
- * more of each, and better items.
- */
+/** Gifts for reaching a level. Everything grows with the level. */
 object LevelRewards {
-    fun coins(level: Int, member: Boolean = false): Int = (30 + 10 * level).let { if (member) it * 5 / 4 else it }
-    fun flags(level: Int, member: Boolean = false): Int = (if (level % 5 == 0) 3 else 1) + if (member && level % 5 == 0) 1 else 0
+    fun coins(level: Int): Int = 30 + 10 * level
+    fun flags(level: Int): Int = if (level % 5 == 0) 3 else 1
 
-    /** A few diamonds every fifth level: Lv5 3, Lv50 8, Lv100 13 (members half again as many). */
-    fun diamonds(level: Int, member: Boolean = false): Int {
-        if (level % 5 != 0) return 0
-        val base = 3 + level / 10
-        return if (member) (base * 3 + 1) / 2 else base
-    }
+    /** A few diamonds every fifth level: Lv5 3, Lv50 8, Lv100 13. */
+    fun diamonds(level: Int): Int = if (level % 5 != 0) 0 else 3 + level / 10
 
-    /** Permanent extra max HP: 1 a level (2 from Lv50); members one more. */
-    fun maxHp(level: Int, member: Boolean = false): Int = (if (level >= 50) 2 else 1) + if (member) 1 else 0
+    /** Permanent extra max HP: 1 a level (2 from Lv50). */
+    fun maxHp(level: Int): Int = if (level >= 50) 2 else 1
 
-    /** Permanent extra hunger cap: 2 a level (3 from Lv50); members two more. */
-    fun hungerCap(level: Int, member: Boolean = false): Int = (if (level >= 50) 3 else 2) + if (member) 2 else 0
+    /** Permanent extra hunger cap: 2 a level (3 from Lv50). */
+    fun hungerCap(level: Int): Int = if (level >= 50) 3 else 2
 
-    /** How many different items a level gives: 1 below Lv20, then one more every 20 levels (up to 5); members one more. */
-    fun itemKinds(level: Int, member: Boolean = false): Int = (1 + level / 20).coerceIn(1, 5) + if (member) 1 else 0
+    /** How many different items a level gives: 1 below Lv20, then one more every 20 levels (up to 5). */
+    fun itemKinds(level: Int): Int = (1 + level / 20).coerceIn(1, 5)
 
     /** How many of each: 1 below Lv30, then one more every 30 levels (up to 4). */
     fun itemCount(level: Int): Int = (1 + level / 30).coerceIn(1, 4)
 
     /**
      * Random bag items for reaching [level]: [itemKinds] different ones, [itemCount] of each,
-     * from the items already unlocked at that level (vacation tickets excluded). Members draw
-     * from the pricier half. The same for a given island and level.
+     * from the items already unlocked at that level (vacation tickets excluded). The same for
+     * a given island and level.
      */
-    fun items(level: Int, seed: Long, member: Boolean = false): List<Pair<ShopItem, Int>> {
+    fun items(level: Int, seed: Long): List<Pair<ShopItem, Int>> {
         val unlocked = ShopItem.entries.filter { it.stored && it.kind != ItemKind.VACATION && it.unlockLevel <= level }
-        val pool = if (member && unlocked.size >= 4) unlocked.sortedByDescending { it.coinCost }.take(maxOf(itemKinds(level, true), unlocked.size / 2)) else unlocked
-        return pool.shuffled(kotlin.random.Random(seed * 31 + level))
-            .take(itemKinds(level, member))
+        return unlocked.shuffled(kotlin.random.Random(seed * 31 + level))
+            .take(itemKinds(level))
             .map { it to itemCount(level) }
     }
 
-    /** Everything [level] gives, with or without the member bonus. */
-    fun gift(level: Int, seed: Long, member: Boolean): LevelUpGift = LevelUpGift(
+    /** Everything [level] gives. */
+    fun gift(level: Int, seed: Long): LevelUpGift = LevelUpGift(
         level = level,
-        coins = coins(level, member),
-        flags = flags(level, member),
-        items = items(level, seed, member),
-        diamonds = diamonds(level, member),
-        maxHp = maxHp(level, member),
-        hungerCap = hungerCap(level, member),
-        member = member,
+        coins = coins(level),
+        flags = flags(level),
+        items = items(level, seed),
+        diamonds = diamonds(level),
+        maxHp = maxHp(level),
+        hungerCap = hungerCap(level),
     )
 
     /** One line per reward, for the result page. */

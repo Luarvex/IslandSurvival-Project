@@ -70,61 +70,26 @@ class RewardsTest {
     }
 
     @Test
-    fun `coin packs climb gradually and cost more than before`() {
-        // No jump between neighbouring tiers is bigger than 2×; bigger packs give more per NT$.
-        CoinShop.PACKS.zipWithNext().forEach { (a, b) ->
-            assertTrue(b.priceTwd > a.priceTwd && b.priceTwd <= a.priceTwd * 2)
-            assertTrue(b.total.toDouble() / b.priceTwd >= a.total.toDouble() / a.priceTwd)
-        }
-        // About 9–11 coins per NT$ since 0.19.0 (0.16: 12–14, 0.15: 20, 0.10: 66).
-        assertTrue(CoinShop.PACKS.all { it.total.toDouble() / it.priceTwd in 9.0..11.5 })
-        assertEquals(listOf(40, 80, 160, 320, 590), CoinShop.PACKS.map { it.priceTwd })
-        // 0.32.0: about 25% cheaper; 0.55.1: the smallest is 80 for 40 (same rate), above Play's minimum.
-        assertEquals(listOf(40, 150, 290, 590, 1490, 2990), DiamondShop.PACKS.map { it.priceTwd })
+    fun `new islands start with a few coins`() {
         assertEquals(50, EconomyRules.START_COINS)
-    }
-
-    @Test
-    fun `bundles cost 80 percent of what their contents cost through the top-up shop`() {
-        for (b in BundleShop.BUNDLES) {
-            val expected = BundlePricing.fullValue(b) * 0.8
-            assertTrue("${b.id}: ${b.priceTwd} vs $expected", kotlin.math.abs(b.priceTwd - expected) <= 2.5)
-            assertEquals(0, b.priceTwd % 5)
-        }
-        // Starter: 100 coins + 3 flags (360) + 2 small potions (120) + 3 rice balls (120) = 700 coins
-        // at NT$40 per 360 → NT$77.8, plus 10 diamonds at NT$30 per 60 → NT$5; × 0.8 = NT$66.2 → NT$65.
-        assertEquals(65, BundleShop.byId("bundle_starter")!!.priceTwd)
-    }
-
-    @Test
-    fun `ten bundles climb gradually in price`() {
-        val prices = BundleShop.BUNDLES.map { it.priceTwd }
-        assertEquals(10, prices.size)
-        assertEquals(listOf(40, 65, 110, 160, 250, 355, 430, 655, 710, 1160), prices) // 0.32.0: cheaper diamonds
-        // Four of them now carry vacation tickets.
-        assertEquals(4, BundleShop.BUNDLES.count { b -> b.items.any { it.first == ShopItem.VACATION_TICKET } })
-        // Each step is a gentle rise: never more than 1.8× the one before.
-        prices.zipWithNext().forEach { (a, b) -> assertTrue("$a → $b", b > a && b <= a * 1.8) }
-        assertEquals(10, BundleShop.BUNDLES.map { it.id }.toSet().size)
     }
 
     @Test
     fun `several items can be bought at once within coins and the ticket cap`() {
         val potion = ShopItem.POTION_SMALL // 60 coins
-        assertEquals(ItemCheck.OK, ItemRules.checkBuy(potion, 1, 180, 0, subscribed = false, quantity = 3))
-        assertEquals(ItemCheck.NOT_ENOUGH_COINS, ItemRules.checkBuy(potion, 1, 179, 0, subscribed = false, quantity = 3))
-        assertEquals(2, ItemRules.maxQuantity(potion, 179, 0, subscribed = false))
-        assertEquals(ItemRules.MAX_PER_PURCHASE, ItemRules.maxQuantity(potion, 1_000_000, 0, subscribed = false))
+        assertEquals(ItemCheck.OK, ItemRules.checkBuy(potion, 1, 180, 0, quantity = 3))
+        assertEquals(ItemCheck.NOT_ENOUGH_COINS, ItemRules.checkBuy(potion, 1, 179, 0, quantity = 3))
+        assertEquals(2, ItemRules.maxQuantity(potion, 179, 0))
+        assertEquals(ItemRules.MAX_PER_PURCHASE, ItemRules.maxQuantity(potion, 1_000_000, 0))
         val ticket = ShopItem.REST_TICKET
-        assertEquals(StreakRules.MAX_TICKETS - 1, ItemRules.maxQuantity(ticket, 100_000, 1, subscribed = false))
-        assertEquals(ItemCheck.TICKETS_FULL, ItemRules.checkBuy(ticket, 1, 100_000, 1, subscribed = false, quantity = StreakRules.MAX_TICKETS))
+        assertEquals(StreakRules.MAX_TICKETS - 1, ItemRules.maxQuantity(ticket, 100_000, 1))
+        assertEquals(ItemCheck.TICKETS_FULL, ItemRules.checkBuy(ticket, 1, 100_000, 1, quantity = StreakRules.MAX_TICKETS))
     }
 
     @Test
     fun `two hundred more buildings in the right groups`() {
         val shop = BuildingType.entries.filter { it.purchasable }
-        assertTrue(shop.count { it.subscriberOnly } >= 52)
         assertTrue(shop.count { it.premium } >= 125)
-        assertTrue(shop.count { !it.premium && !it.subscriberOnly } >= 236)
+        assertTrue(shop.count { !it.premium } >= 288)
     }
 }

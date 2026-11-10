@@ -17,8 +17,6 @@ import com.islandsurvival.app.domain.BlockerGrants
 import com.islandsurvival.app.domain.BlockerPlan
 import com.islandsurvival.app.domain.BlockerPlanner
 import com.islandsurvival.app.domain.BlockerStep
-import com.islandsurvival.app.domain.Bundle
-import com.islandsurvival.app.domain.BundleShop
 import com.islandsurvival.app.domain.ClaimCheck
 import com.islandsurvival.app.domain.WorldTile
 import com.islandsurvival.app.domain.DailyQuests
@@ -46,20 +44,14 @@ import com.islandsurvival.app.domain.Tile
 import com.islandsurvival.app.domain.TimeReading
 import com.islandsurvival.app.domain.Violation
 import com.islandsurvival.app.domain.ViolationJudge
-import com.islandsurvival.app.domain.DiamondPack
 import com.islandsurvival.app.domain.Season
 import com.islandsurvival.app.domain.isFloor
 import com.islandsurvival.app.domain.DayPhase
-import com.islandsurvival.app.domain.CoinPack
-import com.islandsurvival.app.domain.Subscription
-import com.islandsurvival.app.domain.AdReward
 import com.islandsurvival.app.domain.NewbieProgress
 import com.islandsurvival.app.domain.ItemCheck
 import com.islandsurvival.app.domain.ItemKind
 import com.islandsurvival.app.domain.ShopItem
 import com.islandsurvival.app.platform.AndroidTimeSource
-import com.islandsurvival.app.platform.BillingGateway
-import com.islandsurvival.app.platform.MockBilling
 import com.islandsurvival.app.platform.FocusGuard
 import com.islandsurvival.app.platform.BlockerSetup
 import com.islandsurvival.app.platform.DeviceInfo
@@ -69,7 +61,6 @@ import com.islandsurvival.app.platform.UiPrefs
 import com.islandsurvival.app.platform.SleepNight
 import com.islandsurvival.app.platform.SleepMode
 import com.islandsurvival.app.platform.SleepStore
-import com.islandsurvival.app.platform.PurchaseOutcome
 import com.islandsurvival.app.platform.FocusSync
 import com.islandsurvival.app.platform.DevPrefs
 import com.islandsurvival.app.platform.FocusNotifications
@@ -114,8 +105,6 @@ sealed interface Route {
     data object Gift : Route
     data class AppPicker(val from: Tab) : Route
     data class Result(val sessionId: Long) : Route
-    /** Simulated payment page for a paid product. */
-    data object Checkout : Route
     /** Focus statistics (opened from 今日). */
     data object Stats : Route
     /** Achievements and their rewards. */
@@ -134,7 +123,7 @@ enum class TodaySection(val label: String) {
 }
 
 enum class ShopSection(val label: String) {
-    BUILDINGS("建築"), ITEMS("道具"), DIAMONDS("儲值"), MEMBERSHIP("月卡"),
+    BUILDINGS("建築"), ITEMS("道具"),
 }
 
 /** The chip row above the building grid. */
@@ -142,7 +131,6 @@ sealed interface BuildingFilter {
     val label: String
     data object All : BuildingFilter { override val label = "全部" }
     data object Diamond : BuildingFilter { override val label = "鑽石限定" }
-    data object Member : BuildingFilter { override val label = "會員限定" }
     data object Winter : BuildingFilter { override val label = "冬季限定" }
     data object Big : BuildingFilter { override val label = "大型（2×2）" }
     data class Category(val category: BuildingCategory) : BuildingFilter { override val label = category.label }
@@ -151,36 +139,22 @@ sealed interface BuildingFilter {
         // Collectibles (daily chest, streak milestones) are earned, not sold: only in 圖鑑 (0.56.0).
         All -> t.purchasable
         Diamond -> t.premium && t.purchasable
-        Member -> t.subscriberOnly && t.purchasable
         Winter -> t.season == Season.WINTER && t.purchasable
         Big -> t.size > 1 && t.purchasable
         is Category -> BuildingCategory.of(t) == category && t.purchasable
     }
 
     companion object {
-        val ALL: List<BuildingFilter> = listOf(All, Big, Winter, Diamond, Member) +
+        val ALL: List<BuildingFilter> = listOf(All, Big, Winter, Diamond) +
             BuildingCategory.entries.filter { it != BuildingCategory.COLLECTIBLE }.map { Category(it) }
     }
-}
-
-/** A paid product waiting for the (simulated) payment confirmation. */
-sealed interface Purchase {
-    data class Pack(val pack: DiamondPack) : Purchase
-    data class Coins(val pack: CoinPack) : Purchase
-    data class Bundled(val bundle: Bundle) : Purchase
-    data object Membership : Purchase
-    data object PassPremium : Purchase
-    /** A membership or pass bought for a friend. */
-    data class Gift(val friend: com.islandsurvival.app.domain.Friend, val kind: com.islandsurvival.app.domain.GiftKind) : Purchase
 }
 
 /** The monthly pass as the 通行證 bookmark shows it. */
 data class PassUi(
     val month: YearMonth,
     val points: Int,
-    val premium: Boolean,
     val freeClaimed: Set<Int>,
-    val premiumClaimed: Set<Int>,
     val daysLeft: Int,
     val goals: List<WeeklyGoalUi>,
     val daysToRefresh: Int,
@@ -188,7 +162,7 @@ data class PassUi(
     val focusToday: Int = 0,
 ) {
     val tier: Int get() = MonthlyPass.tier(points)
-    val claimable: Int get() = (1..tier).count { it !in freeClaimed } + if (premium) (1..tier).count { it !in premiumClaimed } else 0
+    val claimable: Int get() = (1..tier).count { it !in freeClaimed }
 }
 
 data class WeeklyGoalUi(val progress: WeeklyGoalProgress, val claimed: Boolean)
@@ -472,13 +446,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun back(): Boolean = when {
         route is Route.AppPicker -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
-        route is Route.Checkout -> { finishCheckout(); true }
         route is Route.Gift -> { closeGift(); true }
         route is Route.Leaderboard -> { route = Route.Tabs; true }
         route is Route.FriendFocus -> { closeFriendFocus(); true }
         route is Route.Stats || route is Route.Achievements || route is Route.Collection -> { route = Route.Tabs; true }
         detailBuilding != null -> { detailBuilding = null; true }
-        detailBundle != null -> { detailBundle = null; true }
         fertilizing != null -> { fertilizing = null; true }
         buildMode -> { exitBuildMode(); true }
         expandMode -> { exitExpandMode(); true }
@@ -496,27 +468,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Test tools are shown (seven taps on the version line); the 1-minute session needs them on. */
     var devTools by mutableStateOf(dev.toolsVisible && com.islandsurvival.app.BuildConfig.DEV_TOOLS); private set
 
-    /** Real-money purchases are offered (test builds: the simulated payment page). */
-    val payments: Boolean get() = com.islandsurvival.app.BuildConfig.PAYMENTS
+    val shopSections: List<ShopSection> get() = ShopSection.entries
 
-    /** The rewarded ad is offered (test builds only, simulated). */
-    val ads: Boolean get() = com.islandsurvival.app.BuildConfig.ADS
-
-    /** Shop tabs: 儲值 and 月卡 only where purchases are offered. */
-    val shopSections: List<ShopSection>
-        get() = ShopSection.entries.filter { payments || (it != ShopSection.DIAMONDS && it != ShopSection.MEMBERSHIP) }
-
-    /** Building filters: 會員限定 only where the membership can be bought. */
-    val buildingFilters: List<BuildingFilter>
-        get() = BuildingFilter.ALL.filter { payments || it != BuildingFilter.Member }
+    val buildingFilters: List<BuildingFilter> get() = BuildingFilter.ALL
     var shortSessions by mutableStateOf(dev.toolsVisible && dev.shortSessions); private set
     var hungerReminder by mutableStateOf(uiPrefs.hungerReminder); private set
     private var versionTaps = 0
     var dynamicColor by mutableStateOf(uiPrefs.dynamicColor); private set
     var soundOn by mutableStateOf(uiPrefs.sound); private set
     var palette by mutableStateOf(ThemePalette.from(uiPrefs.palette)); private set
-    /** Bundle id → times bought (for "限購" bundles). */
-    var bundlesBought by mutableStateOf<Map<String, Int>>(emptyMap()); private set
     var onboarded by mutableStateOf(uiPrefs.onboarded); private set
     var installedApps by mutableStateOf<List<InstalledApp>?>(null); private set
     var message by mutableStateOf<String?>(null)
@@ -531,15 +491,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Shop: only buildings the player has none of yet (bag or island). */
     var onlyNotOwned by mutableStateOf(false)
     var detailBuilding by mutableStateOf<BuildingType?>(null)
-
-    /** The bundle whose contents sheet is open; its 確認付款 goes on to the checkout page. */
-    var detailBundle by mutableStateOf<Bundle?>(null)
     var paletteFilter by mutableStateOf<BuildingFilter>(BuildingFilter.All)
-    /** Summary of what the simulated payment granted (shown on the success page). */
-    var checkoutResult by mutableStateOf<List<String>?>(null); private set
     var fertilizing by mutableStateOf<ShopItem?>(null); private set
-    var pendingPurchase by mutableStateOf<Purchase?>(null)
-    var showAd by mutableStateOf(false); private set
     var newbie by mutableStateOf<NewbieProgress?>(null); private set
 
     // Sleep mode (settings live in SleepStore so the blocker can read them)
@@ -584,10 +537,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The current part of the day (re-read every minute by the island). */
     fun dayPhase(): DayPhase = DayPhase.at(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
-    var adClaimed by mutableStateOf(true); private set
-    var memberDailyClaimed by mutableStateOf(true); private set
-
-    fun subscribed(): Boolean = player.value?.subscribed(System.currentTimeMillis()) == true
 
     // Build mode
     var buildMode by mutableStateOf(false); private set
@@ -626,7 +575,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refresh()
             refreshDaily()
             uploadCrashes()
-            finishUnfinishedPurchases()
             // Hunger keeps rising while the app is open; check it every minute.
             while (true) {
                 applyHunger()
@@ -662,29 +610,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Reminders.rescheduleHunger(getApplication()) }
     }
 
-    // ---- Shop, bag and paid products -------------------------------------------------------
-
-    /** Real Google Play Billing (store build with playBilling=true); otherwise the simulated payment. */
-    val playBilling: Boolean get() = com.islandsurvival.app.BuildConfig.PLAY_BILLING
-
-    /** The activity on screen, for Google Play's payment sheet (held weakly). */
-    private var host: java.lang.ref.WeakReference<android.app.Activity>? = null
-
-    fun attachActivity(activity: android.app.Activity?) {
-        host = activity?.let { java.lang.ref.WeakReference(it) }
-    }
-
-    private val billing: BillingGateway by lazy {
-        if (playBilling) {
-            com.islandsurvival.app.platform.PlayBilling(getApplication(), { host?.get() }, { cloudStore.userId }) { productId, token ->
-                runCatching { cloud.verifyPurchase(productId, token) }.getOrDefault(false)
-            }
-        } else {
-            MockBilling
-        }
-    }
-
-    fun openDiamondShop() = openShop(if (payments) ShopSection.DIAMONDS else ShopSection.BUILDINGS)
+    // ---- Shop and bag -------------------------------------------------------
 
     fun openShop(section: ShopSection = ShopSection.BUILDINGS) {
         buildMode = false
@@ -778,202 +704,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         fertilizing = null
     }
 
-    /** Opens the simulated payment page for [p]. */
-    fun requestPurchase(p: Purchase) {
-        if (!payments) {
-            message = "這個版本還沒有開放購買"
-            return
-        }
-        // Google Play purchases are checked by the server for the signed-in account.
-        if (playBilling && !cloudStore.signedIn) {
-            message = "先登入 Google 帳號才能購買（購買紀錄會綁在帳號上）"
-            return
-        }
-        pendingPurchase = p
-        checkoutResult = null
-        route = Route.Checkout
-    }
-
-    fun finishCheckout() {
-        val fromPass = pendingPurchase == Purchase.PassPremium
-        val gift = pendingPurchase as? Purchase.Gift
-        pendingPurchase = null
-        checkoutResult = null
-        // A gift for a friend goes back to that friend's gift page.
-        if (gift != null && giftTo != null) {
-            route = Route.Gift
-            return
-        }
-        route = Route.Tabs
-        tab = if (fromPass) Tab.TODAY else Tab.SHOP
-        if (fromPass) todaySection = TodaySection.PASS
-    }
-
-    /** Paid purchases the server knows about (Google Play builds; 0 otherwise). */
-    private var serverPaid = 0
-
-    /** Paid purchases so far: decides the first-purchase discounts ([com.islandsurvival.app.domain.FirstPurchase]). */
-    var paidBefore by mutableStateOf(0); private set
-
-    /** What [base] costs this time, after the first-purchase discount. */
-    fun priceOf(base: Int): Int = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore)
-
-    /** What a diamond or coin top-up costs: 島主月卡 members get 8 折 (or the first-purchase discount when better). */
-    fun topUpPrice(base: Int): Int = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore, subscribed())
-
-    /** The simulated payment was confirmed: grant the product right away (no charge in the test build). */
-    /** The Play product for [p] (with the discount it gets now) and the price to pay. */
-    private fun productFor(p: Purchase): Pair<String, Int> {
-        val (base, full, topUp) = when (p) {
-            is Purchase.Pack -> Triple(p.pack.id, p.pack.priceTwd, true)
-            is Purchase.Coins -> Triple(p.pack.id, p.pack.priceTwd, true)
-            is Purchase.Bundled -> Triple(p.bundle.id, p.bundle.priceTwd, false)
-            Purchase.Membership -> Triple(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD, false)
-            Purchase.PassPremium -> Triple(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
-            is Purchase.Gift -> Triple("gift_${p.kind.wire}", giftPrice(p.kind), false)
-        }
-        val member = topUp && subscribed()
-        val percent = com.islandsurvival.app.domain.FirstPurchase.percent(paidBefore, member)
-        return com.islandsurvival.app.domain.PlayProducts.id(base, percent) to
-            com.islandsurvival.app.domain.FirstPurchase.price(full, paidBefore, member)
-    }
-
-    /** Gives what [p] bought (once per purchase [token]); the lines for the receipt. */
-    private suspend fun grant(p: Purchase, token: String, now: Long): List<String> = when (p) {
-        is Purchase.Pack -> {
-            repo.grantDiamonds(p.pack.total, token, now)
-            listOf("鑽石 ×${p.pack.total}")
-        }
-        is Purchase.Coins -> {
-            repo.grantCoins(p.pack.total, token, now)
-            listOf("金幣 ×${"%,d".format(p.pack.total)}")
-        }
-        is Purchase.Bundled -> {
-            if (repo.grantBundle(p.bundle, token, now)) p.bundle.contents else listOf("這個禮包已經買過了")
-        }
-        Purchase.Membership -> {
-            repo.subscribe(token, now)
-            listOf(
-                "島主月卡 30 天",
-                "休息券 ×${Subscription.WELCOME_REST_TICKETS}",
-                "開拓旗 ×${Subscription.WELCOME_FLAGS}",
-            ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + "本月豪華通行證"
-        }
-        is Purchase.Gift -> {
-            repo.recordGiftPurchase(p.kind, token, now)
-            val sent = sendPaidGift(p.friend.userId, p.kind, token)
-            listOf("已送給 ${p.friend.name}：${p.kind.label}") +
-                if (sent) "對方下次打開 App 就會收到" else "網路不穩，還沒送達；連上後會自動再送"
-        }
-        Purchase.PassPremium -> {
-            // This month, or the first month after it without 豪華版 (nothing paid goes to waste).
-            val month = repo.giftedPassMonth(now)
-            if (repo.grantPassPremium(month, token, now)) {
-                listOf("${month.monthValue} 月豪華通行證", "已達到的階級可以馬上領豪華獎勵")
-            } else {
-                listOf("這筆付款已經發放過了")
-            }
-        }
-    }
-
-    /** The checkout page's 確認付款: pays (simulated, or Google Play) and grants. False when it didn't go through. */
-    suspend fun confirmPurchaseNow(): Boolean {
-        val p = pendingPurchase ?: return false
-        val (id, price) = productFor(p)
-        if (p is Purchase.Gift) uiPrefs.giftIntent = "${p.friend.userId}|${p.kind.name}|${p.friend.name}"
-        return when (val r = billing.purchase(id, price)) {
-            is PurchaseOutcome.Success -> {
-                Sounds.play(Sfx.PURCHASE)
-                checkoutResult = grant(p, r.token, System.currentTimeMillis())
-                billing.finish(r.token)
-                if (p is Purchase.Gift) uiPrefs.giftIntent = ""
-                loadDaily()
-                true
-            }
-            PurchaseOutcome.Cancelled -> false
-            is PurchaseOutcome.Unavailable -> {
-                message = r.reason
-                false
-            }
-        }
-    }
-
-    fun confirmPurchase() = viewModelScope.launch { confirmPurchaseNow() }
-
-    /** Google Play purchases paid but never granted (the app closed half way): granted now. */
-    private fun finishUnfinishedPurchases() {
-        if (!playBilling || !cloudStore.signedIn) return
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val got = mutableListOf<String>()
-            for ((productId, token) in runCatching { billing.unfinished() }.getOrDefault(emptyList())) {
-                val p = purchaseFor(productId) ?: continue
-                got += grant(p, token, now)
-                billing.finish(token)
-            }
-            if (got.isNotEmpty()) {
-                message = "補發之前的購買：" + got.joinToString("、")
-                loadDaily()
-            }
-        }
-    }
-
-    /** What a Play product id was for (a gift goes to the friend it was bought for, else to you). */
-    private fun purchaseFor(productId: String): Purchase? {
-        val base = com.islandsurvival.app.domain.PlayProducts.parse(productId).first
-        com.islandsurvival.app.domain.DiamondShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Pack(it) }
-        com.islandsurvival.app.domain.CoinShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Coins(it) }
-        com.islandsurvival.app.domain.BundleShop.BUNDLES.firstOrNull { it.id == base }?.let { return Purchase.Bundled(it) }
-        return when (base) {
-            com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP -> Purchase.Membership
-            MonthlyPass.PREMIUM_PRODUCT -> Purchase.PassPremium
-            com.islandsurvival.app.domain.PlayProducts.GIFT_MEMBERSHIP, com.islandsurvival.app.domain.PlayProducts.GIFT_PASS -> {
-                val kind = if (base == com.islandsurvival.app.domain.PlayProducts.GIFT_PASS) com.islandsurvival.app.domain.GiftKind.PASS else com.islandsurvival.app.domain.GiftKind.MEMBERSHIP
-                val intent = uiPrefs.giftIntent.split('|')
-                if (intent.size == 3 && intent[1] == kind.name) {
-                    uiPrefs.giftIntent = ""
-                    Purchase.Gift(com.islandsurvival.app.domain.Friend(intent[0], null, intent[2], null, 1, "accepted", false, false, false, null), kind)
-                } else if (kind == com.islandsurvival.app.domain.GiftKind.PASS) {
-                    Purchase.PassPremium
-                } else {
-                    Purchase.Membership
-                }
-            }
-            else -> null
-        }
-    }
-
     fun claimNewbie() = viewModelScope.launch {
         if (repo.claimNewbieReward(System.currentTimeMillis())) {
             Sounds.play(Sfx.CHEST)
             message = "新手任務完成！休息券、鑽石、金幣和道具都收下了"
-        }
-        loadDaily()
-    }
-
-    /** Members skip the ad; everyone else watches it (a dialog stands in for it in the test build). */
-    fun watchAd() {
-        if (subscribed()) finishAd() else showAd = true
-    }
-
-    fun cancelAd() {
-        showAd = false
-    }
-
-    fun finishAd() = viewModelScope.launch {
-        showAd = false
-        val mult = if (subscribed()) 2 else 1
-        if (repo.claimAdReward(LocalDate.now(), System.currentTimeMillis())) {
-            Sounds.play(Sfx.COIN)
-            message = "廣告獎勵：金幣 +${AdReward.COINS * mult}、開拓旗 +${AdReward.FLAGS * mult}"
-        }
-        loadDaily()
-    }
-
-    fun claimMemberDaily() = viewModelScope.launch {
-        if (repo.claimMemberDaily(LocalDate.now(), System.currentTimeMillis())) {
-            Sounds.play(Sfx.CHEST)
-            message = "會員禮包已放進背包"
         }
         loadDaily()
     }
@@ -1436,7 +1170,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { cloud.shareFocus(share) }
     }
 
-    // ---- Gifts (0.52.0): free ones once a day, paid ones any number ------------------------
+    // ---- Gifts (0.52.0): one a day ------------------------
 
     /** The friend the gift page is open for. */
     var giftTo by mutableStateOf<com.islandsurvival.app.domain.Friend?>(null); private set
@@ -1445,9 +1179,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** What the last free gift held, shown on the gift page once it went out. */
     var giftSent by mutableStateOf<List<String>?>(null); private set
 
-    fun giftPrice(kind: com.islandsurvival.app.domain.GiftKind): Int =
-        if (kind == com.islandsurvival.app.domain.GiftKind.MEMBERSHIP) Subscription.PRICE_TWD else MonthlyPass.PREMIUM_PRICE_TWD
-
     fun openGift(f: com.islandsurvival.app.domain.Friend) {
         giftTo = f
         giftSent = null
@@ -1455,7 +1186,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             freeGiftLeft = null
             freeGiftLeft = runCatching { cloud.freeGiftLeft() }.getOrDefault(true)
-            retryPendingGifts()
         }
     }
 
@@ -1489,7 +1219,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             com.islandsurvival.app.domain.GiftKind.COINS, com.islandsurvival.app.domain.GiftKind.DIAMONDS ->
                 com.islandsurvival.app.domain.FriendGift(0, "", kind, amount)
-            else -> return@friendTask
         }
         if (!repo.takeForGift(g, now)) {
             message = "${kind.label}不夠"
@@ -1506,39 +1235,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         giftSent = g.lines()
         Sounds.play(Sfx.COIN)
         message = "已送給 ${f.name}"
-    }
-
-    /** A membership or pass for [f]: paid on the checkout page, then sent. */
-    fun buyGift(f: com.islandsurvival.app.domain.Friend, kind: com.islandsurvival.app.domain.GiftKind) {
-        if (kind.paid) requestPurchase(Purchase.Gift(f, kind))
-    }
-
-    /** Sends a paid gift; kept to send again when the server can't be reached. */
-    private suspend fun sendPaidGift(to: String, kind: com.islandsurvival.app.domain.GiftKind, token: String): Boolean {
-        val entry = "$to|${kind.name}|$token"
-        uiPrefs.pendingGifts = uiPrefs.pendingGifts + entry
-        return trySendPending(entry)
-    }
-
-    private suspend fun trySendPending(entry: String): Boolean {
-        val (to, kindName, token) = entry.split('|', limit = 3).takeIf { it.size == 3 } ?: run {
-            uiPrefs.pendingGifts = uiPrefs.pendingGifts - entry
-            return false
-        }
-        val kind = runCatching { com.islandsurvival.app.domain.GiftKind.valueOf(kindName) }.getOrNull()
-        val done = kind == null || runCatching {
-            cloud.sendGift(to, com.islandsurvival.app.domain.FriendGift(0, "", kind, 1), token)
-        }.fold(
-            onSuccess = { true },
-            // Already on the server (an earlier try went through), or no longer friends: nothing to resend.
-            onFailure = { e -> (e as? com.islandsurvival.app.platform.CloudException)?.code?.let { "gift_sent" in it || "not_friends" in it } == true },
-        )
-        if (done) uiPrefs.pendingGifts = uiPrefs.pendingGifts - entry
-        return done && kind != null
-    }
-
-    private suspend fun retryPendingGifts() {
-        uiPrefs.pendingGifts.forEach { trySendPending(it) }
     }
 
     fun visitFriend(f: com.islandsurvival.app.domain.Friend) {
@@ -1575,7 +1271,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!cloudConfigured || !cloudStore.signedIn) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            retryPendingGifts()
             val gifts = runCatching { cloud.claimGifts() }.getOrDefault(emptyList())
             val got = gifts.filter { repo.receiveGift(it, now) }
             val built = runCatching { cloud.claimContributions() }.getOrDefault(emptyList())
@@ -1805,9 +1500,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         syncAnnouncements()
         refreshReferral()
-        if (playBilling && cloudStore.signedIn) {
-            runCatching { cloud.discountPercent() }.onSuccess { serverPaid = when (it) { 75 -> 0; 80 -> 1; else -> 2 } }
-        }
         if (cloudStore.signedIn) {
             runCatching { cloud.myProfile() }.onSuccess { (name, key) ->
                 myUsername = name
@@ -2509,9 +2201,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadDaily() {
         if (role.unlimited) repo.adminTopUp()
-        bundlesBought = BundleShop.BUNDLES.associate { it.id to repo.bundlesBought(it) }
-        // With Google Play, the server's count wins (reinstalling doesn't bring the first-purchase price back).
-        paidBefore = maxOf(repo.paidPurchases(), serverPaid)
         val today = LocalDate.now()
         val before = repo.currentPlayer() ?: return
         val roll = StreakRules.rollover(before.streak, today)
@@ -2528,8 +2217,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         newbie = repo.newbieProgress()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true
-        adClaimed = repo.adClaimed(today)
-        memberDailyClaimed = repo.memberDailyClaimed(today)
         val digest = repo.dayDigest(today)
         val claimed = repo.claimedToday(today)
         daily = DailyUi(
@@ -2556,18 +2243,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadPass(today: LocalDate) {
         val month = MonthlyPass.season(today)
-        if (subscribed()) repo.markMemberPass(month, System.currentTimeMillis())
-        if (role.freePremiumPass) repo.markRolePass(month, System.currentTimeMillis())
-        // Admin and Glory get 豪華版 (above); the rewards are still earned tier by tier.
-        if (repo.undoAdminFill()) message = "通行證已恢復為實際進度：豪華版照常開通，獎勵要累積點數再領取"
+        if (repo.undoAdminFill()) message = "通行證已恢復為實際進度：獎勵要累積點數再領取"
         val week = repo.weekDigest(today)
         val weekClaimed = repo.weeklyClaimed(today)
         pass = PassUi(
             month = month,
             points = repo.passPoints(month),
-            premium = repo.passPremium(month),
-            freeClaimed = repo.passClaimed(month, false),
-            premiumClaimed = repo.passClaimed(month, true),
+            freeClaimed = repo.passClaimed(month),
             daysLeft = MonthlyPass.daysLeft(today),
             goals = WeeklyGoals.forWeek(WeeklyGoals.weekStart(today)).map {
                 WeeklyGoalUi(WeeklyGoals.progress(it, week), it.name in weekClaimed)
@@ -2586,10 +2268,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadPass(today)
     }
 
-    fun claimPassTier(tier: Int, premium: Boolean) = viewModelScope.launch {
+    fun claimPassTier(tier: Int) = viewModelScope.launch {
         val p = pass ?: return@launch
         val xpBefore = player.value?.xp
-        val gift = repo.claimPassTier(p.month, tier, premium, System.currentTimeMillis())
+        val gift = repo.claimPassTier(p.month, tier, System.currentTimeMillis())
         if (gift != null) showPassGift(gift, xpBefore)
         loadPass(LocalDate.now())
     }
@@ -2613,8 +2295,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             queueStories(com.islandsurvival.app.domain.StoryChapter.reached(up.from, up.to))
         }
     }
-
-    fun buyPassPremium() = requestPurchase(Purchase.PassPremium)
 
     fun claimQuest(type: QuestType) = viewModelScope.launch {
         val d = daily ?: return@launch

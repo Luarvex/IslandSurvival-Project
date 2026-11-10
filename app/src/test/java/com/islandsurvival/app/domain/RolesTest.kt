@@ -10,7 +10,9 @@ class RolesTest {
     @Test
     fun `roles read from the server and anything unknown is the default`() {
         assertEquals(Role.ADMIN, Role.from("admin"))
-        assertEquals(Role.GLORY, Role.from(" Glory "))
+        assertEquals(Role.ADMIN, Role.from(" Admin "))
+        // The full version's Glory role (a free premium pass) doesn't exist here: it reads as the default.
+        assertEquals(Role.DEFAULT, Role.from("glory"))
         assertEquals(Role.DEFAULT, Role.from("default"))
         assertEquals(Role.DEFAULT, Role.from(null))
         assertEquals(Role.DEFAULT, Role.from("owner"))
@@ -18,10 +20,8 @@ class RolesTest {
 
     @Test
     fun `what each role gets`() {
-        assertTrue(Role.ADMIN.canAnnounce && Role.ADMIN.unlimited && Role.ADMIN.freePremiumPass)
-        assertTrue(Role.GLORY.freePremiumPass)
-        assertFalse(Role.GLORY.canAnnounce || Role.GLORY.unlimited)
-        assertFalse(Role.DEFAULT.canAnnounce || Role.DEFAULT.unlimited || Role.DEFAULT.freePremiumPass)
+        assertTrue(Role.ADMIN.canAnnounce && Role.ADMIN.unlimited)
+        assertFalse(Role.DEFAULT.canAnnounce || Role.DEFAULT.unlimited)
     }
 
     @Test

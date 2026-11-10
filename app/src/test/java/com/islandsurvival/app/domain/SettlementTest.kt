@@ -281,11 +281,7 @@ class SettlementTest {
     }
 
     @Test
-    fun `members get bonuses and a fire charm stops the wildfire`() {
-        val member = oldPlayer.copy(subscriptionUntilMs = now + 1, hp = 50)
-        val r = settle(session(FocusStatus.COMPLETED, 25), player = member)
-        assertEquals(60 + 12, r.xp)
-        assertEquals(91 + 18, r.coins)
+    fun `a coin boost doubles coins and a fire charm stops the wildfire`() {
         val boosted = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(coinBoosts = 1))
         assertEquals(182, boosted.coins)
         assertEquals(0, boosted.newPlayer.coinBoosts)

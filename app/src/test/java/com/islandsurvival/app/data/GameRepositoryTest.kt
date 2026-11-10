@@ -377,7 +377,9 @@ class GameRepositoryTest {
         assertEquals(1, repo.inventory.first()[BuildingType.PALM])
         assertEquals(PlaceCheck.OK, repo.placeCollected(BuildingType.PALM, 3, 3, t0.wallMs).check)
         assertEquals(coins - BuildingType.PALM.cost, repo.player.first().coins)
-        assertEquals(PlaceCheck.MEMBERS_ONLY, repo.buyBuilding(BuildingType.MEMBER_TEMPLE, t0.wallMs))
+        // The glory series is sold to everyone (it was members-only in the full version).
+        giveCoins(500)
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.MEMBER_TEMPLE, t0.wallMs))
     }
 
     @Test
@@ -402,32 +404,6 @@ class GameRepositoryTest {
         assertEquals(potions + 1, repo.items.first()[ShopItem.POTION_SMALL])
         assertEquals(1, repo.items.first()[ShopItem.FERTILIZER_SMALL])
         assertTrue(repo.newbieProgress().claimed)
-    }
-
-    @Test
-    fun `the ad reward is once a day and members get the daily gift`() = runBlocking {
-        val coins = repo.player.first().coins
-        assertTrue(repo.claimAdReward(today, t0.wallMs))
-        assertFalse(repo.claimAdReward(today, t0.wallMs))
-        assertEquals(coins + 50, repo.player.first().coins)
-
-        assertFalse(repo.claimMemberDaily(today, t0.wallMs)) // not a member yet
-        assertTrue(repo.subscribe("tok-1", t0.wallMs))
-        assertFalse(repo.subscribe("tok-1", t0.wallMs)) // same purchase only once
-        val p = repo.player.first()
-        assertTrue(p.subscribed(t0.wallMs + 29L * 24 * 3_600_000))
-        assertEquals(1, repo.items.first()[ShopItem.POTION_LARGE])
-        assertTrue(repo.claimMemberDaily(today, t0.wallMs))
-        assertFalse(repo.claimMemberDaily(today, t0.wallMs))
-        assertEquals(1, repo.items.first()[ShopItem.RICEBALL])
-    }
-
-    @Test
-    fun `purchased diamonds are granted once per purchase token`() = runBlocking {
-        val before = repo.player.first().diamonds
-        assertTrue(repo.grantDiamonds(330, "token-1", t0.wallMs))
-        assertFalse(repo.grantDiamonds(330, "token-1", t0.wallMs))
-        assertEquals(before + 330, repo.player.first().diamonds)
     }
 
     @Test
@@ -456,30 +432,6 @@ class GameRepositoryTest {
         val p = repo.player.first()
         assertEquals(1, com.islandsurvival.app.domain.Progression.levelFor(p.xp))
         assertTrue(p.hp <= com.islandsurvival.app.domain.HpRules.max(1))
-    }
-
-    @Test
-    fun `a bundle grants everything once per token and respects its purchase limit`() = runBlocking {
-        val starter = com.islandsurvival.app.domain.BundleShop.byId("bundle_starter")!!
-        val before = repo.player.first()
-        assertTrue(repo.grantBundle(starter, "b-1", t0.wallMs))
-        assertFalse(repo.grantBundle(starter, "b-1", t0.wallMs)) // same purchase only once
-        val after = repo.player.first()
-        assertEquals(before.coins + starter.coins, after.coins)
-        assertEquals(before.diamonds + starter.diamonds, after.diamonds)
-        assertEquals(before.flags + starter.flags, after.flags)
-        assertEquals(2, repo.items.first()[ShopItem.POTION_SMALL])
-        assertEquals(3, repo.items.first()[ShopItem.RICEBALL])
-        assertEquals(1, repo.bundlesBought(starter))
-        // The starter pack is limited to one: a second purchase grants nothing.
-        assertFalse(repo.grantBundle(starter, "b-2", t0.wallMs))
-        assertEquals(after.coins, repo.player.first().coins)
-
-        // Unlimited bundles can be bought again.
-        val focus = com.islandsurvival.app.domain.BundleShop.byId("bundle_focus")!!
-        assertTrue(repo.grantBundle(focus, "b-3", t0.wallMs))
-        assertTrue(repo.grantBundle(focus, "b-4", t0.wallMs))
-        assertEquals(4, repo.items.first()[ShopItem.FOCUS_TEA])
     }
 
     @Test
@@ -536,28 +488,6 @@ class GameRepositoryTest {
         assertEquals(before.diamonds + 30, p.diamonds)
         assertEquals(2, repo.items.first()[ShopItem.CAKE])
         assertEquals(1, repo.inventory.first()[BuildingType.PALM])
-    }
-
-    @Test
-    fun `a gifted membership and pass arrive once, and the pass moves to a month without one`() = runBlocking {
-        val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
-        val member = com.islandsurvival.app.domain.FriendGift(21, "愛麗絲", GiftKind.MEMBERSHIP, 1)
-        assertTrue(repo.receiveGift(member, t0.wallMs))
-        assertFalse(repo.receiveGift(member, t0.wallMs))
-        assertTrue(repo.player.first().subscribed(t0.wallMs))
-        // A gift isn't the player's own purchase: first-purchase discounts stay.
-        assertEquals(0, repo.paidPurchases())
-        // The membership already gave this month's 豪華版, so a gifted pass goes to next month.
-        assertTrue(repo.passPremium(month))
-        assertFalse(repo.passPremium(month.plusMonths(1)))
-        assertTrue(repo.receiveGift(com.islandsurvival.app.domain.FriendGift(22, "愛麗絲", GiftKind.PASS, 1), t0.wallMs))
-        assertTrue(repo.passPremium(month.plusMonths(1)))
-        assertTrue(repo.receiveGift(com.islandsurvival.app.domain.FriendGift(23, "愛麗絲", GiftKind.PASS, 1), t0.wallMs))
-        assertTrue(repo.passPremium(month.plusMonths(2)))
-        // Buying one for a friend counts as a purchase.
-        assertTrue(repo.recordGiftPurchase(GiftKind.PASS, "tok-gift", t0.wallMs))
-        assertFalse(repo.recordGiftPurchase(GiftKind.PASS, "tok-gift", t0.wallMs))
-        assertEquals(1, repo.paidPurchases())
     }
 
     @Test
@@ -720,18 +650,6 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `paid purchases are counted once each for the first-purchase discount`() = runBlocking {
-        assertEquals(0, repo.paidPurchases())
-        repo.grantDiamonds(60, "mock-diamonds_60-a", t0.wallMs)
-        assertEquals(1, repo.paidPurchases())
-        // A bundle writes several ledger rows under one purchase token; it is still one purchase.
-        repo.grantBundle(com.islandsurvival.app.domain.BundleShop.BUNDLES.first { b -> b.diamonds > 0 }, "mock-bundle-b", t0.wallMs)
-        assertEquals(2, repo.paidPurchases())
-        repo.grantDiamonds(60, "mock-diamonds_60-a", t0.wallMs) // the same token again: not a new purchase
-        assertEquals(2, repo.paidPurchases())
-    }
-
-    @Test
     fun `the monthly pass fills from quests and weekly goals and pays each tier once`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
         val hour = 3_600_000L
@@ -761,56 +679,38 @@ class GameRepositoryTest {
         db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 300 - repo.passPoints(month), reason = "TEST", sessionId = null,
             idempotencyKey = "pass-pt:$month:test", createdAtMs = morning))
         assertEquals(3, com.islandsurvival.app.domain.MonthlyPass.tier(repo.passPoints(month)))
-        assertNull(repo.claimPassTier(month, 4, false, morning)) // not reached
+        assertNull(repo.claimPassTier(month, 4, morning)) // not reached
         val coins = repo.player.first().coins
-        val gift = repo.claimPassTier(month, 1, false, morning)!!
+        val gift = repo.claimPassTier(month, 1, morning)!!
         assertEquals(coins + gift.coins, repo.player.first().coins)
-        assertNull(repo.claimPassTier(month, 1, false, morning)) // once
-        assertNull(repo.claimPassTier(month, 1, true, morning)) // 豪華版 not owned
-
-        // Buying 豪華版 opens the second track for the tiers already reached.
-        assertFalse(repo.passPremium(month))
-        val paid = repo.paidPurchases()
-        assertTrue(repo.grantPassPremium(month, "tok-pass", morning))
-        assertTrue(repo.passPremium(month))
-        assertEquals(paid + 1, repo.paidPurchases()) // counts toward the first-purchase discounts
-        assertFalse(repo.grantPassPremium(month, "tok-pass-2", morning)) // once a month
-        assertEquals(5, repo.claimAllPass(month, morning).size) // free 2–3, 豪華 1–3
-        assertEquals(setOf(1, 2, 3), repo.passClaimed(month, true))
+        assertNull(repo.claimPassTier(month, 1, morning)) // once
+        assertEquals(2, repo.claimAllPass(month, morning).size) // tiers 2–3
+        assertEquals(setOf(1, 2, 3), repo.passClaimed(month))
         assertTrue(repo.claimAllPass(month, morning).isEmpty())
 
         // Further tiers bring XP (with its level-up gifts), buildings and permanent bonuses.
-        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 1_200, reason = "TEST", sessionId = null,
+        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 2_200, reason = "TEST", sessionId = null,
             idempotencyKey = "pass-pt:$month:test2", createdAtMs = morning))
         val p0 = repo.player.first()
         val bag = repo.inventory.first().values.sum()
         val gifts = repo.claimAllPass(month, morning)
         val all = gifts.reduce { a, b -> a + b }
         val p1 = repo.player.first()
-        assertEquals(3, all.maxHp) // free tier 10 +1, 豪華 tier 10 +2
-        assertEquals(10, all.hungerCap) // 豪華 tier 15
+        assertEquals(1, all.maxHp) // tier 10
+        assertEquals(5, all.hungerCap) // tier 20
         // Plus what the levels reached with the pass's XP give.
         val levels = com.islandsurvival.app.domain.LevelRewards.reached(p0.xp, p1.xp)
-        assertEquals(p0.maxHpBonus + 3 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.maxHp(it) }, p1.maxHpBonus)
-        assertEquals(p0.hungerCapBonus + 10 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.hungerCap(it) }, p1.hungerCapBonus)
+        assertEquals(p0.maxHpBonus + 1 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.maxHp(it) }, p1.maxHpBonus)
+        assertEquals(p0.hungerCapBonus + 5 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.hungerCap(it) }, p1.hungerCapBonus)
         assertTrue(p1.xp >= p0.xp + all.xp)
-        assertEquals(2, all.buildings.size) // 豪華 tier 15
+        assertEquals(1, all.buildings.size) // tier 25
         assertEquals(bag + all.buildings.size, repo.inventory.first().values.sum())
         // Next month starts over.
         assertEquals(0, repo.passPoints(month.plusMonths(1)))
-        assertFalse(repo.passPremium(month.plusMonths(1)))
     }
 
     @Test
-    fun `the membership includes the premium pass`() = runBlocking {
-        val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
-        assertFalse(repo.passPremium(month))
-        repo.subscribe("tok-member", t0.wallMs)
-        assertTrue(repo.passPremium(month))
-    }
-
-    @Test
-    fun `admins are topped up and admin or glory accounts get the premium pass`() = runBlocking {
+    fun `admins are topped up`() = runBlocking {
         repo.adminTopUp()
         val p = repo.player.first()
         assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.coins)
@@ -821,12 +721,6 @@ class GameRepositoryTest {
         // Topping up again changes nothing (it only fills what was spent).
         repo.adminTopUp()
         assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
-
-        val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
-        assertFalse(repo.passPremium(month))
-        repo.markRolePass(month, t0.wallMs)
-        assertTrue(repo.passPremium(month))
-        assertFalse(repo.passPremium(month.plusMonths(1)))
     }
 
     @Test
@@ -837,21 +731,18 @@ class GameRepositoryTest {
         // Real progress: 250 points from quests, tiers 1 and 2 claimed on the free track.
         dao.insertLedger(LedgerEntity(currency = "PASS", delta = 250, reason = "TEST", sessionId = null,
             idempotencyKey = "pass-pt:$month:quest:test", createdAtMs = t0.wallMs))
-        repo.claimPassTier(month, 1, false, t0.wallMs)
-        repo.claimPassTier(month, 2, false, t0.wallMs)
+        repo.claimPassTier(month, 1, t0.wallMs)
+        repo.claimPassTier(month, 2, t0.wallMs)
         // What 0.47.3 did on top: points to tier 50 and every tier claimed.
         dao.insertLedger(LedgerEntity(currency = "PASS", delta = 4_750, reason = "PASS_POINTS", sessionId = null,
             idempotencyKey = "pass-pt:$month:admin:1", createdAtMs = t0.wallMs))
-        repo.markRolePass(month, t0.wallMs)
         repo.claimAllPass(month, t0.wallMs)
         val filled = repo.player.first()
         assertTrue(filled.maxHpBonus > 0 && filled.hungerCapBonus > 0)
 
         assertTrue(repo.undoAdminFill())
         assertEquals(250, repo.passPoints(month)) // the quests' points stay
-        assertTrue(repo.passClaimed(month, false).isEmpty())
-        assertTrue(repo.passClaimed(month, true).isEmpty())
-        assertTrue(repo.passPremium(month)) // 豪華版 stays on
+        assertTrue(repo.passClaimed(month).isEmpty())
         val after = repo.player.first()
         // The pass's bonuses go; the levels' own (reached with the pass's XP) stay.
         val levels = com.islandsurvival.app.domain.LevelRewards.reached(start.xp, after.xp)
@@ -860,6 +751,6 @@ class GameRepositoryTest {
         assertTrue(after.hp <= after.maxHp())
         assertFalse(repo.undoAdminFill()) // only once
         // Tier 2 can be claimed again from the real points.
-        assertNotNull(repo.claimPassTier(month, 2, true, t0.wallMs))
+        assertNotNull(repo.claimPassTier(month, 2, t0.wallMs))
     }
 }

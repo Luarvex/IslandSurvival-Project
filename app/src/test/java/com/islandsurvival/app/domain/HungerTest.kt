@@ -84,12 +84,6 @@ class HungerTest {
     }
 
     @Test
-    fun `members get hungry half as fast`() {
-        val r = HungerRules.advance(HungerState(0, t0), t0 + 4 * hour, 1, slow = true)
-        assertEquals(10, r.state.hunger)
-    }
-
-    @Test
     fun `older saves start counting now, and a clock set back pauses hunger`() {
         val first = HungerRules.advance(HungerState(), t0, 1)
         assertEquals(HungerState(0, t0), first.state)
@@ -107,8 +101,6 @@ class HungerTest {
         // Half-way there, nothing changes: same moments.
         val later = HungerRules.outlook(HungerState(0, t0), 50, t0 + 7 * hour, 1)
         assertEquals(o, later)
-        // Members get hungry at half the rate.
-        assertEquals(t0 + 40 * hour, HungerRules.outlook(HungerState(0, t0), 50, t0, 1, slow = true).fullAtMs)
     }
 
     @Test

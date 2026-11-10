@@ -68,7 +68,7 @@ class TownSaveGenerator {
     private fun pool(category: BuildingCategory): List<BuildingType> = BuildingType.entries
         .filter {
             BuildingCategory.of(it) == category && it.purchasable && !it.premium &&
-                !it.subscriberOnly && it.season == null && it.removable
+                it.season == null && it.removable
         }
         .sortedByDescending { it.unlockLevel }
 

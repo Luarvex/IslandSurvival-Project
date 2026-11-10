@@ -1,0 +1,64 @@
+# 競賽版（`competition` 分支）
+
+2026-11-10 建立。參加「2026 全國 AI 專題創意競賽」用的版本。
+
+## 為什麼要分開
+
+競賽須知寫明：「參賽作品達『商品化』或『量產』階段」會被取消參賽及得獎資格，參賽切結書第二點也要擔保「參賽作品未達『商品化』或『量產』階段」。所以參賽版本拿掉所有營利與上架相關的功能。比賽結束後，正式版要把營利功能留著、上架 Google Play，所以兩邊用分支分開：
+
+| 分支 | 用途 |
+| --- | --- |
+| `competition` | 參賽版。比賽期間的新功能、修正都在這裡做 |
+| `main` | 正式版（含付費、上架準備）。比賽期間不動 |
+
+## 競賽版拿掉了什麼
+
+全部集中在 tag **`competition-strip`** 之前的 commit，比賽後合併回 `main` 時要跳過它們（見下一節）。
+
+| 類別 | 拿掉的東西 |
+| --- | --- |
+| 真錢付費 | 鑽石儲值、金幣儲值、10 種付費禮包、首購 75 折／第二次 8 折、結帳頁（`CheckoutScreen`）、模擬付款與 Google Play Billing（`Billing.kt`、`PlayBilling.kt`、`billing-ktx` 相依套件）、商品清單（`PlayProducts`）、伺服器付款驗證（`docs/supabase/functions/verify-purchase/`） |
+| 島主月卡 | 月卡本身、每日會員禮包、會員加成（XP／金幣 +20%、飢餓變慢、礦坑加倍、道具 8 折、修復半價、升級禮變多、每日首次完成多回 HP）、島嶼和商店上的會員徽章 |
+| 會員限定建築 | **改成一般建築**：57 款照原價用金幣購買；名稱有「會員」的 15 款改成「榮耀」（例如「會員神殿」→「榮耀神殿」）。enum 名稱沒改，存檔相容 |
+| 豪華通行證 | 付費的第二軌獎勵整個拿掉，月通行證只剩一軌（原本的免費軌） |
+| 付費送禮 | 送好友月卡、豪華通行證。免費送禮（金幣、鑽石、隨機禮包，每天 1 次）保留 |
+| 身份組 Glory | 拿掉（它的福利就是免費豪華通行證）。伺服器回傳 `glory` 時當成一般 |
+| 廣告 | 模擬的看廣告領獎勵 |
+| 上架 | `store` 建置類型（AAB、上傳金鑰簽章、`src/store/AndroidManifest.xml`）、CI 的 Google Play bundle 步驟、`docs/play/`（商店資訊、隱私權政策、服務條款、商品與定價、資料安全、權限說明）、`docs/LAUNCH_PLAN.md`、README 的付款截圖 |
+
+保留的：遊戲內貨幣（金幣、鑽石，都從遊戲裡賺：專注、任務、星期一礦坑、升級、通行證）、鑽石建築、帳號與雲端存檔、好友、排行榜、禮包碼、推薦碼、App 內更新（從 GitHub 下載測試版）。
+
+**資料庫沒有改**：Room 的 `player.subscriptionUntilMs` 欄位還在（不再讀寫），schema 版本不變，所以競賽版和正式版的存檔可以互相覆蓋安裝。Supabase 的 SQL（`docs/supabase/*.sql`）也沒改，兩個版本共用同一個後端；伺服器上的 `purchases` 表等，競賽版不會用到。
+
+## 比賽後合併回 `main`
+
+目標：把比賽期間在 `competition` 做的**新功能和修正**合併進 `main`，但**不要**把「拿掉營利」也帶過去。
+
+做法：先讓 `main` 把 `competition-strip`（以及它之前的 commit）記成「已合併、但內容不採用」，再正常合併 `competition`。這樣只會帶進 `competition-strip` 之後的 commit。
+
+```bash
+git fetch origin main competition --tags
+git checkout main
+git merge -s ours competition-strip -m "Record the competition strip as merged without applying it"
+git merge competition
+```
+
+- 第一個 `merge -s ours`：只記錄合併關係，`main` 的檔案一個都不變（營利功能留著）。
+- 第二個 `merge`：帶進比賽期間的新 commit。改到被拿掉的程式附近（例如 `ShopTab.kt`、`GameViewModel.kt`、`PassUi.kt`）時可能會有衝突，以 `main` 的營利功能為準、把新功能加上去。
+- 合併後跑完整測試（`./gradlew :app:testDebugUnitTest :app:assembleRelease`），再照 `docs/HANDOFF.md` 第 3 節發版。
+
+比賽期間的注意事項：
+
+- 新的 commit 不要和「拿掉營利」混在同一個 commit 裡。如果之後發現還有營利相關的東西要拿掉，單獨一個 commit，合併時用 `git revert` 或在 `main` 上丟掉那個 commit 的改動。
+- 寫新功能時避免依賴競賽版才有的改動（例如 `ItemRules.price(item)` 少了會員參數、`LevelRewards.gift(level, seed)` 少了 `member`），否則合併回 `main` 時要多改一些呼叫的地方。
+- `versionName` 先維持 `0.59.0`。正式版之後的版本號由 `main` 決定，避免兩邊撞號。
+
+## 參賽資料
+
+- 報名截止：115/12/01 23:59:59（Google 表單）
+- 初賽：115/12/11（作品初審、作品說明書初審、線上展示）
+- 決賽：115/12/19（現場展示與評選，至少 1 名隊員到場報告）
+- 要交：參賽切結書（PDF，1MB 以內）、學生證、作品說明書（官方範本）、影片連結文件（影片 2～3 分鐘）
+- 作品說明書若用了生成式 AI 工具或第三方素材，要揭露使用方式與來源
+- 不得使用中國或中資來源的開源模型、API、MCP
+- 競賽網站：<https://phpweb4.nutn.edu.tw/ilt/wordpress/?page_id=4308>

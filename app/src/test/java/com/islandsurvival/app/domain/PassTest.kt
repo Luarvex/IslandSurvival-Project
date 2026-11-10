@@ -42,30 +42,24 @@ class PassTest {
     }
 
     @Test
-    fun `rewards grow toward tier 50 and the premium track is richer`() {
+    fun `rewards grow toward tier 50`() {
         val month = YearMonth.of(2026, 11)
         val free = (1..MonthlyPass.TIERS).map { MonthlyPass.free(it, month) }
-        val plus = (1..MonthlyPass.TIERS).map { MonthlyPass.premium(it, month) }
         free.forEachIndexed { i, g -> assertTrue("free ${i + 1}", g.lines().isNotEmpty()) }
-        // Later tiers give more than earlier ones, on both tracks.
+        // Later tiers give more than earlier ones.
         fun worth(g: PassGift) = g.coins + g.xp + 10 * g.diamonds
         assertTrue(free.takeLast(10).sumOf(::worth) > 3 * free.take(10).sumOf(::worth))
-        assertTrue(plus.takeLast(10).sumOf(::worth) > 3 * plus.take(10).sumOf(::worth))
         val freeAll = free.reduce { a, b -> a + b }
-        val plusAll = plus.reduce { a, b -> a + b }
-        assertTrue(plusAll.coins > 2 * freeAll.coins)
-        assertTrue(plusAll.diamonds > 5 * freeAll.diamonds)
-        assertTrue(plusAll.buildings.size > freeAll.buildings.size)
-        assertTrue(plusAll.maxHp > freeAll.maxHp && freeAll.maxHp > 0)
-        assertTrue(plusAll.hungerCap > freeAll.hungerCap && freeAll.hungerCap > 0)
-        // Free diamonds only in the last few tiers.
+        assertTrue(freeAll.maxHp > 0)
+        assertTrue(freeAll.hungerCap > 0)
+        assertTrue(freeAll.buildings.isNotEmpty())
+        // Diamonds only in the last few tiers.
         assertTrue(free.take(45).all { it.diamonds == 0 })
         assertTrue(free.drop(45).all { it.diamonds > 0 })
-        assertEquals(300, plus.last().diamonds)
         // A pack holds different buildings; each month picks its own.
         val pack = MonthlyPass.buildingPack(45, 4, month)
         assertEquals(4, pack.toSet().size)
-        assertTrue(pack.all { it.purchasable && it.diamondCost == 0 && !it.subscriberOnly && it.season == null })
+        assertTrue(pack.all { it.purchasable && it.diamondCost == 0 && it.season == null })
         val months = (1..6).map { MonthlyPass.buildingPack(45, 4, month.plusMonths(it.toLong())) }.toSet()
         assertTrue(months.size > 1)
     }

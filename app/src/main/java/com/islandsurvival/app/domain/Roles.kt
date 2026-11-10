@@ -2,18 +2,13 @@ package com.islandsurvival.app.domain
 
 /**
  * Account roles (身份組), set on the server in profiles.role; players can't change their own.
- * - [ADMIN]: posts announcements, unlimited resources, 豪華通行證 every month.
- * - [GLORY]: 豪華通行證 every month for free.
+ * - [ADMIN]: posts announcements, unlimited resources.
  * - [DEFAULT]: everyone else (and anyone not signed in).
  */
 enum class Role(val key: String, val label: String) {
     ADMIN("admin", "Admin"),
-    GLORY("glory", "Glory"),
     DEFAULT("default", "一般"),
     ;
-
-    /** 豪華通行證 comes with the role. */
-    val freePremiumPass: Boolean get() = this == ADMIN || this == GLORY
 
     val unlimited: Boolean get() = this == ADMIN
 

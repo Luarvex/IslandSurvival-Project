@@ -121,8 +121,8 @@ select p.username, u.email, p.role from public.profiles p join auth.users u on u
 
 | 身份組 | 權限 |
 | --- | --- |
-| Admin | 設定 → 管理員：發公告、刪公告；金幣、鑽石、開拓旗和道具自動補滿；每個月都有豪華通行證 |
-| Glory | 每個月的豪華通行證免費 |
+| Admin | 設定 → 管理員：發公告、刪公告；金幣、鑽石、開拓旗和道具自動補滿 |
+| Glory | 正式版：每個月的豪華通行證免費。競賽版沒有這個身份組，會當成一般 |
 | 一般（default） | 一般權限 |
 
 ## 5. 帳號規則與忘記密碼（0.44.0 起）
@@ -200,7 +200,7 @@ update public.saves set flagged = false where user_id = (select id from public.p
 select p.username, s.level, s.focus_minutes, s.updated_at from public.saves s join public.profiles p on p.id = s.user_id where s.flagged;
 ```
 
-**免費禮物門檻**：帳號建立滿 3 天、雲端存檔 Lv5 以上才能送（`gift_too_new`）；付費禮物不受限。
+**免費禮物門檻**：帳號建立滿 3 天、雲端存檔 Lv5 以上才能送（`gift_too_new`）。
 
 **存檔歷史**：每個帳號只保留最近 3 個舊版本（原本 10 個），省空間。
 
@@ -210,13 +210,9 @@ select p.username, s.level, s.focus_minutes, s.updated_at from public.saves s jo
 select created_at, app_version, android, device, left(report, 300) from public.crash_reports order by created_at desc limit 50;
 ```
 
-## 10. Google Play 付款驗證（0.55.0 起，預設關閉）
+## 10. 付款（競賽版沒有）
 
-完整步驟見 [`docs/play/billing.md`](../play/billing.md)。伺服器這邊：
-
-- Edge Function [`functions/verify-purchase/`](functions/verify-purchase/)：用服務帳戶向 Google 確認付款、檢查折扣、寫進 `purchases`。價格表 `catalog.json` 由 App 的測試自動產生，兩邊不一致時測試會失敗。規則的測試：`node --experimental-strip-types docs/supabase/functions/verify-purchase/rules.test.ts`。
-- `friends.sql` 新增 `app_settings`：`verify_purchases` 改成 `on` 之後，付費送禮必須是伺服器確認過的付款（`purchase_unverified`）。
-- App 的首購折扣在 Google Play 版改用伺服器的 `purchase_discount_percent()`，重裝 App 也不會再拿到首購價。
+競賽版（`competition` 分支）拿掉了所有付費功能，App 不會呼叫 `purchases`、`purchase_discount_percent()` 或付款驗證。資料庫裡這些表和設定維持原樣（正式版還會用到），不用刪。說明見 [`docs/COMPETITION.md`](../COMPETITION.md)。
 
 ## 11. 禮包碼（0.56.0 起）
 

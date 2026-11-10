@@ -56,9 +56,7 @@ import com.islandsurvival.app.platform.FocusNotifications
 import com.islandsurvival.app.platform.Sounds
 import com.islandsurvival.app.ui.BagTab
 import com.islandsurvival.app.ui.AppPickerScreen
-import com.islandsurvival.app.ui.CheckoutScreen
 import com.islandsurvival.app.ui.ShopTab
-import com.islandsurvival.app.ui.StoreDialogs
 import com.islandsurvival.app.ui.FocusTab
 import com.islandsurvival.app.ui.GameViewModel
 import com.islandsurvival.app.ui.GlyphIcon
@@ -110,8 +108,6 @@ class MainActivity : ComponentActivity() {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         handleIntent(intent)
-        // Google Play's payment sheet opens over this activity.
-        vm.attachActivity(this)
         setContent {
             IslandTheme(dynamicColor = vm.dynamicColor, palette = vm.palette) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -119,11 +115,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onDestroy() {
-        vm.attachActivity(null)
-        super.onDestroy()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -193,7 +184,6 @@ private fun AppRoot(vm: GameViewModel) {
             active != null -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { RunningScreen(vm, active) } }
             route is Route.Result -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { ResultScreen(vm, route.sessionId) } }
             route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AppPickerScreen(vm) } }
-            route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { CheckoutScreen(vm) } }
             route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { StatsScreen(vm) } }
             route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
             route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
@@ -203,7 +193,6 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Gift -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.GiftScreen(vm) } }
             else -> TabsScaffold(vm)
         }
-        StoreDialogs(vm)
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
         // A story chapter waits until the level-up celebration is closed.

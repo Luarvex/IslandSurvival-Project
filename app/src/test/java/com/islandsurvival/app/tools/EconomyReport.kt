@@ -28,11 +28,11 @@ import kotlin.random.Random
  * Markdown (docs/economy-report.md); otherwise it only checks a few sanity bounds.
  *
  * Simplified on purpose: every session is completed, all three quests are done every day, the
- * free pass track is claimed, nothing is bought (so coins add up), no buffs, no member bonus.
+ * free pass track is claimed, nothing is bought (so coins add up), no buffs.
  */
 class EconomyReport {
 
-    data class Profile(val name: String, val sessions: List<Int>, val member: Boolean = false)
+    data class Profile(val name: String, val sessions: List<Int>)
 
     private val profiles = listOf(
         Profile("輕度（每天 25 分）", listOf(25)),
@@ -82,7 +82,7 @@ class EconomyReport {
                 diamondsTotal += r.diamonds
                 // Level-up gifts for every level the session reached.
                 for (level in LevelRewards.reached(before.xp, p.xp)) {
-                    val g = LevelRewards.gift(level, 7L, profile.member)
+                    val g = LevelRewards.gift(level, 7L)
                     coinsToday += g.coins
                     diamondsTotal += g.diamonds
                     p = p.copy(coins = p.coins + g.coins, diamonds = p.diamonds + g.diamonds)
@@ -106,7 +106,7 @@ class EconomyReport {
                 coinsToday += g.coins
                 diamondsTotal += g.diamonds
                 for (level in LevelRewards.reached(lvBefore, p.xp)) {
-                    val lg = LevelRewards.gift(level, 7L, profile.member)
+                    val lg = LevelRewards.gift(level, 7L)
                     coinsToday += lg.coins
                     diamondsTotal += lg.diamonds
                     p = p.copy(coins = p.coins + lg.coins, diamonds = p.diamonds + lg.diamonds)
@@ -126,7 +126,7 @@ class EconomyReport {
 
     /** Buildings that can be bought with coins, unlocked by [level]. */
     private fun buildingsUpTo(level: Int) = BuildingType.entries.filter {
-        it.purchasable && it.removable && it.diamondCost == 0 && !it.subscriberOnly && it.season == null && it.unlockLevel <= level
+        it.purchasable && it.removable && it.diamondCost == 0 && it.season == null && it.unlockLevel <= level
     }
 
     private fun newAt(level: Int, prev: Int) = buildingsUpTo(level).filter { it.unlockLevel > prev }

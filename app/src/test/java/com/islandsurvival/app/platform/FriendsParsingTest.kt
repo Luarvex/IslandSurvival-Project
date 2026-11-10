@@ -68,7 +68,8 @@ class FriendsParsingTest {
                 {"id":7,"sender_name":"愛麗絲","kind":"pass","item":null,"amount":1,"items":null},
                 {"id":8,"sender_name":"愛麗絲","kind":"future_kind","amount":1}]""",
         )
-        assertEquals(listOf(1L, 2L, 4L, 5L, 6L, 7L), gifts.map { it.id })
+        // Memberships and passes (paid gifts in the full version) are kinds this build doesn't know.
+        assertEquals(listOf(1L, 2L, 4L, 5L), gifts.map { it.id })
         assertEquals(GiftKind.COINS, gifts[0].kind)
         assertEquals(500, gifts[0].amount)
         // The old one-item gift reads as a pack of that item.
@@ -78,8 +79,6 @@ class FriendsParsingTest {
         assertEquals(listOf("鑽石 ×30"), gifts[2].lines())
         // Unknown items in a pack are left out.
         assertEquals(listOf(ShopItem.CAKE to 3, ShopItem.BENTO to 1), gifts[3].items)
-        assertEquals(GiftKind.MEMBERSHIP, gifts[4].kind)
-        assertEquals(GiftKind.PASS, gifts[5].kind)
         val built = CloudClient.parseContributions(
             """[{"id":7,"builder_name":"愛麗絲","building":"PALM","x":3,"y":3},{"id":8,"building":"NOPE","x":0,"y":0}]""",
         )

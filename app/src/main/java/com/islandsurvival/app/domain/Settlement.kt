@@ -6,7 +6,7 @@ import kotlin.random.Random
 /** Tunable starting values. All of them are guesses to be adjusted through playtesting. */
 object EconomyRules {
     const val START_COINS = 50
-    /** Diamonds come only from the Monday mine (and purchases), not from levelling up. */
+    /** Diamonds are earned in the game (the Monday mine, rewards), never bought. */
     const val START_DIAMONDS = 0
     // Focus XP/coins per minute: see DailyRules (diminishing past the daily goal).
 
@@ -106,11 +106,9 @@ data class PlayerState(
     val streak: Streak = Streak(),
     /** Spent to claim land next to the territory; earned from daily quests. */
     val flags: Int = Territory.START_FLAGS,
-    /** Premium currency: dug up in the Monday mine (or bought). */
+    /** Premium currency: dug up in the Monday mine (and other rewards). */
     val diamonds: Int = 0,
     val hunger: HungerState = HungerState(),
-    /** Membership (月卡) end time; 0 = never subscribed. */
-    val subscriptionUntilMs: Long = 0,
     /** A rest ticket pauses hunger until this time (the end of the day it was used). */
     val restUntilMs: Long = 0,
     /** Minutes dug in the mine on [mineDate] (a Monday). */
@@ -130,8 +128,6 @@ data class PlayerState(
     fun maxHp(level: Int = Progression.levelFor(xp)): Int = HpRules.max(level) + maxHpBonus
 
     fun buff(type: BuffType, nowMs: Long): Boolean = Buffs.active(buffs, type, nowMs)
-
-    fun subscribed(nowMs: Long): Boolean = Subscription.active(subscriptionUntilMs, nowMs)
 
     fun mineMinutesOn(day: LocalDate): Int = if (mineDate == day) mineMinutes else 0
 
@@ -211,7 +207,6 @@ object Settlement {
         val R = EconomyRules
         var p = player.rolledTo(today)
         val notes = mutableListOf<String>()
-        val subscribed = p.subscribed(nowMs)
         val levelBefore = Progression.levelFor(p.xp)
         val maxHp = p.maxHp(levelBefore)
         val phase = DayPhase.at(session.wallStartMs, zone)
@@ -232,7 +227,7 @@ object Settlement {
         // Hunger: it rises until the session starts, pauses while focusing, the session feeds
         // the island (completed or unverified), then it rises again from the session's end.
         val sessionEnd = (session.endWallMs ?: nowMs).coerceIn(session.wallStartMs, maxOf(session.wallStartMs, nowMs))
-        val beforeSession = HungerRules.advance(p.hunger, session.wallStartMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus)
+        val beforeSession = HungerRules.advance(p.hunger, session.wallStartMs, levelBefore, p.restUntilMs, p.hungerCapBonus)
         var hungerState = beforeSession.state
         if (hungerState.updatedAtMs < sessionEnd) hungerState = hungerState.copy(updatedAtMs = sessionEnd)
         val fed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
@@ -241,7 +236,7 @@ object Settlement {
             val feedMinutes = if (phase == DayPhase.DAY) effectiveMinutes * 3 / 2 else effectiveMinutes
             hungerState = HungerRules.feed(hungerState, feedMinutes, levelBefore)
         }
-        val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus)
+        val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, p.hungerCapBonus)
         p = p.copy(hunger = afterSession.state)
         val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
         if (hungerHpLoss > 0) notes += "太久沒專注，島嶼餓壞了：HP −$hungerHpLoss"
@@ -283,7 +278,7 @@ object Settlement {
             FocusStatus.COMPLETED -> {
                 focusTime(effectiveMinutes)
                 if (p.lastDailyBonusDate != today) {
-                    val bonus = LevelScale.hp(R.HP_DAILY_FIRST_COMPLETION + if (subscribed) Subscription.EXTRA_DAILY_HP else 0, levelBefore)
+                    val bonus = LevelScale.hp(R.HP_DAILY_FIRST_COMPLETION, levelBefore)
                     hp += bonus
                     p = p.copy(lastDailyBonusDate = today)
                     notes += "今日首次完成：HP +$bonus（HP 上限 $maxHp）"
@@ -374,11 +369,6 @@ object Settlement {
                 notes += "金幣磁鐵生效：金幣提升"
             }
         }
-        if (fed && subscribed && (xp > 0 || coins > 0)) {
-            xp += xp * Subscription.FOCUS_BONUS_PERCENT / 100
-            coins += coins * Subscription.FOCUS_BONUS_PERCENT / 100
-            notes += "會員加成：XP 與金幣提升"
-        }
         if (session.status == FocusStatus.COMPLETED && coins > 0 && p.coinBoosts > 0) {
             coins *= 2
             p = p.copy(coinBoosts = p.coinBoosts - 1)
@@ -389,7 +379,7 @@ object Settlement {
         var mineDiamonds = 0
         var mineLayers = 0
         if (fed && MineRules.isOpen(today) && effectiveMinutes > 0) {
-            val dig = MineRules.dig(p.mineMinutesOn(today), effectiveMinutes, subscribed)
+            val dig = MineRules.dig(p.mineMinutesOn(today), effectiveMinutes)
             var found = dig.diamonds
             if (found > 0 && p.buff(BuffType.MINER_LAMP, nowMs)) {
                 found = found * 3 / 2

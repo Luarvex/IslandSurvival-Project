@@ -769,15 +769,22 @@ class FriendsFlowTest : FlowTestBase("") {
 
         // A new announcement pops up once; after 確認 it waits in 設定 → 信箱.
         rule.runOnUiThread {
-            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(9, "島上的新消息", "這週末雙倍金幣！", "2026-11-06T08:00:00+00:00")))
+            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(
+                9, "島上的新消息",
+                "## 這週末雙倍金幣！\n\n- 專注得到的金幣 **翻倍**\n- 0.60.7 已經上架，建議 *更新*\n\n詳情見 [官網](https://example.com)",
+                "2026-11-06T08:00:00+00:00",
+            )))
         }
         waitTag("announcement-popup")
+        // The Markdown is drawn: the heading and list items, without the marks.
         waitText("這週末雙倍金幣！")
+        waitText("專注得到的金幣 翻倍")
+        assertTrue(rule.onAllNodesWithText("**", substring = true).fetchSemanticsNodes().isEmpty())
         shot("16d_announcement")
         rule.onNodeWithTag("announcement-ok").performClick()
         rule.waitUntil(5_000) { vm.popupAnnouncement == null }
         rule.runOnUiThread {
-            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(9, "島上的新消息", "這週末雙倍金幣！", "2026-11-06T08:00:00+00:00")))
+            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(9, "島上的新消息", "## 這週末雙倍金幣！", "2026-11-06T08:00:00+00:00")))
         }
         rule.waitForIdle()
         assertTrue(vm.popupAnnouncement == null) // confirmed: not again
@@ -902,15 +909,21 @@ class PlayUpdateFlowTest : FlowTestBase("play_") {
     }
 
     @Test
-    fun anOptionalReleaseDownloadsInTheBackgroundThenOffersARestart() {
+    fun aNewCIsNotPromptedButCheckForUpdatesDownloadsIt() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val fake = com.google.android.play.core.appupdate.testing.FakeAppUpdateManager(rule.activity)
-        fake.setUpdateAvailable(com.islandsurvival.app.BuildConfig.VERSION_CODE + 1)
+        fake.setUpdateAvailable(com.islandsurvival.app.BuildConfig.VERSION_CODE + 1) // only C changes
         rule.runOnUiThread {
             vm.usePlayUpdatesForTest(com.islandsurvival.app.platform.PlayUpdates(fake))
             vm.checkAppUpdate()
         }
+        settle(vm) { vm.playAvailable > 0 }
+        org.junit.Assert.assertEquals(com.islandsurvival.app.BuildConfig.VERSION_CODE + 1, vm.playAvailable)
+        assertTrue(!fake.isConfirmationDialogVisible) // no prompt: admins suggest it with an announcement
+        org.junit.Assert.assertNull(vm.requiredUpdate)
+        // 設定 → 關於 → 檢查更新 downloads it in the background.
+        rule.runOnUiThread { vm.checkAppUpdate(manual = true) }
         settle(vm) { fake.isConfirmationDialogVisible }
         assertTrue(fake.isConfirmationDialogVisible) // Play's "download in the background?"
         org.junit.Assert.assertNull(vm.requiredUpdate)

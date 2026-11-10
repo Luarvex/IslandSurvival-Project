@@ -1,5 +1,7 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.material3.OutlinedButton
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,13 +97,17 @@ private fun InboxRow(m: InboxMessage, onOpen: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            m.body,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = if (open) Int.MAX_VALUE else 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (open && m.kind == InboxKind.ANNOUNCEMENT) {
+            MarkdownText(m.body, style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text(
+                if (m.kind == InboxKind.ANNOUNCEMENT) com.islandsurvival.app.domain.Markdown.plain(m.body) else m.body,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (open) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -115,8 +121,8 @@ fun AnnouncementPopup(vm: GameViewModel, a: Announcement) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(a.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(a.body, style = MaterialTheme.typography.bodyLarge)
-                HelpText("之後可以在 設定 → 信箱 再看")
+                MarkdownText(a.body, Modifier.testTag("announcement-body"))
+                HelpText("按確認後就不會再跳出，之後可以在 我的 → 信箱 再看")
             }
         },
         confirmButton = {
@@ -133,7 +139,7 @@ private fun AnnouncementText(a: Announcement) {
             Text(a.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(a.date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(a.body, style = MaterialTheme.typography.bodyMedium)
+        MarkdownText(a.body, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -145,7 +151,17 @@ fun AdminCard(vm: GameViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
     AppCard(Modifier.testTag("admin-settings")) {
         SectionTitle("發布公告")
-        HelpText("所有玩家打開 App 時會跳出，也會放進信箱")
+        HelpText("所有玩家登入或打開 App 時會跳出，按確認後放進信箱。內容用 Markdown 寫：上傳 .md 檔，或直接在下面輸入。")
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val pickMd = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) vm.readAnnouncementFile(context, uri) { t, b -> title = t; body = b }
+        }
+        OutlinedButton(
+            onClick = { pickMd.launch(arrayOf("text/markdown", "text/x-markdown", "text/plain", "application/octet-stream")) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("announce-upload-md"),
+        ) { Text("上傳 .md 檔") }
         OutlinedTextField(
             value = title,
             onValueChange = { if (it.length <= AnnouncementRules.TITLE_MAX + 5) title = it },
@@ -156,10 +172,24 @@ fun AdminCard(vm: GameViewModel) {
         OutlinedTextField(
             value = body,
             onValueChange = { if (it.length <= AnnouncementRules.BODY_MAX + 20) body = it },
-            label = { Text("內容") },
+            label = { Text("內容（Markdown，最多 ${AnnouncementRules.BODY_MAX} 字）") },
             minLines = 3,
+            maxLines = 12,
             modifier = Modifier.fillMaxWidth().testTag("announce-body"),
         )
+        if (body.isNotBlank()) {
+            Text("預覽", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().testTag("announce-preview"),
+            ) {
+                Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium)
+                    MarkdownText(body, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         Button(
             onClick = { vm.postAnnouncement(title, body) { title = ""; body = "" } },
             enabled = !vm.cloudBusy,

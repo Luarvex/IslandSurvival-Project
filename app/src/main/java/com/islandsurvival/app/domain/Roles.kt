@@ -36,7 +36,8 @@ data class Announcement(val id: Long, val title: String, val body: String, val c
 
 object AnnouncementRules {
     const val TITLE_MAX = 40
-    const val BODY_MAX = 1_000
+    /** Markdown files can be long (docs/supabase/announcements_md.sql raises the server's limit to match). */
+    const val BODY_MAX = 10_000
 
     /** Null when it can be posted, otherwise what to fix. */
     fun problem(title: String, body: String): String? = when {

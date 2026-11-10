@@ -21,13 +21,11 @@ enum class UpdateNeed {
  * - the new version changes A or B (0.60.x → 0.61.0, 0.x → 1.0): [sameSeries] is false;
  * - this build is below the server's minimum version;
  * - Google Play marks the release with an update priority of [FORCE_PRIORITY] or more.
- * A newer C only (0.60.5 → 0.60.6) is optional.
+ * A newer C only (0.60.5 → 0.60.6) is optional: the app doesn't prompt for it (admins suggest it
+ * with an announcement), and 設定 → 關於 → 檢查更新 still downloads it.
  */
 object AppUpdateRules {
     const val FORCE_PRIORITY = 4
-
-    /** An optional update is offered at most once a day for the same version. */
-    const val OPTIONAL_EVERY_MS = 24 * 3_600_000L
 
     /**
      * [current]: this build's versionCode. [available]: the versionCode Google Play offers, or
@@ -61,10 +59,6 @@ object AppUpdateRules {
         val a = versionCode(available) ?: return false
         return a > c && !sameSeries(c, a)
     }
-
-    /** Whether to offer the optional [versionCode] now, after last offering [lastOffered] at [lastOfferedMs]. */
-    fun offerOptional(versionCode: Int, lastOffered: Int, lastOfferedMs: Long, nowMs: Long): Boolean =
-        versionCode != lastOffered || nowMs - lastOfferedMs >= OPTIONAL_EVERY_MS || nowMs < lastOfferedMs
 
     const val DEFAULT_MESSAGE = "這個版本已經不能使用了，請更新到最新版本再繼續。島嶼和進度都會保留。"
 

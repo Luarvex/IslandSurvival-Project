@@ -25,15 +25,6 @@ class AppUpdateTest {
     }
 
     @Test
-    fun `an optional update is offered once a day per version`() {
-        val day = AppUpdateRules.OPTIONAL_EVERY_MS
-        assertTrue(AppUpdateRules.offerOptional(95, lastOffered = 0, lastOfferedMs = 0, nowMs = 1_000))
-        assertFalse(AppUpdateRules.offerOptional(95, lastOffered = 95, lastOfferedMs = 1_000, nowMs = 1_000 + day - 1))
-        assertTrue(AppUpdateRules.offerOptional(95, lastOffered = 95, lastOfferedMs = 1_000, nowMs = 1_000 + day))
-        assertTrue(AppUpdateRules.offerOptional(96, lastOffered = 95, lastOfferedMs = 1_000, nowMs = 2_000)) // a newer one
-    }
-
-    @Test
     fun `a new A or B is required, a new C is optional`() {
         val v0605 = AppUpdateRules.versionCode("0.60.5")!!
         assertEquals(6005, v0605)

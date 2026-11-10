@@ -214,6 +214,10 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 
 競賽版（`competition` 分支）拿掉了所有付費功能，App 不會呼叫 `purchases`、`purchase_discount_percent()` 或付款驗證。資料庫裡這些表和設定維持原樣（正式版還會用到），不用刪。說明見 [`docs/COMPETITION.md`](../COMPETITION.md)。
 
+## 10a. 公告用 Markdown（競賽版）
+
+SQL Editor 執行 [`announcements_md.sql`](announcements_md.sql)，把 `announcements.body` 的上限從 1000 字放寬到 10000 字。管理員在 App 裡上傳 .md 檔或直接寫 Markdown 發布，玩家端照格式顯示。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

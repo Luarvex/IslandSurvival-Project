@@ -119,12 +119,4 @@ class UpdatePolicyStore(context: Context) {
     var policy: UpdatePolicy
         get() = UpdatePolicy(prefs.getInt("min", 0), prefs.getString("message", null))
         set(v) = prefs.edit().putInt("min", v.minVersionCode).putString("message", v.message).apply()
-
-    /** The optional version last offered, and when (so it isn't offered on every return to the app). */
-    var lastOffered: Int
-        get() = prefs.getInt("offered", 0)
-        set(v) = prefs.edit().putInt("offered", v).apply()
-    var lastOfferedMs: Long
-        get() = prefs.getLong("offered_at", 0)
-        set(v) = prefs.edit().putLong("offered_at", v).apply()
 }

@@ -1055,14 +1055,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 com.islandsurvival.app.domain.UpdateNeed.OPTIONAL -> {
                     playRequired = null
-                    val now = System.currentTimeMillis()
-                    if (offered != null && offered.flexibleAllowed && !playUpdateDownloaded &&
-                        (manual || com.islandsurvival.app.domain.AppUpdateRules.offerOptional(offered.versionCode, policyStore.lastOffered, policyStore.lastOfferedMs, now))
-                    ) {
-                        policyStore.lastOffered = offered.versionCode
-                        policyStore.lastOfferedMs = now
-                        playFlow = false
-                    }
+                    // A new C only: no prompt (admins suggest it with an announcement); 檢查更新 still offers it.
+                    if (manual && offered != null && offered.flexibleAllowed && !playUpdateDownloaded) playFlow = false
                 }
                 com.islandsurvival.app.domain.UpdateNeed.NONE -> {
                     playRequired = null
@@ -1122,7 +1116,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var updateTokenSet by mutableStateOf(updates.token != null); private set
     var update by mutableStateOf<UpdateState>(UpdateState.Idle); private set
     private var updateJob: kotlinx.coroutines.Job? = null
-    private var announcedUpdateTag: String? = null
 
     private fun releases(): com.islandsurvival.app.platform.GitHubReleases? = updates.token?.let {
         com.islandsurvival.app.platform.GitHubReleases(com.islandsurvival.app.BuildConfig.UPDATE_REPO, it)
@@ -1157,11 +1150,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 githubRequired = newer?.takeIf {
                     com.islandsurvival.app.domain.AppUpdateRules.required(com.islandsurvival.app.BuildConfig.VERSION_NAME, it.version.toString())
                 }?.let { com.islandsurvival.app.domain.UpdatePolicy(message = com.islandsurvival.app.domain.AppUpdateRules.seriesMessage(it.version.toString())) }
-                // Told once per new version per launch, not on every return to the app.
-                if (newer != null && !manual && newer.tag != announcedUpdateTag) {
-                    announcedUpdateTag = newer.tag
-                    message = "有新版本 ${newer.version}：到「設定 → 關於」更新"
-                }
             }.onFailure { e ->
                 if (manual) update = UpdateState.Failed(e.message ?: "連不上 GitHub，請檢查網路")
             }
@@ -1781,6 +1769,31 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             myUsername = null
         }
         refreshDaily()
+    }
+
+    /** Admins: reads an uploaded .md file into the announcement form ([com.islandsurvival.app.domain.Markdown.announcement]). */
+    fun readAnnouncementFile(context: android.content.Context, uri: android.net.Uri, fill: (String, String) -> Unit) {
+        viewModelScope.launch {
+            val read = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cr = context.contentResolver
+                    val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                    if (bytes.size > 64 * 1024) null else name to bytes.toString(Charsets.UTF_8)
+                }.getOrNull()
+            }
+            val parsed = read?.let { (name, text) -> com.islandsurvival.app.domain.Markdown.announcement(name, text) }
+            when {
+                read == null -> message = "讀不到這個檔案（.md 檔最大 64 KB）"
+                parsed == null -> message = "這個檔案是空的"
+                else -> {
+                    fill(parsed.first.take(com.islandsurvival.app.domain.AnnouncementRules.TITLE_MAX), parsed.second)
+                    message = "已載入「${read.first ?: "檔案"}」，確認預覽後按發布"
+                }
+            }
+        }
     }
 
     fun postAnnouncement(title: String, body: String, done: () -> Unit) {

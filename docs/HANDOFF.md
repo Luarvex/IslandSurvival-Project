@@ -156,7 +156,8 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 主題 | 說明 |
 | --- | --- |
 | 哪些 App 用 Play 更新 | 只有從 Google Play 安裝的（`InstallSource.fromPlay`，安裝來源是 `com.android.vending`）。GitHub 下載的測試版照舊用下面 4.5 的 GitHub 更新 |
-| 選擇性更新 | Play 有新版時開 FLEXIBLE 流程（背景下載），下載好顯示 `UpdateReadyBar`「重新啟動」→ `completeUpdate()`。同一版本一天最多提示一次（`AppUpdateRules.offerOptional`） |
+| 選擇性更新 | 只有 C 變的新版（0.60.7 起）**不自動提示**，由管理員發公告建議更新。「設定 → 關於 → 檢查更新」才開 FLEXIBLE 流程（背景下載），下載好顯示 `UpdateReadyBar`「重新啟動」→ `completeUpdate()`。GitHub 測試版也不再自動跳「有新版本」 |
+| 公告 | Markdown（`domain/Markdown.kt` 解析、`ui/MarkdownText.kt` 顯示）。管理員可上傳 .md 檔（第一個 `# 標題` 當標題）。連結不用 Compose 的 `LinkAnnotation`：在 material3 alpha18 帶的 Compose 1.11 beta 裡，它會讓 UI 測試一直等不到 idle，改用字串標註＋點擊判斷 |
 | 版本號 | **A.B.C**；`versionCode` 由 `app/build.gradle.kts` 從 versionName 算出：A×10000 + B×100 + C（B、C < 100；0.60.6 → 6006）。發版只要改 versionName。A 或 B 變了的新版一律強制更新（`AppUpdateRules.sameSeries`），只有 C 變是選擇性更新。GitHub 測試版用版本名稱判斷（`AppUpdateRules.required`），強制時在 `ForceUpdateScreen` 直接下載安裝 |
 | 強制更新 | `AppUpdateRules.need`：versionCode 低於 Supabase 的 `min_version_code`（`docs/supabase/app_update.sql`，離線時用 `UpdatePolicyStore` 存的上一份），或 Play 上該版的 update priority ≥ 4 → IMMEDIATE 流程，並顯示擋住全 App 的 `ForceUpdateScreen`。取消 Play 的畫面還是會被擋；不是 Play 安裝的就開 Play 商店頁 |
 | 怎麼測 | `PlayUpdateFlowTest` 用 Google 的 `FakeAppUpdateManager`。真的 Play 更新只能在從 Play（含內部測試軌道）安裝的 App 上驗；本機側載的 APK 不會有 Play 更新 |

@@ -32,6 +32,12 @@
 
 **資料庫沒有改**：Room 的 `player.subscriptionUntilMs` 欄位還在（不再讀寫），schema 版本不變，所以競賽版和正式版的存檔可以互相覆蓋安裝。Supabase 的 SQL（`docs/supabase/*.sql`）也沒改，兩個版本共用同一個後端；伺服器上的 `purchases` 表等，競賽版不會用到。
 
+## 比賽期間在競賽版新增的功能（合併回 `main` 時要帶過去）
+
+0.60.0（見 [`releases/competition-0.60.0.md`](releases/competition-0.60.0.md)）：系統 App 不封印、自動存檔與離線上傳（`platform/AutoSave.kt`、`CloudUploadJob`）、參觀好友有日夜布景、底部「我的」分頁、排行榜島嶼面積（**伺服器要執行 [`supabase/leaderboard_land.sql`](supabase/leaderboard_land.sql)**）、動物直接放到島上、攤位營業互動（`StallService`）、20 個新成就。
+
+合併時要特別看：`StallService` 和 `serveCustomer` 取代了正式版的 `collectHarvest`；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
+
 ## 比賽後合併回 `main`
 
 目標：把比賽期間在 `competition` 做的**新功能和修正**合併進 `main`，但**不要**把「拿掉營利」也帶過去。

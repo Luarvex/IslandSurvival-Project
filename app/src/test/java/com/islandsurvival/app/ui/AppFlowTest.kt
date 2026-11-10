@@ -379,6 +379,7 @@ class AppFlowTest : FlowTestBase("") {
         // The takings aren't on the island's HUD any more; 今日 → 島上生活 has them.
         assertTrue(rule.onAllNodesWithTag("pill-harvest").fetchSemanticsNodes().isEmpty())
         tab("today")
+        tapUntil("today-tab-OVERVIEW", "goal-card") // the day is loaded
         rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("village"))
         waitText("收銀台有 30 金幣")
         tapUntil("collect-harvest", "stall-sheet")

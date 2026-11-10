@@ -1,5 +1,11 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
+import com.islandsurvival.app.domain.isAnimal
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -138,7 +144,11 @@ fun BagTab(vm: GameViewModel) {
     val player by vm.player.collectAsStateWithLifecycle()
     val p = player ?: return
     val owned = ShopItem.entries.filter { it.stored && (items[it] ?: 0) > 0 }
-    val buildings = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
+    val placed by vm.buildings.collectAsStateWithLifecycle()
+    // Animals live on the island; the bag shows how many are out there and lets them come and go.
+    val onIsland = placed.filter { it.type.isAnimal }.groupingBy { it.type }.eachCount()
+    val animals = BuildingType.entries.filter { it.isAnimal && ((onIsland[it] ?: 0) > 0 || (inventory[it] ?: 0) > 0) }
+    val buildings = BuildingType.entries.filter { it.removable && !it.isAnimal && (inventory[it] ?: 0) > 0 }
     val nowMs = System.currentTimeMillis()
     val active = p.buffs.filterValues { it.active(nowMs) }
     LazyColumn(
@@ -193,6 +203,15 @@ fun BagTab(vm: GameViewModel) {
             ) { vm.useItem(item) }
         }
         if (owned.isEmpty()) item(key = "items-empty") { HelpText("還沒有道具") }
+        if (animals.isNotEmpty()) {
+            item(key = "animals-title") {
+                Column(Modifier.padding(top = Spacing.sm)) {
+                    Text("動物", style = MaterialTheme.typography.titleMedium)
+                    HelpText("− 叫回背包，＋ 放回島上")
+                }
+            }
+            items(animals, key = { "a-${it.name}" }) { type -> AnimalRow(vm, type, onIsland[type] ?: 0, inventory[type] ?: 0) }
+        }
         item(key = "buildings-title") { Text("建築", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.sm)) }
         items(buildings, key = { "b-${it.name}" }) { type ->
             ShopRow(
@@ -210,6 +229,37 @@ fun BagTab(vm: GameViewModel) {
                 onClick = { vm.openShop(ShopSection.ITEMS) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(top = Spacing.sm),
             ) { Text("去商店") }
+        }
+    }
+}
+
+/** One kind of animal: how many walk the island, how many wait in the bag, and −／+ to move one. */
+@Composable
+private fun AnimalRow(vm: GameViewModel, type: BuildingType, onIsland: Int, inBag: Int) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().testTag("animal-${type.name}")) {
+        Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+            SpriteIcon(type, Modifier.size(40.dp))
+            Spacer(Modifier.width(Spacing.md))
+            Column(Modifier.weight(1f)) {
+                Text(type.label, style = MaterialTheme.typography.titleSmall)
+                HelpText(if (inBag > 0) "背包 $inBag" else "背包沒有")
+            }
+            androidx.compose.material3.OutlinedIconButton(
+                onClick = { vm.recallAnimal(type) },
+                enabled = onIsland > 0,
+                modifier = Modifier.testTag("animal-minus-${type.name}"),
+            ) { GlyphIcon(Glyph.MINUS, contentDescription = "叫回一隻${type.label}", size = IconSize.md) }
+            Text(
+                "$onIsland",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.width(48.dp).semantics { contentDescription = "島上 $onIsland 隻" }.testTag("animal-count-${type.name}"),
+            )
+            androidx.compose.material3.OutlinedIconButton(
+                onClick = { vm.releaseAnimal(type) },
+                enabled = inBag > 0,
+                modifier = Modifier.testTag("animal-plus-${type.name}"),
+            ) { GlyphIcon(Glyph.PLUS, contentDescription = "放一隻${type.label}到島上", size = IconSize.md) }
         }
     }
 }

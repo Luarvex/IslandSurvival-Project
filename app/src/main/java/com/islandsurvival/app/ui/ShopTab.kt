@@ -1,5 +1,7 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.isAnimal
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableIntStateOf
@@ -369,13 +371,16 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                     enabled = reason == null && !vm.buyingBuilding,
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-building"),
-                ) { Text(if (qty > 1) "購買 ×$qty（放進背包）" else "購買（放進背包）") }
+                ) {
+                    val where = if (t.isAnimal) "直接放到島上" else "放進背包"
+                    Text(if (qty > 1) "購買 ×$qty（$where）" else "購買（$where）")
+                }
             }
             if (inBag > 0) {
                 OutlinedButton(
-                    onClick = { vm.placeFromBag(t) },
+                    onClick = { if (t.isAnimal) vm.releaseAnimal(t) else vm.placeFromBag(t) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("place-from-bag"),
-                ) { Text("去島上放置（背包 $inBag）") }
+                ) { Text(if (t.isAnimal) "放一隻回島上（背包 $inBag）" else "去島上放置（背包 $inBag）") }
             }
         }
     }

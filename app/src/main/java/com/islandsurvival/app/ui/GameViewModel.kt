@@ -16,6 +16,7 @@ import com.islandsurvival.app.domain.BlockPolicy
 import com.islandsurvival.app.domain.BlockerGrants
 import com.islandsurvival.app.domain.BlockerPlan
 import com.islandsurvival.app.domain.BlockerPlanner
+import com.islandsurvival.app.domain.isAnimal
 import com.islandsurvival.app.domain.BlockerStep
 import com.islandsurvival.app.domain.ClaimCheck
 import com.islandsurvival.app.domain.WorldTile
@@ -656,6 +657,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (buyingBuilding) return
         buyingBuilding = true
         viewModelScope.launch {
+            // Animals go straight onto the island (競賽版); the bag only keeps the ones called back.
+            if (type.isAnimal) {
+                val r = try {
+                    repo.buyAnimal(type, System.currentTimeMillis(), quantity)
+                } finally {
+                    buyingBuilding = false
+                }
+                Sounds.play(if (r.check == PlaceCheck.OK) Sfx.PLACE else Sfx.ERROR)
+                if (r.check == PlaceCheck.OK) {
+                    detailBuilding = null
+                    message = "${type.label}" + (if (quantity > 1) " ×$quantity" else "") + " 已經在島上走來走去了" +
+                        if (r.toBag > 0) "（島上沒有空地，${r.toBag} 隻先放在背包）" else ""
+                } else {
+                    message = r.check.message
+                }
+                loadDaily()
+                return@launch
+            }
             val c = try {
                 repo.buyBuilding(type, System.currentTimeMillis(), quantity)
             } finally {
@@ -671,6 +690,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             loadDaily()
         }
+    }
+
+    /** Bag: let one more [type] out onto the island. */
+    fun releaseAnimal(type: BuildingType) = viewModelScope.launch {
+        val c = repo.releaseAnimal(type, System.currentTimeMillis())
+        Sounds.play(if (c == PlaceCheck.OK) Sfx.PLACE else Sfx.ERROR)
+        if (c != PlaceCheck.OK) message = c.message
+    }
+
+    /** Bag: call one [type] back from the island. */
+    fun recallAnimal(type: BuildingType) = viewModelScope.launch {
+        val c = repo.recallAnimal(type)
+        Sounds.play(if (c == PlaceCheck.OK) Sfx.TAP else Sfx.ERROR)
+        if (c != PlaceCheck.OK) message = c.message
     }
 
     fun useItem(item: ShopItem) {

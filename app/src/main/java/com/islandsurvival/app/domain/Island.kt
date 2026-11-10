@@ -576,6 +576,8 @@ enum class PlaceCheck(val message: String) {
     OUT_OF_SEASON("季節限定建築，現在不是販售季節"),
     DAMAGED_TILE("這塊地燒焦了，先修復才能建造"),
     NOT_ENOUGH_COINS("金幣不足"),
+    NO_FREE_LAND("島上沒有空地了，先開拓或整理一下"),
+    NOT_ON_ISLAND("島上沒有這種動物"),
     NOT_ENOUGH_DIAMONDS("鑽石不足"),
     NOT_PURCHASABLE("這個建築不能購買"),
     NOT_REMOVABLE("島主小屋不能移除"),

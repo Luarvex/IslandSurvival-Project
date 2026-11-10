@@ -917,6 +917,44 @@ class GameRepository(private val db: GameDatabase) {
         PlaceCheck.OK
     }
 
+    // ---- Animals (競賽版): bought straight onto the island; the bag only keeps recalled ones ----
+
+    /** What buying animals did: [placed] went onto the island, [toBag] waited in the bag (no free land). */
+    data class AnimalBuy(val check: PlaceCheck, val placed: Int = 0, val toBag: Int = 0)
+
+    /** A random free tile of the island an animal can start from, or null when there is none. */
+    private suspend fun freeTileFor(type: BuildingType, random: kotlin.random.Random): Tile? {
+        val (_, b, d) = islandState()
+        val land = ownedLand()
+        return land.filter { t ->
+            IslandRules.fits(type, t.x, t.y, land) && !IslandRules.onDamaged(type, t.x, t.y, d) &&
+                !IslandRules.occupied(t.x, t.y, b, null, type)
+        }.randomOrNull(random)
+    }
+
+    /** Buys [quantity] of an animal and lets them out on the island right away. */
+    suspend fun buyAnimal(type: BuildingType, nowMs: Long, quantity: Int = 1, random: kotlin.random.Random = kotlin.random.Random.Default): AnimalBuy = db.withTransaction {
+        val check = buyBuilding(type, nowMs, quantity)
+        if (check != PlaceCheck.OK) return@withTransaction AnimalBuy(check)
+        var placed = 0
+        repeat(quantity.coerceAtLeast(1)) { if (releaseAnimal(type, nowMs, random) == PlaceCheck.OK) placed++ }
+        AnimalBuy(PlaceCheck.OK, placed, quantity.coerceAtLeast(1) - placed)
+    }
+
+    /** One [type] from the bag goes out onto a free tile of the island. */
+    suspend fun releaseAnimal(type: BuildingType, nowMs: Long, random: kotlin.random.Random = kotlin.random.Random.Default): PlaceCheck = db.withTransaction {
+        if ((dao.inventory(type.name)?.count ?: 0) < 1) return@withTransaction PlaceCheck.NOT_IN_COLLECTION
+        val tile = freeTileFor(type, random) ?: return@withTransaction PlaceCheck.NO_FREE_LAND
+        placeCollected(type, tile.x, tile.y, nowMs).check
+    }
+
+    /** One [type] comes back from the island into the bag (the most recently let out). */
+    suspend fun recallAnimal(type: BuildingType): PlaceCheck = db.withTransaction {
+        val (_, b, _) = islandState()
+        val one = b.filter { it.type == type }.maxByOrNull { it.id } ?: return@withTransaction PlaceCheck.NOT_ON_ISLAND
+        returnToBag(one.id)
+    }
+
     /** Test tool: jumps to [level] (XP at the start of it); HP is kept within the new maximum. */
     suspend fun setLevel(level: Int) = db.withTransaction {
         val p = dao.player()!!.toDomain()

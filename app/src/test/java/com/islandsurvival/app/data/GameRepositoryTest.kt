@@ -1,5 +1,7 @@
 package com.islandsurvival.app.data
 
+import com.islandsurvival.app.domain.isAnimal
+
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.islandsurvival.app.domain.BuildingType
@@ -752,5 +754,30 @@ class GameRepositoryTest {
         assertFalse(repo.undoAdminFill()) // only once
         // Tier 2 can be claimed again from the real points.
         assertNotNull(repo.claimPassTier(month, 2, t0.wallMs))
+    }
+
+    @Test
+    fun `animals are bought straight onto the island and come and go through the bag`() = runBlocking {
+        val duck = BuildingType.entries.filter { it.isAnimal }.minBy { it.unlockLevel }
+        repo.setLevel(duck.unlockLevel)
+        giveCoins(10_000)
+        val before = db.dao().buildings().count { it.type == duck.name }
+        val r = repo.buyAnimal(duck, t0.wallMs, quantity = 2, random = kotlin.random.Random(1))
+        assertEquals(PlaceCheck.OK, r.check)
+        assertEquals(2, r.placed)
+        assertEquals(before + 2, db.dao().buildings().count { it.type == duck.name })
+        assertEquals(0, repo.inventory.first()[duck] ?: 0) // nothing waits in the bag
+        // − calls one back into the bag, + lets it out again.
+        assertEquals(PlaceCheck.OK, repo.recallAnimal(duck))
+        assertEquals(before + 1, db.dao().buildings().count { it.type == duck.name })
+        assertEquals(1, repo.inventory.first()[duck])
+        assertEquals(PlaceCheck.OK, repo.releaseAnimal(duck, t0.wallMs))
+        assertEquals(before + 2, db.dao().buildings().count { it.type == duck.name })
+        assertEquals(PlaceCheck.NOT_IN_COLLECTION, repo.releaseAnimal(duck, t0.wallMs)) // the bag is empty
+        // Each one stands on its own free tile of the island.
+        val owned = db.dao().tiles().filter { it.owned }.map { com.islandsurvival.app.domain.Tile(it.x, it.y) }.toSet()
+        val ducks = db.dao().buildings().filter { it.type == duck.name }
+        assertTrue(ducks.all { com.islandsurvival.app.domain.Tile(it.x, it.y) in owned })
+        assertEquals(ducks.size, ducks.map { it.x to it.y }.toSet().size)
     }
 }

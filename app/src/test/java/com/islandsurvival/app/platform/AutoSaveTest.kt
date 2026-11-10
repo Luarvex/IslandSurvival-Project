@@ -1,0 +1,60 @@
+package com.islandsurvival.app.platform
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.islandsurvival.app.data.GameDatabase
+import com.islandsurvival.app.data.GameRepository
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class AutoSaveRulesTest {
+    @Test
+    fun `the fingerprint ignores when the save was written`() {
+        val a = """{"app":"islandsurvival","exportedAtMs":1,"tables":{"player":[{"coins":5}]}}"""
+        val b = """{"app":"islandsurvival","exportedAtMs":999,"tables":{"player":[{"coins":5}]}}"""
+        val c = """{"app":"islandsurvival","exportedAtMs":1,"tables":{"player":[{"coins":6}]}}"""
+        assertEquals(AutoSaveRules.fingerprint(a), AutoSaveRules.fingerprint(b))
+        assertNotEquals(AutoSaveRules.fingerprint(a), AutoSaveRules.fingerprint(c))
+    }
+
+    @Test
+    fun `network failures are retried, conflicts and signing out are not`() {
+        assertTrue(AutoSaveRules.retryLater("network: timeout"))
+        assertTrue(AutoSaveRules.retryLater("http_503"))
+        assertFalse(AutoSaveRules.retryLater("save_conflict"))
+        assertFalse(AutoSaveRules.retryLater("not_signed_in"))
+        assertEquals(5 * 60_000L, AutoSaveRules.INTERVAL_MS)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class AutoSaveTest {
+    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun setUp() {
+        GameDatabase.resetForTests()
+        ctx.deleteDatabase("island.db")
+        CloudStore(ctx).clear()
+    }
+
+    @Test
+    fun `the island is saved to a local file, and nothing waits for upload when signed out`() = runBlocking {
+        GameRepository(GameDatabase.get(ctx)).ensureInitialized(System.currentTimeMillis())
+        val save = AutoSave(ctx)
+        val json = save.saveLocal(1_234L)
+        assertTrue(save.file.exists())
+        assertEquals(json, save.file.readText())
+        assertEquals(1_234L, save.lastLocalMs)
+        assertFalse(save.pending)
+        assertEquals(UploadResult.SIGNED_OUT, save.upload())
+    }
+}

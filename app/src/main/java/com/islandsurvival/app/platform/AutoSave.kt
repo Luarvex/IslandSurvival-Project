@@ -1,0 +1,173 @@
+package com.islandsurvival.app.platform
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import com.islandsurvival.app.BuildConfigInfo
+import com.islandsurvival.app.data.Backup
+import com.islandsurvival.app.data.GameDatabase
+import com.islandsurvival.app.data.GameRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+
+/** Pure rules for the autosave (unit-tested). */
+object AutoSaveRules {
+    /** A local save every 5 minutes while the app is open. */
+    const val INTERVAL_MS = 5 * 60_000L
+
+    /**
+     * What a save holds, without the moment it was written: two saves of an unchanged island
+     * have the same fingerprint, so an unchanged island is never uploaded again.
+     */
+    fun fingerprint(json: String): String {
+        val o = JSONObject(json)
+        o.remove("exportedAtMs")
+        return MessageDigest.getInstance("SHA-256").digest(o.toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    /** A failure worth trying again once the phone is online (anything but a conflict or being signed out). */
+    fun retryLater(errorCode: String): Boolean =
+        !errorCode.contains("save_conflict") && !errorCode.contains("not_signed_in")
+}
+
+enum class UploadResult { UPLOADED, UNCHANGED, OFFLINE, CONFLICT, SIGNED_OUT, FAILED }
+
+/**
+ * Autosave (競賽版): the island is written to a local save file every [AutoSaveRules.INTERVAL_MS]
+ * and when the app is closed, and then uploaded to the Supabase cloud save. Without a network
+ * the local save stays and a job uploads it as soon as the phone is online again, even if the
+ * app is closed by then.
+ */
+class AutoSave(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("autosave", Context.MODE_PRIVATE)
+    private val store = CloudStore(app)
+
+    /** When the island was last saved on this phone (0 = never). */
+    val lastLocalMs: Long get() = prefs.getLong("last_local", 0)
+
+    /** The last save differs from what the cloud has: an upload is waiting (for the network). */
+    val pending: Boolean get() = store.signedIn && prefs.getString("local_fp", null) != prefs.getString("uploaded_fp", null)
+
+    /** Another phone saved in between; the player has to choose which island to keep. */
+    var conflict: Boolean
+        get() = prefs.getBoolean("conflict", false)
+        set(v) = prefs.edit().putBoolean("conflict", v).apply()
+
+    /** The local save file (the latest island as JSON). */
+    val file: File get() = File(app.filesDir, "autosave/island.json")
+
+    /** Writes the island to [file] (atomically) and returns the save's JSON. */
+    suspend fun saveLocal(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val json = Backup.export(GameDatabase.get(app), app, BuildConfigInfo.versionName(app), nowMs)
+            val dir = file.parentFile!!.apply { mkdirs() }
+            val tmp = File(dir, "island.json.tmp")
+            tmp.writeText(json)
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            prefs.edit().putLong("last_local", nowMs).putString("local_fp", AutoSaveRules.fingerprint(json)).apply()
+            json
+        }
+    }
+
+    /**
+     * Saves locally, then uploads unless the cloud already has this island. [expectedRevision]:
+     * the cloud revision this phone last saw ([force] uploads even when unchanged, e.g. to keep
+     * this phone's island after a conflict). Offline, a job uploads once the network is back.
+     */
+    suspend fun upload(expectedRevision: Long = store.syncedRevision, force: Boolean = false, retryJob: Boolean = true): UploadResult {
+        if (!CloudConfig.configured || !store.signedIn) return UploadResult.SIGNED_OUT
+        val json = saveLocal()
+        val fp = AutoSaveRules.fingerprint(json)
+        return uploadLock.withLock {
+            if (!force && fp == prefs.getString("uploaded_fp", null)) return@withLock UploadResult.UNCHANGED
+            try {
+                val stats = GameRepository(GameDatabase.get(app)).achievementStats()
+                val dbVersion = withContext(Dispatchers.IO) { GameDatabase.get(app).openHelper.readableDatabase.version }
+                val rev = CloudClient(store).upload(
+                    json, expectedRevision, dbVersion, BuildConfigInfo.versionName(app),
+                    stats.level, stats.minutes.toLong(), UiPrefs(app).islandName.ifBlank { null },
+                )
+                store.syncedRevision = rev
+                store.lastSyncMs = System.currentTimeMillis()
+                prefs.edit().putString("uploaded_fp", fp).putBoolean("conflict", false).apply()
+                UploadResult.UPLOADED
+            } catch (e: CloudException) {
+                when {
+                    "save_conflict" in e.code -> { conflict = true; UploadResult.CONFLICT }
+                    !AutoSaveRules.retryLater(e.code) -> UploadResult.SIGNED_OUT
+                    else -> {
+                        if (retryJob) scheduleWhenOnline(app)
+                        if (e.code.startsWith("network")) UploadResult.OFFLINE else UploadResult.FAILED
+                    }
+                }
+            }
+        }
+    }
+
+    /** The cloud save was just loaded onto this phone: it is what the cloud has, nothing to upload. */
+    suspend fun markSynced() {
+        val json = saveLocal()
+        prefs.edit().putString("uploaded_fp", AutoSaveRules.fingerprint(json)).putBoolean("conflict", false).apply()
+    }
+
+    /** Signed out or the account changed: forget what was uploaded. */
+    fun forgetUploads() {
+        prefs.edit().remove("uploaded_fp").putBoolean("conflict", false).apply()
+        cancelJob(app)
+    }
+
+    companion object {
+        private const val JOB_ID = 4_201
+        private val lock = Mutex()
+        private val uploadLock = Mutex()
+
+        /** Uploads the latest save as soon as the phone has a network (right away when it has one). */
+        fun scheduleWhenOnline(context: Context) {
+            val js = context.getSystemService(JobScheduler::class.java) ?: return
+            val job = JobInfo.Builder(JOB_ID, ComponentName(context, CloudUploadJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true) // still uploads after a reboot
+                .build()
+            runCatching { js.schedule(job) }
+        }
+
+        fun cancelJob(context: Context) {
+            context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
+        }
+    }
+}
+
+/** Runs [AutoSave.upload] once the phone is online; tries again later if it still can't. */
+class CloudUploadJob : JobService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onStartJob(params: JobParameters?): Boolean {
+        scope.launch {
+            // The job itself asks to run again (it is the retry), so it doesn't schedule another.
+            val r = runCatching { AutoSave(this@CloudUploadJob).upload(retryJob = false) }.getOrDefault(UploadResult.FAILED)
+            jobFinished(params, r == UploadResult.OFFLINE || r == UploadResult.FAILED)
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters?): Boolean = true
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+}

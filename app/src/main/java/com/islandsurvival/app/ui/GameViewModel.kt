@@ -575,6 +575,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refresh()
             refreshDaily()
             uploadCrashes()
+            // Autosave every 5 minutes while the app is open.
+            launch {
+                while (true) {
+                    delay(com.islandsurvival.app.platform.AutoSaveRules.INTERVAL_MS)
+                    autoSaveTick()
+                }
+            }
             // Hunger keeps rising while the app is open; check it every minute.
             while (true) {
                 applyHunger()
@@ -600,7 +607,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun onStop() {
         IslandWidget.updateAll(getApplication())
         if (!ready) return
-        if (active == null) autoUpload()
+        saveAndUpload()
         viewModelScope.launch { if (active == null) Reminders.rescheduleHunger(getApplication()) else Reminders.cancelHunger(getApplication()) }
     }
 
@@ -726,6 +733,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         autoCheckForUpdate()
         collectFromFriends()
+        checkUploadConflict()
     }
 
     fun refreshPermissions() {
@@ -1548,6 +1556,47 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cloudLabel = cloudStore.label
         cloudProvider = cloudStore.provider
         cloudLastSync = cloudStore.lastSyncMs
+        lastAutoSave = autoSave.lastLocalMs
+        uploadPending = autoSave.pending
+    }
+
+    // ---- Autosave (競賽版): every 5 minutes and on leaving the app; uploaded when online ----
+
+    private val autoSave = com.islandsurvival.app.platform.AutoSave(app)
+    /** When the island was last saved on this phone. */
+    var lastAutoSave by mutableStateOf(autoSave.lastLocalMs); private set
+    /** A save is waiting to be uploaded (no network yet). */
+    var uploadPending by mutableStateOf(autoSave.pending); private set
+
+    /** The periodic local save; nothing to upload until the app is left. */
+    private suspend fun autoSaveTick() {
+        if (!ready) return
+        runCatching { autoSave.saveLocal() }
+        refreshCloudState()
+    }
+
+    /** Leaving the app: save once more and upload; without a network the upload waits for one. */
+    private fun saveAndUpload() {
+        viewModelScope.launch {
+            runCatching { autoSave.saveLocal() }
+            if (cloudConfigured && cloudStore.signedIn && cloudConflict == null && !autoSave.conflict) {
+                // A job uploads as soon as the phone is online, even if the app is closed by then.
+                if (autoSave.pending) com.islandsurvival.app.platform.AutoSave.scheduleWhenOnline(getApplication())
+                if (!cloudBusy) {
+                    val r = runCatching { autoSave.upload() }.getOrNull()
+                    if (r == com.islandsurvival.app.platform.UploadResult.UPLOADED) runCatching { shareFocus() }
+                }
+            }
+            refreshCloudState()
+        }
+    }
+
+    /** Back in the app: a conflict a background upload ran into opens the choice. */
+    private fun checkUploadConflict() {
+        if (!cloudConfigured || !cloudStore.signedIn || !autoSave.conflict || cloudConflict != null || cloudBusy) return
+        viewModelScope.launch {
+            runCatching { cloud.fetchSave() }.getOrNull()?.let { cloudConflict = it }
+        }
     }
 
     /** Runs a cloud call with the busy flag on and errors turned into a message. */
@@ -1599,6 +1648,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** 刪除帳號: the account and its cloud data go; the island stays on this phone. */
     fun deleteAccount(done: () -> Unit) = cloudTask {
         cloud.deleteAccount()
+        autoSave.forgetUploads()
         cloudConflict = null
         role = com.islandsurvival.app.domain.Role.DEFAULT
         message = "帳號已刪除，雲端資料已清除；這支手機上的島嶼還在"
@@ -1607,6 +1657,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signOut() = cloudTask {
         cloud.signOut()
+        autoSave.forgetUploads()
         cloudConflict = null
         role = com.islandsurvival.app.domain.Role.DEFAULT
         referral = null
@@ -1628,27 +1679,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Uploads this island; a newer cloud save from another phone opens the choice instead. */
     private suspend fun upload(expected: Long = cloudStore.syncedRevision, quiet: Boolean = false) {
-        val app = getApplication<Application>()
-        val json = withContext(Dispatchers.IO) {
-            Backup.export(GameDatabase.get(app), app, com.islandsurvival.app.BuildConfigInfo.versionName(app), System.currentTimeMillis())
+        when (autoSave.upload(expected, force = true)) {
+            com.islandsurvival.app.platform.UploadResult.UPLOADED, com.islandsurvival.app.platform.UploadResult.UNCHANGED -> {
+                if (!quiet) message = "已上傳到雲端"
+                shareFocus()
+            }
+            com.islandsurvival.app.platform.UploadResult.CONFLICT -> cloudConflict = cloud.fetchSave()
+            com.islandsurvival.app.platform.UploadResult.OFFLINE ->
+                if (!quiet) message = "沒有網路：島嶼已存在這支手機上，連上網路後會自動上傳"
+            com.islandsurvival.app.platform.UploadResult.FAILED ->
+                if (!quiet) message = "上傳失敗，稍後會自動再試"
+            com.islandsurvival.app.platform.UploadResult.SIGNED_OUT -> Unit
         }
-        val stats = repo.achievementStats()
-        val db = withContext(Dispatchers.IO) { GameDatabase.get(app).openHelper.readableDatabase.version }
-        try {
-            val rev = cloud.upload(json, expected, db, com.islandsurvival.app.BuildConfigInfo.versionName(app), stats.level, stats.minutes.toLong(), islandName.ifBlank { null })
-            cloudStore.syncedRevision = rev
-            cloudStore.lastSyncMs = System.currentTimeMillis()
-            if (!quiet) message = "已上傳到雲端"
-            shareFocus()
-        } catch (e: com.islandsurvival.app.platform.CloudException) {
-            if ("save_conflict" in e.code) cloudConflict = cloud.fetchSave() else throw e
-        }
+        refreshCloudState()
     }
 
     private suspend fun download(save: com.islandsurvival.app.domain.CloudSave) {
         if (applySave(save.data)) {
             cloudStore.syncedRevision = save.revision
             cloudStore.lastSyncMs = System.currentTimeMillis()
+            autoSave.markSynced()
             message = "已從雲端載入島嶼"
         }
     }
@@ -1677,6 +1727,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissCloudChoice() {
         cloudConflict = null
+        autoSave.conflict = false
         choiceMade()
     }
 
@@ -1684,23 +1735,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun localSummary(): String {
         val level = player.value?.let { Progression.levelFor(it.xp) } ?: 1
         return "「$shownIslandName」Lv $level"
-    }
-
-    /** Leaving the app: back the island up quietly (at most every few minutes). */
-    private fun autoUpload() {
-        if (!cloudConfigured || !cloudStore.signedIn || cloudBusy || cloudConflict != null) return
-        if (System.currentTimeMillis() - cloudStore.lastSyncMs < 5 * 60_000L) return
-        cloudBusy = true
-        viewModelScope.launch {
-            try {
-                upload(quiet = true)
-            } catch (_: Exception) {
-                // Offline or signed out elsewhere: try again next time.
-            } finally {
-                cloudBusy = false
-                refreshCloudState()
-            }
-        }
     }
 
     /** Settings that live outside the database, read again after an import. */

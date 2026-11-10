@@ -294,7 +294,19 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == SettingsSection.DATA) item(key = "data") {
             AppCard {
                 SectionTitle("存檔")
-                HelpText("換手機時用 Google 登入，島會從雲端回來")
+                HelpText("每 5 分鐘和離開 App 時自動存檔；登入後會上傳到雲端，換手機時用 Google 登入，島會從雲端回來")
+                val savedAt = if (vm.lastAutoSave > 0) {
+                    java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.TAIWAN).format(java.util.Date(vm.lastAutoSave))
+                } else {
+                    "還沒存過"
+                }
+                Text("上次自動存檔：$savedAt", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("autosave-time"))
+                if (vm.cloudSignedIn) {
+                    HelpText(
+                        if (vm.uploadPending) "雲端：等待網路，連上後會自動上傳" else "雲端：已是最新",
+                        modifier = Modifier.testTag("autosave-cloud"),
+                    )
+                }
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
@@ -489,7 +501,7 @@ private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int
             "晚間提醒".takeIf { vm.eveningReminder },
         ).let { if (it.isEmpty()) "都已關閉" else it.joinToString("、") + "開啟中" } to false
         SettingsSection.APPEARANCE -> (if (vm.soundOn) "音效開" else "音效關") + "・配色" to false
-        SettingsSection.DATA -> "清除這支手機的資料" to false
+        SettingsSection.DATA -> (if (vm.uploadPending && vm.cloudSignedIn) "有存檔等待上傳" else "自動存檔、清除資料") to false
         SettingsSection.ABOUT -> when (val u = vm.update) {
             is UpdateState.Available -> "有新版本 ${u.release.version}，點這裡更新" to true
             is UpdateState.Ready -> "${u.release.version} 已下載，點這裡安裝" to true

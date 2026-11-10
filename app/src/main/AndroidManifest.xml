@@ -99,6 +99,12 @@
 
         <!-- The blocker: watches the foreground app (usage access) during focus sessions and while
              sleep mode is on, and draws the shield over sealed apps ("display over other apps"). -->
+        <!-- Uploads the autosave to the cloud once the phone is online again (docs/COMPETITION.md). -->
+        <service
+            android:name=".platform.CloudUploadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".platform.FocusGuardService"
             android:exported="false"

@@ -86,6 +86,20 @@ class IslandApp : Application() {
         FocusNotifications.createChannel(this)
         com.islandsurvival.app.platform.Reminders.createChannel(this)
         Sounds.init(this)
+        forgetGitHubUpdater()
+    }
+
+    /**
+     * 0.60.8 removed the GitHub updater (updates come only from Google Play): drop what it left
+     * on the phone, the tester's GitHub token and any downloaded APK.
+     */
+    private fun forgetGitHubUpdater() {
+        Thread {
+            runCatching {
+                getSharedPreferences("updater", MODE_PRIVATE).edit().clear().commit()
+                java.io.File(cacheDir, "updates").deleteRecursively()
+            }
+        }.start()
     }
 }
 

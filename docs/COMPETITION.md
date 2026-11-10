@@ -26,9 +26,9 @@
 | 廣告 | 模擬的看廣告領獎勵 |
 | 上架 | `store` 建置類型（AAB、上傳金鑰簽章、`src/store/AndroidManifest.xml`）、CI 的 Google Play bundle 步驟、`docs/play/`（商店資訊、隱私權政策、服務條款、商品與定價、資料安全、權限說明）、`docs/LAUNCH_PLAN.md`、README 的付款截圖 |
 
-另外，競賽版的 **App 內更新只會抓 `competition-v…` 開頭的 GitHub pre-release**（`UpdateRules.TAG_PREFIX`），不會被更新成正式版（`v…`，有付費功能）。
+0.60.8 起刪除了 GitHub App 內更新（準備上架 Google Play：Play 不允許 App 自己更新），更新只走 Google Play。GitHub 上的 `competition-v…` pre-release 要手動下載安裝。
 
-保留的：遊戲內貨幣（金幣、鑽石，都從遊戲裡賺：專注、任務、星期一礦坑、升級、通行證）、鑽石建築、帳號與雲端存檔、好友、排行榜、禮包碼、推薦碼、App 內更新（從 GitHub 下載測試版）。
+保留的：遊戲內貨幣（金幣、鑽石，都從遊戲裡賺：專注、任務、星期一礦坑、升級、通行證）、鑽石建築、帳號與雲端存檔、好友、排行榜、禮包碼、推薦碼、Google Play 應用程式內更新。
 
 **資料庫沒有改**：Room 的 `player.subscriptionUntilMs` 欄位還在（不再讀寫），schema 版本不變，所以競賽版和正式版的存檔可以互相覆蓋安裝。Supabase 的 SQL（`docs/supabase/*.sql`）也沒改，兩個版本共用同一個後端；伺服器上的 `purchases` 表等，競賽版不會用到。
 
@@ -37,6 +37,8 @@
 0.60.0（見 [`releases/competition-0.60.0.md`](releases/competition-0.60.0.md)）：系統 App 不封印、自動存檔與離線上傳（`platform/AutoSave.kt`、`CloudUploadJob`）、參觀好友有日夜布景、底部「我的」分頁、排行榜島嶼面積（**伺服器要執行 [`supabase/leaderboard_land.sql`](supabase/leaderboard_land.sql)**）、動物直接放到島上、攤位營業互動（`StallService`）、20 個新成就。
 
 0.60.1：攤位改成每個攤位一條進度條（`StallRules`、`StallGame`、`GameRepository.stalls()`／`runStall()`），進度從完成的專注紀錄算出來，不用改資料庫；能營業的攤位數跟土地大小走。
+
+0.60.8：刪除 GitHub App 內更新與 `REQUEST_INSTALL_PACKAGES`（`main` 的測試版還有，合併時刪掉 `Updater.kt`、`UpdateCard.kt` 和相關程式，`store` 建置類型本來就沒有）；「先不登入」會記住（`CloudStore.playsOffline`）；玩家資料列不見時補回而不是閃退（`GameRepository.player()`）；封印畫面在小螢幕、大字體時可捲動；送審文件放回 `docs/play/`（依競賽版內容改寫，合併時以 `main` 的為準）。
 
 合併時要特別看：攤位的 `StallRules`／`StallGame`／`runStall` 取代了正式版的 `HarvestRules`／`collectHarvest`（正式版的 `harvestCoins` 收銀台在競賽版只剩一次性的 `cashOldTill`）；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
 

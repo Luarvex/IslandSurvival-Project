@@ -1,7 +1,7 @@
 # Test builds: a release APK signed with the shared test key (app/signing), unit tests, and an
 # emulator smoke test. On the competition branch, a push with a new versionName publishes a
-# GitHub pre-release tagged competition-v<versionName> (the competition build's in-app updater
-# only looks at those; see docs/COMPETITION.md).
+# GitHub pre-release tagged competition-v<versionName> for testers to download (the app itself
+# no longer checks GitHub; updates come from Google Play; see docs/COMPETITION.md).
 name: Build APK
 
 on:

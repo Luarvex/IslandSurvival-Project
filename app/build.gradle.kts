@@ -13,7 +13,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.60.7"
+        versionName = "0.60.8"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so the app can tell from Google Play's versionCode alone when A or B changed — those
         // updates are required (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -21,11 +21,9 @@ android {
             require(b in 0..99 && c in 0..99) { "versionName must be A.B.C with B and C below 100" }
             a * 10_000 + b * 100 + c
         }
-        // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
-        buildConfigField("boolean", "IN_APP_UPDATE", "true")
-        // The test tools (hidden until the version line is tapped seven times).
+        // Updates come only from Google Play (platform/PlayUpdates.kt); there is no other updater.
+        // The test tools: shown only to Admin accounts (GameViewModel.devTools).
         buildConfigField("boolean", "DEV_TOOLS", "true")
-        buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")
 
         // Supabase project and Google sign-in client (gradle.properties; empty = cloud off).
         fun prop(name: String) = (project.findProperty(name) as String?).orEmpty().replace("\"", "")

@@ -653,8 +653,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.blockedApps.collect { syncBlocker() } }
         viewModelScope.launch {
             repo.ensureInitialized(System.currentTimeMillis())
-            // Nobody signed in: the app opens on the sign-in page (when the cloud is set up).
-            showLogin = cloudConfigured && !cloudStore.signedIn && !dev.skipLogin
+            // Nobody signed in: the app opens on the sign-in page (when the cloud is set up),
+            // unless the player already chose 先不登入.
+            showLogin = cloudConfigured && !cloudStore.signedIn && !cloudStore.playsOffline && !dev.skipLogin
             ready = true
             if (!showLogin) afterLogin()
             refreshRoleAndNews()
@@ -849,7 +850,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refreshDaily()
             viewModelScope.launch { applyHunger() }
         }
-        autoCheckForUpdate()
         checkAppUpdate()
         collectFromFriends()
         checkUploadConflict()
@@ -975,12 +975,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- In-app updates (test builds; see platform/Updater.kt) -------------------------
-
-    private val updates = com.islandsurvival.app.platform.UpdateStore(app)
     // ---- Google Play in-app updates and the forced-update policy ----------------------
 
-    /** Installed from Google Play: updates come from Play; the GitHub updater is for test APKs only. */
+    /** Installed from Google Play (updates come only from Play; there is no other updater). */
     var fromPlay: Boolean = com.islandsurvival.app.platform.InstallSource.fromPlay(app); private set
     private val policyStore = com.islandsurvival.app.platform.UpdatePolicyStore(app)
     private var play: com.islandsurvival.app.platform.PlayUpdates? = null
@@ -989,11 +986,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingPlay: com.islandsurvival.app.platform.PlayUpdate? = null
 
     /** This build must update first (the server's minimum, or a high-priority Play release). */
-    val requiredUpdate: com.islandsurvival.app.domain.UpdatePolicy? get() = playRequired ?: githubRequired
+    val requiredUpdate: com.islandsurvival.app.domain.UpdatePolicy? get() = playRequired
     /** Required by the server's minimum or by Google Play (A.B changed, or a high priority). */
     private var playRequired by mutableStateOf<com.islandsurvival.app.domain.UpdatePolicy?>(null)
-    /** Required by a GitHub test release that changes A or B (test APKs only). */
-    var githubRequired by mutableStateOf<com.islandsurvival.app.domain.UpdatePolicy?>(null); private set
     /** A Play update flow to open: true = immediate (full screen), false = flexible. Cleared when opened. */
     var playFlow by mutableStateOf<Boolean?>(null); private set
     /** A flexible update was downloaded and waits for a restart. */
@@ -1085,15 +1080,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The required-update screen's button: Play's update again, or the store page. */
     fun updateNow() {
-        // A required GitHub test release: download it, then install.
-        if (playRequired == null && githubRequired != null) {
-            when (update) {
-                is UpdateState.Available -> downloadUpdate()
-                is UpdateState.Ready -> installUpdate()
-                else -> Unit
-            }
-            return
-        }
         val info = pendingPlay
         if (play != null && info != null && (info.available || info.immediateInProgress) && info.immediateAllowed) {
             playFlow = true
@@ -1110,97 +1096,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         playListener?.let { play?.unregister(it) }
         super.onCleared()
-    }
-
-    val inAppUpdate: Boolean get() = com.islandsurvival.app.BuildConfig.IN_APP_UPDATE && !fromPlay
-    var updateTokenSet by mutableStateOf(updates.token != null); private set
-    var update by mutableStateOf<UpdateState>(UpdateState.Idle); private set
-    private var updateJob: kotlinx.coroutines.Job? = null
-
-    private fun releases(): com.islandsurvival.app.platform.GitHubReleases? = updates.token?.let {
-        com.islandsurvival.app.platform.GitHubReleases(com.islandsurvival.app.BuildConfig.UPDATE_REPO, it)
-    }
-
-    fun saveUpdateToken(token: String) {
-        updates.token = token
-        updateTokenSet = updates.token != null
-        if (updateTokenSet) checkForUpdate(manual = true)
-    }
-
-    fun clearUpdateToken() {
-        updateJob?.cancel()
-        updates.token = null
-        updateTokenSet = false
-        update = UpdateState.Idle
-    }
-
-    /** Looks for a newer pre-release. Automatic checks are quiet unless one is found. */
-    fun checkForUpdate(manual: Boolean) {
-        if (!inAppUpdate || updateJob?.isActive == true) return
-        val gh = releases() ?: return
-        val current = com.islandsurvival.app.platform.AppVersion.parse(com.islandsurvival.app.BuildConfig.VERSION_NAME) ?: return
-        updateJob = viewModelScope.launch {
-            if (manual) update = UpdateState.Checking
-            val result = runCatching { withContext(Dispatchers.IO) { gh.releases() } }
-            updates.lastCheckMs = System.currentTimeMillis()
-            result.onSuccess { list ->
-                val newer = com.islandsurvival.app.platform.UpdateRules.newer(list, current)
-                update = if (newer != null) UpdateState.Available(newer) else UpdateState.UpToDate
-                // A test release that changes A or B (A.B.C) must be installed before going on.
-                githubRequired = newer?.takeIf {
-                    com.islandsurvival.app.domain.AppUpdateRules.required(com.islandsurvival.app.BuildConfig.VERSION_NAME, it.version.toString())
-                }?.let { com.islandsurvival.app.domain.UpdatePolicy(message = com.islandsurvival.app.domain.AppUpdateRules.seriesMessage(it.version.toString())) }
-            }.onFailure { e ->
-                if (manual) update = UpdateState.Failed(e.message ?: "連不上 GitHub，請檢查網路")
-            }
-        }
-    }
-
-    private fun autoCheckForUpdate() {
-        if (inAppUpdate && updateTokenSet &&
-            com.islandsurvival.app.platform.UpdateRules.shouldAutoCheck(updates.lastCheckMs, System.currentTimeMillis())
-        ) checkForUpdate(manual = false)
-    }
-
-    /** Downloads the release found by [checkForUpdate], then opens the installer. */
-    fun downloadUpdate() {
-        val release = (update as? UpdateState.Available)?.release ?: return
-        val gh = releases() ?: return
-        updateJob = viewModelScope.launch {
-            update = UpdateState.Downloading(release, 0f)
-            val dir = com.islandsurvival.app.platform.ApkInstaller.updatesDir(getApplication())
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    var shown = -1f
-                    gh.download(release, dir) { p ->
-                        // Every 1% is plenty for a progress bar.
-                        if (p - shown >= 0.01f || p >= 1f) {
-                            shown = p
-                            viewModelScope.launch(Dispatchers.Main) { if (update is UpdateState.Downloading) update = UpdateState.Downloading(release, p) }
-                        }
-                    }
-                }
-            }.onSuccess { file ->
-                update = UpdateState.Ready(release, file)
-                installUpdate()
-            }.onFailure { e ->
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                update = UpdateState.Failed(e.message ?: "下載失敗，請再試一次")
-            }
-        }
-    }
-
-    /** Opens the system installer, or first the "install unknown apps" page when it's still off. */
-    fun installUpdate() {
-        val ready = update as? UpdateState.Ready ?: return
-        val ctx: android.content.Context = getApplication()
-        if (!com.islandsurvival.app.platform.ApkInstaller.canInstall(ctx)) {
-            message = "請允許「孤島求生」安裝應用程式，回來後再按一次「安裝」"
-            com.islandsurvival.app.platform.ApkInstaller.openInstallPermission(ctx)
-            return
-        }
-        runCatching { com.islandsurvival.app.platform.ApkInstaller.install(ctx, ready.file) }
-            .onFailure { update = UpdateState.Failed("打不開安裝程式：${it.message}") }
     }
 
     /** The level-up celebration on screen, if any (set when a settlement reaches a new level). */
@@ -1244,8 +1139,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The sign-in page is up (app start with nobody signed in). */
     var showLogin by mutableStateOf(false); private set
 
-    /** 先不登入: play on this phone only (asked again next time the app starts). */
+    /** 先不登入: play on this phone only, and don't ask again (sign in from 設定 any time). */
     fun skipLogin() {
+        cloudStore.playsOffline = true
         showLogin = false
         afterLogin()
     }
@@ -2664,12 +2560,3 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /** Where the in-app update stands (Settings → App 更新). */
-sealed interface UpdateState {
-    data object Idle : UpdateState
-    data object Checking : UpdateState
-    data object UpToDate : UpdateState
-    data class Available(val release: com.islandsurvival.app.platform.ReleaseInfo) : UpdateState
-    data class Downloading(val release: com.islandsurvival.app.platform.ReleaseInfo, val progress: Float) : UpdateState
-    data class Ready(val release: com.islandsurvival.app.platform.ReleaseInfo, val file: java.io.File) : UpdateState
-    data class Failed(val reason: String) : UpdateState
-}

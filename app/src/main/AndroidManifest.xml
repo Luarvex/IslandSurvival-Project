@@ -2,11 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Network: the optional account and cloud save (Supabase), and in test builds the in-app
-         updater (the "store" build type removes the install permission). Playing never needs it;
-         nothing is sent unless the player signs in. -->
+    <!-- Network: the optional account and cloud save (Supabase), the update policy and the
+         anonymous crash reports (which the player can turn off). Playing never needs it. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Usage access (user grants it in system settings; optional). -->
     <uses-permission

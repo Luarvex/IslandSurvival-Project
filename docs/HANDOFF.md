@@ -155,28 +155,16 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 | 主題 | 說明 |
 | --- | --- |
-| 哪些 App 用 Play 更新 | 只有從 Google Play 安裝的（`InstallSource.fromPlay`，安裝來源是 `com.android.vending`）。GitHub 下載的測試版照舊用下面 4.5 的 GitHub 更新 |
-| 選擇性更新 | 只有 C 變的新版（0.60.7 起）**不自動提示**，由管理員發公告建議更新。「設定 → 關於 → 檢查更新」才開 FLEXIBLE 流程（背景下載），下載好顯示 `UpdateReadyBar`「重新啟動」→ `completeUpdate()`。GitHub 測試版也不再自動跳「有新版本」 |
+| 哪些 App 用 Play 更新 | 只有從 Google Play 安裝的（`InstallSource.fromPlay`，安裝來源是 `com.android.vending`）。0.60.8 起**沒有別的更新方式**：GitHub 下載的 APK 不會自己檢查新版，要手動到 GitHub Releases 下載覆蓋安裝 |
+| 選擇性更新 | 只有 C 變的新版（0.60.7 起）**不自動提示**，由管理員發公告建議更新。「設定 → 關於 → 檢查更新」才開 FLEXIBLE 流程（背景下載），下載好顯示 `UpdateReadyBar`「重新啟動」→ `completeUpdate()` |
 | 公告 | Markdown（`domain/Markdown.kt` 解析、`ui/MarkdownText.kt` 顯示）。管理員可上傳 .md 檔（第一個 `# 標題` 當標題）。連結不用 Compose 的 `LinkAnnotation`：在 material3 alpha18 帶的 Compose 1.11 beta 裡，它會讓 UI 測試一直等不到 idle，改用字串標註＋點擊判斷 |
-| 版本號 | **A.B.C**；`versionCode` 由 `app/build.gradle.kts` 從 versionName 算出：A×10000 + B×100 + C（B、C < 100；0.60.6 → 6006）。發版只要改 versionName。A 或 B 變了的新版一律強制更新（`AppUpdateRules.sameSeries`），只有 C 變是選擇性更新。GitHub 測試版用版本名稱判斷（`AppUpdateRules.required`），強制時在 `ForceUpdateScreen` 直接下載安裝 |
+| 版本號 | **A.B.C**；`versionCode` 由 `app/build.gradle.kts` 從 versionName 算出：A×10000 + B×100 + C（B、C < 100；0.60.6 → 6006）。發版只要改 versionName。A 或 B 變了的新版一律強制更新（`AppUpdateRules.sameSeries`），只有 C 變是選擇性更新 |
 | 強制更新 | `AppUpdateRules.need`：versionCode 低於 Supabase 的 `min_version_code`（`docs/supabase/app_update.sql`，離線時用 `UpdatePolicyStore` 存的上一份），或 Play 上該版的 update priority ≥ 4 → IMMEDIATE 流程，並顯示擋住全 App 的 `ForceUpdateScreen`。取消 Play 的畫面還是會被擋；不是 Play 安裝的就開 Play 商店頁 |
 | 怎麼測 | `PlayUpdateFlowTest` 用 Google 的 `FakeAppUpdateManager`。真的 Play 更新只能在從 Play（含內部測試軌道）安裝的 App 上驗；本機側載的 APK 不會有 Play 更新 |
 
-### 4.5 App 內更新（0.33.0，`platform/Updater.kt`、`ui/UpdateCard.kt`）
+### 4.5 GitHub App 內更新（0.33.0～0.60.7，0.60.8 刪除）
 
-| 主題 | 說明 |
-| --- | --- |
-| 為什麼要使用者自己貼 token | repo 是私有的，讀 Releases 必須授權。token 不能寫進 APK：任何拿到 APK 的人都能挖出來，進而讀到整個 repo。使用者也明確表示不想把 repo 或發版 repo 公開。所以改成在「設定 → 關於」貼上自己的 fine-grained token（只給這個 repo 的 Contents: Read）。 |
-| token 存在哪 | `UpdateStore`，存在私有 prefs `updater.xml`。`backup_rules.xml` 和 `data_extraction_rules.xml` 只包含資料庫和 `sleep.xml`，所以 token 不會被備份或轉移到新手機。沒有另外用 Keystore 加密（Robolectric 不支援 AndroidKeyStore）。 |
-| 流程 | `GitHubReleases.releases()` 讀 `/repos/{UPDATE_REPO}/releases?per_page=20`，略過草稿、沒有 `.apk` 的、tag 不是版本號的，取版本最大的那個，比 `BuildConfig.VERSION_NAME` 新才算有更新。下載時先拿 `SHA256SUMS.txt`（CI 每次發版都會附），再下載 APK，邊下載邊算 SHA-256，不符就刪檔報錯。最後用 FileProvider（`cache/updates/`）加上 `ACTION_INSTALL_PACKAGE` 交給系統安裝器。 |
-| 下載的轉址 | 資產 API 會回 302，轉到簽過名的儲存網址。轉過去的那一次**不能**帶 `Authorization`，儲存服務會拒絕第二種授權方式，所以 `UrlConnectionGet` 關掉自動轉址，由 `GitHubReleases.asset()` 自己處理。 |
-| 位置 | 0.45.0 起併入「設定 → 關於」（`SettingsSection.UPDATE` 已移除），關於頁上方是 `UpdateCard`，下方是「隱私與版本」；分類摘要在有新版或已下載時標成需要注意。 |
-| 檢查時機 | 使用者要求每次打開 App 都檢查（0.33.1）。`onResume` 時如果有 token，而且距離上次檢查超過 1 分鐘（`UpdateRules.AUTO_CHECK_EVERY_MS`，只是為了避免從「安裝不明應用程式」設定頁切回來時重複查詢），就安靜地檢查一次。找到新版才用 snackbar 提示，同一個版本每次啟動只提示一次（`announcedUpdateTag`）。設定頁的「檢查更新」隨時都能按。GitHub 對帶 token 的請求每小時限 5,000 次，不會碰到上限。 |
-| 安裝權限 | 第一次安裝時，`canRequestPackageInstalls()` 是 false，App 會帶使用者去「安裝不明應用程式」設定頁，回來後要再按一次「安裝」。 |
-| 只在測試版 | `BuildConfig.IN_APP_UPDATE`：`debug`、`release`（CI 發的測試版）是 true。新的 `store` 建置類型是 false，而且 `src/store/AndroidManifest.xml` 用 `tools:node="remove"` 拿掉 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`。用 `aapt2 dump permissions` 驗證過，`store` APK 沒有這兩個權限。`store` 目前沒有簽章，上架前要加正式的簽章設定。 |
-| 簽章 | 測試版都用 repo 裡的同一把測試金鑰，所以下載的新版可以直接覆蓋安裝。換金鑰的話，App 內更新會因為簽章不同而裝不上。 |
-| 錯誤訊息 | 使用者回報更新失敗時，先看「設定 → 關於」顯示的訊息：401 是 token 無效或過期，403 是權限不足或被限流，404 是 token 沒有這個 repo 的權限，「驗證失敗」是下載不完整。 |
-| 測試 | 真機：0.33.0 → 0.33.1 已由使用者驗收成功。`UpdaterTest` 用假的 `HttpGet`：版本比較、解析 Releases、SHA256SUMS、1 分鐘間隔規則、轉址時不帶 token、雜湊不符就刪檔、401 的訊息、token 存取。`UpdateCardTest` 檢查設定頁會先要求 token。真的連 GitHub 的部分只能在真機上驗。 |
+以前的測試版會用玩家貼上的 GitHub token 讀私有 repo 的 Releases，自己下載 APK 安裝（`platform/Updater.kt`、`ui/UpdateCard.kt`、`REQUEST_INSTALL_PACKAGES`）。準備上架 Google Play 時整個刪掉：Play 不允許 App 繞過 Play 自己更新。0.60.8 第一次開啟時會清掉舊版留下的 token（`updater.xml`）和下載的 APK（`cache/updates/`），見 `IslandApp.forgetGitHubUpdater()`。CI 還是會發 `competition-v…` pre-release，測試者手動下載安裝。
 
 ## 5. 使用者的決定
 

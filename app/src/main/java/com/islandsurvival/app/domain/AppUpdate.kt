@@ -53,7 +53,7 @@ object AppUpdateRules {
     /** Same A.B (only C differs): 6005 and 6012 are, 6005 and 6100 aren't. */
     fun sameSeries(a: Int, b: Int): Boolean = a / 100 == b / 100
 
-    /** For version names (the GitHub test builds): a newer [available] that changes A or B is required. */
+    /** By version name: a newer [available] that changes A or B is required. */
     fun required(current: String, available: String): Boolean {
         val c = versionCode(current) ?: return false
         val a = versionCode(available) ?: return false

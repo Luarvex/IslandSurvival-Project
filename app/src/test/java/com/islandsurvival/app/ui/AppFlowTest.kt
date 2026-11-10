@@ -636,6 +636,9 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
         assertTrue(rule.onAllNodesWithText("註冊並登入").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag("login-skip").performScrollTo().performClick()
         waitTag("story")
+        // Remembered: the next start goes straight to the island, not the sign-in page again.
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(com.islandsurvival.app.platform.CloudStore(ctx).playsOffline)
     }
 }
 
@@ -688,23 +691,6 @@ class TabletPortraitScreensTest : FlowTestBase("tabletp_") {
         tab("shop")
         waitTag("shop-grid")
         shot("8_shop")
-    }
-}
-
-/** Test builds check for updates in Settings → 關於, asking for a token first. */
-@OptIn(ExperimentalTestApi::class)
-@RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
-class UpdateCardTest : FlowTestBase("") {
-
-    @Test
-    fun updateCardAsksForATokenFirst() {
-        waitTag("island-map")
-        tab("settings")
-        openSettings("ABOUT")
-        waitTag("update-token")
-        rule.onNodeWithTag("update-save-token").assertIsNotEnabled() // nothing typed yet
-        shot("9g_settings_update")
     }
 }
 

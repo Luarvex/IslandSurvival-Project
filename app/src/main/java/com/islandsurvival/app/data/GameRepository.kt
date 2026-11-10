@@ -98,14 +98,32 @@ class GameRepository(private val db: GameDatabase) {
     fun observeSession(id: Long) = dao.observeSession(id)
     fun observeEvents(sessionId: Long) = dao.observeEvents(sessionId)
 
+    /**
+     * A new island the first time (player row, the starting land and the hut). Also mends a
+     * database where the player row or the land went missing (say, a clear cut short): only
+     * what is missing is added, so whatever is still there (buildings, bag, records) stays.
+     */
     suspend fun ensureInitialized(nowMs: Long) = db.withTransaction {
-        if (dao.player() == null) {
-            dao.insertPlayer(PlayerState.new(nowMs).toEntity())
+        if (dao.player() == null) dao.insertPlayer(PlayerState.new(nowMs).toEntity())
+        if (dao.tiles().isEmpty()) {
             dao.insertTiles(IslandRules.allTiles().map { TileEntity(it.x, it.y) })
-            val hut = IslandRules.HUT_START
-            dao.insertBuilding(BuildingEntity(type = BuildingType.HUT.name, x = hut.x, y = hut.y, createdAtMs = nowMs))
+            if (dao.buildings().isEmpty()) {
+                val hut = IslandRules.HUT_START
+                dao.insertBuilding(BuildingEntity(type = BuildingType.HUT.name, x = hut.x, y = hut.y, createdAtMs = nowMs))
+            }
         }
     }
+
+    /**
+     * The player row. It exists from the first start on ([ensureInitialized]); if it is ever
+     * missing, a fresh one is put back (insert-or-ignore on the one fixed id, so never a second
+     * row) instead of the app crashing, and the rest of the island is left as it is.
+     */
+    private suspend fun player(): PlayerEntity =
+        dao.player() ?: run {
+            dao.insertPlayer(PlayerState.new(System.currentTimeMillis()).toEntity())
+            dao.player() ?: error("player row missing")
+        }
 
     suspend fun currentPlayer(): PlayerState? = dao.player()?.toDomain()
 
@@ -162,7 +180,7 @@ class GameRepository(private val db: GameDatabase) {
             )
         }
         val storedEvents = dao.events(sessionId).filter { it.type == "VIOLATION" }
-        val player = dao.player()!!.toDomain()
+        val player = player().toDomain()
         val tiles = dao.tiles()
         val result = Settlement.compute(
             session = session,
@@ -232,7 +250,7 @@ class GameRepository(private val db: GameDatabase) {
             if (addCoins(g.coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
                 addFlags(g.flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
                 g.items.forEach { (item, n) -> addItem(item, n) }
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(
                     p.copy(
                         diamonds = p.diamonds + g.diamonds,
@@ -313,7 +331,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Takings left in the old till (before progress bars): paid out once. Returns how many. */
     suspend fun cashOldTill(nowMs: Long): Int = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val amount = p.harvestCoins
         if (amount <= 0) return@withTransaction 0
         dao.insertLedger(
@@ -337,7 +355,7 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     suspend fun achievementStats(): AchievementStats {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val owned = dao.obtainedTypes().toSet() + dao.buildings().map { it.type }
         val placed = dao.buildings().mapNotNull { it.toDomain()?.type }
         val collection = owned.mapNotNull { runCatching { BuildingType.valueOf(it) }.getOrNull() }.count { AchievementRules.collectible(it) }
@@ -374,7 +392,7 @@ class GameRepository(private val db: GameDatabase) {
                 LedgerEntity(currency = "DIAMONDS", delta = a.diamonds, reason = "ACHIEVEMENT", sessionId = null,
                     idempotencyKey = "${a.key}:diamonds", createdAtMs = nowMs),
             )
-            val p = dao.player()!!.toDomain()
+            val p = player().toDomain()
             dao.updatePlayer(p.copy(diamonds = p.diamonds + a.diamonds).toEntity())
         }
         ok
@@ -394,7 +412,7 @@ class GameRepository(private val db: GameDatabase) {
         }
         val penalized = dao.events(e.sessionId).filter { it.type == "VIOLATION" && it.penalized }.sortedBy { it.startMs }
         val k = penalized.indexOfFirst { it.id == eventId } + 1
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val refund = AppealRules.refund(k.coerceAtLeast(1), p.hp, p.maxHp())
         dao.insertLedger(
             LedgerEntity(currency = "HP", delta = refund, reason = AppealRules.LEDGER_REASON, sessionId = e.sessionId,
@@ -408,7 +426,7 @@ class GameRepository(private val db: GameDatabase) {
     // ---- Island building ------------------------------------------------------------------
 
     private suspend fun islandState(): Triple<PlayerState, List<PlacedBuilding>, Set<Tile>> {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val b = dao.buildings().mapNotNull { it.toDomain() }
         val d = dao.tiles().filter { it.damaged }.map { Tile(it.x, it.y) }.toSet()
         return Triple(p, b, d)
@@ -495,7 +513,7 @@ class GameRepository(private val db: GameDatabase) {
             GiftKind.COINS -> addCoins(g.amount, "GIFT_REFUND", "giftrefund:${UUID.randomUUID()}", nowMs)
             GiftKind.DIAMONDS -> {
                 dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = g.amount, reason = "GIFT_REFUND", sessionId = null, idempotencyKey = "giftrefund:${UUID.randomUUID()}", createdAtMs = nowMs))
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
             }
             GiftKind.PACK -> g.items.forEach { (item, n) -> addItem(item, n) }
@@ -509,7 +527,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "giftcode:${r.code.uppercase()}", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         // "現有金幣 ×1.5" multiplies what the player has before this code's own coins.
         val bonus = com.islandsurvival.app.domain.GiftCodeRules.multiplierBonus(p.coins, r.coinMultiplier)
         var buffs = p.buffs
@@ -535,7 +553,7 @@ class GameRepository(private val db: GameDatabase) {
             GiftKind.DIAMONDS -> {
                 val id = dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = g.amount, reason = "GIFT_IN", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
                 if (id == -1L) return@withTransaction false
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
                 true
             }
@@ -653,7 +671,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** What it takes to repair ([x], [y]), by the building standing on it. */
     suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val on = dao.buildings().mapNotNull { it.toDomain() }.filter { it.covers(x, y) }.map { it.type }
         return IslandRules.repairCost(IslandRules.mostValuable(on), Progression.levelFor(p.xp))
     }
@@ -665,7 +683,7 @@ class GameRepository(private val db: GameDatabase) {
         val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
             spend(p, cost.coins, "REPAIR", nowMs)
-            spendDiamonds(dao.player()!!.toDomain(), cost.diamonds, "REPAIR", nowMs)
+            spendDiamonds(player().toDomain(), cost.diamonds, "REPAIR", nowMs)
             dao.setTileDamaged(x, y, false)
         }
         check
@@ -715,7 +733,7 @@ class GameRepository(private val db: GameDatabase) {
      * as a vacation. Returns the new streak length when it just grew.
      */
     suspend fun updateStreak(today: LocalDate, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int? = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val s = StreakRules.rollover(p.streak, today).streak
         if (StreakRules.reachedToday(s, today)) return@withTransaction null
         val digest = dayDigest(today, zone)
@@ -729,7 +747,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun onVacation(today: LocalDate): Boolean = dao.ledgerKeyCount(StreakRules.vacationKey(today)) > 0
 
     suspend fun rolloverDaily(today: LocalDate): PlayerState = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val r = p.rolledTo(today)
         if (r != p) dao.updatePlayer(r.toEntity())
         r
@@ -737,7 +755,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun setDailyGoal(minutes: Int, today: LocalDate) = db.withTransaction {
         require(minutes in DailyRules.GOAL_OPTIONS)
-        val p = dao.player()!!.toDomain().rolledTo(today)
+        val p = player().toDomain().rolledTo(today)
         dao.updatePlayer(p.copy(dailyGoalMinutes = minutes).toEntity())
     }
 
@@ -755,7 +773,7 @@ class GameRepository(private val db: GameDatabase) {
                 blockedCount = dao.eventCount(s.id, "BLOCKED"),
             )
         }
-        val p = dao.player()!!.toDomain().rolledTo(today)
+        val p = player().toDomain().rolledTo(today)
         return DayDigest(sessions, p.focusMinutesToday, dao.placedBetween(from, to))
     }
 
@@ -768,7 +786,7 @@ class GameRepository(private val db: GameDatabase) {
             LedgerEntity(currency = "COINS", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
         )
         if (id == -1L) return false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(coins = p.coins + amount).toEntity())
         return true
     }
@@ -776,9 +794,9 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimQuest(type: QuestType, today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         if (type !in DailyQuests.forDate(today)) return@withTransaction false
         if (!DailyQuests.progress(type, dayDigest(today)).done) return@withTransaction false
-        val level = Progression.levelFor(dao.player()!!.xp)
+        val level = Progression.levelFor(player().xp)
         val ok = addCoins(LevelScale.coins(type.reward, level), "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
-        val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
+        val mult = if (player().toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_PER_QUEST * mult, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
         if (ok) addPassPoints(MonthlyPass.QUEST_POINTS, MonthlyPass.season(today), "quest:$today:${type.name}", nowMs)
         ok
@@ -787,9 +805,9 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimQuestBonus(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         val all = DailyQuests.forDate(today).all { dao.ledgerKeyCount("quest:$today:${it.name}") > 0 }
         if (!all) return@withTransaction false
-        val level = Progression.levelFor(dao.player()!!.xp)
+        val level = Progression.levelFor(player().xp)
         val ok = addCoins(LevelScale.coins(DailyQuests.ALL_DONE_BONUS, level), "QUEST_BONUS", "quest:$today:all", nowMs)
-        val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
+        val mult = if (player().toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_ALL_QUESTS * mult, "QUEST_BONUS", "quest-flag:$today:all", nowMs)
         if (ok) addPassPoints(MonthlyPass.ALL_QUESTS_POINTS, MonthlyPass.season(today), "quest:$today:all", nowMs)
         ok
@@ -800,7 +818,7 @@ class GameRepository(private val db: GameDatabase) {
             LedgerEntity(currency = "FLAG", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
         )
         if (id == -1L) return false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(flags = p.flags + amount).toEntity())
         return true
     }
@@ -809,7 +827,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Claims one unowned tile next to the territory for one flag. */
     suspend fun claimTile(x: Int, y: Int, nowMs: Long): ClaimResult = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val damaged = dao.tiles().filter { it.damaged }.map { Tile(it.x, it.y) }.toSet()
         val check = Territory.checkClaim(Tile(x, y), ownedLand(), p.flags, damaged)
         if (check != ClaimCheck.OK) return@withTransaction ClaimResult(check)
@@ -837,14 +855,14 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "unclaim:$x:$y:${UUID.randomUUID()}", createdAtMs = nowMs),
         )
         dao.setTileUnowned(x, y)
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(flags = p.flags + 1).toEntity())
         true
     }
 
     /** Opens today's chest once the daily goal is reached. Returns the item found, or null. */
     suspend fun openChest(today: LocalDate, nowMs: Long, random: Random = Random(nowMs)): BuildingType? = db.withTransaction {
-        val p = dao.player()!!.toDomain().rolledTo(today)
+        val p = player().toDomain().rolledTo(today)
         if (!p.goalReached()) return@withTransaction null
         if (!addCoins(DailyRules.CHEST_COINS, "CHEST", "chest:$today", nowMs)) return@withTransaction null
         val item = DriftLoot.roll(random)
@@ -868,11 +886,11 @@ class GameRepository(private val db: GameDatabase) {
     private suspend fun giveItem(item: ShopItem, n: Int) {
         when (item.kind) {
             ItemKind.FLAG -> {
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(flags = p.flags + n * item.power).toEntity())
             }
             ItemKind.REST -> {
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(streak = StreakRules.addTickets(p.streak, n)).toEntity())
             }
             else -> addItem(item, n)
@@ -881,7 +899,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Buys [quantity] of [item] in one go: all of them or none. */
     suspend fun buyItem(item: ShopItem, nowMs: Long, quantity: Int = 1): ItemCheck = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, quantity, p.onSale(nowMs))
         if (check != ItemCheck.OK) return@withTransaction check
         val total = ItemRules.price(item, p.onSale(nowMs)) * quantity
@@ -896,7 +914,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Uses a potion, food, coin boost or rest ticket. Fertilizers go through [useFertilizer]. */
     suspend fun useItem(item: ShopItem, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): ItemCheck = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         if (item.kind == ItemKind.REST) {
             if (p.restUntilMs > nowMs) return@withTransaction ItemCheck.ALREADY_RESTING
             if (p.streak.restTickets <= 0) return@withTransaction ItemCheck.NONE_OWNED
@@ -978,7 +996,7 @@ class GameRepository(private val db: GameDatabase) {
     /** Buys a building into the bag (collection) to place later for free. */
     /** Buys [quantity] of a building into the bag in one go: all of them or none. */
     suspend fun buyBuilding(type: BuildingType, nowMs: Long, quantity: Int = 1, zone: ZoneId = ZoneId.systemDefault()): PlaceCheck = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val level = Progression.levelFor(p.xp)
         val n = quantity.coerceAtLeast(1)
         val check = when {
@@ -1040,7 +1058,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Test tool: jumps to [level] (XP at the start of it); HP is kept within the new maximum. */
     suspend fun setLevel(level: Int) = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val target = level.coerceIn(1, Progression.MAX_LEVEL)
         dao.updatePlayer(p.copy(xp = Progression.xpForLevel(target), hp = p.hp.coerceAtMost(p.maxHp(target))).toEntity())
     }
@@ -1066,7 +1084,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = NewbieRewards.LEDGER_KEY, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
                 coins = p.coins + NewbieRewards.COINS,
@@ -1122,7 +1140,7 @@ class GameRepository(private val db: GameDatabase) {
             dao.deleteLedgerWithPrefix("pass-free:$m:")
             dao.deleteLedgerWithPrefix("pass-plus:$m:")
         }
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val np = p.copy(
             maxHpBonus = (p.maxHpBonus - maxHp).coerceAtLeast(0),
             hungerCapBonus = (p.hungerCapBonus - hungerCap).coerceAtLeast(0),
@@ -1139,14 +1157,14 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "referral:$key", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
         true
     }
 
     /** Admins' "unlimited" resources: coins, diamonds, flags and every bag item topped up. */
     suspend fun adminTopUp() = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val a = com.islandsurvival.app.domain.AdminRules.AMOUNT
         dao.updatePlayer(
             p.copy(
@@ -1176,7 +1194,7 @@ class GameRepository(private val db: GameDatabase) {
         )
         if (id == -1L) return@withTransaction null
         val gift = MonthlyPass.free(tier, month)
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
                 coins = p.coins + gift.coins,
@@ -1222,7 +1240,7 @@ class GameRepository(private val db: GameDatabase) {
             val parts = k.split(':')
             parts.size == 3 && parts[1] in days && parts[2] != "all"
         }
-        val goal = dao.player()!!.toDomain().dailyGoalMinutes
+        val goal = player().toDomain().dailyGoalMinutes
         return WeekDigest(sessions, dao.placedBetween(from, to), quests, goal)
     }
 

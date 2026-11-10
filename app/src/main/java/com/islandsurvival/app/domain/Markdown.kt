@@ -141,7 +141,7 @@ object Markdown {
      * the body); without one the file name is. Null when there is nothing to post.
      */
     fun announcement(fileName: String?, content: String): Pair<String, String>? {
-        val text = content.removePrefix("﻿").replace("\r\n", "\n").trim()
+        val text = content.removePrefix("\uFEFF").replace("\r\n", "\n").trim()
         if (text.isEmpty()) return null
         val lines = text.split('\n')
         val first = lines.indexOfFirst { it.isNotBlank() }

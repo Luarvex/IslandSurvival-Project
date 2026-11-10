@@ -61,6 +61,14 @@ class CloudStore(context: Context) {
 
     val signedIn: Boolean get() = refreshToken != null && userId != null
 
+    /**
+     * 先不登入 was chosen: the app opens straight on the island from then on (signing in is
+     * still in 我的 → 設定 → 帳號與雲端存檔). Signing in, or out, clears it.
+     */
+    var playsOffline: Boolean
+        get() = prefs.getBoolean("plays_offline", false)
+        set(v) = prefs.edit().putBoolean("plays_offline", v).apply()
+
     /** The account's role (身份組) as last read from the server; kept so it works offline. */
     var role: String?
         get() = prefs.getString("role", null)
@@ -170,6 +178,7 @@ class CloudClient(private val store: CloudStore) {
             store.email = user.optString("email").ifBlank { null }
         }
         store.provider = provider
+        store.playsOffline = false
     }
 
     /** A fresh access token (refreshed a minute before it runs out). */

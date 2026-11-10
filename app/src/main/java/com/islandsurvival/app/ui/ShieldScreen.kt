@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -111,10 +114,14 @@ fun ShieldScreen(
                 .alpha(enter.value),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Scrolls when it doesn't fit (small screens, split screen, large text), so the
+            // buttons below always stay on screen.
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 Modifier
-                    .weight(1f)
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
                     .padding(horizontal = 28.dp)
                     .offset(y = ((1f - enter.value) * 24).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -164,6 +171,7 @@ fun ShieldScreen(
                 }
                 Spacer(Modifier.height(90.dp)) // room for the island on the horizon
             }
+            }
 
             // Bottom sheet with the actions
             Column(
@@ -177,16 +185,16 @@ fun ShieldScreen(
             ) {
                 Button(
                     onClick = onClose,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = IslandColors.Sand, contentColor = Color(0xFF3B2A12)),
-                ) { Text("關閉 ${state.appLabel}", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                ) { Text("關閉 ${state.appLabel}", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center) }
 
                 Spacer(Modifier.height(12.dp))
                 if (!confirming) {
                     Button(
                         onClick = { confirming = true },
-                        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("shield-use-anyway"),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("shield-use-anyway"),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
                     ) { Text("一定要使用", fontSize = 15.sp) }
@@ -208,13 +216,13 @@ fun ShieldScreen(
                     androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
                         Button(
                             onClick = { confirming = false },
-                            modifier = Modifier.weight(1f).height(52.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
                         ) { Text("算了", fontSize = 15.sp) }
                         Button(
                             onClick = onUseAnyway,
-                            modifier = Modifier.weight(1f).height(52.dp).testTag("shield-confirm-use"),
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("shield-confirm-use"),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935), contentColor = Color.White),
                         ) { Text("確定使用", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
@@ -390,8 +398,11 @@ fun SleepShieldScreen(
     ) {
         NightSky(Modifier.fillMaxSize(), animate = !reduced)
         SeaBand(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp), animate = !reduced)
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.align(Alignment.Center).fillMaxHeight().widthIn(max = Adaptive.ReadableMax).fillMaxWidth().safeDrawingPadding(),
+        ) {
         Column(
-            Modifier.align(Alignment.Center).fillMaxHeight().widthIn(max = Adaptive.ReadableMax).fillMaxWidth().safeDrawingPadding().padding(24.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -410,14 +421,15 @@ fun SleepShieldScreen(
             Spacer(Modifier.height(32.dp))
             Button(
                 onClick = onHome,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = IslandColors.Sand, contentColor = Color(0xFF3B2A12)),
             ) { Text("好，去睡覺", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = onUseAnyway) {
-                Text("仍要使用 $appLabel（今晚不領睡眠獎勵）", color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+                Text("仍要使用 $appLabel（今晚不領睡眠獎勵）", color = Color.White.copy(alpha = 0.75f), maxLines = 2, textAlign = TextAlign.Center)
             }
+        }
         }
     }
 }

@@ -373,7 +373,8 @@ class FocusGuardService : Service() {
     /** Decides the shield for the app now in front (also called directly by tests). */
     internal fun onForeground(fg: String?) {
         if (fg == null || isTransient(fg)) return
-        if (fg == packageName) {
+        // The game itself and system apps (the share sheet, permission dialogs, settings...) are never sealed.
+        if (fg == packageName || SystemApps.isSystem(this, fg)) {
             overlay.hide()
             return
         }

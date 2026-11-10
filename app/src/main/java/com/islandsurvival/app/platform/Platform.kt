@@ -198,7 +198,8 @@ object InstalledApps {
         return pm.queryIntentActivities(intent, 0)
             .asSequence()
             .map { it.activityInfo }
-            .filter { it.packageName != context.packageName }
+            // System apps can't be sealed, so they aren't offered (SystemAppRules).
+            .filter { it.packageName != context.packageName && !SystemApps.isSystem(context, it.packageName) }
             .distinctBy { it.packageName }
             .map { info ->
                 InstalledApp(

@@ -67,9 +67,10 @@ object SleepMode {
 
     fun currentNight(store: SleepStore, t: LocalDateTime = now()): LocalDate = SleepRules.nightOf(t, store.startMin, store.endMin)
 
-    /** The home screen, phone, clock/alarms and settings stay usable during sleep. */
+    /** The home screen, phone, clock/alarms, settings and every system app stay usable during sleep. */
     fun isAllowed(context: Context, pkg: String): Boolean {
         if (pkg == context.packageName || pkg in CLOCKS || pkg in PHONE) return true
+        if (SystemApps.isSystem(context, pkg)) return true
         val pm = context.packageManager
         val homes = runCatching {
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }

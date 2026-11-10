@@ -369,6 +369,49 @@ class AppFlowTest : FlowTestBase("") {
     }
 
     @Test
+    fun f_stallsServeCustomersOneByOne() {
+        waitTag("island-map")
+        val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        kotlinx.coroutines.runBlocking {
+            dao.insertBuilding(com.islandsurvival.app.data.BuildingEntity(type = "SEAFOOD_STALL", x = 3, y = 3, createdAtMs = 0))
+            dao.updatePlayer(dao.player()!!.copy(coins = 0, harvestCoins = 30))
+        }
+        // The takings aren't on the island's HUD any more; 今日 → 島上生活 has them.
+        assertTrue(rule.onAllNodesWithTag("pill-harvest").fetchSemanticsNodes().isEmpty())
+        tab("today")
+        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("village"))
+        waitText("收銀台有 30 金幣")
+        tapUntil("collect-harvest", "stall-sheet")
+        waitTag("stall-customer")
+        shot("17_stall")
+        // Serve everyone: the first choice each time (right or wrong, the customer pays).
+        fun shownNow(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        repeat(10) {
+            rule.waitUntil(5_000) { shownNow("stall-done") || shownNow("stall-choice-0") }
+            if (shownNow("stall-done")) return@repeat
+            if (it == 0) {
+                // Two taps before the first is saved: the customer is served once.
+                rule.runOnUiThread {
+                    val choice = vm.stall!!.current!!.choices.first()
+                    vm.serveCustomer(choice)
+                    vm.serveCustomer(choice)
+                }
+            } else {
+                rule.onNodeWithTag("stall-choice-0").performClick()
+            }
+            repeat(100) { if (vm.serving) { rule.waitForIdle(); Thread.sleep(50) } }
+        }
+        waitTag("stall-done")
+        val p = kotlinx.coroutines.runBlocking { dao.player()!! }
+        org.junit.Assert.assertEquals(0, p.harvestCoins)
+        assertTrue(p.coins >= 30) // the till, plus any tips
+        org.junit.Assert.assertEquals(vm.stall!!.orders.size, vm.stall!!.index) // each customer served once
+        rule.onNodeWithTag("stall-close").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("stall-sheet").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
     fun e_shopShowsEveryBuildingByCategoryAndBuysIntoTheBag() {
         waitTag("island-map")
         val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()

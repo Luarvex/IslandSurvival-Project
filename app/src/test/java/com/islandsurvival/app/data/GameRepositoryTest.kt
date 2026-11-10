@@ -580,7 +580,7 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `stalls earn while focusing and the till is collected once`() = runBlocking {
+    fun `stalls earn while focusing and the till is paid out customer by customer`() = runBlocking {
         val dao = db.dao()
         // Two stalls on the island.
         val stall = BuildingType.entries.first { com.islandsurvival.app.domain.BuildingCategory.of(it) == com.islandsurvival.app.domain.BuildingCategory.STALL }
@@ -594,10 +594,17 @@ class GameRepositoryTest {
         assertEquals(com.islandsurvival.app.domain.HarvestRules.after(0, 30, 2), till)
         assertTrue(till > 0)
         val coins = repo.player.first().coins
-        assertEquals(till, repo.collectHarvest(after(40 * 60_000L).wallMs))
-        assertEquals(coins + till, repo.player.first().coins)
+        assertEquals(listOf(stall, stall), repo.stallTypes())
+        val orders = com.islandsurvival.app.domain.StallService.orders(till, repo.stallTypes(), listOf("阿海"), kotlin.random.Random(3))
+        // The first customer tips (as much as allowed), the rest don't; a tip can't be more than the cap.
+        val first = orders.first()
+        assertTrue(repo.serveCustomer(first.coins, 999, after(40 * 60_000L).wallMs))
+        orders.drop(1).forEach { assertTrue(repo.serveCustomer(it.coins, 0, after(40 * 60_000L).wallMs)) }
+        val tip = com.islandsurvival.app.domain.StallService.maxTip(first.coins)
+        assertEquals(coins + till + tip, repo.player.first().coins)
         assertEquals(0, repo.player.first().harvestCoins)
-        assertEquals(0, repo.collectHarvest(after(41 * 60_000L).wallMs))
+        // Nothing left in the till: no more customers.
+        assertFalse(repo.serveCustomer(1, 0, after(41 * 60_000L).wallMs))
     }
 
     @Test

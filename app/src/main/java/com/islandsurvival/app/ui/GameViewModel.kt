@@ -302,13 +302,77 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun collectHarvest() = viewModelScope.launch {
-        val n = repo.collectHarvest(System.currentTimeMillis())
-        if (n > 0) {
-            Sounds.play(Sfx.COIN)
-            message = "攤位收成：金幣 +$n"
+    // ---- Stalls (競賽版): collecting the till is serving the customers one by one ----
+
+    /** The stall sheet: the customers waiting, who is being served, and how the day went. */
+    data class StallUi(
+        val orders: List<com.islandsurvival.app.domain.StallOrder>,
+        val index: Int = 0,
+        val earned: Int = 0,
+        val tips: Int = 0,
+        /** What the last customer said, after being served. */
+        val reply: String? = null,
+    ) {
+        val current: com.islandsurvival.app.domain.StallOrder? get() = orders.getOrNull(index)
+        val done: Boolean get() = index >= orders.size
+    }
+
+    var stall by mutableStateOf<StallUi?>(null); private set
+
+    /** Opens the stalls for business: the till becomes a few customers to serve. */
+    fun openStall() = viewModelScope.launch {
+        val till = player.value?.harvestCoins ?: 0
+        val stalls = repo.stallTypes()
+        when {
+            stalls.isEmpty() -> message = "還沒有攤位：到商店買一個攤位放到島上"
+            till <= 0 -> message = "收銀台還是空的：專注的時候攤位才會營業"
+            else -> {
+                val customers = village.islanders.map { it.who.label } + listOf("旅人", "觀光客", "小朋友", "老奶奶", "釣客")
+                stall = StallUi(com.islandsurvival.app.domain.StallService.orders(till, stalls, customers, kotlin.random.Random.Default))
+            }
         }
-        loadDaily()
+    }
+
+    /** A customer is being served (saved); taps wait, so nobody is served twice. */
+    var serving by mutableStateOf(false); private set
+
+    /** Hands [given] to the customer being served. */
+    fun serveCustomer(given: String) {
+        if (serving) return
+        val st = stall ?: return
+        val order = st.current ?: return
+        serving = true
+        viewModelScope.launch {
+            try {
+                serve(st, order, given)
+            } finally {
+                serving = false
+            }
+        }
+    }
+
+    private suspend fun serve(st: StallUi, order: com.islandsurvival.app.domain.StallOrder, given: String) {
+        val tip = com.islandsurvival.app.domain.StallService.tip(order, given, kotlin.random.Random.Default)
+        if (!repo.serveCustomer(order.coins, tip, System.currentTimeMillis())) {
+            stall = null
+            loadDaily()
+            return
+        }
+        Sounds.play(Sfx.COIN)
+        val reply = when {
+            given != order.wants -> "${order.customer}：「咦，我要的是${order.wants}……算了，還是付給你。」金幣 +${order.coins}"
+            tip > 0 -> "${order.customer}：「就是這個！太好吃了，這是小費！」金幣 +${order.coins}，小費 +$tip"
+            else -> "${order.customer}：「謝謝！」金幣 +${order.coins}"
+        }
+        stall = st.copy(index = st.index + 1, earned = st.earned + order.coins, tips = st.tips + tip, reply = reply)
+        // The next customer can be served right away; the 今日 numbers catch up in the background.
+        serving = false
+        viewModelScope.launch { loadDaily() }
+    }
+
+    /** Closes the stalls; customers not served yet stay in the till for next time. */
+    fun closeStall() {
+        stall = null
     }
 
     fun claimIslander(who: com.islandsurvival.app.domain.Islander) = viewModelScope.launch {
@@ -2174,6 +2238,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Island view (not building): tapping something says what it is. */
     fun inspectTile(x: Int, y: Int) {
         val here = buildings.value.filter { it.covers(x, y) }.minByOrNull { if (it.type.isFloor) 1 else 0 } ?: return
+        // Tapping a stall with takings opens it for business.
+        if (com.islandsurvival.app.domain.BuildingCategory.of(here.type) == com.islandsurvival.app.domain.BuildingCategory.STALL &&
+            (player.value?.harvestCoins ?: 0) > 0
+        ) {
+            openStall()
+            return
+        }
         message = "「${here.type.label}」・${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}"
     }
 

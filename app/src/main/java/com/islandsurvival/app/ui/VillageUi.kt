@@ -1,5 +1,7 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.material3.OutlinedButton
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,12 +59,12 @@ fun PixelArt(rows: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-/** 今日: the stalls' till and the islanders' requests. */
+/** 今日 → 島上生活: the stalls' till (served customer by customer) and the islanders' requests. */
 @Composable
 fun VillageCard(vm: GameViewModel) {
     val v = vm.village
     AppCard(Modifier.testTag("village")) {
-        SectionTitle("島上的生活")
+        SectionTitle("島上生活")
         // Stalls
         Row(verticalAlignment = Alignment.CenterVertically) {
             BadgeIcon(Badge.COINS, contentDescription = null)
@@ -72,17 +74,18 @@ fun VillageCard(vm: GameViewModel) {
                 HelpText(
                     when {
                         v.stalls == 0 -> "蓋攤位後，專注時就會幫你賺金幣"
-                        v.harvest >= v.capacity -> "收銀台滿了，快收下"
+                        v.harvest >= v.capacity -> "收銀台滿了：客人在排隊，快開店"
+                        v.harvest > 0 -> "收銀台有 ${v.harvest} 金幣，開店招呼客人收下（也可以點島上的攤位）"
                         else -> "${v.stalls} 個攤位，專注時會累積金幣"
                     },
                 )
             }
             if (v.stalls > 0) {
                 FilledTonalButton(
-                    onClick = vm::collectHarvest,
+                    onClick = { vm.openStall() },
                     enabled = v.harvest > 0,
                     modifier = Modifier.heightIn(min = TouchTarget).testTag("collect-harvest"),
-                ) { Text(if (v.harvest > 0) "收下 ${v.harvest}" else "還沒有") }
+                ) { Text(if (v.harvest > 0) "開店" else "還沒有") }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -218,6 +221,67 @@ fun CollectionScreen(vm: GameViewModel) {
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The stalls open for business: customers come one at a time and ask for something; the player
+ * hands over one of three things. The right one may earn a tip; either way the customer pays.
+ */
+@Composable
+fun StallSheet(vm: GameViewModel, st: GameViewModel.StallUi) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = vm::closeStall,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl).testTag("stall-sheet"),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BadgeIcon(Badge.COINS, contentDescription = null)
+                Spacer(Modifier.width(Spacing.sm))
+                Text("攤位營業中", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(
+                    "客人 ${minOf(st.index + 1, st.orders.size)} / ${st.orders.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            st.reply?.let { HelpText(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("stall-reply")) }
+            val order = st.current
+            if (order == null) {
+                Text(
+                    "今天的客人都招呼完了！收入 ${st.earned}" + if (st.tips > 0) "，小費 ${st.tips}" else "",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.testTag("stall-done"),
+                )
+                Button(onClick = vm::closeStall, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("stall-close")) { Text("打烊") }
+            } else {
+                AppCard(Modifier.testTag("stall-customer")) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        SpriteIcon(order.stall, Modifier.size(48.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${order.customer}來到${order.stall.label}", style = MaterialTheme.typography.titleSmall)
+                            Text("「請給我一份${order.wants}！」", style = MaterialTheme.typography.bodyLarge)
+                            HelpText("這單 ${order.coins} 金幣，給對了可能有小費")
+                        }
+                    }
+                }
+                Text("要拿哪一樣給客人？", style = MaterialTheme.typography.titleSmall)
+                order.choices.forEachIndexed { i, item ->
+                    OutlinedButton(
+                        onClick = { vm.serveCustomer(item) },
+                        enabled = !vm.serving,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("stall-choice-$i"),
+                    ) { Text(item) }
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = vm::closeStall,
+                    modifier = Modifier.align(Alignment.End).heightIn(min = TouchTarget).testTag("stall-later"),
+                ) { Text("先打烊（剩下的留在收銀台）") }
             }
         }
     }

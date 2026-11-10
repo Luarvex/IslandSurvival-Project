@@ -260,18 +260,25 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun houseCount(): Int = placedOf(BuildingCategory.HOUSE)
 
-    /** Moves the stalls' takings into the coins. Returns how many were collected. */
-    suspend fun collectHarvest(nowMs: Long): Int = db.withTransaction {
+    /** The stalls standing on the island (one entry per stall). */
+    suspend fun stallTypes(): List<BuildingType> =
+        dao.buildings().mapNotNull { it.toDomain() }.map { it.type }.filter { BuildingCategory.of(it) == BuildingCategory.STALL }
+
+    /**
+     * One customer served ([com.islandsurvival.app.domain.StallService]): [coins] move from the
+     * till into the coins, plus a [tip] of at most [com.islandsurvival.app.domain.StallService.maxTip].
+     * False when the till doesn't hold that much.
+     */
+    suspend fun serveCustomer(coins: Int, tip: Int, nowMs: Long): Boolean = db.withTransaction {
         val p = dao.player()!!.toDomain()
-        val amount = p.harvestCoins
-        if (amount <= 0) return@withTransaction 0
-        val id = dao.insertLedger(
-            LedgerEntity(currency = "COINS", delta = amount, reason = "HARVEST", sessionId = null,
-                idempotencyKey = HarvestRules.key(nowMs), createdAtMs = nowMs),
+        if (coins <= 0 || coins > p.harvestCoins) return@withTransaction false
+        val extra = tip.coerceIn(0, com.islandsurvival.app.domain.StallService.maxTip(coins))
+        dao.insertLedger(
+            LedgerEntity(currency = "COINS", delta = coins + extra, reason = if (extra > 0) "HARVEST_TIP" else "HARVEST", sessionId = null,
+                idempotencyKey = "stall:${UUID.randomUUID()}", createdAtMs = nowMs),
         )
-        if (id == -1L) return@withTransaction 0
-        dao.updatePlayer(p.copy(coins = p.coins + amount, harvestCoins = 0).toEntity())
-        amount
+        dao.updatePlayer(p.copy(coins = p.coins + coins + extra, harvestCoins = p.harvestCoins - coins).toEntity())
+        true
     }
 
     suspend fun islanderClaimed(today: LocalDate): Set<String> = dao.ledgerKeysWithPrefix("islander:$today:").toSet()

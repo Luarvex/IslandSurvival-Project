@@ -255,13 +255,6 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     container = game.mapScrim, content = Color.White,
                 )
                 StatPill(Badge.FLAG, vm.amount(p.flags), "開拓旗", container = game.mapScrim, content = Color.White)
-                if (p.harvestCoins > 0) {
-                    StatPill(
-                        Badge.COINS, "+${p.harvestCoins}", "攤位收成，點一下收下",
-                        modifier = Modifier.clickable(onClick = vm::collectHarvest).testTag("pill-harvest"),
-                        container = game.mapScrim, content = Color.White,
-                    )
-                }
                 StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0}", "連續天數", container = game.mapScrim, content = Color.White)
                 Surface(color = game.mapScrim, shape = RoundedCornerShape(50), modifier = Modifier.testTag("day-phase")) {
                     Text(

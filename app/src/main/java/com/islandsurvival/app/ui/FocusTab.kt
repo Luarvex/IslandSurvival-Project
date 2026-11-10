@@ -28,6 +28,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,6 +98,12 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         onValueChange = { minutes = (it / 5).toInt() * 5 },
                         valueRange = 5f..FocusRules.MAX_MINUTES.toFloat(),
                         steps = (FocusRules.MAX_MINUTES - 5) / 5 - 1,
+                        colors = SliderDefaults.colors(
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            activeTickColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
+                            inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        ),
                         modifier = Modifier.semantics { stateDescription = "$minutes 分鐘" },
                     )
                     HelpText("新手建議 15～30 分鐘")

@@ -1,5 +1,7 @@
 # 孤島求生｜UI 設計系統
 
+> **0.60.0 視覺改版「島嶼黃昏」**（沒有改功能）：預設改用自己的配色而不是桌布動態配色（設定裡仍可開）；淺色是沙色紙面＋墨青文字＋銅橙主色＋潟湖青第二色，深色是日落後的海＋燈火金。字階與圓角集中在 `Type.kt`：大標題與數字用襯線，內文用無襯線，卡片 24 dp。卡片一律平面＋1 dp 髮絲線（`outlineVariant`），不用陰影；每個區塊標題前有一條銅色小標。導覽列、專注頁底欄、島嶼面板與商店卡片用同一種髮絲線語言。下方的色票表是舊版琥珀，以 `Theme.kt` 的 `AmberLight`／`AmberDark` 為準。
+
 > 0.13.0 起介面改用 **Material 3 Expressive**（`MaterialExpressiveTheme`、`MotionScheme.expressive()`；`material3` 1.5.0-alpha18）。0.11.0 起為 Material Design 3：Material You 動態配色、M3 字級與圓角、M3 元件與 Material 圖示。0.6.0 起的介面規範。以 [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) skill 產生方向，再依產品調整。程式碼位置：`app/src/main/java/com/islandsurvival/app/ui/Theme.kt`、`MaterialSymbols.kt`、`PixelIcons.kt`、`Components.kt`。
 
 ## 方向

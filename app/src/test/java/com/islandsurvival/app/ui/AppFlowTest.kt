@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -370,6 +371,12 @@ class AppFlowTest : FlowTestBase("") {
         kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 130)) } // new islands start at 0 coins
         rule.onNodeWithTag("shop-tab-ITEMS").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-POTION_SMALL")
+        // Lv1: 飯糰 (Lv2) is shown see-through; 小土地營養劑 (Lv3) is a "？" card.
+        waitText("飯糰")
+        rule.onNodeWithTag("shop-items").performScrollToNode(hasTestTag("item-FERTILIZER_SMALL"))
+        rule.onNode(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("item-FERTILIZER_SMALL")) and hasText("？？？")).assertExists()
+        assertTrue(rule.onAllNodesWithText("小土地營養劑").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag("shop-items").performScrollToNode(hasTestTag("item-POTION_SMALL"))
         shot("12a_shop_items")
         rule.onNodeWithTag("buy-POTION_SMALL").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("item-qty-value")
@@ -434,16 +441,24 @@ class AppFlowTest : FlowTestBase("") {
             rule.onNodeWithTag("filter-$label").performSemanticsAction(SemanticsActions.OnClick)
         }
         pick("家具")
-        waitText("野餐桌")
+        // Lv1: the next level's furniture is shown see-through; anything further is a "？" card.
+        waitText("長椅") // Lv2
+        assertTrue(rule.onAllNodesWithText("野餐桌").fetchSemanticsNodes().isEmpty()) // Lv3: hidden
+        rule.onNodeWithTag("shop-grid").performScrollToNode(hasTestTag("card-PICNIC_TABLE"))
+        rule.onNode(hasTestTag("card-PICNIC_TABLE") and hasContentDescription("尚未揭曉的建築，Lv3 解鎖")).assertExists()
         pick("地板")
         waitText("木地板")
         pick("冬季限定")
         waitText("雪球堆")
         shot("13_shop_winter")
         pick("植物")
-        // A Lv100 building is shown (not hidden), just locked.
+        // A Lv100 building is a "？" card that only says when it unlocks; tapping it tells the level.
         rule.onNodeWithTag("shop-grid").performScrollToNode(hasTestTag("card-ETERNAL_TREE"))
-        waitText("永恆之樹")
+        rule.onNode(hasTestTag("card-ETERNAL_TREE") and hasContentDescription("尚未揭曉的建築，Lv100 解鎖")).assertExists()
+        assertTrue(rule.onAllNodesWithText("永恆之樹").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag("card-ETERNAL_TREE").performSemanticsAction(SemanticsActions.OnClick)
+        waitText("升到 Lv100 就會揭曉")
+        assertTrue(rule.onAllNodesWithTag("building-detail").fetchSemanticsNodes().isEmpty())
         shot("13_shop_plants")
         rule.onNodeWithTag("shop-grid").performScrollToNode(hasTestTag("card-PALM"))
         rule.onNodeWithTag("card-PALM").performSemanticsAction(SemanticsActions.OnClick)
@@ -483,6 +498,13 @@ class AppFlowTest : FlowTestBase("") {
         waitText("確定要放棄嗎")
         rule.onNodeWithTag("confirm-abandon").performClick()
         waitText("大火燒過了整座島")
+        // HP hit 0: Game Over plays over the result (Lv1 stays Lv1, its XP gone).
+        waitTag("game-over")
+        rule.mainClock.advanceTimeBy(6_000)
+        waitText("已經是 Lv 1，等級不再下降")
+        rule.onNodeWithTag("game-over-ok", useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("game-over").fetchSemanticsNodes().isEmpty() }
+        org.junit.Assert.assertEquals(0, kotlinx.coroutines.runBlocking { dao.player()!!.xp })
         shot("fire_1_result")
 
         rule.onNodeWithTag("btn-back-island").performClick()
@@ -827,6 +849,28 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.waitUntil(5_000) { vm.avatar.hair == com.islandsurvival.app.domain.HairStyle.STRAW_HAT && vm.avatar.extra == com.islandsurvival.app.domain.FaceExtra.GLASSES }
         rule.onNodeWithTag("avatar-preview").performScrollTo()
         shot("16h_avatar")
+    }
+}
+
+/** HP 0: the Game Over screen plays, shows the level going down, and closes with 重新出發. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class GameOverFlowTest : FlowTestBase("gameover_") {
+
+    @Test
+    fun gameOverScreenShowsTheLevelDropAndCloses() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.showGameOverForTest(com.islandsurvival.app.domain.GameOver(fromLevel = 5, toLevel = 4, xpLost = 320)) }
+        waitTag("game-over")
+        rule.mainClock.advanceTimeBy(6_000) // the whole animation
+        waitText("等級 −1（Lv 5 → Lv 4）")
+        waitText("經驗值歸零（−320 XP）")
+        rule.onNodeWithTag("game-over-level", useUnmergedTree = true).assertExists()
+        shot("9h_game_over")
+        rule.onNodeWithTag("game-over-ok", useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("game-over").fetchSemanticsNodes().isEmpty() }
     }
 }
 

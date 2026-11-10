@@ -683,6 +683,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         repo.clampHpToMax()
         val r = repo.applyHunger(System.currentTimeMillis())
         if (r.burned.isNotEmpty()) pendingFire = r.burned.toSet()
+        r.gameOver?.let {
+            gameOver = it
+            Sounds.play(Sfx.FIRE)
+            note(com.islandsurvival.app.domain.InboxKind.REMINDER, "Game Over", com.islandsurvival.app.domain.GameOverRules.note(it))
+        }
         if (r.hpLoss > 0) {
             message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, "島嶼餓壞了", "HP −${r.hpLoss}。完成專注就能餵飽它")
@@ -793,6 +798,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val c = repo.useItem(item, System.currentTimeMillis())
+            repo.takeGameOver()?.let { gameOver = it }
             Sounds.play(if (c == ItemCheck.OK) Sfx.ITEM else Sfx.ERROR)
             message = if (c == ItemCheck.OK) {
                 when (item.kind) {
@@ -1096,6 +1102,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         playListener?.let { play?.unregister(it) }
         super.onCleared()
+    }
+
+    /** HP just fell to 0: the Game Over screen ([com.islandsurvival.app.domain.GameOverRules]). */
+    var gameOver by mutableStateOf<com.islandsurvival.app.domain.GameOver?>(null); private set
+
+    fun dismissGameOver() {
+        gameOver = null
+    }
+
+    /** Tests: show the Game Over screen without starving the island. */
+    @androidx.annotation.VisibleForTesting
+    internal fun showGameOverForTest(g: com.islandsurvival.app.domain.GameOver) {
+        gameOver = g
     }
 
     /** The level-up celebration on screen, if any (set when a settlement reaches a new level). */
@@ -2010,8 +2029,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
         val levelGifts = repo.takeLevelUps()
-        val levelUpUi = xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }?.with(levelGifts)
+        val lost = repo.takeGameOver()
+        // A Game Over in this session wins over any level the session's XP would have reached.
+        val levelUpUi = if (lost != null) null else xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }?.with(levelGifts)
         val leveledUp = levelUpUi != null
+        if (lost != null) gameOver = lost
         if (levelUpUi != null) {
             levelUp = levelUpUi
             queueStories(com.islandsurvival.app.domain.StoryChapter.reached(levelUpUi.from, levelUpUi.to))

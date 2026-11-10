@@ -216,6 +216,52 @@ class SettlementTest {
     }
 
     @Test
+    fun `hp reaching zero is a game over - one level down and its xp gone`() {
+        val lv5 = Progression.xpForLevel(5) + 100 // part way through Lv5
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 10), player = oldPlayer.copy(hp = 5, xp = lv5))
+        val g = r.gameOver!!
+        assertEquals(5, g.fromLevel)
+        assertEquals(4, g.toLevel)
+        assertEquals(Progression.xpForLevel(4), r.newPlayer.xp) // the start of Lv4: 0 XP into it
+        assertEquals(lv5 + r.xp - Progression.xpForLevel(4), g.xpLost) // what the session earned goes too
+        assertNull(r.levelUp)
+        assertTrue(r.notes.any { "Game Over" in it })
+        assertTrue(r.ledger.any { it.currency == "XP_LOST" && it.delta == -g.xpLost })
+    }
+
+    @Test
+    fun `game over at lv1 keeps lv1 with no xp`() {
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 5, xp = 40))
+        assertEquals(GameOver(1, 1, 40 + r.xp), r.gameOver)
+        assertEquals(0, r.newPlayer.xp)
+    }
+
+    @Test
+    fun `no game over when hp was already zero or a fire charm holds it at 1`() {
+        val already = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 0, xp = 1_000), damaged = IslandRules.allTiles())
+        assertNull(already.gameOver)
+        assertEquals(1_000 + already.xp, already.newPlayer.xp)
+        val charm = Settlement.compute(
+            session(FocusStatus.ABANDONED, 25, activeMin = 1), emptyList(), true, oldPlayer.copy(hp = 5, xp = 1_000), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), hasFireCharm = true, zone = neutralZone,
+        )
+        assertNull(charm.gameOver)
+        assertEquals(1, charm.newPlayer.hp)
+    }
+
+    @Test
+    fun `game over rules`() {
+        assertTrue(GameOverRules.happens(3, 0))
+        assertFalse(GameOverRules.happens(0, 0))
+        assertFalse(GameOverRules.happens(3, 1))
+        val (xp, g) = GameOverRules.penalty(Progression.xpForLevel(100) + 5_000) // past the top
+        assertEquals(Progression.xpForLevel(99), xp)
+        assertEquals(100, g.fromLevel)
+        assertEquals(99, g.toLevel)
+        assertEquals(0 to GameOver(1, 1, 0), GameOverRules.penalty(0))
+    }
+
+    @Test
     fun `new players are not protected from the fire`() {
         val p = PlayerState.new(now - 3_600_000).copy(hp = 5)
         val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)

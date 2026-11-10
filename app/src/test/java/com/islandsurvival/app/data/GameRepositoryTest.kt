@@ -360,6 +360,22 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `starving to hp 0 is a game over - one level down, once`() = runBlocking {
+        val dao = db.dao()
+        val lv5 = com.islandsurvival.app.domain.Progression.xpForLevel(5) + 50
+        dao.updatePlayer(dao.player()!!.copy(xp = lv5))
+        val r = repo.applyHunger(t0.wallMs + 34 * 3_600_000L) // Lv5: full after 20.4 h, then starving to HP 0
+        assertEquals(com.islandsurvival.app.domain.GameOver(5, 4, lv5 - com.islandsurvival.app.domain.Progression.xpForLevel(4)), r.gameOver)
+        val p = repo.player.first()
+        assertEquals(0, p.hp)
+        assertEquals(com.islandsurvival.app.domain.Progression.xpForLevel(4), p.xp)
+        assertTrue(r.burned.isNotEmpty())
+        // Still at 0 later: no second Game Over until HP has come back up.
+        assertNull(repo.applyHunger(t0.wallMs + 40 * 3_600_000L).gameOver)
+        assertEquals(com.islandsurvival.app.domain.Progression.xpForLevel(4), repo.player.first().xp)
+    }
+
+    @Test
     fun `a fire charm saves the island from starvation`() = runBlocking {
         val dao = db.dao()
         dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 1_000)) // Lv5

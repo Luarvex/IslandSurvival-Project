@@ -43,4 +43,15 @@ class StoreTest {
         assertEquals(20, MineRules.MAX_DIAMONDS)
         assertEquals(20, MineRules.dig(0, 500).diamonds)
     }
+
+    @Test
+    fun `the shop shows the next level see-through and hides the rest`() {
+        assertEquals(ShopReveal.OPEN, ShopReveal.of(unlockLevel = 3, level = 3))
+        assertEquals(ShopReveal.OPEN, ShopReveal.of(unlockLevel = 1, level = 3))
+        assertEquals(ShopReveal.NEXT, ShopReveal.of(unlockLevel = 4, level = 3))
+        assertEquals(ShopReveal.HIDDEN, ShopReveal.of(unlockLevel = 5, level = 3))
+        assertEquals(ShopReveal.HIDDEN, ShopReveal.of(unlockLevel = 100, level = 1))
+        // Already owned (say, bought before a Game Over took a level): shown as it is.
+        assertEquals(ShopReveal.OPEN, ShopReveal.of(unlockLevel = 10, level = 3, owned = true))
+    }
 }

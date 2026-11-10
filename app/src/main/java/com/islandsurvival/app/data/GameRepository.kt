@@ -211,6 +211,7 @@ class GameRepository(private val db: GameDatabase) {
         }
         // Stalls fill their bars from completed sessions (read back in stalls(), nothing to store here).
         val np = result.newPlayer
+        result.gameOver?.let { pendingGameOver = it }
         dao.updatePlayer(np.toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
@@ -269,6 +270,11 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     fun takeLevelUps(): List<LevelUpGift> = pendingLevelUps.also { pendingLevelUps = emptyList() }
+
+    /** The last Game Over ([com.islandsurvival.app.domain.GameOverRules]) not yet shown on screen. */
+    @Volatile private var pendingGameOver: com.islandsurvival.app.domain.GameOver? = null
+
+    fun takeGameOver(): com.islandsurvival.app.domain.GameOver? = pendingGameOver.also { pendingGameOver = null }
 
     // ---- Village: stalls, islanders, achievements ----------------------------------------
 
@@ -457,7 +463,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun sleepClaimed(night: LocalDate): Boolean = dao.countLedgerKey("sleep:$night") > 0
 
-    data class HungerResult(val hpLoss: Int, val burned: List<Tile>)
+    data class HungerResult(val hpLoss: Int, val burned: List<Tile>, val gameOver: com.islandsurvival.app.domain.GameOver? = null)
 
     /**
      * Applies hunger up to [nowMs]: starving costs HP, and HP reaching 0 sends the wildfire.
@@ -599,19 +605,30 @@ class GameRepository(private val db: GameDatabase) {
         }
         var burned = emptyList<Tile>()
         var next = p.copy(hunger = tick.state, hp = newHp)
+        var gameOver: com.islandsurvival.app.domain.GameOver? = null
         if (tick.hpLoss > 0) {
             dao.insertLedger(
                 LedgerEntity(currency = "HP", delta = newHp - p.hp, reason = "HUNGER", sessionId = null,
                     idempotencyKey = "hunger:${UUID.randomUUID()}", createdAtMs = nowMs),
             )
-            if (newHp == 0 && p.hp > 0) {
+            if (com.islandsurvival.app.domain.GameOverRules.happens(p.hp, newHp)) {
                 burned = Wildfire.burn(dao.tiles().filter { it.owned && !it.damaged }.map { Tile(it.x, it.y) })
                 burned.forEach { dao.setTileDamaged(it.x, it.y, true) }
                 if (burned.isNotEmpty()) next = next.copy(lastDisasterAtMs = nowMs)
+                // Game Over: one level down, its XP gone.
+                val (xp, g) = com.islandsurvival.app.domain.GameOverRules.penalty(p.xp)
+                gameOver = g
+                next = next.copy(xp = xp)
+                if (g.xpLost > 0) {
+                    dao.insertLedger(
+                        LedgerEntity(currency = "XP_LOST", delta = -g.xpLost, reason = "GAME_OVER", sessionId = null,
+                            idempotencyKey = "gameover:${UUID.randomUUID()}", createdAtMs = nowMs),
+                    )
+                }
             }
         }
         dao.updatePlayer(next.toEntity())
-        HungerResult(p.hp - newHp, burned)
+        HungerResult(p.hp - newHp, burned, gameOver)
     }
 
     data class BuildResult(val check: PlaceCheck, val buildingId: Long? = null)
@@ -914,6 +931,8 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Uses a potion, food, coin boost or rest ticket. Fertilizers go through [useFertilizer]. */
     suspend fun useItem(item: ShopItem, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): ItemCheck = db.withTransaction {
+        // These pause hunger from now on: bring it up to now first (a Game Over included).
+        if (item.kind == ItemKind.REST || item.kind == ItemKind.FULL) applyHunger(nowMs).gameOver?.let { pendingGameOver = it }
         val p = player().toDomain()
         if (item.kind == ItemKind.REST) {
             if (p.restUntilMs > nowMs) return@withTransaction ItemCheck.ALREADY_RESTING

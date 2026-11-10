@@ -187,6 +187,8 @@ data class SettlementResult(
     val charmUsed: Boolean = false,
     val mineLayers: Int = 0,
     val phase: DayPhase = DayPhase.DAY,
+    /** HP fell to 0 in this settlement ([GameOverRules]): a level and its XP were lost. */
+    val gameOver: GameOver? = null,
 )
 
 object Settlement {
@@ -425,7 +427,10 @@ object Settlement {
             }
         }
         val hpDelta = newHp - p.hp
-        p = p.copy(xp = p.xp + xp, coins = (p.coins + coins).coerceAtLeast(0), hp = newHp, buffs = Buffs.prune(p.buffs, nowMs))
+        // Game Over: the level drops by one and its XP starts over (after this session's XP).
+        val gameOver = if (GameOverRules.happens(p.hp, newHp)) GameOverRules.penalty(p.xp + xp) else null
+        gameOver?.let { notes += GameOverRules.note(it.second) }
+        p = p.copy(xp = gameOver?.first ?: (p.xp + xp), coins = (p.coins + coins).coerceAtLeast(0), hp = newHp, buffs = Buffs.prune(p.buffs, nowMs))
 
         val levelAfter = Progression.levelFor(p.xp)
         if (levelAfter > levelBefore) {
@@ -438,6 +443,7 @@ object Settlement {
             if (xp != 0) add(LedgerDelta("XP", xp, session.status.name))
             if (coins != 0) add(LedgerDelta("COINS", coins, session.status.name))
             if (hpDelta != 0) add(LedgerDelta("HP", hpDelta, session.status.name))
+            gameOver?.let { if (it.second.xpLost > 0) add(LedgerDelta("XP_LOST", -it.second.xpLost, "GAME_OVER")) }
         }
 
         return SettlementResult(
@@ -461,6 +467,7 @@ object Settlement {
             charmUsed = charmUsed,
             mineLayers = mineLayers,
             phase = phase,
+            gameOver = gameOver?.second,
         )
     }
 }

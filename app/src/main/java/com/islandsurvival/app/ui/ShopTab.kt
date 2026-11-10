@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -252,7 +253,12 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                 }
             }
             items(list, key = { it.name }) { t ->
-                BuildingCard(t, level, p, owned = owned(t)) { vm.detailBuilding = t }
+                val n = owned(t)
+                val reveal = if (t.purchasable) com.islandsurvival.app.domain.ShopReveal.of(t.unlockLevel, level, owned = n > 0) else com.islandsurvival.app.domain.ShopReveal.OPEN
+                BuildingCard(t, level, p, owned = n, reveal = reveal) {
+                    if (reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN) vm.message = "升到 Lv${t.unlockLevel} 就會揭曉"
+                    else vm.detailBuilding = t
+                }
             }
         }
     }
@@ -273,8 +279,16 @@ private fun PriceTag(t: BuildingType, p: PlayerState, dim: Boolean = false) {
 }
 
 @Composable
-private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int, onClick: () -> Unit) {
+private fun BuildingCard(
+    t: BuildingType,
+    level: Int,
+    p: PlayerState,
+    owned: Int,
+    reveal: com.islandsurvival.app.domain.ShopReveal = com.islandsurvival.app.domain.ShopReveal.OPEN,
+    onClick: () -> Unit,
+) {
     val locked = t.purchasable && level < t.unlockLevel
+    val hidden = reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -282,14 +296,19 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
         border = if (owned > 0) BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.5f)) else null,
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (reveal == com.islandsurvival.app.domain.ShopReveal.NEXT) com.islandsurvival.app.domain.ShopReveal.NEXT_ALPHA else 1f)
             .clickable(onClick = onClick)
             .testTag("card-${t.name}")
             .semantics(mergeDescendants = true) {
-                contentDescription = "${t.label}，" + when {
-                    t.collectible -> "收藏品"
-                    locked -> "Lv${t.unlockLevel} 解鎖"
-                    t.premium -> "${diamondsOf(t, p)} 鑽石"
-                    else -> "${costOf(t, p)} 金幣"
+                contentDescription = if (hidden) {
+                    "尚未揭曉的建築，Lv${t.unlockLevel} 解鎖"
+                } else {
+                    "${t.label}，" + when {
+                        t.collectible -> "收藏品"
+                        locked -> "Lv${t.unlockLevel} 解鎖"
+                        t.premium -> "${diamondsOf(t, p)} 鑽石"
+                        else -> "${costOf(t, p)} 金幣"
+                    }
                 }
             },
     ) {
@@ -298,8 +317,12 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
                 Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
-                SpriteIcon(t, Modifier.size(60.dp).alpha(if (locked) 0.45f else 1f))
-                if (locked) {
+                if (hidden) {
+                    Text("？", fontSize = 40.sp, fontWeight = FontWeight.Black, color = colors.onSurfaceVariant.copy(alpha = 0.6f))
+                } else {
+                    SpriteIcon(t, Modifier.size(60.dp).alpha(if (locked) 0.45f else 1f))
+                }
+                if (locked && !hidden) { // a "？" card says its level below instead
                     Surface(
                         color = colors.inverseSurface.copy(alpha = 0.85f),
                         shape = RoundedCornerShape(50),
@@ -317,7 +340,7 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
                         Text("×$owned", style = MaterialTheme.typography.labelSmall, color = colors.onPrimary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                     }
                 }
-                t.season?.let { season ->
+                if (!hidden) t.season?.let { season ->
                     Surface(
                         color = Color(0xFF1E88E5).copy(alpha = if (season.isOpen(java.time.LocalDate.now())) 0.9f else 0.45f),
                         shape = RoundedCornerShape(50),
@@ -328,9 +351,16 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
                 }
             }
             Spacer(Modifier.size(Spacing.xs))
-            Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(
+                if (hidden) com.islandsurvival.app.domain.ShopReveal.HIDDEN_NAME else t.label,
+                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.size(2.dp))
-            PriceTag(t, p, dim = locked || (!t.collectible && !canAfford(t, p)))
+            if (hidden) {
+                Text("Lv${t.unlockLevel} 解鎖", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            } else {
+                PriceTag(t, p, dim = locked || (!t.collectible && !canAfford(t, p)))
+            }
         }
     }
 }
@@ -520,33 +550,54 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     ) {
         items(ShopItem.entries, key = { it.name }) { item ->
             val locked = level < item.unlockLevel
+            val reveal = com.islandsurvival.app.domain.ShopReveal.of(item.unlockLevel, level, owned = (items[item] ?: 0) > 0)
+            val hidden = reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN
             val owned = when (item.kind) {
                 ItemKind.FLAG -> "目前 ${vm.amount(p.flags)}" + if (vm.role.unlimited) "" else " 面"
                 ItemKind.REST -> "目前 ${vm.amount(p.streak.restTickets)}" + if (vm.role.unlimited) "" else " 張"
                 else -> if (vm.role.unlimited) "背包：無限" else "背包 ×${"%,d".format(items[item] ?: 0)}"
             }
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.padding(Spacing.md).alpha(if (locked) 0.6f else 1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            val alpha = when {
+                reveal == com.islandsurvival.app.domain.ShopReveal.NEXT -> com.islandsurvival.app.domain.ShopReveal.NEXT_ALPHA
+                locked && !hidden -> 0.6f // owned but above the level (say, after a Game Over)
+                else -> 1f
+            }
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.testTag("item-${item.name}")) {
+                Column(Modifier.padding(Spacing.md).alpha(alpha), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
                             contentAlignment = Alignment.Center,
-                        ) { BadgeIcon(itemBadge(item), contentDescription = null, size = 32.dp) }
+                        ) {
+                            if (hidden) {
+                                Text("？", fontSize = 28.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                            } else {
+                                BadgeIcon(itemBadge(item), contentDescription = null, size = 32.dp)
+                            }
+                        }
                         Spacer(Modifier.width(Spacing.sm))
                         Column(Modifier.weight(1f)) {
-                            Text(item.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(owned, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (hidden) com.islandsurvival.app.domain.ShopReveal.HIDDEN_NAME else item.label,
+                                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!hidden) Text(owned, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     // Always two lines (the whole text is in the buy dialog), so every card in a row
                     // is the same height and the prices and buttons line up.
-                    Text(item.description, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (hidden) "升到 Lv${item.unlockLevel} 就會揭曉" else item.description,
+                        style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PriceChip(
-                            ItemRules.price(item, p.saleNow()), Currency.COINS,
-                            original = item.coinCost.takeIf { p.saleNow() },
-                            dim = locked || p.coins < ItemRules.price(item, p.saleNow()),
-                        )
+                        if (!hidden) {
+                            PriceChip(
+                                ItemRules.price(item, p.saleNow()), Currency.COINS,
+                                original = item.coinCost.takeIf { p.saleNow() },
+                                dim = locked || p.coins < ItemRules.price(item, p.saleNow()),
+                            )
+                        }
                         Spacer(Modifier.weight(1f))
                         if (locked) {
                             LockedPill(item.unlockLevel, Modifier.testTag("buy-${item.name}"))

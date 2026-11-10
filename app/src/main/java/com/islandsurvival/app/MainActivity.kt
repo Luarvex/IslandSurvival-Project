@@ -223,10 +223,11 @@ private fun AppRoot(vm: GameViewModel) {
         vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
         if (vm.playUpdateDownloaded) com.islandsurvival.app.ui.UpdateReadyBar(vm, Modifier.align(Alignment.BottomCenter))
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
+        vm.gameOver?.let { com.islandsurvival.app.ui.GameOverOverlay(it, onDismiss = vm::dismissGameOver) }
         // A story chapter waits until the level-up celebration is closed.
-        if (vm.levelUp == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
+        if (vm.levelUp == null && vm.gameOver == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
-        if (active == null && vm.levelUp == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
+        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
         if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }

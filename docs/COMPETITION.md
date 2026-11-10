@@ -40,6 +40,8 @@
 
 0.60.8：刪除 GitHub App 內更新與 `REQUEST_INSTALL_PACKAGES`（`main` 的測試版還有，合併時刪掉 `Updater.kt`、`UpdateCard.kt` 和相關程式，`store` 建置類型本來就沒有）；「先不登入」會記住（`CloudStore.playsOffline`）；玩家資料列不見時補回而不是閃退（`GameRepository.player()`）；封印畫面在小螢幕、大字體時可捲動；送審文件放回 `docs/play/`（依競賽版內容改寫，合併時以 `main` 的為準）。
 
+0.60.9：Game Over（`domain/GameOver.kt`：HP 從 1 以上掉到 0 時等級 −1、經驗值回到該級起點；`Settlement.compute` 和 `GameRepository.applyHunger` 都會判斷，畫面是 `ui/GameOverOverlay.kt`）；商店依等級揭曉（`domain/ShopReveal.kt`：高 2 級以上顯示「？」，下一級半透明）。
+
 合併時要特別看：攤位的 `StallRules`／`StallGame`／`runStall` 取代了正式版的 `HarvestRules`／`collectHarvest`（正式版的 `harvestCoins` 收銀台在競賽版只剩一次性的 `cashOldTill`）；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
 
 ## 比賽後合併回 `main`

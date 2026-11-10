@@ -87,8 +87,6 @@ fun AccountCard(vm: GameViewModel) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ReferralSection(vm)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                GiftCodeSection(vm)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 OutlinedButton(
                     onClick = { resetting = true },
                     enabled = !vm.cloudBusy,
@@ -211,28 +209,51 @@ fun CloudChoiceDialog(vm: GameViewModel) {
     )
 }
 
-/** 設定 → 帳號: type a 禮包碼 and get its reward. */
+/** 商店 → 禮包碼 (the button at the top right): type a code and get its reward. */
 @Composable
-private fun GiftCodeSection(vm: GameViewModel) {
+fun GiftCodeDialog(vm: GameViewModel, onDismiss: () -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.testTag("gift-code")) {
-        Text("兌換禮包碼", style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedTextField(
-                value = code,
-                onValueChange = { code = it.take(32) },
-                singleLine = true,
-                placeholder = { Text("輸入禮包碼") },
-                modifier = Modifier.weight(1f).testTag("gift-code-field"),
-            )
-            FilledTonalButton(
-                onClick = { vm.redeemGiftCode(code) { code = "" } },
-                enabled = code.isNotBlank() && !vm.cloudBusy,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-code-redeem"),
-            ) { Text("兌換") }
-        }
-        HelpText("每個帳號每個禮包碼只能用一次")
-    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { BadgeIcon(Badge.GIFT, contentDescription = null, size = 40.dp) },
+        title = { Text("兌換禮包碼") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.testTag("gift-code")) {
+                if (!vm.cloudSignedIn) {
+                    HelpText("登入 Google 帳號後才能兌換禮包碼")
+                } else {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = it.take(32) },
+                        singleLine = true,
+                        placeholder = { Text("輸入禮包碼") },
+                        modifier = Modifier.fillMaxWidth().testTag("gift-code-field"),
+                    )
+                    HelpText("每個帳號每個禮包碼只能用一次，大小寫都可以")
+                }
+            }
+        },
+        confirmButton = {
+            if (vm.cloudSignedIn) {
+                androidx.compose.material3.TextButton(
+                    onClick = { vm.redeemGiftCode(code) { code = ""; onDismiss() } },
+                    enabled = code.isNotBlank() && !vm.cloudBusy,
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-code-redeem"),
+                ) { Text("兌換") }
+            } else {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        onDismiss()
+                        vm.selectTab(Tab.SETTINGS)
+                        vm.settingsSection = SettingsSection.ACCOUNT
+                    },
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-code-sign-in"),
+                ) { Text("去登入") }
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+        },
+    )
 }
 

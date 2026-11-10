@@ -120,6 +120,17 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("商店", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Lv $level", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(Spacing.sm))
+            var giftCode by remember { mutableStateOf(false) }
+            OutlinedButton(
+                onClick = { giftCode = true },
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("open-gift-code"),
+            ) {
+                BadgeIcon(Badge.GIFT, contentDescription = null, size = IconSize.sm)
+                Spacer(Modifier.width(Spacing.xs))
+                Text("禮包碼")
+            }
+            if (giftCode) GiftCodeDialog(vm) { giftCode = false }
         }
         Spacer(Modifier.size(Spacing.sm))
         val saleUntil = p.buffs[com.islandsurvival.app.domain.BuffType.SHOP_SALE]?.untilMs ?: 0L

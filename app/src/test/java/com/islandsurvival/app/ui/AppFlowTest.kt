@@ -360,6 +360,12 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("shop-sections")
         rule.onAllNodesWithTag("shop-tab-DIAMONDS").assertCountEquals(0)
         rule.onAllNodesWithTag("shop-tab-MEMBERSHIP").assertCountEquals(0)
+        // 禮包碼 is a button at the top right of the shop; signed out, it asks to sign in first.
+        rule.onNodeWithTag("open-gift-code").performClick()
+        waitTag("gift-code")
+        waitText("登入 Google 帳號後才能兌換禮包碼")
+        rule.onNodeWithText("取消").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("gift-code").fetchSemanticsNodes().isEmpty() }
         val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
         kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 130)) } // new islands start at 0 coins
         rule.onNodeWithTag("shop-tab-ITEMS").performSemanticsAction(SemanticsActions.OnClick)

@@ -16,6 +16,7 @@ internal object IslandChrome {
     val container = IslandColors.OceanDeep
     val content = Color(0xFFF5EAD6)
     val muted = IslandColors.TextDim
+    val divider = Color(0xFF345269)
     val selected = IslandColors.Sand
 }
 
@@ -41,7 +42,7 @@ internal fun IslandJournal(content: @Composable () -> Unit) {
     MaterialExpressiveTheme(
         colorScheme = colors,
         shapes = JournalShapes,
-        motionScheme = MotionScheme.expressive(),
+        motionScheme = MotionScheme.standard(),
     ) {
         CompositionLocalProvider(LocalIslandJournal provides true, content = content)
     }

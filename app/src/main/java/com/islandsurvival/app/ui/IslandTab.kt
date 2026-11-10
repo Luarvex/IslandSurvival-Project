@@ -6,13 +6,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,13 +30,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -111,8 +102,6 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     // The map draws through this layer too, so 分享 can take a picture of exactly what is shown.
     val mapLayer = rememberGraphicsLayer()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val sheetIn = if (reduced) EnterTransition.None else slideInVertically { it } + fadeIn()
-    val sheetOut = if (reduced) ExitTransition.None else slideOutVertically { it } + fadeOut()
 
     Box(modifier.fillMaxSize().background(IslandColors.OceanDeep)) {
         IsoIslandView(
@@ -286,50 +275,36 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // Bottom: mode buttons, or the build / expand panel. They share one spot (a Box, not a
-        // Column), so the toolbar fading back in doesn't sit on top of the sheet sliding away
-        // and then drop down once it has gone.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-            AnimatedVisibility(
-                visible = !vm.buildMode && !vm.expandMode && vm.fertilizing == null,
-                enter = if (reduced) EnterTransition.None else fadeIn(),
-                exit = if (reduced) ExitTransition.None else fadeOut(),
-            ) {
-                Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Expressive floating toolbar: build (開拓 is one of its tools) and focus.
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                            toolbarContainerColor = IslandChrome.container,
-                            toolbarContentColor = IslandChrome.content,
-                        ),
-                        modifier = Modifier.testTag("island-toolbar"),
-                    ) {
-                        ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
-                        ToolbarAction("專注", { GlyphIcon(Glyph.HOURGLASS, contentDescription = null) }, "btn-focus") { vm.selectTab(Tab.FOCUS) }
+            val fertilizing = vm.fertilizing
+            when {
+                vm.buildMode -> IslandJournal { BuildSheet(vm, p.coins, p.diamonds, level, p.flags, frontier.size, blocked) }
+                fertilizing != null -> IslandJournal { BottomSheetCard { FertilizeSheetContent(vm, fertilizing) } }
+                !vm.expandMode -> Surface(
+                    color = IslandChrome.container,
+                    contentColor = IslandChrome.content,
+                    modifier = Modifier.fillMaxWidth().testTag("island-toolbar"),
+                ) {
+                    Column {
+                        HorizontalDivider(color = IslandChrome.divider)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            ToolbarAction("建造", { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
+                            ToolbarAction("專注", { GlyphIcon(Glyph.HOURGLASS, contentDescription = null) }, "btn-focus") { vm.selectTab(Tab.FOCUS) }
+                        }
                     }
                 }
-            }
-            AnimatedVisibility(visible = vm.buildMode, enter = sheetIn, exit = sheetOut) {
-                IslandJournal { BuildSheet(vm, p.coins, p.diamonds, level, p.flags, frontier.size, blocked) }
-            }
-            val fert = vm.fertilizing
-            AnimatedVisibility(visible = fert != null, enter = sheetIn, exit = sheetOut) {
-                if (fert != null) {
-                    IslandJournal { BottomSheetCard { FertilizeSheetContent(vm, fert) } }
-                }
+                else -> Unit
             }
         }
     }
 }
 
-/** One labelled action inside the island's floating toolbar (shape morphs when pressed). */
 @Composable
 private fun ToolbarAction(label: String, icon: @Composable () -> Unit, tag: String, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
-        shapes = ButtonDefaults.shapes(),
-        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+        shape = androidx.compose.ui.graphics.RectangleShape,
+        colors = ButtonDefaults.textButtonColors(contentColor = IslandChrome.content),
         contentPadding = PaddingValues(horizontal = Spacing.md),
         modifier = Modifier.heightIn(min = TouchTarget).testTag(tag),
     ) {

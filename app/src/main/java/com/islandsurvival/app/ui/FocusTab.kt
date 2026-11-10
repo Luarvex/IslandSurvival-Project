@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -199,10 +198,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Button(
                 onClick = { vm.startFocus(minutes) },
-                shapes = ButtonDefaults.shapes(
-                    shape = MaterialTheme.shapes.large,
-                    pressedShape = MaterialTheme.shapes.small,
-                ),
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 56.dp).testTag("btn-start"),
             ) {
                 GlyphIcon(Glyph.PLAY, contentDescription = null, size = IconSize.md)

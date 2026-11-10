@@ -9,9 +9,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -25,14 +30,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -48,6 +48,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -68,7 +70,6 @@ import com.islandsurvival.app.ui.IslandChrome
 import com.islandsurvival.app.ui.IslandJournal
 import com.islandsurvival.app.ui.IslandTab
 import com.islandsurvival.app.ui.IslandTheme
-import com.islandsurvival.app.ui.LocalReducedMotion
 import com.islandsurvival.app.ui.OnboardingScreen
 import com.islandsurvival.app.ui.ResultScreen
 import com.islandsurvival.app.ui.Route
@@ -229,10 +230,10 @@ private fun TabsScaffold(vm: GameViewModel) {
             // Tablet: the tabs move to a rail on the start side; the page gets the full height.
             Row(Modifier.fillMaxSize()) {
                 TabRail(vm)
-                Box(Modifier.weight(1f).padding(padding.withoutStart())) { TabPages(vm, wide = true) }
+                Box(Modifier.weight(1f).padding(padding.withoutStart())) { TabPages(vm) }
             }
         } else {
-            Box(Modifier.padding(padding)) { TabPages(vm, wide = false) }
+            Box(Modifier.padding(padding)) { TabPages(vm) }
         }
     }
 }
@@ -245,22 +246,15 @@ private fun PaddingValues.withoutStart(): PaddingValues {
 }
 
 @Composable
-private fun TabPages(vm: GameViewModel, wide: Boolean) {
-    val reduced = LocalReducedMotion.current
-    Crossfade(
-        targetState = vm.tab,
-        animationSpec = tween(if (reduced) 0 else 180),
-        label = "tab",
-    ) { tab ->
-        when (tab) {
-            // The map and the shop's grid use all the room they get.
-            Tab.ISLAND -> IslandTab(vm)
-            Tab.SHOP -> ShopTab(vm)
-            Tab.TODAY -> ReadableWidth { TodayTab(vm) }
-            Tab.FOCUS -> JournalPage { FocusTab(vm) }
-            Tab.BAG -> ReadableWidth { BagTab(vm) }
-            Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
-        }
+private fun TabPages(vm: GameViewModel) {
+    when (vm.tab) {
+        // The map and the shop's grid use all the room they get.
+        Tab.ISLAND -> IslandTab(vm)
+        Tab.SHOP -> ShopTab(vm)
+        Tab.TODAY -> ReadableWidth { TodayTab(vm) }
+        Tab.FOCUS -> JournalPage { FocusTab(vm) }
+        Tab.BAG -> ReadableWidth { BagTab(vm) }
+        Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
     }
 }
 
@@ -275,58 +269,59 @@ private fun JournalPage(modifier: Modifier = Modifier, content: @Composable () -
 
 @Composable
 private fun TabBar(vm: GameViewModel) {
-    ShortNavigationBar(
-        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).testTag("tab-bar"),
-        containerColor = IslandChrome.container,
-        contentColor = IslandChrome.content,
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+    Surface(
+        modifier = Modifier.windowInsetsPadding(
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+        ).testTag("tab-bar"),
+        color = IslandChrome.container,
     ) {
-        Tab.entries.filter { it.inBar }.forEach { t ->
-            ShortNavigationBarItem(
-                selected = vm.tab == t,
-                onClick = { vm.selectTab(t) },
-                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
-                label = { Text(t.label) },
-                colors = ShortNavigationBarItemDefaults.colors(
-                    selectedIndicatorColor = IslandChrome.selected,
-                    selectedIconColor = IslandChrome.container,
-                    selectedTextColor = IslandChrome.selected,
-                    unselectedIconColor = IslandChrome.muted,
-                    unselectedTextColor = IslandChrome.muted,
-                ),
-                modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
-            )
+        Column {
+            HorizontalDivider(color = IslandChrome.divider)
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                Tab.entries.filter { it.inBar }.forEach { tab ->
+                    ChromeTab(vm, tab, Modifier.weight(1f))
+                }
+            }
         }
     }
 }
 
-/** Tablet navigation: the same tabs as a rail, centred vertically. */
+/** Tablet navigation uses the same flat tabs, stacked vertically. */
 @Composable
 private fun TabRail(vm: GameViewModel) {
-    NavigationRail(
-        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).testTag("tab-bar"),
-        containerColor = IslandChrome.container,
-        contentColor = IslandChrome.content,
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start),
+    Surface(
+        modifier = Modifier.windowInsetsPadding(
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+        ).testTag("tab-bar"),
+        color = IslandChrome.container,
     ) {
-        Spacer(Modifier.weight(1f))
-        Tab.entries.filter { it.inBar }.forEach { t ->
-            NavigationRailItem(
-                selected = vm.tab == t,
-                onClick = { vm.selectTab(t) },
-                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
-                label = { Text(t.label) },
-                colors = NavigationRailItemDefaults.colors(
-                    indicatorColor = IslandChrome.selected,
-                    selectedIconColor = IslandChrome.container,
-                    selectedTextColor = IslandChrome.selected,
-                    unselectedIconColor = IslandChrome.muted,
-                    unselectedTextColor = IslandChrome.muted,
-                ),
-                modifier = Modifier.padding(vertical = Spacing.xs).testTag("tab-${t.name.lowercase()}"),
-            )
+        Column(
+            Modifier.widthIn(max = 88.dp).selectableGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.weight(1f))
+            Tab.entries.filter { it.inBar }.forEach { tab ->
+                ChromeTab(vm, tab, Modifier.fillMaxWidth())
+            }
+            Spacer(Modifier.weight(1f))
         }
-        Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ChromeTab(vm: GameViewModel, tab: Tab, modifier: Modifier = Modifier) {
+    val selected = vm.tab == tab
+    val tint = if (selected) IslandChrome.selected else IslandChrome.muted
+    Column(
+        modifier.heightIn(min = 56.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = { vm.selectTab(tab) })
+            .testTag("tab-${tab.name.lowercase()}")
+            .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
+    ) {
+        GlyphIcon(tab.glyph, contentDescription = null, size = IconSize.lg, tint = tint)
+        Text(tab.label, color = tint, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
     }
 }
 

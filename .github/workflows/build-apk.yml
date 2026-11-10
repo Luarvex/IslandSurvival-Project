@@ -1,11 +1,12 @@
 # Test builds: a release APK signed with the shared test key (app/signing), unit tests, and an
-# emulator smoke test. A push to main with a new versionName (or a v* tag) publishes a GitHub
-# pre-release with the APK, tagged v<versionName>.
+# emulator smoke test. On the competition branch, a push with a new versionName publishes a
+# GitHub pre-release tagged competition-v<versionName> (the competition build's in-app updater
+# only looks at those; see docs/COMPETITION.md).
 name: Build APK
 
 on:
   push:
-    branches: ["main", "claude/**"]
+    branches: ["main", "claude/**", "competition"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -100,7 +101,7 @@ jobs:
           path: smoke/
 
   release:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/competition'
     needs: [build, smoke]
     runs-on: ubuntu-latest
     permissions:
@@ -118,17 +119,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          tag="v${VERSION}"
+          tag="competition-v${VERSION}"
           if gh release view "$tag" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             echo "Release $tag already exists; bump versionName to publish a new one."
             exit 0
           fi
-          notes="docs/releases/${VERSION}.md"
+          notes="docs/releases/competition-${VERSION}.md"
           [ -f "$notes" ] || notes=/dev/null
           gh release create "$tag" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
             --prerelease \
-            --title "孤島求生 ${VERSION}（測試版）" \
+            --title "孤島求生 ${VERSION} 競賽版" \
             --notes-file "$notes" \
             dist/*.apk dist/SHA256SUMS.txt

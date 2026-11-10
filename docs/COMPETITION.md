@@ -26,6 +26,8 @@
 | 廣告 | 模擬的看廣告領獎勵 |
 | 上架 | `store` 建置類型（AAB、上傳金鑰簽章、`src/store/AndroidManifest.xml`）、CI 的 Google Play bundle 步驟、`docs/play/`（商店資訊、隱私權政策、服務條款、商品與定價、資料安全、權限說明）、`docs/LAUNCH_PLAN.md`、README 的付款截圖 |
 
+另外，競賽版的 **App 內更新只會抓 `competition-v…` 開頭的 GitHub pre-release**（`UpdateRules.TAG_PREFIX`），不會被更新成正式版（`v…`，有付費功能）。
+
 保留的：遊戲內貨幣（金幣、鑽石，都從遊戲裡賺：專注、任務、星期一礦坑、升級、通行證）、鑽石建築、帳號與雲端存檔、好友、排行榜、禮包碼、推薦碼、App 內更新（從 GitHub 下載測試版）。
 
 **資料庫沒有改**：Room 的 `player.subscriptionUntilMs` 欄位還在（不再讀寫），schema 版本不變，所以競賽版和正式版的存檔可以互相覆蓋安裝。Supabase 的 SQL（`docs/supabase/*.sql`）也沒改，兩個版本共用同一個後端；伺服器上的 `purchases` 表等，競賽版不會用到。
@@ -53,7 +55,8 @@ git merge origin/competition
 
 - 新功能的 commit 不要和「拿掉營利」混在一起。之後如果還有營利相關的東西要拿掉，**緊接著**（在任何新功能 commit 之前）再加一個 `Competition build:` 開頭的 commit；如果已經有新功能 commit 了，合併回 `main` 時要另外把那個 commit `git revert` 掉。
 - 寫新功能時避免依賴競賽版才有的改動（例如 `ItemRules.price(item)` 少了會員參數、`LevelRewards.gift(level, seed)` 少了 `member`），否則合併回 `main` 時要多改一些呼叫的地方。
-- `versionName` 先維持 `0.59.0`。正式版之後的版本號由 `main` 決定，避免兩邊撞號。
+- 發競賽版：改 `app/build.gradle.kts` 的 `versionCode`（+1）與 `versionName`，新增 `docs/releases/competition-<版本>.md`，推到 `competition`。CI 會建置、測試、跑模擬器冒煙測試，然後發 `competition-v<版本>` pre-release（從推送到出現約 10 分鐘）。版本號沒變的推送不會發版。
+- 合併回 `main` 時，`app/build.gradle.kts` 的版本號會衝突，以 `main` 接下來要發的版本為準（`versionCode` 要比兩邊發過的都大）。
 
 ## 參賽資料
 

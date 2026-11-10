@@ -23,16 +23,17 @@ class UpdaterTest {
 
     private fun release(tag: String, apkId: Long, draft: Boolean = false, withApk: Boolean = true) = """
         {"tag_name":"$tag","draft":$draft,"prerelease":true,"body":"## 孤島求生 $tag\n- 修正",
-         "assets":[${if (withApk) """{"id":$apkId,"name":"island-survival-${tag.removePrefix("v")}.apk","size":${apkBytes.size}},""" else ""}
+         "assets":[${if (withApk) """{"id":$apkId,"name":"island-survival-${tag.substringAfterLast('v')}.apk","size":${apkBytes.size}},""" else ""}
                    {"id":${apkId + 1},"name":"SHA256SUMS.txt","size":90}]}
     """.trimIndent()
 
     private val json = "[" + listOf(
-        release("v0.31.0", 10),
-        release("v0.32.0", 20, draft = true),
-        release("v0.30.9", 30),
-        release("v0.33.0", 40, withApk = false),
+        release("competition-v0.31.0", 10),
+        release("competition-v0.32.0", 20, draft = true),
+        release("competition-v0.30.9", 30),
+        release("competition-v0.33.0", 40, withApk = false),
         release("not-a-version", 50),
+        release("v0.99.0", 60), // the full version (with paid features): never offered here
     ).joinToString(",") + "]"
 
     @Test
@@ -46,8 +47,9 @@ class UpdaterTest {
     @Test
     fun `the newest published release with an apk wins`() {
         val list = UpdateRules.parseReleases(json)
-        assertEquals(listOf("v0.31.0", "v0.30.9"), list.map { it.tag }) // no drafts, no apk-less or odd tags
-        assertEquals("v0.31.0", UpdateRules.newer(list, AppVersion.parse("0.30.3")!!)?.tag)
+        // No drafts, no apk-less or odd tags, and none of the full version's.
+        assertEquals(listOf("competition-v0.31.0", "competition-v0.30.9"), list.map { it.tag })
+        assertEquals("competition-v0.31.0", UpdateRules.newer(list, AppVersion.parse("0.30.3")!!)?.tag)
         assertNull(UpdateRules.newer(list, AppVersion.parse("0.31.0")!!))
         assertEquals(11L, list.first().sumsAssetId)
     }

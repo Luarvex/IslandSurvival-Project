@@ -58,14 +58,21 @@ object UpdateRules {
      */
     const val AUTO_CHECK_EVERY_MS = 60_000L
 
-    /** Releases with an APK from the GitHub "list releases" JSON; drafts are skipped. */
+    /**
+     * The competition build only updates to competition releases ("competition-v0.60.0"), never
+     * to the full version's "v…" releases, which have the paid features.
+     */
+    const val TAG_PREFIX = "competition-v"
+
+    /** Competition releases with an APK from the GitHub "list releases" JSON; drafts are skipped. */
     fun parseReleases(json: String): List<ReleaseInfo> {
         val arr = JSONArray(json)
         return (0 until arr.length()).mapNotNull { i ->
             val r = arr.getJSONObject(i)
             if (r.optBoolean("draft")) return@mapNotNull null
             val tag = r.optString("tag_name")
-            val version = AppVersion.parse(tag) ?: return@mapNotNull null
+            if (!tag.startsWith(TAG_PREFIX)) return@mapNotNull null
+            val version = AppVersion.parse(tag.removePrefix(TAG_PREFIX)) ?: return@mapNotNull null
             val assets = r.optJSONArray("assets") ?: JSONArray()
             val list = (0 until assets.length()).map { assets.getJSONObject(it) }
             val apk = list.firstOrNull { it.optString("name").endsWith(".apk") } ?: return@mapNotNull null

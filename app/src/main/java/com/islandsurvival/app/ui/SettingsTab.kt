@@ -59,7 +59,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandsurvival.app.BuildConfigInfo
 import com.islandsurvival.app.domain.DailyRules
 
-/** Settings tab: daily goal, block mode, permissions, privacy, data. */
+/**
+ * The 設定 page, opened from the 設定 button on 我的: focus and sealing, sleep, reminders,
+ * appearance, saves, about. The player's own pages (信箱, 帳號, 我的島, 好友) are listed on 我的
+ * and open here too, one page each.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
@@ -75,6 +79,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     if (section == SettingsSection.DEV && !vm.devTools) section = null
     if (section == SettingsSection.ADMIN && !vm.role.canAnnounce) section = null
     BackHandler(enabled = section != null) { section = null }
+    BackHandler(enabled = section == null && vm.settingsOpen) { vm.settingsOpen = false }
     val success = LocalGameTokens.current.success
     val error = MaterialTheme.colorScheme.error
 
@@ -86,7 +91,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         item(key = "header-${section?.name}") {
             val open = section
             if (open == null) {
-                ScreenHeader("設定", modifier = Modifier.bleed(Spacing.lg))
+                ScreenHeader("設定", onBack = { vm.settingsOpen = false }, modifier = Modifier.bleed(Spacing.lg).testTag("settings-close"))
             } else {
                 ScreenHeader(open.title, onBack = { section = null }, modifier = Modifier.bleed(Spacing.lg).testTag("settings-back"))
             }
@@ -95,8 +100,10 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == null) item(key = "categories") {
             // Grouped tiles with consistent circular icons in the theme's primary tone.
             Column(Modifier.testTag("settings-categories"), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                // The player's own pages are on 我的.
                 val visible = SettingsSection.entries.filter {
-                    (it != SettingsSection.DEV || vm.devTools) && (it != SettingsSection.ADMIN || vm.role.canAnnounce)
+                    it.group != SettingsGroup.YOU &&
+                        (it != SettingsSection.DEV || vm.devTools) && (it != SettingsSection.ADMIN || vm.role.canAnnounce)
                 }
                 SettingsGroup.entries.forEach { group ->
                     val cats = visible.filter { it.group == group }
@@ -474,7 +481,7 @@ enum class SettingsSection(val title: String, val glyph: Glyph, val group: Setti
 }
 
 /** One line under each category, and whether it needs attention. */
-private fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int, context: android.content.Context): Pair<String, Boolean> =
+internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: Int, context: android.content.Context): Pair<String, Boolean> =
     when (cat) {
         SettingsSection.INBOX -> com.islandsurvival.app.domain.Inbox.unread(vm.inbox).let { n ->
             (if (n > 0) "$n 則未讀" else "公告和提醒，最多保留 ${com.islandsurvival.app.domain.Inbox.MAX} 則") to (n > 0)

@@ -92,7 +92,8 @@ enum class Tab(val label: String, val glyph: Glyph, val inBar: Boolean = true) {
     TODAY("今日", Glyph.CALENDAR),
     BAG("背包", Glyph.BACKPACK),
     SHOP("商店", Glyph.BAG),
-    SETTINGS("設定", Glyph.GEAR),
+    /** 我的 (競賽版): the player, achievements and records; 設定 is a button on it. */
+    SETTINGS("我的", Glyph.PERSON),
     FOCUS("專注", Glyph.HOURGLASS, inBar = false),
 }
 
@@ -117,9 +118,14 @@ sealed interface Route {
     data object FriendFocus : Route
 }
 
+/** The bookmark tabs on the 我的 page (成就 and 紀錄 moved here from 今日). */
+enum class MeSection(val label: String) {
+    PROGRESS("成就"), RECORDS("紀錄"),
+}
+
 /** The bookmark tabs on the 今日 page. */
 enum class TodaySection(val label: String) {
-    OVERVIEW("今日"), QUESTS("任務"), PASS("通行證"), PROGRESS("成就"), RECORDS("紀錄"),
+    OVERVIEW("今日"), QUESTS("任務"), PASS("通行證"),
 }
 
 enum class ShopSection(val label: String) {
@@ -1544,6 +1550,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The settings page that is open, or null for the category list. */
     var settingsSection by mutableStateOf<SettingsSection?>(null)
+    /** The 設定 page is open on top of 我的. */
+    var settingsOpen by mutableStateOf(false)
+    var meSection by mutableStateOf(MeSection.PROGRESS)
     var cloudLabel by mutableStateOf(cloudStore.label); private set
     var cloudProvider by mutableStateOf(cloudStore.provider); private set
     var cloudLastSync by mutableStateOf(cloudStore.lastSyncMs); private set

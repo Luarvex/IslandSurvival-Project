@@ -148,6 +148,11 @@ object MaterialSymbols {
     )
 
     /** Two people: friends. */
+    val Person = icon(
+        "Person",
+        "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z",
+    )
+
     val People = icon(
         "People",
         "M16,11c1.66,0 2.99,-1.34 2.99,-3S17.66,5 16,5c-1.66,0 -3,1.34 -3,3s1.34,3 3,3zM8,11c1.66,0 2.99,-1.34 2.99,-3" +
@@ -201,6 +206,7 @@ enum class Glyph(val symbol: ImageVector) {
     WALLET(MaterialSymbols.Wallet),
     PHONE(MaterialSymbols.Smartphone),
     PEOPLE(MaterialSymbols.People),
+    PERSON(MaterialSymbols.Person),
     VERIFIED(MaterialSymbols.VerifiedUser),
 }
 

@@ -52,11 +52,10 @@ import java.util.Locale
 private val dayTitle = DateTimeFormatter.ofPattern("M 月 d 日 EEEE", Locale.TAIWAN)
 private val recordTime = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
 
-/** Today tab: bookmarks for the day (goal, streak), quests, achievements and records. */
+/** Today tab: bookmarks for the day (goal, streak, island life), quests and the monthly pass. */
 @Composable
 fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val d = vm.daily
-    val recent by vm.recentSessions.collectAsStateWithLifecycle()
 
     Column(modifier.fillMaxSize()) {
     ScreenHeader("今日", d?.today?.format(dayTitle))
@@ -83,6 +82,8 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 item(key = "goal") { GoalCard(vm, d) }
                 item(key = "streak") { StreakCard(vm, d) }
                 item(key = "phase") { DayPhaseCard(vm) }
+                // 島上生活: the stalls' takings and the islanders.
+                item(key = "village") { VillageCard(vm) }
             }
             TodaySection.QUESTS -> {
                 item(key = "newbie") { NewbieCard(vm) }
@@ -90,19 +91,6 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 item(key = "mine") { MineCard(vm, d.today) }
             }
             TodaySection.PASS -> passItems(vm)
-            TodaySection.PROGRESS -> {
-                item(key = "progress") { ProgressCard(vm) }
-                item(key = "leaderboard") { LeaderboardCard(vm) }
-                item(key = "village") { VillageCard(vm) }
-            }
-            TodaySection.RECORDS -> {
-                item(key = "week-stats") { WeekStatsCard(vm) }
-                item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }
-                if (recent.isEmpty()) {
-                    item { HelpText("還沒有紀錄") }
-                }
-                recordItems(vm, recent)
-            }
         }
     }
     }
@@ -111,7 +99,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     vm.passReward?.let { lines -> PassRewardDialog(lines) { vm.passReward = null } }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.recordItems(
+internal fun androidx.compose.foundation.lazy.LazyListScope.recordItems(
     vm: GameViewModel,
     recent: List<com.islandsurvival.app.data.FocusSessionEntity>,
 ) {

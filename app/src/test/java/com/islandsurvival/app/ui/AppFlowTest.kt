@@ -83,26 +83,45 @@ abstract class FlowTestBase(
     protected fun waitTag(tag: String, timeoutMs: Long = 10_000) =
         explain("tag \"$tag\"") { rule.waitUntilAtLeastOneExists(hasTestTag(tag), timeoutMs) }
 
-    /** From the settings category list, opens one category's page. */
+    private fun shown(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    /**
+     * Opens one settings page from the 我的 tab: the player's own pages (信箱, 帳號, 我的島, 好友)
+     * are listed on 我的 itself, the rest behind its 設定 button.
+     */
     protected fun openSettings(section: String) {
-        waitTag("settings-categories")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-cat-$section"))
+        if (section in setOf("INBOX", "ACCOUNT", "ISLAND", "FRIENDS")) {
+            settingsBack()
+            if (shown("settings-categories")) {
+                rule.onNodeWithContentDescription("返回").performClick()
+                waitTag("me-list")
+            }
+            waitTag("me-list")
+            rule.onNodeWithTag("me-list").performScrollToNode(hasTestTag("settings-cat-$section"))
+        } else {
+            if (!shown("settings-categories")) {
+                settingsBack()
+                rule.onNodeWithTag("me-list").performScrollToNode(hasTestTag("open-settings"))
+                tapUntil("open-settings", "settings-categories")
+            }
+            rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-cat-$section"))
+        }
         tapUntil("settings-cat-$section", "settings-back")
     }
 
-    /** Back from a settings page to the category list. */
+    /** Back from a settings page to the list it was opened from (the 設定 page or 我的). */
     protected fun settingsBack() {
         repeat(5) {
-            if (rule.onAllNodesWithTag("settings-categories").fetchSemanticsNodes().isNotEmpty()) return
+            if (shown("settings-categories") || shown("me-list")) return
             rule.onNodeWithContentDescription("返回").performClick()
             try {
-                rule.waitUntilAtLeastOneExists(hasTestTag("settings-categories"), 2_000)
+                rule.waitUntil(2_000) { shown("settings-categories") || shown("me-list") }
                 return
             } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
                 // try again
             }
         }
-        waitTag("settings-categories")
+        rule.waitUntil(5_000) { shown("settings-categories") || shown("me-list") }
     }
 
     /**
@@ -183,10 +202,13 @@ class AppFlowTest : FlowTestBase("") {
         waitText("今日目標")
         shot("5_today")
 
-        // The 紀錄 bookmark: this week's card leads to the statistics, where the session shows under its tag.
-        tapUntil("today-tab-RECORDS", "open-stats")
-        shot("5b_today_records")
-        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("open-stats"))
+        // 我的 → 紀錄: this week's card leads to the statistics, where the session shows under its tag.
+        tab("settings")
+        waitTag("me-list")
+        rule.onNodeWithTag("me-list").performScrollToNode(hasTestTag("me-sections"))
+        tapUntil("me-tab-RECORDS", "open-stats")
+        rule.onNodeWithTag("me-list").performScrollToNode(hasTestTag("open-stats"))
+        shot("5b_me_records")
         rule.onNodeWithTag("open-stats").performClick()
         waitTag("stats-totals")
         waitText("1 場")
@@ -197,8 +219,9 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("heat-calendar")
         shot("5d_stats_calendar")
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        // Back on the same bookmark; the quests have their own.
+        // Back on the same bookmark; the quests are on 今日.
         waitTag("open-stats")
+        tab("today")
         tapUntil("today-tab-QUESTS", "quests-card")
         shot("5e_today_quests")
         // The monthly pass: one track of rewards, this week's goals listed.
@@ -233,7 +256,10 @@ class AppFlowTest : FlowTestBase("") {
         shot("8_shop")
 
         tab("settings")
-        waitTag("settings-categories")
+        waitTag("me-list")
+        waitTag("me-profile")
+        shot("9_me")
+        tapUntil("open-settings", "settings-categories")
         shot("9_settings")
         // Without a Supabase project in the build, the account page says the cloud is off.
         if (!com.islandsurvival.app.platform.CloudConfig.configured) {
@@ -443,7 +469,7 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
         waitTag("shop-grid")
         shot("8_shop")
         tab("settings")
-        waitTag("settings-categories")
+        waitTag("me-list")
         shot("9_settings")
         openSettings("DATA")
         waitText("清除所有資料")
@@ -584,7 +610,7 @@ class TabletScreensTest : FlowTestBase("tablet_") {
         waitTag("shop-grid")
         shot("8_shop")
         tab("settings")
-        waitTag("settings-categories")
+        waitTag("me-list")
         shot("9_settings")
         // Tabs live in the rail on a tablet; the bottom bar is gone.
         rule.onNodeWithTag("tab-bar").assertExists()

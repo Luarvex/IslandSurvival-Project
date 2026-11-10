@@ -68,7 +68,6 @@ import com.islandsurvival.app.ui.OnboardingScreen
 import com.islandsurvival.app.ui.ResultScreen
 import com.islandsurvival.app.ui.Route
 import com.islandsurvival.app.ui.RunningScreen
-import com.islandsurvival.app.ui.SettingsTab
 import com.islandsurvival.app.ui.StatsScreen
 import com.islandsurvival.app.ui.AchievementsScreen
 import com.islandsurvival.app.ui.Adaptive
@@ -245,7 +244,7 @@ private fun TabPages(vm: GameViewModel, wide: Boolean) {
             Tab.TODAY -> ReadableWidth { TodayTab(vm) }
             Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
             Tab.BAG -> ReadableWidth { BagTab(vm) }
-            Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
+            Tab.SETTINGS -> ReadableWidth { com.islandsurvival.app.ui.MeTab(vm) }
         }
     }
 }

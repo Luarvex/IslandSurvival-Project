@@ -989,7 +989,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingPlay: com.islandsurvival.app.platform.PlayUpdate? = null
 
     /** This build must update first (the server's minimum, or a high-priority Play release). */
-    var requiredUpdate by mutableStateOf<com.islandsurvival.app.domain.UpdatePolicy?>(null); private set
+    val requiredUpdate: com.islandsurvival.app.domain.UpdatePolicy? get() = playRequired ?: githubRequired
+    /** Required by the server's minimum or by Google Play (A.B changed, or a high priority). */
+    private var playRequired by mutableStateOf<com.islandsurvival.app.domain.UpdatePolicy?>(null)
+    /** Required by a GitHub test release that changes A or B (test APKs only). */
+    var githubRequired by mutableStateOf<com.islandsurvival.app.domain.UpdatePolicy?>(null); private set
     /** A Play update flow to open: true = immediate (full screen), false = flexible. Cleared when opened. */
     var playFlow by mutableStateOf<Boolean?>(null); private set
     /** A flexible update was downloaded and waits for a restart. */
@@ -1036,11 +1040,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val current = com.islandsurvival.app.BuildConfig.VERSION_CODE
             when (com.islandsurvival.app.domain.AppUpdateRules.need(current, policy, offered?.versionCode, offered?.priority ?: 0)) {
                 com.islandsurvival.app.domain.UpdateNeed.REQUIRED -> {
-                    requiredUpdate = policy
+                    val available = offered?.versionCode ?: 0
+                    playRequired = when {
+                        current < policy.minVersionCode -> policy
+                        available > current && !com.islandsurvival.app.domain.AppUpdateRules.sameSeries(current, available) ->
+                            com.islandsurvival.app.domain.UpdatePolicy(
+                                message = com.islandsurvival.app.domain.AppUpdateRules.seriesMessage(
+                                    com.islandsurvival.app.domain.AppUpdateRules.versionName(available),
+                                ),
+                            )
+                        else -> policy
+                    }
                     if (offered != null && offered.immediateAllowed) playFlow = true
                 }
                 com.islandsurvival.app.domain.UpdateNeed.OPTIONAL -> {
-                    requiredUpdate = null
+                    playRequired = null
                     val now = System.currentTimeMillis()
                     if (offered != null && offered.flexibleAllowed && !playUpdateDownloaded &&
                         (manual || com.islandsurvival.app.domain.AppUpdateRules.offerOptional(offered.versionCode, policyStore.lastOffered, policyStore.lastOfferedMs, now))
@@ -1051,7 +1065,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 com.islandsurvival.app.domain.UpdateNeed.NONE -> {
-                    requiredUpdate = null
+                    playRequired = null
                     // An immediate update left half way (the app was closed) carries on.
                     if (info?.immediateInProgress == true) playFlow = true
                     if (manual) message = if (fromPlay) "已經是最新版本" else "不是從 Google Play 安裝的版本，請到 Google Play 下載正式版"
@@ -1077,6 +1091,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The required-update screen's button: Play's update again, or the store page. */
     fun updateNow() {
+        // A required GitHub test release: download it, then install.
+        if (playRequired == null && githubRequired != null) {
+            when (update) {
+                is UpdateState.Available -> downloadUpdate()
+                is UpdateState.Ready -> installUpdate()
+                else -> Unit
+            }
+            return
+        }
         val info = pendingPlay
         if (play != null && info != null && (info.available || info.immediateInProgress) && info.immediateAllowed) {
             playFlow = true
@@ -1130,6 +1153,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess { list ->
                 val newer = com.islandsurvival.app.platform.UpdateRules.newer(list, current)
                 update = if (newer != null) UpdateState.Available(newer) else UpdateState.UpToDate
+                // A test release that changes A or B (A.B.C) must be installed before going on.
+                githubRequired = newer?.takeIf {
+                    com.islandsurvival.app.domain.AppUpdateRules.required(com.islandsurvival.app.BuildConfig.VERSION_NAME, it.version.toString())
+                }?.let { com.islandsurvival.app.domain.UpdatePolicy(message = com.islandsurvival.app.domain.AppUpdateRules.seriesMessage(it.version.toString())) }
                 // Told once per new version per launch, not on every return to the app.
                 if (newer != null && !manual && newer.tag != announcedUpdateTag) {
                     announcedUpdateTag = newer.tag

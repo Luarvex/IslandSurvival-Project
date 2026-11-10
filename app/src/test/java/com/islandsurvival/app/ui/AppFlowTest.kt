@@ -870,6 +870,24 @@ class PlayUpdateFlowTest : FlowTestBase("play_") {
     }
 
     @Test
+    fun aNewAOrBIsRequiredEvenAtNormalPriority() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val fake = com.google.android.play.core.appupdate.testing.FakeAppUpdateManager(rule.activity)
+        val current = com.islandsurvival.app.BuildConfig.VERSION_CODE
+        val nextB = (current / 100 + 1) * 100 // A.B+1.0
+        fake.setUpdateAvailable(nextB)
+        rule.runOnUiThread {
+            vm.usePlayUpdatesForTest(com.islandsurvival.app.platform.PlayUpdates(fake))
+            vm.checkAppUpdate()
+        }
+        settle(vm) { vm.requiredUpdate != null && fake.isImmediateFlowVisible }
+        assertTrue(fake.isImmediateFlowVisible)
+        waitTag("force-update")
+        waitText(com.islandsurvival.app.domain.AppUpdateRules.versionName(nextB))
+    }
+
+    @Test
     fun theServersMinimumVersionIsRequiredEvenOffline() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]

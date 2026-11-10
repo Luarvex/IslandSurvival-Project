@@ -63,7 +63,7 @@ git merge origin/competition
 
 - 新功能的 commit 不要和「拿掉營利」混在一起。之後如果還有營利相關的東西要拿掉，**緊接著**（在任何新功能 commit 之前）再加一個 `Competition build:` 開頭的 commit；如果已經有新功能 commit 了，合併回 `main` 時要另外把那個 commit `git revert` 掉。
 - 寫新功能時避免依賴競賽版才有的改動（例如 `ItemRules.price(item)` 少了會員參數、`LevelRewards.gift(level, seed)` 少了 `member`），否則合併回 `main` 時要多改一些呼叫的地方。
-- 發競賽版：改 `app/build.gradle.kts` 的 `versionCode`（+1）與 `versionName`，新增 `docs/releases/competition-<版本>.md`，推到 `competition`。CI 會建置、測試、跑模擬器冒煙測試，然後發 `competition-v<版本>` pre-release（從推送到出現約 10 分鐘）。版本號沒變的推送不會發版。
+- 發競賽版：改 `app/build.gradle.kts` 的 `versionName`（`versionCode` 自動算成 A×10000 + B×100 + C；A 或 B 變了的版本會強制所有人更新），新增 `docs/releases/competition-<版本>.md`，推到 `competition`。CI 會建置、測試、跑模擬器冒煙測試，然後發 `competition-v<版本>` pre-release（從推送到出現約 10 分鐘）。版本號沒變的推送不會發版。
 - 合併回 `main` 時，`app/build.gradle.kts` 的版本號會衝突，以 `main` 接下來要發的版本為準（`versionCode` 要比兩邊發過的都大）。
 
 ## 參賽資料

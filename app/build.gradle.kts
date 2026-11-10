@@ -13,8 +13,14 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 95
-        versionName = "0.60.5"
+        versionName = "0.60.6"
+        // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
+        // so the app can tell from Google Play's versionCode alone when A or B changed — those
+        // updates are required (domain/AppUpdate.kt). 0.60.6 → 6006.
+        versionCode = versionName!!.split('.').map { it.toInt() }.let { (a, b, c) ->
+            require(b in 0..99 && c in 0..99) { "versionName must be A.B.C with B and C below 100" }
+            a * 10_000 + b * 100 + c
+        }
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         // The test tools (hidden until the version line is tapped seven times).

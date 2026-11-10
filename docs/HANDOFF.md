@@ -49,7 +49,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 
 ## 3. 發布流程
 
-1. 改 `app/build.gradle.kts` 的 `versionCode`（+1）和 `versionName`。
+1. 改 `app/build.gradle.kts` 的 `versionName`（競賽版的 `versionCode` 會自動由它算出，見 4.5a）。
 2. 新增 `docs/releases/<版本>.md`，CI 會拿它當 release 說明。
 3. 更新 `README.md` 的版本行、`docs/PLAN.md` 開頭的版本表，以及這份文件第 1 節。
 4. 推到 `main`。CI（`.github/workflows/build-apk.yml`）會建置 release APK、跑單元測試、在模擬器跑冒煙測試。`versionName` 是新的才會發 `v<版本>` pre-release，從推送到出現在 Releases 大約 8～12 分鐘。
@@ -157,6 +157,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | --- | --- |
 | 哪些 App 用 Play 更新 | 只有從 Google Play 安裝的（`InstallSource.fromPlay`，安裝來源是 `com.android.vending`）。GitHub 下載的測試版照舊用下面 4.5 的 GitHub 更新 |
 | 選擇性更新 | Play 有新版時開 FLEXIBLE 流程（背景下載），下載好顯示 `UpdateReadyBar`「重新啟動」→ `completeUpdate()`。同一版本一天最多提示一次（`AppUpdateRules.offerOptional`） |
+| 版本號 | **A.B.C**；`versionCode` 由 `app/build.gradle.kts` 從 versionName 算出：A×10000 + B×100 + C（B、C < 100；0.60.6 → 6006）。發版只要改 versionName。A 或 B 變了的新版一律強制更新（`AppUpdateRules.sameSeries`），只有 C 變是選擇性更新。GitHub 測試版用版本名稱判斷（`AppUpdateRules.required`），強制時在 `ForceUpdateScreen` 直接下載安裝 |
 | 強制更新 | `AppUpdateRules.need`：versionCode 低於 Supabase 的 `min_version_code`（`docs/supabase/app_update.sql`，離線時用 `UpdatePolicyStore` 存的上一份），或 Play 上該版的 update priority ≥ 4 → IMMEDIATE 流程，並顯示擋住全 App 的 `ForceUpdateScreen`。取消 Play 的畫面還是會被擋；不是 Play 安裝的就開 Play 商店頁 |
 | 怎麼測 | `PlayUpdateFlowTest` 用 Google 的 `FakeAppUpdateManager`。真的 Play 更新只能在從 Play（含內部測試軌道）安裝的 App 上驗；本機側載的 APK 不會有 Play 更新 |
 

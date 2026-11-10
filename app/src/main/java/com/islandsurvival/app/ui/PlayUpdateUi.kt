@@ -52,11 +52,27 @@ fun ForceUpdateScreen(vm: GameViewModel, policy: UpdatePolicy) {
             textAlign = TextAlign.Center,
         )
         HelpText("目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）")
+        // A required GitHub test release (test APKs): download and install it right here.
+        val github = !vm.fromPlay && vm.githubRequired != null && policy == vm.githubRequired
+        val u = vm.update
+        if (github && u is UpdateState.Failed) HelpText(u.reason, color = MaterialTheme.colorScheme.error)
         Button(
-            onClick = vm::updateNow,
+            onClick = { if (github && u is UpdateState.Failed) vm.checkForUpdate(manual = true) else vm.updateNow() },
+            enabled = !(github && (u is UpdateState.Downloading || u is UpdateState.Checking)),
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("force-update-go"),
-        ) { Text(if (vm.fromPlay) "立即更新" else "前往 Google Play") }
+        ) {
+            Text(
+                when {
+                    vm.fromPlay -> "立即更新"
+                    !github -> "前往 Google Play"
+                    u is UpdateState.Downloading -> "下載中 ${(u.progress * 100).toInt()}%"
+                    u is UpdateState.Ready -> "安裝新版本"
+                    u is UpdateState.Failed -> "再試一次"
+                    else -> "下載新版本"
+                },
+            )
+        }
     }
 }
 

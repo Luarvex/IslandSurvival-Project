@@ -326,6 +326,8 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
 
         // About: checking for a new version comes first (test builds), then privacy and the version.
+        // Google Play installs update through Play; test APKs (GitHub) keep the token updater.
+        if (section == SettingsSection.ABOUT && vm.fromPlay) item(key = "play-update") { PlayUpdateCard(vm) }
         if (section == SettingsSection.ABOUT && vm.inAppUpdate) item(key = "update") { UpdateCard(vm) }
         if (section == SettingsSection.ABOUT) item(key = "about") {
             AppCard {
@@ -524,9 +526,13 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
         SettingsSection.ABOUT -> when (val u = vm.update) {
             is UpdateState.Available -> "有新版本 ${u.release.version}，點這裡更新" to true
             is UpdateState.Ready -> "${u.release.version} 已下載，點這裡安裝" to true
-            else -> (if (vm.inAppUpdate) "檢查更新・" else "") + "隱私・版本 ${BuildConfigInfo.versionName(context)}" to false
+            else -> when {
+                vm.playUpdateDownloaded -> "新版本已下載，點這裡重新啟動" to true
+                vm.playAvailable > 0 -> "Google Play 上有新版本" to true
+                else -> (if (vm.inAppUpdate || vm.fromPlay) "檢查更新・" else "") + "隱私・版本 ${BuildConfigInfo.versionName(context)}" to false
+            }
         }
-        SettingsSection.DEV -> "1 分鐘專注、自由設定等級" to false
+        SettingsSection.DEV -> "1 分鐘專注、跳過專注、自由設定等級" to false
         SettingsSection.ADMIN -> "發布公告" to false
     }
 

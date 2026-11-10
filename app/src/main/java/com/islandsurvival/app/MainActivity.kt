@@ -140,6 +140,19 @@ private fun AppRoot(vm: GameViewModel) {
         return
     }
 
+    // Google Play's update screens open from here; a required update blocks everything else.
+    val updateLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+    ) { r -> vm.onPlayFlowResult(r.resultCode == android.app.Activity.RESULT_OK) }
+    androidx.compose.runtime.LaunchedEffect(vm.playFlow) { if (vm.playFlow != null) vm.launchPlayFlow(updateLauncher) }
+    vm.requiredUpdate?.let { policy ->
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            ReadableWidth { com.islandsurvival.app.ui.ForceUpdateScreen(vm, policy) }
+            Toast(vm)
+        }
+        return
+    }
+
     // Just signed up: pick a 玩家 ID first (it can be put off).
     if (vm.askPlayerId) {
         Box(Modifier.fillMaxSize()) {
@@ -155,7 +168,6 @@ private fun AppRoot(vm: GameViewModel) {
         Box(Modifier.fillMaxSize()) {
             com.islandsurvival.app.ui.LoginScreen(vm)
             com.islandsurvival.app.ui.CloudChoiceDialog(vm)
-        vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
             Toast(vm)
         }
         return
@@ -169,7 +181,6 @@ private fun AppRoot(vm: GameViewModel) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) { ReadableWidth { OnboardingScreen(vm) } }
         }
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
-        vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
         return
     }
 
@@ -196,6 +207,7 @@ private fun AppRoot(vm: GameViewModel) {
         }
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
         vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
+        if (vm.playUpdateDownloaded) com.islandsurvival.app.ui.UpdateReadyBar(vm, Modifier.align(Alignment.BottomCenter))
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
         // A story chapter waits until the level-up celebration is closed.
         if (vm.levelUp == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }

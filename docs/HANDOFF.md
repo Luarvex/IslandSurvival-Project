@@ -151,6 +151,15 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 限制 | 本機扣款可被竄改（測試版可接受）；要防作弊得把資源搬到伺服器。付費禮物目前是模擬付款，伺服器沒有驗證收據：正式收費前要在伺服器驗證 Google Play 購買。 |
 | 測試 | `FriendsParsingTest`（伺服器 JSON）、`GameRepositoryTest` 的兩個好友測試、`FriendsFlowTest`（未登入只顯示登入卡片；參觀頁用 `openVisitForTest` 直接餵島嶼資料）。真的連 Supabase 的部分要使用者執行 SQL 後在真機驗。 |
 
+### 4.5a Google Play 更新（競賽版 0.60.5，`platform/PlayUpdates.kt`、`domain/AppUpdate.kt`、`ui/PlayUpdateUi.kt`）
+
+| 主題 | 說明 |
+| --- | --- |
+| 哪些 App 用 Play 更新 | 只有從 Google Play 安裝的（`InstallSource.fromPlay`，安裝來源是 `com.android.vending`）。GitHub 下載的測試版照舊用下面 4.5 的 GitHub 更新 |
+| 選擇性更新 | Play 有新版時開 FLEXIBLE 流程（背景下載），下載好顯示 `UpdateReadyBar`「重新啟動」→ `completeUpdate()`。同一版本一天最多提示一次（`AppUpdateRules.offerOptional`） |
+| 強制更新 | `AppUpdateRules.need`：versionCode 低於 Supabase 的 `min_version_code`（`docs/supabase/app_update.sql`，離線時用 `UpdatePolicyStore` 存的上一份），或 Play 上該版的 update priority ≥ 4 → IMMEDIATE 流程，並顯示擋住全 App 的 `ForceUpdateScreen`。取消 Play 的畫面還是會被擋；不是 Play 安裝的就開 Play 商店頁 |
+| 怎麼測 | `PlayUpdateFlowTest` 用 Google 的 `FakeAppUpdateManager`。真的 Play 更新只能在從 Play（含內部測試軌道）安裝的 App 上驗；本機側載的 APK 不會有 Play 更新 |
+
 ### 4.5 App 內更新（0.33.0，`platform/Updater.kt`、`ui/UpdateCard.kt`）
 
 | 主題 | 說明 |

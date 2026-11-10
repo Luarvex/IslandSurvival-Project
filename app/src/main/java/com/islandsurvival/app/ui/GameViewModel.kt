@@ -850,6 +850,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { applyHunger() }
         }
         autoCheckForUpdate()
+        checkAppUpdate()
         collectFromFriends()
         checkUploadConflict()
     }
@@ -977,7 +978,124 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---- In-app updates (test builds; see platform/Updater.kt) -------------------------
 
     private val updates = com.islandsurvival.app.platform.UpdateStore(app)
-    val inAppUpdate: Boolean get() = com.islandsurvival.app.BuildConfig.IN_APP_UPDATE
+    // ---- Google Play in-app updates and the forced-update policy ----------------------
+
+    /** Installed from Google Play: updates come from Play; the GitHub updater is for test APKs only. */
+    var fromPlay: Boolean = com.islandsurvival.app.platform.InstallSource.fromPlay(app); private set
+    private val policyStore = com.islandsurvival.app.platform.UpdatePolicyStore(app)
+    private var play: com.islandsurvival.app.platform.PlayUpdates? = null
+    private var playListener: com.google.android.play.core.install.InstallStateUpdatedListener? = null
+    /** The Play update last seen, to open its flow. */
+    private var pendingPlay: com.islandsurvival.app.platform.PlayUpdate? = null
+
+    /** This build must update first (the server's minimum, or a high-priority Play release). */
+    var requiredUpdate by mutableStateOf<com.islandsurvival.app.domain.UpdatePolicy?>(null); private set
+    /** A Play update flow to open: true = immediate (full screen), false = flexible. Cleared when opened. */
+    var playFlow by mutableStateOf<Boolean?>(null); private set
+    /** A flexible update was downloaded and waits for a restart. */
+    var playUpdateDownloaded by mutableStateOf(false); private set
+    /** The newer version Google Play offers (0 = none known), for 設定 → 關於. */
+    var playAvailable by mutableStateOf(0); private set
+    var playChecking by mutableStateOf(false); private set
+
+    private fun startPlayUpdates() {
+        if (!fromPlay || play != null) return
+        usePlayUpdates(com.islandsurvival.app.platform.PlayUpdates(getApplication<Application>()))
+    }
+
+    private fun usePlayUpdates(p: com.islandsurvival.app.platform.PlayUpdates) {
+        play = p
+        playListener = p.onDownloaded { playUpdateDownloaded = true }
+    }
+
+    /** Tests: use a fake Google Play ([com.google.android.play.core.appupdate.testing.FakeAppUpdateManager]). */
+    @androidx.annotation.VisibleForTesting
+    internal fun usePlayUpdatesForTest(p: com.islandsurvival.app.platform.PlayUpdates) {
+        fromPlay = true
+        usePlayUpdates(p)
+    }
+
+    /**
+     * Reads the server's policy (the last one when offline) and what Google Play offers, then
+     * blocks for a required update, or starts a background download of an optional one.
+     */
+    fun checkAppUpdate(manual: Boolean = false) = viewModelScope.launch {
+        startPlayUpdates()
+        if (manual) playChecking = true
+        try {
+            val policy = if (cloudConfigured) {
+                runCatching { cloud.updatePolicy() }.getOrNull()?.also { policyStore.policy = it } ?: policyStore.policy
+            } else {
+                policyStore.policy
+            }
+            val info = play?.check()
+            pendingPlay = info
+            if (info?.downloaded == true) playUpdateDownloaded = true
+            val offered = info?.takeIf { it.available || it.immediateInProgress }
+            playAvailable = offered?.versionCode ?: 0
+            val current = com.islandsurvival.app.BuildConfig.VERSION_CODE
+            when (com.islandsurvival.app.domain.AppUpdateRules.need(current, policy, offered?.versionCode, offered?.priority ?: 0)) {
+                com.islandsurvival.app.domain.UpdateNeed.REQUIRED -> {
+                    requiredUpdate = policy
+                    if (offered != null && offered.immediateAllowed) playFlow = true
+                }
+                com.islandsurvival.app.domain.UpdateNeed.OPTIONAL -> {
+                    requiredUpdate = null
+                    val now = System.currentTimeMillis()
+                    if (offered != null && offered.flexibleAllowed && !playUpdateDownloaded &&
+                        (manual || com.islandsurvival.app.domain.AppUpdateRules.offerOptional(offered.versionCode, policyStore.lastOffered, policyStore.lastOfferedMs, now))
+                    ) {
+                        policyStore.lastOffered = offered.versionCode
+                        policyStore.lastOfferedMs = now
+                        playFlow = false
+                    }
+                }
+                com.islandsurvival.app.domain.UpdateNeed.NONE -> {
+                    requiredUpdate = null
+                    // An immediate update left half way (the app was closed) carries on.
+                    if (info?.immediateInProgress == true) playFlow = true
+                    if (manual) message = if (fromPlay) "已經是最新版本" else "不是從 Google Play 安裝的版本，請到 Google Play 下載正式版"
+                }
+            }
+        } finally {
+            playChecking = false
+        }
+    }
+
+    /** Opens the Play flow [playFlow] asks for. */
+    fun launchPlayFlow(launcher: androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest>) {
+        val immediate = playFlow ?: return
+        playFlow = null
+        val info = pendingPlay ?: return
+        play?.start(info, immediate, launcher)
+    }
+
+    /** Google Play's flow closed; cancelling a required update leaves the app blocked (the screen offers to try again). */
+    fun onPlayFlowResult(@Suppress("UNUSED_PARAMETER") ok: Boolean) {
+        if (requiredUpdate != null) message = "要更新後才能繼續使用"
+    }
+
+    /** The required-update screen's button: Play's update again, or the store page. */
+    fun updateNow() {
+        val info = pendingPlay
+        if (play != null && info != null && (info.available || info.immediateInProgress) && info.immediateAllowed) {
+            playFlow = true
+        } else {
+            com.islandsurvival.app.platform.InstallSource.openStorePage(getApplication())
+        }
+    }
+
+    /** Installs the downloaded update (the app restarts). */
+    fun restartForUpdate() {
+        play?.complete()
+    }
+
+    override fun onCleared() {
+        playListener?.let { play?.unregister(it) }
+        super.onCleared()
+    }
+
+    val inAppUpdate: Boolean get() = com.islandsurvival.app.BuildConfig.IN_APP_UPDATE && !fromPlay
     var updateTokenSet by mutableStateOf(updates.token != null); private set
     var update by mutableStateOf<UpdateState>(UpdateState.Idle); private set
     private var updateJob: kotlinx.coroutines.Job? = null

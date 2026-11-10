@@ -836,3 +836,76 @@ class FriendsFlowTest : FlowTestBase("") {
         shot("16h_avatar")
     }
 }
+
+/** Google Play in-app updates, with Google's fake Play (FakeAppUpdateManager). */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class PlayUpdateFlowTest : FlowTestBase("play_") {
+    private fun settle(vm: GameViewModel, until: () -> Boolean) {
+        repeat(100) { if (!until()) { rule.waitForIdle(); Thread.sleep(50) } }
+    }
+
+    @Test
+    fun aHighPriorityReleaseBlocksTheAppAndOpensPlaysUpdate() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val fake = com.google.android.play.core.appupdate.testing.FakeAppUpdateManager(rule.activity)
+        fake.setUpdateAvailable(com.islandsurvival.app.BuildConfig.VERSION_CODE + 1)
+        fake.setUpdatePriority(5)
+        rule.runOnUiThread {
+            vm.usePlayUpdatesForTest(com.islandsurvival.app.platform.PlayUpdates(fake))
+            vm.checkAppUpdate()
+        }
+        settle(vm) { vm.requiredUpdate != null && fake.isImmediateFlowVisible }
+        assertTrue(fake.isImmediateFlowVisible) // Play's full-screen update
+        waitTag("force-update")
+        shot("18_force_update")
+        // Cancelling Play's screen leaves the app blocked; 立即更新 opens it again.
+        rule.runOnUiThread { fake.userRejectsUpdate() }
+        rule.onNodeWithTag("force-update-go").performClick()
+        settle(vm) { fake.isImmediateFlowVisible }
+        assertTrue(fake.isImmediateFlowVisible)
+        assertTrue(rule.onAllNodesWithTag("island-map").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun theServersMinimumVersionIsRequiredEvenOffline() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        // The last policy read from the server (kept for when the phone is offline).
+        com.islandsurvival.app.platform.UpdatePolicyStore(rule.activity).policy =
+            com.islandsurvival.app.domain.UpdatePolicy(minVersionCode = com.islandsurvival.app.BuildConfig.VERSION_CODE + 1, message = "修正存檔問題，請更新")
+        rule.runOnUiThread { vm.checkAppUpdate() }
+        settle(vm) { vm.requiredUpdate != null }
+        waitTag("force-update")
+        waitText("修正存檔問題，請更新")
+        waitText("前往 Google Play") // not installed from Play: the store page
+    }
+
+    @Test
+    fun anOptionalReleaseDownloadsInTheBackgroundThenOffersARestart() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val fake = com.google.android.play.core.appupdate.testing.FakeAppUpdateManager(rule.activity)
+        fake.setUpdateAvailable(com.islandsurvival.app.BuildConfig.VERSION_CODE + 1)
+        rule.runOnUiThread {
+            vm.usePlayUpdatesForTest(com.islandsurvival.app.platform.PlayUpdates(fake))
+            vm.checkAppUpdate()
+        }
+        settle(vm) { fake.isConfirmationDialogVisible }
+        assertTrue(fake.isConfirmationDialogVisible) // Play's "download in the background?"
+        org.junit.Assert.assertNull(vm.requiredUpdate)
+        rule.runOnUiThread {
+            fake.userAcceptsUpdate()
+            fake.downloadStarts()
+            fake.downloadCompletes()
+        }
+        settle(vm) { vm.playUpdateDownloaded }
+        waitTag("update-ready")
+        rule.onNodeWithTag("update-restart").performClick()
+        settle(vm) { fake.isInstallSplashScreenVisible }
+        assertTrue(fake.isInstallSplashScreenVisible)
+    }
+}
+

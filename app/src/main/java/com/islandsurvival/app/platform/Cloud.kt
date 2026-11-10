@@ -281,6 +281,10 @@ class CloudClient(private val store: CloudStore) {
     suspend fun claimGifts(): List<com.islandsurvival.app.domain.FriendGift> =
         parseGifts(rpc("claim_gifts", JSONObject(), auth = true))
 
+    /** The forced-update policy (app_update.sql); no sign-in needed. */
+    suspend fun updatePolicy(): com.islandsurvival.app.domain.UpdatePolicy =
+        parseUpdatePolicy(rpc("app_update_policy", JSONObject(), auth = false))
+
     /** Uses a 禮包碼 (gift_codes.sql); its reward, or a CloudException("code_not_found") etc. */
     suspend fun redeemGiftCode(code: String): com.islandsurvival.app.domain.CodeReward {
         val reply = rpc("redeem_gift_code", JSONObject().put("p_code", code), auth = true)
@@ -456,6 +460,14 @@ class CloudClient(private val store: CloudStore) {
                     items = items,
                 )
             }
+        }
+
+        fun parseUpdatePolicy(json: String): com.islandsurvival.app.domain.UpdatePolicy {
+            val o = runCatching { JSONObject(json.trim()) }.getOrNull() ?: return com.islandsurvival.app.domain.UpdatePolicy()
+            return com.islandsurvival.app.domain.UpdatePolicy(
+                minVersionCode = o.optInt("min_version_code").coerceAtLeast(0),
+                message = o.str("message"),
+            )
         }
 
         fun parseCodeReward(code: String, o: JSONObject): com.islandsurvival.app.domain.CodeReward {

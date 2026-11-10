@@ -13,8 +13,8 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 94
-        versionName = "0.60.4"
+        versionCode = 95
+        versionName = "0.60.5"
         // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         // The test tools (hidden until the version line is tapped seven times).
@@ -119,6 +119,9 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Google Play in-app updates (platform/PlayUpdates.kt): forced and background updates for Play installs.
+    implementation("com.google.android.play:app-update:2.1.0")
 
     // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
     implementation("androidx.credentials:credentials:1.3.0")

@@ -218,6 +218,18 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。
 
+## 10c. 強制更新（Google Play 應用程式內更新）
+
+SQL Editor 執行 [`app_update.sql`](app_update.sql)（可重複執行）。App 每次打開都會讀 `app_update_policy()`（不用登入），versionCode 低於 `min_version_code` 的 App 會被擋住直到更新：
+
+```sql
+update public.app_settings set value = '96' where key = 'min_version_code';   -- 要求 96 以上
+update public.app_settings set value = '修正存檔問題，請更新' where key = 'update_message';
+update public.app_settings set value = '0' where key = 'min_version_code';    -- 取消
+```
+
+App 斷線時沿用上次讀到的設定。也可以不用伺服器：上傳到 Google Play 時把該版本的 in-app update priority 設成 4 以上（Play Developer API 的 `inAppUpdatePriority`），已安裝的舊版就會被要求更新。正式版和競賽版共用這個後端，設定前確認兩邊的 versionCode。
+
 ## 11. 禮包碼（0.56.0 起）
 
 SQL Editor 執行 [`gift_codes.sql`](gift_codes.sql)（可重複執行，已在 PostgreSQL 16 實測）。玩家在 **設定 → 帳號與雲端存檔 → 兌換禮包碼** 輸入，每個帳號每個碼只能用一次；猜錯每小時最多 10 次。

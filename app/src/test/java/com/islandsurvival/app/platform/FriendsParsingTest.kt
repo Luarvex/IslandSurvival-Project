@@ -179,4 +179,13 @@ class FriendsParsingTest {
         assertEquals(10.0, wild.coinMultiplier, 0.0)
         assertEquals(24 * 30, wild.shopSaleHours)
     }
+
+    @Test
+    fun `the update policy reads the minimum version and the message`() {
+        val p = CloudClient.parseUpdatePolicy("""{"min_version_code": 95, "message": "請更新"}""")
+        assertEquals(95, p.minVersionCode)
+        assertEquals("請更新", p.message)
+        assertEquals(com.islandsurvival.app.domain.UpdatePolicy(), CloudClient.parseUpdatePolicy("""{"min_version_code": 0, "message": null}"""))
+        assertEquals(com.islandsurvival.app.domain.UpdatePolicy(), CloudClient.parseUpdatePolicy("not json"))
+    }
 }

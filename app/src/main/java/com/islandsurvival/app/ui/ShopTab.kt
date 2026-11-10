@@ -262,8 +262,8 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer,
-        border = if (owned > 0) BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.5f)) else null,
+        color = colors.surfaceContainerLow,
+        border = if (owned > 0) BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.55f)) else BorderStroke(1.dp, colors.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -279,7 +279,8 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
     ) {
         Column(Modifier.padding(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest),
+                Modifier.fillMaxWidth().aspectRatio(1.2f).clip(MaterialTheme.shapes.medium)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(colors.surfaceContainerHigh, colors.surfaceContainerHighest))),
                 contentAlignment = Alignment.Center,
             ) {
                 SpriteIcon(t, Modifier.size(60.dp).alpha(if (locked) 0.45f else 1f))
@@ -306,11 +307,11 @@ private fun BuildingCard(t: BuildingType, level: Int, p: PlayerState, owned: Int
                 }
                 t.season?.let { season ->
                     Surface(
-                        color = Color(0xFF1E88E5).copy(alpha = if (season.isOpen(java.time.LocalDate.now())) 0.9f else 0.45f),
+                        color = colors.tertiary.copy(alpha = if (season.isOpen(java.time.LocalDate.now())) 0.95f else 0.5f),
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xs),
                     ) {
-                        Text("${season.label}限定", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                        Text("${season.label}限定", style = MaterialTheme.typography.labelSmall, color = colors.onTertiary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                     }
                 }
             }
@@ -516,7 +517,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                 ItemKind.REST -> "目前 ${vm.amount(p.streak.restTickets)}" + if (vm.role.unlimited) "" else " 張"
                 else -> if (vm.role.unlimited) "背包：無限" else "背包 ×${"%,d".format(items[item] ?: 0)}"
             }
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.padding(Spacing.md).alpha(if (locked) 0.6f else 1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -769,7 +770,7 @@ fun bundleLines(bundle: Bundle): List<BundleLine> = buildList {
 
 @Composable
 private fun CoinPackCard(pack: CoinPack, paidBefore: Int, member: Boolean, onBuy: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
                 pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
@@ -790,7 +791,7 @@ private fun CoinPackCard(pack: CoinPack, paidBefore: Int, member: Boolean, onBuy
 
 @Composable
 private fun PackCard(pack: DiamondPack, paidBefore: Int, member: Boolean, onBuy: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
                 pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))

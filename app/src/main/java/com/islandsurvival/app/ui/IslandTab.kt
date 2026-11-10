@@ -65,6 +65,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -180,7 +182,11 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             Modifier.align(Alignment.TopStart).fillMaxWidth().padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Surface(color = game.mapScrim, shape = MaterialTheme.shapes.medium) {
+            Surface(
+                color = game.mapScrim,
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+            ) {
                 // The island's name on its own line, then level, HP and hunger side by side so
                 // their labels and bars line up.
                 Column(
@@ -345,7 +351,7 @@ private fun MapButton(glyph: Glyph, label: String, enabled: Boolean = true, onCl
             disabledContainerColor = LocalGameTokens.current.mapScrim.copy(alpha = 0.4f),
             disabledContentColor = Color.White.copy(alpha = 0.4f),
         ),
-        modifier = Modifier.size(TouchTarget),
+        modifier = Modifier.size(TouchTarget).border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
     ) { GlyphIcon(glyph, contentDescription = label, size = IconSize.md) }
 }
 
@@ -364,8 +370,9 @@ private fun MapNotice(text: String) {
 @Composable
 private fun BottomSheetCard(onHandle: (() -> Unit)? = null, handleLabel: String? = null, content: @Composable () -> Unit) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

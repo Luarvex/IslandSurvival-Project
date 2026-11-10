@@ -40,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -196,7 +198,11 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
 
         // Sticky primary action
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        val line = MaterialTheme.colorScheme.outlineVariant
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
+        ) {
             Button(
                 onClick = { vm.startFocus(minutes) },
                 shapes = ButtonDefaults.shapes(),

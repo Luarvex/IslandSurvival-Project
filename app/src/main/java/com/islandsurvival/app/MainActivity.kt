@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ShortNavigationBar
@@ -264,7 +266,13 @@ private fun TabPages(vm: GameViewModel, wide: Boolean) {
 // The theme's main colour marks the current tab (amber in the amber theme).
 @Composable
 private fun TabBar(vm: GameViewModel) {
-    ShortNavigationBar(modifier = Modifier.testTag("tab-bar")) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    ShortNavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+            .testTag("tab-bar"),
+    ) {
         Tab.entries.filter { it.inBar }.forEach { t ->
             ShortNavigationBarItem(
                 selected = vm.tab == t,
@@ -285,8 +293,12 @@ private fun TabBar(vm: GameViewModel) {
 /** Tablet navigation: the same tabs as a rail, centred vertically. */
 @Composable
 private fun TabRail(vm: GameViewModel) {
+    val line = MaterialTheme.colorScheme.outlineVariant
     NavigationRail(
-        modifier = Modifier.testTag("tab-bar"),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .drawBehind { drawLine(line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
+            .testTag("tab-bar"),
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
     ) {
         Spacer(Modifier.weight(1f))

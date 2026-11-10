@@ -16,7 +16,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -64,16 +66,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.islandsurvival.app.domain.FocusStatus
 
-/** Content block used by every tab: an elevated card (extra-large expressive corners). */
+/**
+ * Content block used by every tab. Flat on purpose: a tonal fill and a hairline, no drop shadow,
+ * so a screen full of cards reads as one calm sheet instead of a stack of floating boxes.
+ */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ElevatedCard(
+    Card(
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.elevatedCardColors(containerColor = color),
+        colors = CardDefaults.cardColors(containerColor = color),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md), content = content)
@@ -99,6 +105,9 @@ fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, constraints 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable RowScope.() -> Unit)? = null) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // A short accent tick in front of every section: the one repeated mark of the look.
+        Box(Modifier.size(width = 4.dp, height = 16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+        Spacer(Modifier.width(Spacing.sm))
         Text(
             text,
             style = MaterialTheme.typography.titleMedium,
@@ -119,7 +128,13 @@ fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? 
     TopAppBar(
         title = {
             Column {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
                 if (subtitle != null) {
                     Text(
                         subtitle,
@@ -156,6 +171,7 @@ fun StatPill(
         modifier
             .clip(RoundedCornerShape(50))
             .background(container)
+            .border(1.dp, content.copy(alpha = 0.14f), RoundedCornerShape(50))
             .heightIn(min = 32.dp)
             .padding(horizontal = Spacing.md, vertical = Spacing.xs)
             .semantics(mergeDescendants = true) {},
@@ -263,7 +279,7 @@ fun ListRow(
         leadingContent = glyph?.let {
             {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    Modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) { GlyphIcon(it, contentDescription = null, tint = glyphTint, size = IconSize.lg) }
             }
@@ -435,7 +451,8 @@ class ExpressiveGroupScope {
         Surface(
             onClick = onClick,
             shape = shape,
-            color = c.surfaceContainer,
+            color = c.surfaceContainerLow,
+            border = BorderStroke(1.dp, c.outlineVariant),
             modifier = modifier.fillMaxWidth(),
         ) {
             Row(

@@ -596,6 +596,13 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         waitText("已開啟 ")
         shot("0_onboarding")
 
+        // Usage access says what it reads, and waits for a yes, before the system screen.
+        rule.onNodeWithTag("perm-usage-action").performScrollTo().performClick()
+        waitTag("usage-disclosure")
+        waitText("不會上傳")
+        rule.onNodeWithTag("usage-disclosure-decline").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("usage-disclosure").fetchSemanticsNodes().isEmpty() }
+
         // The guard step explains itself and lists its settings.
         rule.onNodeWithTag("perm-blocker-action").performScrollTo().performClick()
         waitText("開啟封印守護")

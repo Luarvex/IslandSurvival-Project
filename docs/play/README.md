@@ -22,7 +22,8 @@
 | 帳號 | Google 登入；不登入也能完整遊玩（登入頁「先不登入，直接玩」） |
 | 刪除帳號 | 我的 → 設定 → 帳號與雲端存檔 → 刪除帳號（伺服器 `account_delete.sql`） |
 | 閃退回報 | 匿名，可在 我的 → 設定 → 關於 關閉 |
-| 隱私權政策連結 | 我的 → 設定 → 關於（`gradle.properties` 的 `privacyPolicyUrl` 填了才會出現） |
+| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://fyi100630.github.io/dynity-legal/>（`gradle.properties` 的 `privacyPolicyUrl`） |
+| 使用情況存取的揭露 | 引導頁按「前往設定」會先跳出說明（讀什麼、做什麼用、不上傳），按「同意並前往設定」才開系統設定 |
 | Android 版本 | `targetSdk`／`compileSdk` 36 |
 
 ## 你要做的（依序）

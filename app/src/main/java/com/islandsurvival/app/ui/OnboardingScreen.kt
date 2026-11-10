@@ -54,6 +54,7 @@ fun OnboardingScreen(vm: GameViewModel) {
     val context = LocalContext.current
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshPermissions() }
     var showBlockerInfo by remember { mutableStateOf(false) }
+    var showUsageInfo by remember { mutableStateOf(false) }
     val granted = listOf(vm.canNotify, vm.hasUsageAccess, vm.blockerEnabled).count { it }
 
     Column(Modifier.fillMaxSize().testTag("onboarding")) {
@@ -116,7 +117,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                     granted = vm.hasUsageAccess,
                     action = "前往設定",
                     tag = "perm-usage",
-                ) { context.startActivity(vm.usageSettingsIntent()) }
+                ) { showUsageInfo = true }
             }
             item(key = "blocker") {
                 PermissionCard(
@@ -163,6 +164,48 @@ fun OnboardingScreen(vm: GameViewModel) {
     if (showBlockerInfo) {
         GuardSetupDialog(vm) { showBlockerInfo = false }
     }
+    if (showUsageInfo) {
+        UsageDisclosureDialog(
+            onAgree = {
+                showUsageInfo = false
+                context.startActivity(vm.usageSettingsIntent())
+            },
+            onDismiss = { showUsageInfo = false },
+        )
+    }
+}
+
+/**
+ * Shown before the system's usage-access screen: what the app reads, why, and that it stays on
+ * the phone. Google Play wants this said in the app itself, and agreed to, before the access is
+ * asked for — the privacy-policy link in 設定 → 關於 is not enough on its own.
+ */
+@Composable
+private fun UsageDisclosureDialog(onAgree: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        modifier = Modifier.buttonSounds().testTag("usage-disclosure"),
+        onDismissRequest = onDismiss,
+        title = { Text("使用情況存取") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    "孤島求生會讀取「哪個 App 在前景、什麼時候打開」，用來在專注和睡眠模式時擋住你封印的 App，並在結束後檢查有沒有違規。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "這些資料只在手機上判斷，不會上傳、不會分享給任何人，也不會讀取任何 App 的畫面內容。App 在背景時，專注和睡眠模式進行中仍會讀取。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                HelpText("同意後會打開系統設定，請在清單中允許「孤島求生」。之後可以隨時在系統設定關閉。")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onAgree, modifier = Modifier.heightIn(min = TouchTarget).testTag("usage-disclosure-agree")) { Text("同意並前往設定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget).testTag("usage-disclosure-decline")) { Text("先不要") }
+        },
+    )
 }
 
 @Composable

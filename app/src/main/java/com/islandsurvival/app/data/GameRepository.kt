@@ -1,5 +1,9 @@
 package com.islandsurvival.app.data
 
+import com.islandsurvival.app.domain.isFloor
+
+import com.islandsurvival.app.domain.isAnimal
+
 import androidx.room.withTransaction
 import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.ClaimCheck
@@ -296,6 +300,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun achievementStats(): AchievementStats {
         val p = dao.player()!!.toDomain()
         val owned = dao.obtainedTypes().toSet() + dao.buildings().map { it.type }
+        val placed = dao.buildings().mapNotNull { it.toDomain()?.type }
         val collection = owned.mapNotNull { runCatching { BuildingType.valueOf(it) }.getOrNull() }.count { AchievementRules.collectible(it) }
         return AchievementStats(
             minutes = dao.completedMinutes(),
@@ -304,6 +309,12 @@ class GameRepository(private val db: GameDatabase) {
             level = Progression.levelFor(p.xp),
             land = dao.tiles().count { it.owned },
             collection = collection,
+            longSessions = dao.countSessionsAtLeast(60),
+            // Buildings standing on the island: not floors, animals or the hut.
+            buildings = placed.count { !it.isFloor && !it.isAnimal && it != BuildingType.HUT },
+            animals = placed.count { it.isAnimal },
+            customers = dao.ledgerKeysWithPrefix("stall:").size,
+            quests = dao.ledgerKeysWithPrefix("quest:").count { !it.endsWith(":all") },
         )
     }
 

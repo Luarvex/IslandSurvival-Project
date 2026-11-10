@@ -8,6 +8,12 @@ enum class AchievementMetric(val label: String, val unit: String) {
     LEVEL("島嶼等級", "級"),
     LAND("領土", "格"),
     COLLECTION("收集的建築", "種"),
+    // 競賽版: 20 more achievements over five new things to count.
+    LONG_SESSIONS("一小時以上的專注", "場"),
+    BUILDINGS("島上的建築", "棟"),
+    ANIMALS("島上的動物", "隻"),
+    CUSTOMERS("招呼過的客人", "位"),
+    QUESTS("完成的每日任務", "個"),
 }
 
 /** Long-term goals; each is claimed once for its reward. */
@@ -42,6 +48,26 @@ enum class Achievement(val title: String, val metric: AchievementMetric, val tar
     COLLECTION_3("收藏家", AchievementMetric.COLLECTION, 150, 1_500, 10),
     COLLECTION_4("博物館長", AchievementMetric.COLLECTION, 300, 4_000, 25),
     COLLECTION_5("應有盡有", AchievementMetric.COLLECTION, 450, 10_000, 60),
+    LONG_1("一小時的專注", AchievementMetric.LONG_SESSIONS, 1, 80),
+    LONG_2("專注馬拉松", AchievementMetric.LONG_SESSIONS, 10, 400, 3),
+    LONG_3("深度工作者", AchievementMetric.LONG_SESSIONS, 50, 1_500, 10),
+    LONG_4("心如止水", AchievementMetric.LONG_SESSIONS, 200, 5_000, 30),
+    BUILDINGS_1("小小村落", AchievementMetric.BUILDINGS, 10, 80),
+    BUILDINGS_2("熱鬧街區", AchievementMetric.BUILDINGS, 50, 400, 3),
+    BUILDINGS_3("繁華城鎮", AchievementMetric.BUILDINGS, 150, 1_500, 10),
+    BUILDINGS_4("建築大師", AchievementMetric.BUILDINGS, 400, 5_000, 30),
+    ANIMALS_1("第一位動物朋友", AchievementMetric.ANIMALS, 1, 60),
+    ANIMALS_2("小小動物園", AchievementMetric.ANIMALS, 5, 300),
+    ANIMALS_3("動物樂園", AchievementMetric.ANIMALS, 12, 1_000, 8),
+    ANIMALS_4("萬獸之島", AchievementMetric.ANIMALS, 30, 3_000, 20),
+    CUSTOMERS_1("開張大吉", AchievementMetric.CUSTOMERS, 10, 80),
+    CUSTOMERS_2("生意興隆", AchievementMetric.CUSTOMERS, 100, 500, 3),
+    CUSTOMERS_3("人氣攤販", AchievementMetric.CUSTOMERS, 500, 1_800, 12),
+    CUSTOMERS_4("市集傳奇", AchievementMetric.CUSTOMERS, 2_000, 6_000, 35),
+    QUESTS_1("任務新手", AchievementMetric.QUESTS, 10, 80),
+    QUESTS_2("任務好手", AchievementMetric.QUESTS, 50, 400, 3),
+    QUESTS_3("任務專家", AchievementMetric.QUESTS, 200, 1_500, 10),
+    QUESTS_4("任務之王", AchievementMetric.QUESTS, 600, 5_000, 30),
     ;
 
     val key: String get() = "ach:$name"
@@ -55,6 +81,11 @@ data class AchievementStats(
     val level: Int = 1,
     val land: Int = 0,
     val collection: Int = 0,
+    val longSessions: Int = 0,
+    val buildings: Int = 0,
+    val animals: Int = 0,
+    val customers: Int = 0,
+    val quests: Int = 0,
 ) {
     fun value(m: AchievementMetric): Int = when (m) {
         AchievementMetric.MINUTES -> minutes
@@ -63,6 +94,11 @@ data class AchievementStats(
         AchievementMetric.LEVEL -> level
         AchievementMetric.LAND -> land
         AchievementMetric.COLLECTION -> collection
+        AchievementMetric.LONG_SESSIONS -> longSessions
+        AchievementMetric.BUILDINGS -> buildings
+        AchievementMetric.ANIMALS -> animals
+        AchievementMetric.CUSTOMERS -> customers
+        AchievementMetric.QUESTS -> quests
     }
 }
 

@@ -50,4 +50,24 @@ class VillageTest {
         assertEquals(Achievement.entries.size, Achievement.entries.map { it.key }.toSet().size)
         assertEquals(Achievement.entries.size, Achievement.entries.map { it.title }.toSet().size)
     }
+
+    @Test
+    fun `twenty more achievements, four on each of five new counts, harder as they go`() {
+        val added = listOf(
+            AchievementMetric.LONG_SESSIONS, AchievementMetric.BUILDINGS, AchievementMetric.ANIMALS,
+            AchievementMetric.CUSTOMERS, AchievementMetric.QUESTS,
+        )
+        assertEquals(50, Achievement.entries.size)
+        for (m in added) {
+            val tier = Achievement.entries.filter { it.metric == m }
+            assertEquals(4, tier.size)
+            assertTrue(tier.zipWithNext().all { (a, b) -> a.target < b.target && a.coins < b.coins })
+        }
+        val s = AchievementStats(longSessions = 1, buildings = 10, animals = 5, customers = 99, quests = 10)
+        val got = AchievementRules.claimable(s, emptySet())
+        assertEquals(
+            listOf(Achievement.LONG_1, Achievement.BUILDINGS_1, Achievement.ANIMALS_1, Achievement.ANIMALS_2, Achievement.CUSTOMERS_1, Achievement.QUESTS_1),
+            got,
+        )
+    }
 }

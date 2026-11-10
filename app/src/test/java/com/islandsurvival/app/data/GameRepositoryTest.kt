@@ -786,5 +786,7 @@ class GameRepositoryTest {
         val ducks = db.dao().buildings().filter { it.type == duck.name }
         assertTrue(ducks.all { com.islandsurvival.app.domain.Tile(it.x, it.y) in owned })
         assertEquals(ducks.size, ducks.map { it.x to it.y }.toSet().size)
+        // They count for the animal achievements.
+        assertEquals(ducks.size, repo.achievementStats().animals)
     }
 }

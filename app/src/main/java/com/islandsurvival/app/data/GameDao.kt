@@ -152,6 +152,10 @@ interface GameDao {
     @Query("SELECT COUNT(*) FROM focus_session WHERE settled = 1 AND status IN ('COMPLETED', 'UNVERIFIED')")
     suspend fun countCompletedSessions(): Int
 
+    /** Completed sessions of at least [minutes] focused minutes. */
+    @Query("SELECT COUNT(*) FROM focus_session WHERE settled = 1 AND status IN ('COMPLETED', 'UNVERIFIED') AND effectiveMinutes >= :minutes")
+    suspend fun countSessionsAtLeast(minutes: Int): Int
+
     @Query("SELECT COALESCE(SUM(effectiveMinutes), 0) FROM focus_session WHERE settled = 1 AND status IN ('COMPLETED', 'UNVERIFIED')")
     suspend fun completedMinutes(): Int
 

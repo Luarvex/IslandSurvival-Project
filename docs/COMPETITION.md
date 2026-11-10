@@ -13,7 +13,7 @@
 
 ## 競賽版拿掉了什麼
 
-全部集中在 tag **`competition-strip`** 之前的 commit，比賽後合併回 `main` 時要跳過它們（見下一節）。
+這些改動都在訊息開頭是 **`Competition build:`** 的 commit 裡（第一個是 `5186068`），比賽後合併回 `main` 時要跳過它們（見下一節）。
 
 | 類別 | 拿掉的東西 |
 | --- | --- |
@@ -34,22 +34,24 @@
 
 目標：把比賽期間在 `competition` 做的**新功能和修正**合併進 `main`，但**不要**把「拿掉營利」也帶過去。
 
-做法：先讓 `main` 把 `competition-strip`（以及它之前的 commit）記成「已合併、但內容不採用」，再正常合併 `competition`。這樣只會帶進 `competition-strip` 之後的 commit。
+做法：先讓 `main` 把最後一個 `Competition build:` commit（以及它之前的所有 commit）記成「已合併、但內容不採用」，再正常合併 `competition`。這樣只會帶進那之後的 commit。
 
 ```bash
-git fetch origin main competition --tags
+git fetch origin main competition
 git checkout main
-git merge -s ours competition-strip -m "Record the competition strip as merged without applying it"
-git merge competition
+strip=$(git log origin/competition --grep '^Competition build:' --format=%H -1)
+git merge -s ours "$strip" -m "Record the competition strip as merged without applying it"
+git merge origin/competition
 ```
 
+- `strip` 是最後一個拿掉營利的 commit；合併前先 `git log -1 "$strip"` 確認找對了。
 - 第一個 `merge -s ours`：只記錄合併關係，`main` 的檔案一個都不變（營利功能留著）。
 - 第二個 `merge`：帶進比賽期間的新 commit。改到被拿掉的程式附近（例如 `ShopTab.kt`、`GameViewModel.kt`、`PassUi.kt`）時可能會有衝突，以 `main` 的營利功能為準、把新功能加上去。
 - 合併後跑完整測試（`./gradlew :app:testDebugUnitTest :app:assembleRelease`），再照 `docs/HANDOFF.md` 第 3 節發版。
 
 比賽期間的注意事項：
 
-- 新的 commit 不要和「拿掉營利」混在同一個 commit 裡。如果之後發現還有營利相關的東西要拿掉，單獨一個 commit，合併時用 `git revert` 或在 `main` 上丟掉那個 commit 的改動。
+- 新功能的 commit 不要和「拿掉營利」混在一起。之後如果還有營利相關的東西要拿掉，**緊接著**（在任何新功能 commit 之前）再加一個 `Competition build:` 開頭的 commit；如果已經有新功能 commit 了，合併回 `main` 時要另外把那個 commit `git revert` 掉。
 - 寫新功能時避免依賴競賽版才有的改動（例如 `ItemRules.price(item)` 少了會員參數、`LevelRewards.gift(level, seed)` 少了 `member`），否則合併回 `main` 時要多改一些呼叫的地方。
 - `versionName` 先維持 `0.59.0`。正式版之後的版本號由 `main` 決定，避免兩邊撞號。
 

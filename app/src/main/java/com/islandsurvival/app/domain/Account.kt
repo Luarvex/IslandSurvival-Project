@@ -8,7 +8,10 @@ object AccountRules {
     /** Addresses of the username + password accounts from before 0.49.0 (shown as their username). */
     const val EMAIL_DOMAIN = "users.islandsurvival.app"
     const val LEGACY_EMAIL_DOMAIN = "users.islandrebirth.app"
-    const val USERNAME_HINT = "3～20 個英文小寫、數字、底線或點（點不能在頭尾，也不能連續）"
+    val USERNAME_HINT: String get() = tr(
+        "3～20 個英文小寫、數字、底線或點（點不能在頭尾，也不能連續）",
+        "3–20 lowercase letters, digits, underscores or dots (no dot at either end, no two dots in a row)",
+    )
 
     /** 3–20 of a–z, 0–9, _ and dots; a dot never first, last or next to another (c.c_630). */
     private val USERNAME = Regex("^(?=.{3,20}$)[a-z0-9_]+(\\.[a-z0-9_]+)*$")
@@ -29,19 +32,19 @@ object AccountRules {
         val e = error.orEmpty().lowercase()
         googleMessage(e)?.let { return it }
         return when {
-            "username_taken" in e -> "這個玩家 ID 已經有人用了"
-            "username_set" in e -> "玩家 ID 設定後就不能更改"
-            "invalid_username" in e -> "玩家 ID 要是 $USERNAME_HINT"
-            "provider_disabled" in e || "provider is not enabled" in e -> "這種登入方式還沒在伺服器開啟"
-            "row-level security" in e || "permission denied" in e -> "沒有權限做這件事"
-            "over_request_rate_limit" in e || "rate limit" in e -> "嘗試太多次了，等一下再試"
-            "save_conflict" in e -> "雲端有另一支手機存的島"
-            "save_too_large" in e -> "存檔太大，上傳不了"
-            "not_signed_in" in e || "jwt expired" in e || "invalid jwt" in e -> "登入過期了，請重新登入"
-            "network" in e || "unable to resolve host" in e || "timeout" in e || "failed to connect" in e -> "連不上網路，等一下再試"
+            "username_taken" in e -> tr("這個玩家 ID 已經有人用了", "That player ID is taken")
+            "username_set" in e -> tr("玩家 ID 設定後就不能更改", "A player ID can’t be changed once set")
+            "invalid_username" in e -> tr("玩家 ID 要是 $USERNAME_HINT", "A player ID is $USERNAME_HINT")
+            "provider_disabled" in e || "provider is not enabled" in e -> tr("這種登入方式還沒在伺服器開啟", "This sign-in method isn’t enabled on the server")
+            "row-level security" in e || "permission denied" in e -> tr("沒有權限做這件事", "You’re not allowed to do that")
+            "over_request_rate_limit" in e || "rate limit" in e -> tr("嘗試太多次了，等一下再試", "Too many tries. Wait a moment and try again")
+            "save_conflict" in e -> tr("雲端有另一支手機存的島", "The cloud has an island saved from another phone")
+            "save_too_large" in e -> tr("存檔太大，上傳不了", "The save is too large to upload")
+            "not_signed_in" in e || "jwt expired" in e || "invalid jwt" in e -> tr("登入過期了，請重新登入", "Your sign-in expired. Please sign in again")
+            "network" in e || "unable to resolve host" in e || "timeout" in e || "failed to connect" in e -> tr("連不上網路，等一下再試", "No connection. Try again in a moment")
             // Keep the code: it is what tells a sign-in problem apart (shown to the player, who can pass it on).
-            e.isBlank() -> "發生錯誤，請稍後再試"
-            else -> "發生錯誤，請稍後再試（${error.orEmpty().take(80)}）"
+            e.isBlank() -> tr("發生錯誤，請稍後再試", "Something went wrong. Please try again later")
+            else -> tr("發生錯誤，請稍後再試（${error.orEmpty().take(80)}）", "Something went wrong. Please try again later (${error.orEmpty().take(80)})")
         }
     }
 
@@ -53,14 +56,14 @@ object AccountRules {
      */
     private fun googleMessage(e: String): String? = when {
         "28444" in e || "developer console" in e || "apiexception: 10" in e ->
-            "Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）（$e）"
+            tr("Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）（$e）", "Google sign-in mismatch: this build’s signing key isn’t registered in Google Cloud (the SHA-1 is in Me → Settings → About) ($e)")
         e.startsWith("google:") && "no_credential" in e ->
-            "找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）"
+            tr("找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）", "No usable Google account. Sign in to a Google account on the phone first; if you already have, this build’s signing key usually isn’t registered in Google Cloud (the SHA-1 is in Me → Settings → About)")
         e.startsWith("google:") ->
-            "Google 登入失敗（${e.removePrefix("google:").trim().take(80)}）"
+            tr("Google 登入失敗（${e.removePrefix("google:").trim().take(80)}）", "Google sign-in failed (${e.removePrefix("google:").trim().take(80)})")
         "audience" in e || "invalid client" in e ->
-            "伺服器的 Google 登入設定不符（Client ID），請檢查 Supabase 的 Google provider"
-        "nonce" in e -> "Google 登入驗證失敗（nonce），請再試一次"
+            tr("伺服器的 Google 登入設定不符（Client ID），請檢查 Supabase 的 Google provider", "The server’s Google sign-in settings don’t match (Client ID). Check the Google provider in Supabase")
+        "nonce" in e -> tr("Google 登入驗證失敗（nonce），請再試一次", "Google sign-in check failed (nonce). Please try again")
         else -> null
     }
 }

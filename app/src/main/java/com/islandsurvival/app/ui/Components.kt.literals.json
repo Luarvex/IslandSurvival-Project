@@ -1,0 +1,62 @@
+[
+{
+"i": 0,
+"line": 136,
+"zh": "\"返回\"",
+"ctx": "IconButton(onClick = onBack) { GlyphIcon(Glyph.BACK, contentDescription = \"返回\") }"
+},
+{
+"i": 1,
+"line": 284,
+"zh": "\"完成\"",
+"ctx": "FocusStatus.COMPLETED -> \"完成\""
+},
+{
+"i": 2,
+"line": 285,
+"zh": "\"完成（未完整驗證）\"",
+"ctx": "FocusStatus.UNVERIFIED -> \"完成（未完整驗證）\""
+},
+{
+"i": 3,
+"line": 286,
+"zh": "\"放棄\"",
+"ctx": "FocusStatus.ABANDONED -> \"放棄\""
+},
+{
+"i": 4,
+"line": 287,
+"zh": "\"緊急退出\"",
+"ctx": "FocusStatus.EMERGENCY -> \"緊急退出\""
+},
+{
+"i": 5,
+"line": 288,
+"zh": "\"進行中\"",
+"ctx": "FocusStatus.RUNNING -> \"進行中\""
+},
+{
+"i": 6,
+"line": 289,
+"zh": "\"暫停中\"",
+"ctx": "FocusStatus.PAUSED -> \"暫停中\""
+},
+{
+"i": 7,
+"line": 366,
+"zh": "\"減少\"",
+"ctx": ") { GlyphIcon(Glyph.MINUS, contentDescription = \"減少\") }"
+},
+{
+"i": 8,
+"line": 382,
+"zh": "\"數量\"",
+"ctx": ".semantics { contentDescription = \"數量\" }"
+},
+{
+"i": 9,
+"line": 390,
+"zh": "\"增加\"",
+"ctx": ") { GlyphIcon(Glyph.PLUS, contentDescription = \"增加\") }"
+}
+]

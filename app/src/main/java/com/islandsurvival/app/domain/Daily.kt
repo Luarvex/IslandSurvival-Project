@@ -134,15 +134,19 @@ object DriftLoot {
     }
 }
 
-enum class QuestType(val title: String, val target: Int, val reward: Int) {
-    SESSION_25("完成一場 25 分鐘以上的專注", 1, 20),
-    SESSION_45("完成一場 45 分鐘以上的專注", 1, 30),
-    TWO_SESSIONS("完成 2 場專注", 2, 20),
-    TOTAL_45("今天累積專注 45 分鐘", 45, 20),
-    NO_PAUSE("完成一場不暫停、15 分鐘以上的專注", 1, 20),
-    MORNING("中午 12 點前完成一場專注", 1, 20),
-    NOT_BLOCKED("完成一場沒被封印畫面擋下的專注", 1, 20),
-    BUILD("在島上放一個新東西", 1, 15),
+enum class QuestType(private val titleText: Txt, val target: Int, val reward: Int) {
+    SESSION_25(Txt("完成一場 25 分鐘以上的專注", "Finish a focus session of 25 minutes or more"), 1, 20),
+    SESSION_45(Txt("完成一場 45 分鐘以上的專注", "Finish a focus session of 45 minutes or more"), 1, 30),
+    TWO_SESSIONS(Txt("完成 2 場專注", "Finish 2 focus sessions"), 2, 20),
+    TOTAL_45(Txt("今天累積專注 45 分鐘", "Focus 45 minutes in total today"), 45, 20),
+    NO_PAUSE(Txt("完成一場不暫停、15 分鐘以上的專注", "Finish a session of 15+ minutes without pausing"), 1, 20),
+    MORNING(Txt("中午 12 點前完成一場專注", "Finish a focus session before noon"), 1, 20),
+    NOT_BLOCKED(Txt("完成一場沒被封印畫面擋下的專注", "Finish a session without hitting the seal screen"), 1, 20),
+    BUILD(Txt("在島上放一個新東西", "Place something new on the island"), 1, 15),
+    ;
+
+    val title: String get() = titleText.toString()
+
 }
 
 /** What happened today, enough to evaluate quests. */

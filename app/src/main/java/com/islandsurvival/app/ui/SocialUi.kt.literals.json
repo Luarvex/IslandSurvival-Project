@@ -1,0 +1,164 @@
+[
+{
+"i": 0,
+"line": 59,
+"zh": "\"排行榜\"",
+"ctx": "ScreenHeader(\"排行榜\", \"前 ${Leaderboard.TOP} 名島主\", onBack = { vm.back() })"
+},
+{
+"i": 1,
+"line": 59,
+"zh": "\"前 ${Leaderboard.TOP} 名島主\"",
+"ctx": "ScreenHeader(\"排行榜\", \"前 ${Leaderboard.TOP} 名島主\", onBack = { vm.back() })"
+},
+{
+"i": 2,
+"line": 74,
+"zh": "\"還沒有人上榜\"",
+"ctx": "rows.isEmpty() -> HelpText(\"還沒有人上榜\", modifier = Modifier.align(Alignment.Center))"
+},
+{
+"i": 3,
+"line": 92,
+"zh": "\"管理員不列入排名\"",
+"ctx": "if (vm.role.unlimited) \"管理員不列入排名\" else \"還沒有你的名次：把島備份到雲端後就會更新\","
+},
+{
+"i": 4,
+"line": 92,
+"zh": "\"還沒有你的名次：把島備份到雲端後就會更新\"",
+"ctx": "if (vm.role.unlimited) \"管理員不列入排名\" else \"還沒有你的名次：把島備份到雲端後就會更新\","
+},
+{
+"i": 5,
+"line": 114,
+"zh": "\"檢舉或封鎖\"",
+"ctx": ".then(if (tappable) Modifier.clickable(onClickLabel = \"檢舉或封鎖\") { onClick?.invoke() } else Modifier)"
+},
+{
+"i": 6,
+"line": 141,
+"zh": "\"（你）\"",
+"ctx": "r.name + if (r.me) \"（你）\" else \"\","
+},
+{
+"i": 7,
+"line": 147,
+"zh": "\"「$it」\"",
+"ctx": "listOfNotNull(r.islandName?.let { \"「$it」\" }, r.username?.let { \"@$it\" }).joinToString(\" \").ifBlank { \"　\" },"
+},
+{
+"i": 8,
+"line": 147,
+"zh": "\"　\"",
+"ctx": "listOfNotNull(r.islandName?.let { \"「$it」\" }, r.username?.let { \"@$it\" }).joinToString(\" \").ifBlank { \"　\" },"
+},
+{
+"i": 9,
+"line": 177,
+"zh": "\"排行榜\"",
+"ctx": "Text(\"排行榜\", style = MaterialTheme.typography.titleMedium)"
+},
+{
+"i": 10,
+"line": 178,
+"zh": "\"前 ${Leaderboard.TOP} 名島主：等級、專注時間\"",
+"ctx": "HelpText(\"前 ${Leaderboard.TOP} 名島主：等級、專注時間\")"
+},
+{
+"i": 11,
+"line": 180,
+"zh": "\"查看\"",
+"ctx": "FilledTonalButton(onClick = vm::openLeaderboard, modifier = Modifier.heightIn(min = TouchTarget).testTag(\"open-leaderboard\")) { Text(\"查看\") }"
+},
+{
+"i": 12,
+"line": 192,
+"zh": "\"${f.name} 的專注紀錄\"",
+"ctx": "ScreenHeader(\"${f.name} 的專注紀錄\", f.username?.let { \"@$it\" }, onBack = vm::closeFriendFocus)"
+},
+{
+"i": 13,
+"line": 197,
+"zh": "\"${f.name} 還沒有分享專注紀錄（更新 App 並備份到雲端後就會出現）\"",
+"ctx": "s == null -> HelpText(\"${f.name} 還沒有分享專注紀錄（更新 App 並備份到雲端後就會出現）\", modifier = Modifier.align(Alignment.Center).padding(Spacing.lg))"
+},
+{
+"i": 14,
+"line": 206,
+"zh": "\"完成的專注合計\"",
+"ctx": "HelpText(\"完成的專注合計\")"
+},
+{
+"i": 15,
+"line": 213,
+"zh": "\"最近 7 天\"",
+"ctx": "StatTile(\"最近 7 天\", FocusStats.formatMinutes(s.weekMinutes), Modifier.weight(1f))"
+},
+{
+"i": 16,
+"line": 214,
+"zh": "\"最近 30 天\"",
+"ctx": "StatTile(\"最近 30 天\", FocusStats.formatMinutes(s.recentMinutes), Modifier.weight(1f))"
+},
+{
+"i": 17,
+"line": 215,
+"zh": "\"連續專注\"",
+"ctx": "StatTile(\"連續專注\", \"${s.streak} 天\", Modifier.weight(1f))"
+},
+{
+"i": 18,
+"line": 215,
+"zh": "\"${s.streak} 天\"",
+"ctx": "StatTile(\"連續專注\", \"${s.streak} 天\", Modifier.weight(1f))"
+},
+{
+"i": 19,
+"line": 216,
+"zh": "\"完成場數\"",
+"ctx": "StatTile(\"完成場數\", \"${s.sessions} 場\", Modifier.weight(1f))"
+},
+{
+"i": 20,
+"line": 216,
+"zh": "\"${s.sessions} 場\"",
+"ctx": "StatTile(\"完成場數\", \"${s.sessions} 場\", Modifier.weight(1f))"
+},
+{
+"i": 21,
+"line": 222,
+"zh": "\"最近 30 天\"",
+"ctx": "SectionTitle(\"最近 30 天\")"
+},
+{
+"i": 22,
+"line": 224,
+"zh": "\"橫線是 ${f.name} 的每日目標 ${s.goal} 分・有專注的天數 ${s.activeDays} 天\"",
+"ctx": "HelpText(\"橫線是 ${f.name} 的每日目標 ${s.goal} 分・有專注的天數 ${s.activeDays} 天\")"
+},
+{
+"i": 23,
+"line": 229,
+"zh": "\"每天\"",
+"ctx": "SectionTitle(\"每天\")"
+},
+{
+"i": 24,
+"line": 231,
+"zh": "\"最近 30 天沒有專注\"",
+"ctx": "if (shown.isEmpty()) HelpText(\"最近 30 天沒有專注\")"
+},
+{
+"i": 25,
+"line": 235,
+"zh": "\"M/d（E）\"",
+"ctx": "Text(d.day.format(java.time.format.DateTimeFormatter.ofPattern(\"M/d（E）\", java.util.Locale.TAIWAN)), style = MaterialTheme.typography.bodyMedium, modifier = Modi"
+},
+{
+"i": 26,
+"line": 236,
+"zh": "\"${d.sessions} 場\"",
+"ctx": "Text(\"${d.sessions} 場\", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)"
+}
+]

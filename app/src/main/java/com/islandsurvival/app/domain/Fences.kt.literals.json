@@ -1,0 +1,26 @@
+[
+{
+"i": 0,
+"line": 15,
+"zh": "\"轉角（上）\"",
+"ctx": "CORNER_TOP(\"轉角（上）\", setOf(FenceArm.PLUS_X, FenceArm.PLUS_Y)),"
+},
+{
+"i": 1,
+"line": 16,
+"zh": "\"轉角（下）\"",
+"ctx": "CORNER_BOTTOM(\"轉角（下）\", setOf(FenceArm.MINUS_X, FenceArm.MINUS_Y)),"
+},
+{
+"i": 2,
+"line": 17,
+"zh": "\"轉角（左）\"",
+"ctx": "CORNER_LEFT(\"轉角（左）\", setOf(FenceArm.PLUS_X, FenceArm.MINUS_Y)),"
+},
+{
+"i": 3,
+"line": 18,
+"zh": "\"轉角（右）\"",
+"ctx": "CORNER_RIGHT(\"轉角（右）\", setOf(FenceArm.MINUS_X, FenceArm.PLUS_Y)),"
+}
+]

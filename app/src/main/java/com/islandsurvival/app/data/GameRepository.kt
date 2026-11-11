@@ -1,5 +1,6 @@
 package com.islandsurvival.app.data
 
+import com.islandsurvival.app.domain.tr
 import com.islandsurvival.app.domain.isFloor
 
 import com.islandsurvival.app.domain.isAnimal
@@ -215,7 +216,7 @@ class GameRepository(private val db: GameDatabase) {
         dao.updatePlayer(np.toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
-            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { "通行證點數 +$it" })
+            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -261,7 +262,7 @@ class GameRepository(private val db: GameDatabase) {
                         hungerCapBonus = p.hungerCapBonus + g.hungerCap,
                     ).toEntity(),
                 )
-                notes += "升到 Lv $level：" + LevelRewards.lines(g).joinToString("、")
+                notes += tr("升到 Lv $level：", "Reached Lv $level: ") + LevelRewards.lines(g).joinToString(tr("、", ", "))
                 gifts += g
             }
         }

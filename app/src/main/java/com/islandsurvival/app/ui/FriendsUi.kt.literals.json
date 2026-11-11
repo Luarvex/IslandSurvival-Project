@@ -1,0 +1,182 @@
+[
+{
+"i": 0,
+"line": 55,
+"zh": "\"好友\"",
+"ctx": "SectionTitle(\"好友\")"
+},
+{
+"i": 1,
+"line": 56,
+"zh": "\"登入後可加好友：參觀島嶼、送禮。\"",
+"ctx": "HelpText(\"登入後可加好友：參觀島嶼、送禮。\")"
+},
+{
+"i": 2,
+"line": 57,
+"zh": "\"去登入\"",
+"ctx": "Button(onClick = onSignIn, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) { Text(\"去登入\") }"
+},
+{
+"i": 3,
+"line": 62,
+"zh": "\"加好友\"",
+"ctx": "SectionTitle(\"加好友\") { if (vm.friendsLoading) LoadingIndicator(Modifier.size(24.dp)) }"
+},
+{
+"i": 4,
+"line": 68,
+"zh": "\"對方的玩家 ID\"",
+"ctx": "label = { Text(\"對方的玩家 ID\") },"
+},
+{
+"i": 5,
+"line": 78,
+"zh": "\"邀請\"",
+"ctx": ") { Text(\"邀請\") }"
+},
+{
+"i": 6,
+"line": 80,
+"zh": "\"先到 設定 → 帳號 設定你的玩家 ID\"",
+"ctx": "HelpText(if (vm.myUsername == null) \"先到 設定 → 帳號 設定你的玩家 ID\" else \"你的玩家 ID：@${vm.myUsername}\")"
+},
+{
+"i": 7,
+"line": 80,
+"zh": "\"你的玩家 ID：@${vm.myUsername}\"",
+"ctx": "HelpText(if (vm.myUsername == null) \"先到 設定 → 帳號 設定你的玩家 ID\" else \"你的玩家 ID：@${vm.myUsername}\")"
+},
+{
+"i": 8,
+"line": 89,
+"zh": "\"好友邀請（${incoming.size}）\"",
+"ctx": "SectionTitle(\"好友邀請（${incoming.size}）\")"
+},
+{
+"i": 9,
+"line": 98,
+"zh": "\"拒絕\"",
+"ctx": "TextButton(onClick = { vm.answerFriend(f, false) }) { Text(\"拒絕\") }"
+},
+{
+"i": 10,
+"line": 99,
+"zh": "\"檢舉\"",
+"ctx": "if (f.username != null) TextButton(onClick = { acting = f }, modifier = Modifier.testTag(\"request-report\")) { Text(\"檢舉\") }"
+},
+{
+"i": 11,
+"line": 100,
+"zh": "\"接受\"",
+"ctx": "Button(onClick = { vm.answerFriend(f, true) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag(\"friend-accept\")) { Text(\"接受\") }"
+},
+{
+"i": 12,
+"line": 111,
+"zh": "\"我的好友（${accepted.size}）\"",
+"ctx": "SectionTitle(\"我的好友（${accepted.size}）\") {"
+},
+{
+"i": 13,
+"line": 112,
+"zh": "\"重新整理\"",
+"ctx": "TextButton(onClick = vm::loadFriends, enabled = !vm.friendsLoading) { Text(\"重新整理\") }"
+},
+{
+"i": 14,
+"line": 114,
+"zh": "\"還沒有好友\"",
+"ctx": "if (accepted.isEmpty()) HelpText(\"還沒有好友\")"
+},
+{
+"i": 15,
+"line": 122,
+"zh": "\"等待對方回覆\"",
+"ctx": "HelpText(\"等待對方回覆\")"
+},
+{
+"i": 16,
+"line": 128,
+"zh": "\"取消邀請\"",
+"ctx": "trailing = { TextButton(onClick = { vm.removeFriend(f) }) { Text(\"取消邀請\") } },"
+},
+{
+"i": 17,
+"line": 143,
+"zh": "\"解除和 ${f.name} 的好友關係？\"",
+"ctx": "title = { Text(\"解除和 ${f.name} 的好友關係？\") },"
+},
+{
+"i": 18,
+"line": 144,
+"zh": "\"解除\"",
+"ctx": "confirmButton = { TextButton(onClick = { vm.removeFriend(f); removing = null }) { Text(\"解除\", color = MaterialTheme.colorScheme.error) } },"
+},
+{
+"i": 19,
+"line": 145,
+"zh": "\"取消\"",
+"ctx": "dismissButton = { TextButton(onClick = { removing = null }) { Text(\"取消\") } },"
+},
+{
+"i": 20,
+"line": 157,
+"zh": "\"「$it」\"",
+"ctx": "listOfNotNull(f.islandName?.let { \"「$it」\" }, \"Lv ${f.level}\").joinToString(\"・\"),"
+},
+{
+"i": 21,
+"line": 161,
+"zh": "\"檢舉\"",
+"ctx": "TextButton(onClick = onReport, modifier = Modifier.testTag(\"friend-report\")) { Text(\"檢舉\") }"
+},
+{
+"i": 22,
+"line": 163,
+"zh": "\"解除\"",
+"ctx": "TextButton(onClick = onRemove) { Text(\"解除\") }"
+},
+{
+"i": 23,
+"line": 170,
+"zh": "\"參觀\"",
+"ctx": ") { Text(\"參觀\") }"
+},
+{
+"i": 24,
+"line": 175,
+"zh": "\"專注紀錄\"",
+"ctx": ") { Text(\"專注紀錄\", maxLines = 1) }"
+},
+{
+"i": 25,
+"line": 180,
+"zh": "\"送禮\"",
+"ctx": ") { Text(\"送禮\") }"
+},
+{
+"i": 26,
+"line": 201,
+"zh": "\"「$it」\"",
+"ctx": "title = island?.islandName?.let { \"「$it」\" } ?: \"${f.name} 的島\","
+},
+{
+"i": 27,
+"line": 201,
+"zh": "\"${f.name} 的島\"",
+"ctx": "title = island?.islandName?.let { \"「$it」\" } ?: \"${f.name} 的島\","
+},
+{
+"i": 28,
+"line": 202,
+"zh": "\"${it.name} 的島・Lv ${it.level}\"",
+"ctx": "subtitle = island?.let { \"${it.name} 的島・Lv ${it.level}\" },"
+},
+{
+"i": 29,
+"line": 225,
+"zh": "\"回到我的島\"",
+"ctx": "OutlinedButton(onClick = { vm.closeVisit(home = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag(\"visit-home\")) { Text(\"回到我的島\") }"
+}
+]

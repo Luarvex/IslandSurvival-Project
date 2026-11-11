@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,28 +73,28 @@ fun FeedbackScreen(vm: GameViewModel, kind: FeedbackKind) {
                 onValueChange = { body = it.take(FeedbackRules.MAX) },
                 label = { Text(kind.hint) },
                 minLines = 6,
-                supportingText = { Text("${body.length}／${FeedbackRules.MAX}") },
+                supportingText = { Text(tr("${body.length}／${FeedbackRules.MAX}", "${body.length}/${FeedbackRules.MAX}")) },
                 modifier = Modifier.fillMaxWidth().testTag("feedback-body"),
             )
             if (hasCrash) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = attachCrash, onCheckedChange = { attachCrash = it }, modifier = Modifier.testTag("feedback-attach-crash"))
-                    Text("附上最近一次閃退紀錄", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("附上最近一次閃退紀錄", "Attach the latest crash log"), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            HelpText("會附上 App 版本和手機型號" + if (vm.cloudSignedIn) "，以及你的玩家 ID，方便我們回覆。" else "。")
+            HelpText(tr("會附上 App 版本和手機型號", "Your app version and phone model are attached") + if (vm.cloudSignedIn) tr("，以及你的玩家 ID，方便我們回覆。", ", and your player ID so we can reply.") else tr("。", "."))
             Button(
                 onClick = { vm.sendFeedback(kind, body, attachCrash) { ok -> if (ok) vm.back() else failed = true } },
                 enabled = body.isNotBlank() && !vm.feedbackSending,
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("feedback-send"),
-            ) { Text(if (vm.feedbackSending) "傳送中…" else "送出") }
+            ) { Text(if (vm.feedbackSending) tr("傳送中…", "Sending…") else tr("送出", "Send")) }
             if (failed) {
                 OutlinedButton(
                     onClick = {
                         runCatching { com.islandsurvival.app.platform.CrashLog.share(context, body, kind.label, withCrash = hasCrash && attachCrash) }
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("feedback-share"),
-                ) { Text("改用其他 App 傳送") }
+                ) { Text(tr("改用其他 App 傳送", "Send with another app")) }
             }
         }
     }
@@ -103,12 +104,12 @@ fun FeedbackScreen(vm: GameViewModel, kind: FeedbackKind) {
 @Composable
 fun AdminFeedbackCard(vm: GameViewModel) {
     AppCard(Modifier.testTag("admin-feedback-card")) {
-        SectionTitle("回報與閃退紀錄")
-        HelpText("玩家送出的問題回報、建議回饋，和自動傳來的閃退紀錄，不用再去 Supabase 翻。")
+        SectionTitle(tr("回報與閃退紀錄", "Reports and crash logs"))
+        HelpText(tr("玩家送出的問題回報、建議回饋，和自動傳來的閃退紀錄，不用再去 Supabase 翻。", "Problem reports, suggestions and crash logs sent from players, right here instead of in Supabase."))
         FilledTonalButton(
             onClick = vm::openAdminFeedback,
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("open-admin-feedback"),
-        ) { Text("查看") }
+        ) { Text(tr("查看", "View")) }
     }
 }
 
@@ -116,7 +117,7 @@ fun AdminFeedbackCard(vm: GameViewModel) {
 @Composable
 fun AdminFeedbackScreen(vm: GameViewModel) {
     Column(Modifier.fillMaxSize().testTag("admin-feedback")) {
-        ScreenHeader("回報與閃退紀錄", onBack = { vm.back() })
+        ScreenHeader(tr("回報與閃退紀錄", "Reports and crash logs"), onBack = { vm.back() })
         PrimaryTabRow(selectedTabIndex = vm.adminFeedbackTab.ordinal) {
             AdminFeedbackTab.entries.forEach { t ->
                 Tab(
@@ -136,14 +137,14 @@ fun AdminFeedbackScreen(vm: GameViewModel) {
                 FilterChip(
                     selected = vm.adminShowDone,
                     onClick = vm::toggleAdminShowDone,
-                    label = { Text("顯示已處理") },
+                    label = { Text(tr("顯示已處理", "Show handled")) },
                     modifier = Modifier.testTag("admin-show-done"),
                 )
                 Box(Modifier.weight(1f))
             } else {
-                HelpText("最近 90 天，同一種閃退合併", modifier = Modifier.weight(1f))
+                HelpText(tr("最近 90 天，同一種閃退合併", "Last 90 days, same crashes grouped"), modifier = Modifier.weight(1f))
             }
-            TextButton(onClick = vm::loadAdminFeedback, modifier = Modifier.testTag("admin-feedback-refresh")) { Text("重新整理") }
+            TextButton(onClick = vm::loadAdminFeedback, modifier = Modifier.testTag("admin-feedback-refresh")) { Text(tr("重新整理", "Refresh")) }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val error = vm.adminFeedbackError
@@ -155,7 +156,7 @@ fun AdminFeedbackScreen(vm: GameViewModel) {
                 crashTab -> {
                     val list = vm.adminCrashes.orEmpty()
                     if (list.isEmpty()) {
-                        HelpText("最近 90 天沒有閃退紀錄", modifier = Modifier.align(Alignment.Center))
+                        HelpText(tr("最近 90 天沒有閃退紀錄", "No crashes in the last 90 days"), modifier = Modifier.align(Alignment.Center))
                     } else {
                         LazyColumn(
                             Modifier.fillMaxSize().testTag("admin-crash-list"),
@@ -169,7 +170,7 @@ fun AdminFeedbackScreen(vm: GameViewModel) {
                 else -> {
                     val list = vm.adminFeedback.orEmpty()
                     if (list.isEmpty()) {
-                        HelpText(if (vm.adminShowDone) "還沒有任何${vm.adminFeedbackTab.label}" else "沒有待處理的${vm.adminFeedbackTab.label}", modifier = Modifier.align(Alignment.Center))
+                        HelpText(if (vm.adminShowDone) tr("還沒有任何${vm.adminFeedbackTab.label}", "No ${vm.adminFeedbackTab.label} yet") else tr("沒有待處理的${vm.adminFeedbackTab.label}", "No open ${vm.adminFeedbackTab.label}"), modifier = Modifier.align(Alignment.Center))
                     } else {
                         LazyColumn(
                             Modifier.fillMaxSize().testTag("admin-feedback-list"),
@@ -195,28 +196,28 @@ private fun FeedbackCard(vm: GameViewModel, f: FeedbackItem) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    f.name?.let { n -> n + (f.username?.let { " @$it" } ?: "") } ?: "未登入的玩家",
+                    f.name?.let { n -> n + (f.username?.let { " @$it" } ?: "") } ?: tr("未登入的玩家", "Player not signed in"),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 HelpText(FeedbackRules.time(f.createdAt))
             }
-            if (f.done) Text("已處理", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            if (f.done) Text(tr("已處理", "Handled"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         SelectionContainer { Text(f.body, style = MaterialTheme.typography.bodyLarge) }
         HelpText("App ${f.appVersion}・Android API ${f.android}・${f.device}")
         if (f.crash != null) {
             TextButton(onClick = { showCrash = !showCrash }, modifier = Modifier.testTag("feedback-crash-toggle")) {
-                Text(if (showCrash) "收起閃退紀錄" else "查看附上的閃退紀錄")
+                Text(if (showCrash) tr("收起閃退紀錄", "Hide crash log") else tr("查看附上的閃退紀錄", "View the attached crash log"))
             }
             if (showCrash) CrashText(f.crash)
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             if (f.done) {
-                TextButton(onClick = { vm.setFeedbackDone(f, false) }, modifier = Modifier.testTag("feedback-reopen")) { Text("改回未處理") }
+                TextButton(onClick = { vm.setFeedbackDone(f, false) }, modifier = Modifier.testTag("feedback-reopen")) { Text(tr("改回未處理", "Mark as open")) }
             } else {
-                FilledTonalButton(onClick = { vm.setFeedbackDone(f, true) }, modifier = Modifier.testTag("feedback-done")) { Text("標記已處理") }
+                FilledTonalButton(onClick = { vm.setFeedbackDone(f, true) }, modifier = Modifier.testTag("feedback-done")) { Text(tr("標記已處理", "Mark handled")) }
             }
         }
     }
@@ -227,10 +228,10 @@ private fun CrashCard(c: CrashGroup) {
     var open by remember { mutableStateOf(false) }
     AppCard(Modifier.testTag("crash-${c.signature.hashCode()}")) {
         Text(c.signature, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = if (open) 6 else 3, overflow = TextOverflow.Ellipsis)
-        HelpText("${c.reports} 次・${c.installs} 支手機・最近 ${FeedbackRules.time(c.lastAt)}")
-        if (c.versions.isNotEmpty()) HelpText("版本：" + c.versions.joinToString("、"))
-        if (c.devices.isNotEmpty()) HelpText("機型：" + c.devices.joinToString("、"))
-        TextButton(onClick = { open = !open }, modifier = Modifier.testTag("crash-toggle")) { Text(if (open) "收起" else "查看最新一筆完整紀錄") }
+        HelpText(tr("${c.reports} 次・${c.installs} 支手機・最近 ${FeedbackRules.time(c.lastAt)}", "${c.reports} times・${c.installs} phones・last ${FeedbackRules.time(c.lastAt)}"))
+        if (c.versions.isNotEmpty()) HelpText(tr("版本：", "Versions: ") + c.versions.joinToString(tr("、", ", ")))
+        if (c.devices.isNotEmpty()) HelpText(tr("機型：", "Phones: ") + c.devices.joinToString(tr("、", ", ")))
+        TextButton(onClick = { open = !open }, modifier = Modifier.testTag("crash-toggle")) { Text(if (open) tr("收起", "Hide") else tr("查看最新一筆完整紀錄", "View the latest full report")) }
         if (open) CrashText(c.sample)
     }
 }

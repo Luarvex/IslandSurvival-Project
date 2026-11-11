@@ -1,26 +1,36 @@
 package com.islandsurvival.app.domain
 
 /** The island owner's hairstyle (pixel rows 0–5 of the figure). */
-enum class HairStyle(val label: String) {
-    SHORT("短髮"),
-    LONG("長髮"),
-    PONYTAIL("馬尾"),
-    SPIKY("刺蝟頭"),
-    STRAW_HAT("草帽"),
-    BALD("光頭"),
-    AFRO("爆炸頭"),
+enum class HairStyle(private val labelText: Txt) {
+    SHORT(Txt("短髮", "Short")),
+    LONG(Txt("長髮", "Long")),
+    PONYTAIL(Txt("馬尾", "Ponytail")),
+    SPIKY(Txt("刺蝟頭", "Spiky")),
+    STRAW_HAT(Txt("草帽", "Straw hat")),
+    BALD(Txt("光頭", "Bald")),
+    AFRO(Txt("爆炸頭", "Afro")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 /** Something extra on the face. */
-enum class FaceExtra(val label: String) {
-    NONE("無"),
-    GLASSES("眼鏡"),
-    MUSTACHE("八字鬍"),
-    BLUSH("腮紅"),
+enum class FaceExtra(private val labelText: Txt) {
+    NONE(Txt("無", "None")),
+    GLASSES(Txt("眼鏡", "Glasses")),
+    MUSTACHE(Txt("八字鬍", "Moustache")),
+    BLUSH(Txt("腮紅", "Blush")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 /** A colour choice: a sprite-palette letter and its name. */
-data class AvatarColour(val key: Char, val label: String)
+data class AvatarColour(val key: Char, private val labelText: Txt) {
+    val label: String get() = labelText.toString()
+}
 
 /**
  * The island owner (主角) walking on the island, as the player dressed them (設定 → 我的島).
@@ -38,15 +48,15 @@ data class Avatar(
 
     companion object {
         val HAIR_COLOURS = listOf(
-            AvatarColour('k', "黑"), AvatarColour('d', "深棕"), AvatarColour('T', "棕"), AvatarColour('H', "金"),
-            AvatarColour('R', "紅"), AvatarColour('M', "紫"), AvatarColour('C', "藍"), AvatarColour('l', "銀白"),
+            AvatarColour('k', Txt("黑", "Black")), AvatarColour('d', Txt("深棕", "Dark brown")), AvatarColour('T', Txt("棕", "Brown")), AvatarColour('H', Txt("金", "Blond")),
+            AvatarColour('R', Txt("紅", "Red")), AvatarColour('M', Txt("紫", "Purple")), AvatarColour('C', Txt("藍", "Blue")), AvatarColour('l', Txt("銀白", "Silver")),
         )
-        val SKINS = listOf(AvatarColour('o', "白皙"), AvatarColour('u', "自然"), AvatarColour('O', "健康"), AvatarColour('W', "小麥"), AvatarColour('w', "深"))
+        val SKINS = listOf(AvatarColour('o', Txt("白皙", "Fair")), AvatarColour('u', Txt("自然", "Natural")), AvatarColour('O', Txt("健康", "Tan")), AvatarColour('W', Txt("小麥", "Olive")), AvatarColour('w', Txt("深", "Deep")))
         val SHIRTS = listOf(
-            AvatarColour('B', "藍"), AvatarColour('R', "紅"), AvatarColour('G', "綠"), AvatarColour('Y', "黃"),
-            AvatarColour('M', "紫"), AvatarColour('V', "白"), AvatarColour('h', "粉紅"), AvatarColour('Q', "薄荷"),
+            AvatarColour('B', Txt("藍", "Blue")), AvatarColour('R', Txt("紅", "Red")), AvatarColour('G', Txt("綠", "Green")), AvatarColour('Y', Txt("黃", "Yellow")),
+            AvatarColour('M', Txt("紫", "Purple")), AvatarColour('V', Txt("白", "White")), AvatarColour('h', Txt("粉紅", "Pink")), AvatarColour('Q', Txt("薄荷", "Mint")),
         )
-        val PANTS = listOf(AvatarColour('N', "深藍"), AvatarColour('K', "灰黑"), AvatarColour('D', "咖啡"), AvatarColour('b', "淺藍"), AvatarColour('S', "灰"))
+        val PANTS = listOf(AvatarColour('N', Txt("深藍", "Navy")), AvatarColour('K', Txt("灰黑", "Charcoal")), AvatarColour('D', Txt("咖啡", "Coffee")), AvatarColour('b', Txt("淺藍", "Light blue")), AvatarColour('S', Txt("灰", "Grey")))
 
         fun decode(s: String?): Avatar {
             val p = s?.split(',') ?: return Avatar()

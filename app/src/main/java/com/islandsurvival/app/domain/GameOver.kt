@@ -22,6 +22,6 @@ object GameOverRules {
     }
 
     fun note(g: GameOver): String =
-        if (g.fromLevel > g.toLevel) "HP 歸零，Game Over：等級 Lv ${g.fromLevel} → Lv ${g.toLevel}，經驗值歸零"
-        else "HP 歸零，Game Over：經驗值歸零"
+        if (g.fromLevel > g.toLevel) tr("HP 歸零，Game Over：等級 Lv ${g.fromLevel} → Lv ${g.toLevel}，經驗值歸零", "HP hit 0, Game Over: Lv ${g.fromLevel} → Lv ${g.toLevel}, XP reset")
+        else tr("HP 歸零，Game Over：經驗值歸零", "HP hit 0, Game Over: XP reset")
 }

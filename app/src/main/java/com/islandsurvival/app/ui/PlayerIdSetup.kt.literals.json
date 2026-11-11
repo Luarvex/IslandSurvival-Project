@@ -1,0 +1,38 @@
+[
+{
+"i": 0,
+"line": 55,
+"zh": "\"取一個玩家 ID\"",
+"ctx": "Text(\"取一個玩家 ID\", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)"
+},
+{
+"i": 1,
+"line": 57,
+"zh": "\"朋友用它找到你、加你好友。設定後不能更改。\"",
+"ctx": "\"朋友用它找到你、加你好友。設定後不能更改。\","
+},
+{
+"i": 2,
+"line": 67,
+"zh": "\"玩家 ID\"",
+"ctx": "label = { Text(\"玩家 ID\") },"
+},
+{
+"i": 3,
+"line": 79,
+"zh": "\"就用 @$clean\"",
+"ctx": ") { Text(if (clean != null) \"就用 @$clean\" else \"確定\") }"
+},
+{
+"i": 4,
+"line": 79,
+"zh": "\"確定\"",
+"ctx": ") { Text(if (clean != null) \"就用 @$clean\" else \"確定\") }"
+},
+{
+"i": 5,
+"line": 83,
+"zh": "\"稍後再設定（設定 → 帳號）\"",
+"ctx": ") { Text(\"稍後再設定（設定 → 帳號）\") }"
+}
+]

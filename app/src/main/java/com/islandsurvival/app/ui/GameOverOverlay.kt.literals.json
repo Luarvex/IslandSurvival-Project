@@ -1,0 +1,44 @@
+[
+{
+"i": 0,
+"line": 182,
+"zh": "\"Game Over。$summary\"",
+"ctx": "contentDescription = \"Game Over。$summary\""
+},
+{
+"i": 1,
+"line": 206,
+"zh": "\"HP 歸零了，島上燃起大火\"",
+"ctx": "\"HP 歸零了，島上燃起大火\","
+},
+{
+"i": 2,
+"line": 229,
+"zh": "\"等級 −1（Lv ${g.fromLevel} → Lv ${g.toLevel}）\"",
+"ctx": "if (dropped) \"等級 −1（Lv ${g.fromLevel} → Lv ${g.toLevel}）\" else \"已經是 Lv 1，等級不再下降\","
+},
+{
+"i": 3,
+"line": 229,
+"zh": "\"已經是 Lv 1，等級不再下降\"",
+"ctx": "if (dropped) \"等級 −1（Lv ${g.fromLevel} → Lv ${g.toLevel}）\" else \"已經是 Lv 1，等級不再下降\","
+},
+{
+"i": 4,
+"line": 255,
+"zh": "\"經驗值歸零（−${g.xpLost} XP）\"",
+"ctx": "if (drain.value >= 1f) \"經驗值歸零（−${g.xpLost} XP）\" else \"XP $xpShown\","
+},
+{
+"i": 5,
+"line": 262,
+"zh": "\"完成專注回復 HP，再修復燒焦的土地。\\n已經拿過的升級禮不會再發，建築都還在。\"",
+"ctx": "\"完成專注回復 HP，再修復燒焦的土地。\\n已經拿過的升級禮不會再發，建築都還在。\","
+},
+{
+"i": 6,
+"line": 275,
+"zh": "\"重新出發\"",
+"ctx": ") { Text(\"重新出發\", fontWeight = FontWeight.Bold) }"
+}
+]

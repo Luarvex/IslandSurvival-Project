@@ -7,16 +7,19 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /** What a focus session was for (picked before starting; optional). */
-enum class FocusTag(val label: String) {
-    STUDY("讀書"),
-    WORK("工作"),
-    READING("閱讀"),
-    WRITING("寫作"),
-    CREATIVE("創作"),
-    EXERCISE("運動"),
-    CHORES("家事"),
-    OTHER("其他"),
+enum class FocusTag(private val labelText: Txt) {
+    STUDY(Txt("讀書", "Study")),
+    WORK(Txt("工作", "Work")),
+    READING(Txt("閱讀", "Reading")),
+    WRITING(Txt("寫作", "Writing")),
+    CREATIVE(Txt("創作", "Creative")),
+    EXERCISE(Txt("運動", "Exercise")),
+    CHORES(Txt("家事", "Chores")),
+    OTHER(Txt("其他", "Other")),
     ;
+
+    val label: String get() = labelText.toString()
+
 
     companion object {
         fun from(name: String?): FocusTag? = entries.firstOrNull { it.name == name }
@@ -52,10 +55,14 @@ data class StatsSummary(
 }
 
 /** Ranges the statistics page offers. */
-enum class StatsRange(val label: String, val days: Int) {
-    WEEK("近 7 天", 7),
-    MONTH("近 30 天", 30),
-    QUARTER("近 12 週", 84),
+enum class StatsRange(private val labelText: Txt, val days: Int) {
+    WEEK(Txt("近 7 天", "Last 7 days"), 7),
+    MONTH(Txt("近 30 天", "Last 30 days"), 30),
+    QUARTER(Txt("近 12 週", "Last 12 weeks"), 84),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 object FocusStats {
@@ -101,8 +108,8 @@ object FocusStats {
 
     /** Minutes as "1 小時 25 分" / "40 分". */
     fun formatMinutes(m: Int): String = when {
-        m >= 60 && m % 60 == 0 -> "${m / 60} 小時"
-        m >= 60 -> "${m / 60} 小時 ${m % 60} 分"
-        else -> "$m 分"
+        m >= 60 && m % 60 == 0 -> tr("${m / 60} 小時", "${m / 60} h")
+        m >= 60 -> tr("${m / 60} 小時 ${m % 60} 分", "${m / 60} h ${m % 60} min")
+        else -> tr("$m 分", "$m min")
     }
 }

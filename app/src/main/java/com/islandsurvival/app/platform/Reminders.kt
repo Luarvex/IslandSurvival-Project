@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -53,8 +54,8 @@ object Reminders {
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "島嶼提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "島嶼挨餓、晚間目標的提醒；可以在設定裡關掉"
+            NotificationChannel(CHANNEL_ID, tr("島嶼提醒", "Island reminders"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("島嶼挨餓、晚間目標的提醒；可以在設定裡關掉", "When the island is hungry, and the evening goal reminder. Can be turned off in Settings")
             },
         )
     }
@@ -118,7 +119,7 @@ object Reminders {
             val p = dao.player()?.toDomain()?.rolledTo(today) ?: return@withContext null
             EveningReminder.message(p.focusMinutesToday, p.dailyGoalMinutes, dao.ledgerKeyCount(StreakRules.vacationKey(today)) > 0)
         }
-        if (text != null) show(context, "今天的目標", text, NOTIFICATION_EVENING)
+        if (text != null) show(context, tr("今天的目標", "Today’s goal"), text, NOTIFICATION_EVENING)
         rescheduleEvening(context, nowMs + 60_000L)
     }
 
@@ -135,11 +136,11 @@ object Reminders {
         when (action) {
             ACTION_HUNGER_FULL ->
                 if (o.fullAtMs <= now + SLACK_MS && hp > 0) {
-                    show(context, "島嶼餓了", "完成一場專注就能餵飽它", NOTIFICATION_HUNGER)
+                    show(context, tr("島嶼餓了", "Your island is hungry"), tr("完成一場專注就能餵飽它", "Finish a focus session to feed it"), NOTIFICATION_HUNGER)
                 }
             ACTION_HUNGER_DANGER ->
                 if (hp > 0 && o.zeroHpAtMs - now <= DANGER_LEAD_MS + SLACK_MS) {
-                    show(context, "島嶼快撐不住了", "再不專注，大火就要燒起來了", NOTIFICATION_HUNGER)
+                    show(context, tr("島嶼快撐不住了", "Your island can’t hold on much longer"), tr("再不專注，大火就要燒起來了", "Focus soon, or a fire will break out"), NOTIFICATION_HUNGER)
                 }
         }
     }

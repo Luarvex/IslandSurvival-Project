@@ -1,0 +1,110 @@
+[
+{
+"i": 0,
+"line": 77,
+"zh": "\"歡迎來到孤島求生\"",
+"ctx": "\"歡迎來到孤島求生\","
+},
+{
+"i": 1,
+"line": 83,
+"zh": "\"開好三個權限，App 才能提醒你、擋住分心 App。之後也能在設定改。\"",
+"ctx": "\"開好三個權限，App 才能提醒你、擋住分心 App。之後也能在設定改。\","
+},
+{
+"i": 2,
+"line": 94,
+"zh": "\"通知\"",
+"ctx": "title = \"通知\","
+},
+{
+"i": 3,
+"line": 95,
+"zh": "\"專注時間到時提醒你。\"",
+"ctx": "body = \"專注時間到時提醒你。\","
+},
+{
+"i": 4,
+"line": 97,
+"zh": "\"允許通知\"",
+"ctx": "action = \"允許通知\","
+},
+{
+"i": 5,
+"line": 115,
+"zh": "\"使用情況存取\"",
+"ctx": "title = \"使用情況存取\","
+},
+{
+"i": 6,
+"line": 116,
+"zh": "\"知道哪個 App 在前景，用來封印和檢查違規。不看內容。\"",
+"ctx": "body = \"知道哪個 App 在前景，用來封印和檢查違規。不看內容。\","
+},
+{
+"i": 7,
+"line": 118,
+"zh": "\"前往設定\"",
+"ctx": "action = \"前往設定\","
+},
+{
+"i": 8,
+"line": 126,
+"zh": "\"封印守護\"",
+"ctx": "title = \"封印守護\","
+},
+{
+"i": 9,
+"line": 127,
+"zh": "\"專注和睡覺時，打開封印的 App 會被封印畫面蓋住。\"",
+"ctx": "body = \"專注和睡覺時，打開封印的 App 會被封印畫面蓋住。\","
+},
+{
+"i": 10,
+"line": 129,
+"zh": "\"開啟\"",
+"ctx": "action = \"開啟\","
+},
+{
+"i": 11,
+"line": 140,
+"zh": "\"資料存在手機上，登入後才備份到雲端\"",
+"ctx": "HelpText(\"資料存在手機上，登入後才備份到雲端\")"
+},
+{
+"i": 12,
+"line": 151,
+"zh": "\"已開啟 $granted / 3\"",
+"ctx": "\"已開啟 $granted / 3\","
+},
+{
+"i": 13,
+"line": 159,
+"zh": "\"開始專注\"",
+"ctx": ") { Text(if (granted == 3) \"開始專注\" else \"先這樣，進入小島\", style = MaterialTheme.typography.titleMedium) }"
+},
+{
+"i": 14,
+"line": 159,
+"zh": "\"先這樣，進入小島\"",
+"ctx": ") { Text(if (granted == 3) \"開始專注\" else \"先這樣，進入小島\", style = MaterialTheme.typography.titleMedium) }"
+},
+{
+"i": 15,
+"line": 207,
+"zh": "\"步驟 $step\"",
+"ctx": "Text(\"步驟 $step\", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)"
+},
+{
+"i": 16,
+"line": 215,
+"zh": "\"已開啟\"",
+"ctx": "if (granted) \"已開啟\" else \"未開啟\","
+},
+{
+"i": 17,
+"line": 215,
+"zh": "\"未開啟\"",
+"ctx": "if (granted) \"已開啟\" else \"未開啟\","
+}
+]

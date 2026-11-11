@@ -4,10 +4,14 @@ package com.islandsurvival.app.domain
  * 問題回報 and 建議回饋 sent from the app, and what admins read in the app instead of the
  * Supabase dashboard (docs/supabase/feedback.sql).
  */
-enum class FeedbackKind(val wire: String, val label: String, val hint: String) {
-    BUG("bug", "問題回報", "發生了什麼？在哪個畫面、做了什麼之後？"),
-    IDEA("idea", "建議回饋", "想要什麼功能，或哪裡可以更好？"),
+enum class FeedbackKind(val wire: String, private val labelText: Txt, private val hintText: Txt) {
+    BUG("bug", Txt("問題回報", "Problem report"), Txt("發生了什麼？在哪個畫面、做了什麼之後？", "What happened? On which screen, after doing what?")),
+    IDEA("idea", Txt("建議回饋", "Suggestion"), Txt("想要什麼功能，或哪裡可以更好？", "What would you like to see, or what could be better?")),
     ;
+
+    val label: String get() = labelText.toString()
+    val hint: String get() = hintText.toString()
+
 
     companion object {
         fun of(wire: String): FeedbackKind? = entries.firstOrNull { it.wire == wire }
@@ -43,8 +47,12 @@ data class CrashGroup(
 )
 
 /** The admin page's tabs. */
-enum class AdminFeedbackTab(val label: String) {
-    BUG("問題回報"), IDEA("建議回饋"), CRASH("閃退紀錄"),
+enum class AdminFeedbackTab(private val labelText: Txt) {
+    BUG(Txt("問題回報", "Problem reports")), IDEA(Txt("建議回饋", "Suggestions")), CRASH(Txt("閃退紀錄", "Crash logs")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 object FeedbackRules {
@@ -52,18 +60,18 @@ object FeedbackRules {
 
     /** Why [body] can't be sent, or null. */
     fun problem(body: String): String? = when {
-        body.isBlank() -> "請先寫下內容"
-        body.trim().length > MAX -> "最多 $MAX 字"
+        body.isBlank() -> tr("請先寫下內容", "Write something first")
+        body.trim().length > MAX -> tr("最多 $MAX 字", "At most $MAX characters")
         else -> null
     }
 
     fun message(code: String): String? = when {
-        code.contains("too_many_feedback") -> "今天送出太多次了，明天再試"
-        code.contains("empty_feedback") -> "請先寫下內容"
-        code.contains("feedback_not_found") -> "這筆回報已經不在了"
+        code.contains("too_many_feedback") -> tr("今天送出太多次了，明天再試", "Too many sent today. Try again tomorrow")
+        code.contains("empty_feedback") -> tr("請先寫下內容", "Write something first")
+        code.contains("feedback_not_found") -> tr("這筆回報已經不在了", "That report is gone")
         (code.contains("PGRST202") || code.contains("Could not find the function")) &&
             Regex("send_feedback|admin_feedback|admin_set_feedback_done|admin_crashes").containsMatchIn(code) ->
-            "回報功能尚未啟用（伺服器還沒更新）"
+            tr("回報功能尚未啟用（伺服器還沒更新）", "Reports aren’t available yet (the server needs updating)")
         else -> null
     }
 

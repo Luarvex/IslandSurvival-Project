@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,13 +83,13 @@ fun LoginScreen(vm: GameViewModel) {
             StoryScenePicture(StoryScene.NAMING, animate = !LocalReducedMotion.current, modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth())
             Spacer(Modifier.height(20.dp))
             Text(
-                "孤島求生",
+                tr("孤島求生", "Island Survival"),
                 color = Paper,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Black,
                 modifier = Modifier.semantics { heading() },
             )
-            Text("專注，讓你的島活下去", color = Paper.copy(alpha = 0.75f), fontSize = 16.sp)
+            Text(tr("專注，讓你的島活下去", "Focus, and keep your island alive"), color = Paper.copy(alpha = 0.75f), fontSize = 16.sp)
             Spacer(Modifier.height(28.dp))
 
             Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -98,8 +99,8 @@ fun LoginScreen(vm: GameViewModel) {
                         value = invite,
                         onValueChange = { invite = it.take(16) },
                         singleLine = true,
-                        label = { Text("邀請碼（選填）") },
-                        supportingText = { Text("第一次登入、建立帳號時才能填") },
+                        label = { Text(tr("邀請碼（選填）", "Invite code (optional)")) },
+                        supportingText = { Text(tr("第一次登入、建立帳號時才能填", "Only when signing in for the first time")) },
                         colors = fieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("login-invite"),
                     )
@@ -112,10 +113,10 @@ fun LoginScreen(vm: GameViewModel) {
                     ) {
                         GoogleMark()
                         Spacer(Modifier.size(12.dp))
-                        Text("使用 Google 帳號登入", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("使用 Google 帳號登入", "Sign in with Google"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else {
-                    Text("這個版本沒有設定登入，可以直接玩。", color = Paper.copy(alpha = 0.7f), fontSize = 14.sp)
+                    Text(tr("這個版本沒有設定登入，可以直接玩。", "Sign-in isn’t set up in this build. You can play right away."), color = Paper.copy(alpha = 0.7f), fontSize = 14.sp)
                 }
 
                 if (busy) {
@@ -127,10 +128,10 @@ fun LoginScreen(vm: GameViewModel) {
 
             Spacer(Modifier.height(20.dp))
             TextButton(onClick = vm::skipLogin, enabled = !busy, modifier = Modifier.testTag("login-skip")) {
-                Text("先不登入，直接玩", color = Paper.copy(alpha = 0.8f), fontSize = 15.sp)
+                Text(tr("先不登入，直接玩", "Play without signing in"), color = Paper.copy(alpha = 0.8f), fontSize = 15.sp)
             }
             Text(
-                "不登入也能完整遊玩，之後可在設定登入備份",
+                tr("不登入也能完整遊玩，之後可在設定登入備份", "Everything works without an account; sign in later in Settings to back up"),
                 color = Paper.copy(alpha = 0.5f),
                 fontSize = 12.sp,
                 modifier = Modifier.widthIn(max = 420.dp),

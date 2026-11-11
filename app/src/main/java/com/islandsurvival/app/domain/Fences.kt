@@ -8,14 +8,17 @@ package com.islandsurvival.app.domain
  */
 enum class FenceArm { MINUS_X, MINUS_Y, PLUS_X, PLUS_Y }
 
-enum class FenceShape(val label: String, val arms: Set<FenceArm>) {
-    ALONG_X("╲", setOf(FenceArm.MINUS_X, FenceArm.PLUS_X)),
-    ALONG_Y("╱", setOf(FenceArm.MINUS_Y, FenceArm.PLUS_Y)),
+enum class FenceShape(private val labelText: Txt, val arms: Set<FenceArm>) {
+    ALONG_X(Txt("╲", "╲"), setOf(FenceArm.MINUS_X, FenceArm.PLUS_X)),
+    ALONG_Y(Txt("╱", "╱"), setOf(FenceArm.MINUS_Y, FenceArm.PLUS_Y)),
     /** Arms run down to the lower left and lower right: the corner points up. */
-    CORNER_TOP("轉角（上）", setOf(FenceArm.PLUS_X, FenceArm.PLUS_Y)),
-    CORNER_BOTTOM("轉角（下）", setOf(FenceArm.MINUS_X, FenceArm.MINUS_Y)),
-    CORNER_LEFT("轉角（左）", setOf(FenceArm.PLUS_X, FenceArm.MINUS_Y)),
-    CORNER_RIGHT("轉角（右）", setOf(FenceArm.MINUS_X, FenceArm.PLUS_Y)),
+    CORNER_TOP(Txt("轉角（上）", "Corner (top)"), setOf(FenceArm.PLUS_X, FenceArm.PLUS_Y)),
+    CORNER_BOTTOM(Txt("轉角（下）", "Corner (bottom)"), setOf(FenceArm.MINUS_X, FenceArm.MINUS_Y)),
+    CORNER_LEFT(Txt("轉角（左）", "Corner (left)"), setOf(FenceArm.PLUS_X, FenceArm.MINUS_Y)),
+    CORNER_RIGHT(Txt("轉角（右）", "Corner (right)"), setOf(FenceArm.MINUS_X, FenceArm.PLUS_Y)),
+    ;
+
+    val label: String get() = labelText.toString()
 }
 
 /** A fence piece: the fence whose pixel art it uses, and its shape. */

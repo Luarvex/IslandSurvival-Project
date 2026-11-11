@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.Txt
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -14,16 +15,19 @@ import com.islandsurvival.app.R
  * tune composed and rendered by `tools/generate_music.py`; each loops seamlessly. [volume] is how
  * loud each one plays (the focus music is the quietest).
  */
-enum class Bgm(val res: Int, val volume: Float, val label: String) {
+enum class Bgm(val res: Int, val volume: Float, private val labelText: Txt) {
     /** Sign-in, first launch and the story. */
-    TITLE(R.raw.bgm_title, 0.45f, "標題"),
+    TITLE(R.raw.bgm_title, 0.45f, Txt("標題", "Title")),
     /** The island and the other tabs in the daytime (清晨, 白天, 下午). */
-    ISLAND(R.raw.bgm_island, 0.4f, "島嶼（白天）"),
+    ISLAND(R.raw.bgm_island, 0.4f, Txt("島嶼（白天）", "Island (day)")),
     /** The same at night (夜晚, 深夜): a slow lullaby. */
-    NIGHT(R.raw.bgm_night, 0.4f, "夜晚"),
+    NIGHT(R.raw.bgm_night, 0.4f, Txt("夜晚", "Night")),
     /** The focus page and a running focus session: calm and sparse. */
-    FOCUS(R.raw.bgm_focus, 0.28f, "專注"),
-    SHOP(R.raw.bgm_shop, 0.4f, "商店"),
+    FOCUS(R.raw.bgm_focus, 0.28f, Txt("專注", "Focus")),
+    SHOP(R.raw.bgm_shop, 0.4f, Txt("商店", "Shop")),
+    ;
+
+    val label: String get() = labelText.toString()
 }
 
 /**

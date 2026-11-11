@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.Txt
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -15,17 +16,20 @@ import kotlin.math.sin
  * the way Material 3 builds tonal palettes: every role is a fixed tone (CIELAB lightness), so
  * contrast between a role and its "on" colour is the same for every theme (≥ 4.5:1).
  */
-enum class ThemePalette(val label: String, val hue: Double, val chroma: Double) {
-    AMBER("琥珀", 56.0, 0.0),
-    SAKURA("櫻花", 355.0, 46.0),
-    CORAL("珊瑚", 35.0, 56.0),
-    MATCHA("抹茶", 110.0, 36.0),
-    FOREST("森林", 145.0, 44.0),
-    MINT("薄荷", 185.0, 34.0),
-    OCEAN("海洋", 260.0, 48.0),
-    LAVENDER("薰衣草", 305.0, 46.0),
-    GRAPHITE("石墨", 250.0, 6.0),
+enum class ThemePalette(private val labelText: Txt, val hue: Double, val chroma: Double) {
+    AMBER(Txt("琥珀", "Amber"), 56.0, 0.0),
+    SAKURA(Txt("櫻花", "Sakura"), 355.0, 46.0),
+    CORAL(Txt("珊瑚", "Coral"), 35.0, 56.0),
+    MATCHA(Txt("抹茶", "Matcha"), 110.0, 36.0),
+    FOREST(Txt("森林", "Forest"), 145.0, 44.0),
+    MINT(Txt("薄荷", "Mint"), 185.0, 34.0),
+    OCEAN(Txt("海洋", "Ocean"), 260.0, 48.0),
+    LAVENDER(Txt("薰衣草", "Lavender"), 305.0, 46.0),
+    GRAPHITE(Txt("石墨", "Graphite"), 250.0, 6.0),
     ;
+
+    val label: String get() = labelText.toString()
+
 
     private val light: ColorScheme by lazy { if (this == AMBER) AmberLight else generate(dark = false) }
     private val dark: ColorScheme by lazy { if (this == AMBER) AmberDark else generate(dark = true) }

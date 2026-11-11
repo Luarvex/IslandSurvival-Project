@@ -1,5 +1,6 @@
 package com.islandsurvival.app.data
 
+import com.islandsurvival.app.domain.tr
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -88,13 +89,13 @@ object Backup {
 
     /** Replaces the save with [json]. All or nothing: on any problem the current save is kept. */
     fun import(db: GameDatabase, context: Context, json: String): ImportResult {
-        val root = runCatching { JSONObject(json) }.getOrNull() ?: return ImportResult.Failed("這不是孤島求生的存檔")
-        if (root.optString("app") !in setOf(APP, LEGACY_APP)) return ImportResult.Failed("這不是孤島求生的存檔")
-        if (root.optInt("format", 0) !in 1..FORMAT) return ImportResult.Failed("存檔格式太新，請先更新 App")
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return ImportResult.Failed(tr("這不是孤島求生的存檔", "This isn’t an Island Survival save"))
+        if (root.optString("app") !in setOf(APP, LEGACY_APP)) return ImportResult.Failed(tr("這不是孤島求生的存檔", "This isn’t an Island Survival save"))
+        if (root.optInt("format", 0) !in 1..FORMAT) return ImportResult.Failed(tr("存檔格式太新，請先更新 App", "This save is from a newer format. Please update the app first"))
         val sql = db.openHelper.writableDatabase
-        if (root.optInt("dbVersion", Int.MAX_VALUE) > sql.version) return ImportResult.Failed("存檔來自較新的版本，請先更新 App")
-        val tables = root.optJSONObject("tables") ?: return ImportResult.Failed("存檔內容不完整")
-        if ((tables.optJSONArray("player")?.length() ?: 0) == 0) return ImportResult.Failed("存檔內容不完整")
+        if (root.optInt("dbVersion", Int.MAX_VALUE) > sql.version) return ImportResult.Failed(tr("存檔來自較新的版本，請先更新 App", "This save is from a newer version. Please update the app first"))
+        val tables = root.optJSONObject("tables") ?: return ImportResult.Failed(tr("存檔內容不完整", "This save is incomplete"))
+        if ((tables.optJSONArray("player")?.length() ?: 0) == 0) return ImportResult.Failed(tr("存檔內容不完整", "This save is incomplete"))
 
         val ok = runCatching {
             db.runInTransaction(Runnable {
@@ -122,7 +123,7 @@ object Backup {
                 }
             })
         }.isSuccess
-        if (!ok) return ImportResult.Failed("存檔讀取失敗，原本的進度沒有變動")
+        if (!ok) return ImportResult.Failed(tr("存檔讀取失敗，原本的進度沒有變動", "The save couldn’t be read. Your progress is unchanged"))
 
         val prefs = root.optJSONObject("prefs")
         for (name in PREFS) {

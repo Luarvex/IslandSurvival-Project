@@ -4,11 +4,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What the leaderboard ranks by. */
-enum class LeaderBy(val wire: String, val label: String) {
-    LEVEL("level", "等級"),
-    FOCUS("focus", "專注時間"),
+enum class LeaderBy(val wire: String, private val labelText: Txt) {
+    LEVEL("level", Txt("等級", "Level")),
+    FOCUS("focus", Txt("專注時間", "Focus time")),
     /** Owned tiles (docs/supabase/leaderboard_land.sql). */
-    LAND("land", "島嶼面積"),
+    LAND("land", Txt("島嶼面積", "Island size")),
+    ;
+
+    val label: String get() = labelText.toString()
 }
 
 /** One island owner on the leaderboard ([me]: the player). */
@@ -31,7 +34,7 @@ object Leaderboard {
     fun figures(r: LeaderRow, by: LeaderBy): Pair<String, String> = when (by) {
         LeaderBy.LEVEL -> "Lv ${r.level}" to FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         LeaderBy.FOCUS -> FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) to "Lv ${r.level}"
-        LeaderBy.LAND -> "${r.land} 格" to "Lv ${r.level}"
+        LeaderBy.LAND -> tr("${r.land} 格", "${r.land} tiles") to "Lv ${r.level}"
     }
 }
 

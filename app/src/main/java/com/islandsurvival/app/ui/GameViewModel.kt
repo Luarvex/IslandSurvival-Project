@@ -966,6 +966,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         dynamicColor = v
     }
 
+    /** 語言: follow the phone, or always 繁體中文 / English. Takes effect at once. */
+    var language by mutableStateOf(com.islandsurvival.app.domain.LanguageChoice.from(uiPrefs.language)); private set
+
+    fun updateLanguage(choice: com.islandsurvival.app.domain.LanguageChoice) {
+        uiPrefs.language = choice.wire
+        language = choice
+        val app = getApplication<Application>()
+        com.islandsurvival.app.IslandApp.applyLanguage(app)
+        // Text drawn outside the app follows too: notification channel names, the widgets.
+        FocusNotifications.createChannel(app)
+        Reminders.createChannel(app)
+        IslandWidget.updateAll(app)
+    }
+
     /** Test tool: set the island's level directly. */
     fun setLevel(level: Int) = viewModelScope.launch {
         val target = level.coerceIn(1, Progression.MAX_LEVEL)

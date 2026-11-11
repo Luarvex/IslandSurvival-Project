@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.AlarmManager
@@ -124,7 +125,7 @@ object BlockerSetup {
                 page("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
                 miuiPermissions(pkg),
                 page("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
-                    .putExtra("package_name", pkg).putExtra("package_label", "孤島求生"),
+                    .putExtra("package_name", pkg).putExtra("package_label", tr("孤島求生", "Island Survival")),
             )
             RomFamily.EMUI -> listOf(
                 page("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
@@ -324,9 +325,9 @@ class FocusGuardService : Service() {
         val sleep = SleepStore(this)
         val window = "${com.islandsurvival.app.domain.SleepRules.format(sleep.startMin)}–${com.islandsurvival.app.domain.SleepRules.format(sleep.endMin)}"
         val (title, text) = when (state) {
-            GuardState.FOCUS -> "專注中：封印守護開啟" to "打開封印的 App 會看到封印畫面"
-            GuardState.SLEEP -> "睡眠時間：封印守護開啟" to "好好休息，明天起床再用手機"
-            GuardState.STANDBY -> "睡眠模式待命中" to "$window 會封鎖 App"
+            GuardState.FOCUS -> tr("專注中：封印守護開啟", "Focusing: the seal guard is on") to tr("打開封印的 App 會看到封印畫面", "Sealed apps show the seal screen")
+            GuardState.SLEEP -> tr("睡眠時間：封印守護開啟", "Bedtime: the seal guard is on") to tr("好好休息，明天起床再用手機", "Get some rest; the phone can wait until morning")
+            GuardState.STANDBY -> tr("睡眠模式待命中", "Sleep mode on standby") to tr("$window 會封鎖 App", "Apps are sealed $window")
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
@@ -433,8 +434,8 @@ class FocusGuardService : Service() {
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "封印守護", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "專注時與睡眠模式開啟時的封印守護"
+                NotificationChannel(CHANNEL_ID, tr("封印守護", "Seal guard"), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = tr("專注時與睡眠模式開啟時的封印守護", "Seals apps during focus sessions and sleep mode")
                     setShowBadge(false)
                 },
             )

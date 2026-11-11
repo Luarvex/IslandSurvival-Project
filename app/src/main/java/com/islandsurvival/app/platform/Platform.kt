@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.NotificationChannel
@@ -88,14 +89,14 @@ class UsageAccess(private val context: Context) {
     fun diagnose(packages: Set<String>, startMs: Long, endMs: Long): List<String> {
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
         val out = mutableListOf<String>()
-        out += "使用情況存取：" + if (hasAccess()) "已授權" else "未授權"
-        out += "查詢時間：${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}"
+        out += tr("使用情況存取：", "Usage access: ") + if (hasAccess()) tr("已授權", "granted") else tr("未授權", "not granted")
+        out += tr("查詢時間：${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}", "Window: ${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}")
         if (!hasAccess()) return out
         try {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val events = usm.queryEvents(startMs, endMs)
             if (events == null) {
-                out += "系統回傳 null"
+                out += tr("系統回傳 null", "The system returned null")
                 return out
             }
             val e = UsageEvents.Event()
@@ -117,13 +118,13 @@ class UsageAccess(private val context: Context) {
                     }
                 }
             }
-            out += "系統回報前景／背景事件共 $total 筆"
-            if (packages.isEmpty()) out += "黑名單是空的"
-            packages.forEach { p -> out += "封印 $p：前景 ${fg[p] ?: 0} 次、背景 ${bg[p] ?: 0} 次" }
-            out += "這段時間到過前景的 App："
+            out += tr("系統回報前景／背景事件共 $total 筆", "$total foreground/background events from the system")
+            if (packages.isEmpty()) out += tr("黑名單是空的", "The sealed list is empty")
+            packages.forEach { p -> out += tr("封印 $p：前景 ${fg[p] ?: 0} 次、背景 ${bg[p] ?: 0} 次", "Sealed $p: foreground ${fg[p] ?: 0}, background ${bg[p] ?: 0}") }
+            out += tr("這段時間到過前景的 App：", "Apps in the foreground in this window:")
             firstSeen.entries.take(12).forEach { (p, t) -> out += "  ${fmt.format(java.util.Date(t))}  $p" }
         } catch (ex: SecurityException) {
-            out += "查詢被拒絕：${ex.message}"
+            out += tr("查詢被拒絕：${ex.message}", "Query refused: ${ex.message}")
         }
         return out
     }
@@ -222,8 +223,8 @@ object FocusNotifications {
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "專注完成提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "專注時間結束時提醒你回島上結算（只有這一種通知）"
+            NotificationChannel(CHANNEL_ID, tr("專注完成提醒", "Focus complete"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("專注時間結束時提醒你回島上結算（只有這一種通知）", "Tells you when a focus session ends so you can collect the rewards (the only notification of this kind)")
             },
         )
     }
@@ -262,8 +263,8 @@ object FocusNotifications {
         )
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("專注完成！")
-            .setContentText("回到島上領取這次的獎勵吧")
+            .setContentTitle(tr("專注完成！", "Focus complete!"))
+            .setContentText(tr("回到島上領取這次的獎勵吧", "Head back to your island for this session’s rewards"))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -307,6 +308,10 @@ class UiPrefs(context: Context) {
     var dynamicColor: Boolean
         get() = prefs.getBoolean("dynamic_color", false) // amber unless the player turns Material You on (0.60.20)
         set(v) = prefs.edit().putBoolean("dynamic_color", v).apply()
+    /** 語言: "system", "zh" or "en" ([com.islandsurvival.app.domain.LanguageChoice]). */
+    var language: String
+        get() = prefs.getString("language", "system") ?: "system"
+        set(v) = prefs.edit().putString("language", v).apply()
     /** [com.islandsurvival.app.ui.ThemePalette] name used when dynamic colour is off. */
     var palette: String
         get() = prefs.getString("palette", "AMBER") ?: "AMBER"

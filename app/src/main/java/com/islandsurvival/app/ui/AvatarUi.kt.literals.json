@@ -1,0 +1,68 @@
+[
+{
+"i": 0,
+"line": 43,
+"zh": "\"島主外觀\"",
+"ctx": "SectionTitle(\"島主外觀\") {"
+},
+{
+"i": 1,
+"line": 44,
+"zh": "\"隨機\"",
+"ctx": "OutlinedButton(onClick = { vm.updateAvatar(Avatar.random()) }, modifier = Modifier.testTag(\"avatar-random\")) { Text(\"隨機\") }"
+},
+{
+"i": 2,
+"line": 48,
+"zh": "\"你的島主會在島上走來走去。\"",
+"ctx": "HelpText(\"你的島主會在島上走來走去。\", Modifier.weight(1f))"
+},
+{
+"i": 3,
+"line": 50,
+"zh": "\"髮型\"",
+"ctx": "OptionLabel(\"髮型\")"
+},
+{
+"i": 4,
+"line": 56,
+"zh": "\"髮色\"",
+"ctx": "OptionLabel(\"髮色\")"
+},
+{
+"i": 5,
+"line": 58,
+"zh": "\"膚色\"",
+"ctx": "OptionLabel(\"膚色\")"
+},
+{
+"i": 6,
+"line": 60,
+"zh": "\"上衣\"",
+"ctx": "OptionLabel(\"上衣\")"
+},
+{
+"i": 7,
+"line": 62,
+"zh": "\"褲子\"",
+"ctx": "OptionLabel(\"褲子\")"
+},
+{
+"i": 8,
+"line": 64,
+"zh": "\"臉上\"",
+"ctx": "OptionLabel(\"臉上\")"
+},
+{
+"i": 9,
+"line": 91,
+"zh": "\"（已選）\"",
+"ctx": ".semantics { contentDescription = c.label + if (on) \"（已選）\" else \"\" }"
+},
+{
+"i": 10,
+"line": 111,
+"zh": "\"島主外觀預覽\"",
+"ctx": "modifier.clip(MaterialTheme.shapes.large).background(Color(0xFFDCEFC8)).semantics { contentDescription = \"島主外觀預覽\" }.testTag(\"avatar-preview\"),"
+}
+]

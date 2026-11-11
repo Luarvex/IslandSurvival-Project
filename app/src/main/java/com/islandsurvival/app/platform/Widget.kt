@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -187,7 +188,7 @@ object IslandWidget {
         }
         v.setTextViewText(R.id.widget_name, if (kind == Kind.ISLAND_LARGE) "${state.islandName}・Lv ${state.level}" else state.islandName)
         v.setTextViewText(R.id.widget_hp, "${state.hp}/${state.maxHp}")
-        v.setTextViewText(R.id.widget_streak, if (state.streak > 0) "連續 ${state.streak} 天" else "今天開始連續")
+        v.setTextViewText(R.id.widget_streak, if (state.streak > 0) tr("連續 ${state.streak} 天", "${state.streak}-day streak") else tr("今天開始連續", "Start a streak today"))
 
         val open = launch(context, 10, focusPage = false)
         val f = state.focus
@@ -199,12 +200,12 @@ object IslandWidget {
             v.setTextViewText(
                 R.id.widget_goal,
                 when {
-                    button -> if (done) "今天・已達成" else "今天・分"
-                    done -> "/ ${state.goal} 分・達成"
-                    else -> "/ ${state.goal} 分"
+                    button -> if (done) tr("今天・已達成", "Today・goal met") else tr("今天・分", "Today・min")
+                    done -> tr("/ ${state.goal} 分・達成", "/ ${state.goal} min・done")
+                    else -> tr("/ ${state.goal} 分", "/ ${state.goal} min")
                 },
             )
-            v.setTextViewText(R.id.widget_label, "Lv ${state.level}・今天")
+            v.setTextViewText(R.id.widget_label, tr("Lv ${state.level}・今天", "Lv ${state.level}・today"))
             v.setProgressBar(R.id.widget_progress, 100, (state.minutes * 100 / state.goal).coerceIn(0, 100), false)
             startButton(context, v, focusing = false)
             val start = launch(context, 11, focusPage = true)
@@ -216,17 +217,17 @@ object IslandWidget {
                 // The time is up: the app finishes the session and gives out the rewards.
                 v.setViewVisibility(R.id.widget_minutes, View.VISIBLE)
                 v.setViewVisibility(R.id.widget_timer, View.GONE)
-                v.setTextViewText(R.id.widget_minutes, "完成！")
-                v.setTextViewText(R.id.widget_goal, "回到 App 領獎")
-                v.setTextViewText(R.id.widget_label, "專注完成")
+                v.setTextViewText(R.id.widget_minutes, tr("完成！", "Done!"))
+                v.setTextViewText(R.id.widget_goal, tr("回到 App 領獎", "Open the app for rewards"))
+                v.setTextViewText(R.id.widget_label, tr("專注完成", "Focus complete"))
             } else {
                 v.setViewVisibility(R.id.widget_minutes, View.GONE)
                 v.setViewVisibility(R.id.widget_timer, View.VISIBLE)
                 v.setChronometer(R.id.widget_timer, elapsedNow + f.remainingMs, null, !f.paused)
                 v.setChronometerCountDown(R.id.widget_timer, true)
-                val what = if (f.paused) "暫停中" else "專注中"
+                val what = if (f.paused) tr("暫停中", "Paused") else tr("專注中", "Focusing")
                 v.setTextViewText(R.id.widget_goal, what)
-                v.setTextViewText(R.id.widget_label, "Lv ${state.level}・剩下")
+                v.setTextViewText(R.id.widget_label, tr("Lv ${state.level}・剩下", "Lv ${state.level}・left"))
             }
             val doneShare = if (f.targetMs > 0) ((f.targetMs - f.remainingMs) * 100 / f.targetMs).toInt() else 100
             v.setProgressBar(R.id.widget_progress, 100, doneShare.coerceIn(0, 100), false)
@@ -240,11 +241,11 @@ object IslandWidget {
 
     /** 開始專注 (filled, ▶) or, during a session, 回到專注 (outlined, back into the app). */
     private fun startButton(context: Context, v: RemoteViews, focusing: Boolean) {
-        v.setTextViewText(R.id.widget_start, if (focusing) "回到專注" else context.getString(R.string.widget_start))
+        v.setTextViewText(R.id.widget_start, if (focusing) tr("回到專注", "Back to focus") else context.getString(R.string.widget_start))
         v.setInt(R.id.widget_start, "setBackgroundResource", if (focusing) R.drawable.widget_button_outline else R.drawable.widget_button)
         v.setTextColor(R.id.widget_start, context.getColor(if (focusing) R.color.widget_text else R.color.widget_on_accent))
         v.setImageViewResource(R.id.widget_play, if (focusing) R.drawable.widget_ic_open else R.drawable.widget_ic_play)
-        v.setContentDescription(R.id.widget_play, if (focusing) "回到專注" else context.getString(R.string.widget_start))
+        v.setContentDescription(R.id.widget_play, if (focusing) tr("回到專注", "Back to focus") else context.getString(R.string.widget_start))
     }
 
     private fun launch(context: Context, code: Int, focusPage: Boolean): PendingIntent {

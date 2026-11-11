@@ -1,0 +1,50 @@
+[
+{
+"i": 0,
+"line": 85,
+"zh": "\"孤島求生\"",
+"ctx": "\"孤島求生\","
+},
+{
+"i": 1,
+"line": 91,
+"zh": "\"專注，讓你的島活下去\"",
+"ctx": "Text(\"專注，讓你的島活下去\", color = Paper.copy(alpha = 0.75f), fontSize = 16.sp)"
+},
+{
+"i": 2,
+"line": 101,
+"zh": "\"邀請碼（選填）\"",
+"ctx": "label = { Text(\"邀請碼（選填）\") },"
+},
+{
+"i": 3,
+"line": 102,
+"zh": "\"第一次登入、建立帳號時才能填\"",
+"ctx": "supportingText = { Text(\"第一次登入、建立帳號時才能填\") },"
+},
+{
+"i": 4,
+"line": 115,
+"zh": "\"使用 Google 帳號登入\"",
+"ctx": "Text(\"使用 Google 帳號登入\", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)"
+},
+{
+"i": 5,
+"line": 118,
+"zh": "\"這個版本沒有設定登入，可以直接玩。\"",
+"ctx": "Text(\"這個版本沒有設定登入，可以直接玩。\", color = Paper.copy(alpha = 0.7f), fontSize = 14.sp)"
+},
+{
+"i": 6,
+"line": 130,
+"zh": "\"先不登入，直接玩\"",
+"ctx": "Text(\"先不登入，直接玩\", color = Paper.copy(alpha = 0.8f), fontSize = 15.sp)"
+},
+{
+"i": 7,
+"line": 133,
+"zh": "\"不登入也能完整遊玩，之後可在設定登入備份\"",
+"ctx": "\"不登入也能完整遊玩，之後可在設定登入備份\","
+}
+]

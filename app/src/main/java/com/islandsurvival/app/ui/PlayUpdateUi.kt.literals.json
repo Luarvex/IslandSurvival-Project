@@ -1,0 +1,86 @@
+[
+{
+"i": 0,
+"line": 48,
+"zh": "\"需要更新\"",
+"ctx": "Text(\"需要更新\", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)"
+},
+{
+"i": 1,
+"line": 54,
+"zh": "\"目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）\"",
+"ctx": "HelpText(\"目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）\")"
+},
+{
+"i": 2,
+"line": 60,
+"zh": "\"立即更新\"",
+"ctx": "Text(if (vm.fromPlay) \"立即更新\" else \"前往 Google Play\")"
+},
+{
+"i": 3,
+"line": 60,
+"zh": "\"前往 Google Play\"",
+"ctx": "Text(if (vm.fromPlay) \"立即更新\" else \"前往 Google Play\")"
+},
+{
+"i": 4,
+"line": 75,
+"zh": "\"新版本已經下載好了\"",
+"ctx": "Text(\"新版本已經下載好了\", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))"
+},
+{
+"i": 5,
+"line": 78,
+"zh": "\"重新啟動\"",
+"ctx": "Text(\"重新啟動\")"
+},
+{
+"i": 6,
+"line": 88,
+"zh": "\"更新\"",
+"ctx": "SectionTitle(\"更新\")"
+},
+{
+"i": 7,
+"line": 90,
+"zh": "\"目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）\"",
+"ctx": "\"目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）\","
+},
+{
+"i": 8,
+"line": 95,
+"zh": "\"新版本已經下載好了，重新啟動就會安裝\"",
+"ctx": "vm.playUpdateDownloaded -> \"新版本已經下載好了，重新啟動就會安裝\""
+},
+{
+"i": 9,
+"line": 96,
+"zh": "\"Google Play 上有新版本（${vm.playAvailable}）\"",
+"ctx": "vm.playAvailable > 0 -> \"Google Play 上有新版本（${vm.playAvailable}）\""
+},
+{
+"i": 10,
+"line": 97,
+"zh": "\"更新由 Google Play 提供，有新版本時會自動在背景下載\"",
+"ctx": "else -> \"更新由 Google Play 提供，有新版本時會自動在背景下載\""
+},
+{
+"i": 11,
+"line": 102,
+"zh": "\"重新啟動\"",
+"ctx": "Button(onClick = vm::restartForUpdate, modifier = Modifier.heightIn(min = TouchTarget)) { Text(\"重新啟動\") }"
+},
+{
+"i": 12,
+"line": 108,
+"zh": "\"檢查中…\"",
+"ctx": ") { Text(if (vm.playChecking) \"檢查中…\" else \"檢查更新\") }"
+},
+{
+"i": 13,
+"line": 108,
+"zh": "\"檢查更新\"",
+"ctx": ") { Text(if (vm.playChecking) \"檢查中…\" else \"檢查更新\") }"
+}
+]

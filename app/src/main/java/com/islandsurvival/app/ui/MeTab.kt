@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,7 +53,7 @@ fun MeTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     ) {
         item(key = "header") {
             Row(Modifier.bleed(Spacing.lg).padding(end = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                ScreenHeader("我的", modifier = Modifier.weight(1f))
+                ScreenHeader(tr("我的", "Me"), modifier = Modifier.weight(1f))
                 FilledTonalButton(
                     onClick = { vm.settingsOpen = true },
                     shapes = ButtonDefaults.shapes(),
@@ -60,7 +61,7 @@ fun MeTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 ) {
                     GlyphIcon(Glyph.GEAR, contentDescription = null, size = IconSize.md)
                     Spacer(Modifier.width(Spacing.sm))
-                    Text("設定")
+                    Text(tr("設定", "Settings"))
                 }
             }
         }
@@ -76,8 +77,8 @@ fun MeTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         HelpText(
                             when {
                                 vm.myUsername != null -> "@${vm.myUsername}"
-                                vm.cloudSignedIn -> "已登入"
-                                else -> "還沒登入"
+                                vm.cloudSignedIn -> tr("已登入", "Signed in")
+                                else -> tr("還沒登入", "Not signed in")
                             },
                         )
                     }
@@ -121,9 +122,9 @@ fun MeTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
             MeSection.RECORDS -> {
                 item(key = "week-stats") { WeekStatsCard(vm) }
-                item(key = "records-title") { SectionTitle("最近紀錄", Modifier.padding(top = Spacing.sm)) }
+                item(key = "records-title") { SectionTitle(tr("最近紀錄", "Recent sessions"), Modifier.padding(top = Spacing.sm)) }
                 if (recent.isEmpty()) {
-                    item(key = "no-records") { HelpText("還沒有紀錄") }
+                    item(key = "no-records") { HelpText(tr("還沒有紀錄", "No sessions yet")) }
                 }
                 recordItems(vm, recent)
             }

@@ -36,11 +36,14 @@ data class VisitedIsland(
 )
 
 /** What a friend can be sent: one gift a day in all. */
-enum class GiftKind(val wire: String, val label: String) {
-    COINS("coins", "金幣"),
-    DIAMONDS("diamonds", "鑽石"),
-    PACK("pack", "隨機禮包"),
+enum class GiftKind(val wire: String, private val labelText: Txt) {
+    COINS("coins", Txt("金幣", "Coins")),
+    DIAMONDS("diamonds", Txt("鑽石", "Diamonds")),
+    PACK("pack", Txt("隨機禮包", "Random pack")),
     ;
+
+    val label: String get() = labelText.toString()
+
 
     companion object {
         /** The server's kind; the old one-item gift ("item") reads as a pack. */
@@ -60,8 +63,8 @@ data class FriendGift(
     val items: List<Pair<ShopItem, Int>> = emptyList(),
 ) {
     fun lines(): List<String> = when (kind) {
-        GiftKind.COINS -> listOf("金幣 ×$amount")
-        GiftKind.DIAMONDS -> listOf("鑽石 ×$amount")
+        GiftKind.COINS -> listOf(tr("金幣 ×$amount", "Coins ×$amount"))
+        GiftKind.DIAMONDS -> listOf(tr("鑽石 ×$amount", "Diamonds ×$amount"))
         GiftKind.PACK -> items.map { (item, n) -> "${item.label} ×$n" }
     }
 }
@@ -115,26 +118,26 @@ object GiftRules {
 /** Server error codes, worded for the player. */
 object FriendErrors {
     fun message(code: String): String = ModerationErrors.message(code) ?: when {
-        code.contains("user_not_found") -> "找不到這個帳號"
-        code.contains("cannot_add_self") -> "不能加自己為好友"
-        code.contains("too_many_friends") -> "好友數已達上限"
-        code.contains("not_friends") -> "你們還不是好友"
-        code.contains("no_cloud_save") -> "對方還沒有把島嶼備份到雲端"
+        code.contains("user_not_found") -> tr("找不到這個帳號", "No account with that ID")
+        code.contains("cannot_add_self") -> tr("不能加自己為好友", "You can’t add yourself")
+        code.contains("too_many_friends") -> tr("好友數已達上限", "You’ve reached the friend limit")
+        code.contains("not_friends") -> tr("你們還不是好友", "You aren’t friends yet")
+        code.contains("no_cloud_save") -> tr("對方還沒有把島嶼備份到雲端", "They haven’t backed up their island to the cloud yet")
         // The server hasn't got leaderboard_land.sql yet.
-        code.contains("bad_kind") -> "這個排行榜還沒開放，稍後再試"
-        code.contains("gift_limit") -> "今天的免費禮物送過了，明天再來"
-        code.contains("gift_sent") -> "這份禮物已經送出了"
-        code.contains("gift_too_new") -> "註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、島嶼 Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送免費禮物"
-        code.contains("gift_blocked") -> "這個帳號暫時不能送免費禮物"
-        code.contains("bad_amount") -> "數量超過上限"
-        code.contains("not_invited") -> "對方還沒有邀請你一起建造"
-        code.contains("too_many_waiting") -> "對方的島上有太多還沒處理的建築，晚點再試"
-        code.contains("not_signed_in") -> "請先登入"
-        code.contains("not_configured") -> "雲端功能尚未設定"
+        code.contains("bad_kind") -> tr("這個排行榜還沒開放，稍後再試", "This leaderboard isn’t open yet. Try again later")
+        code.contains("gift_limit") -> tr("今天的免費禮物送過了，明天再來", "Today’s free gift is sent. Come back tomorrow")
+        code.contains("gift_sent") -> tr("這份禮物已經送出了", "This gift has already been sent")
+        code.contains("gift_too_new") -> tr("註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、島嶼 Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送免費禮物", "Free gifts need an account ${GiftRules.FREE_MIN_DAYS}+ days old and an island of Lv${GiftRules.FREE_MIN_LEVEL}+")
+        code.contains("gift_blocked") -> tr("這個帳號暫時不能送免費禮物", "This account can’t send free gifts for now")
+        code.contains("bad_amount") -> tr("數量超過上限", "Over the limit")
+        code.contains("not_invited") -> tr("對方還沒有邀請你一起建造", "They haven’t invited you to build yet")
+        code.contains("too_many_waiting") -> tr("對方的島上有太多還沒處理的建築，晚點再試", "Their island has too many buildings waiting. Try later")
+        code.contains("not_signed_in") -> tr("請先登入", "Please sign in first")
+        code.contains("not_configured") -> tr("雲端功能尚未設定", "Cloud features aren’t set up")
         // The functions aren't on the server yet: friends.sql has not been run.
         code.contains("PGRST202") || code.contains("Could not find the function") || code.contains("http_404") ->
-            "好友功能尚未啟用（伺服器還沒更新）"
-        code.startsWith("network") -> "連不上伺服器，請檢查網路"
-        else -> "好友功能出了點問題（$code）"
+            tr("好友功能尚未啟用（伺服器還沒更新）", "Friends aren’t available yet (the server needs updating)")
+        code.startsWith("network") -> tr("連不上伺服器，請檢查網路", "Can’t reach the server. Check your connection")
+        else -> tr("好友功能出了點問題（$code）", "Something went wrong with friends ($code)")
     }
 }

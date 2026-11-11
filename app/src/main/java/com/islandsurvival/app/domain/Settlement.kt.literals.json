@@ -1,0 +1,194 @@
+[
+{
+"i": 0,
+"line": 247,
+"zh": "\"太久沒專注，島嶼餓壞了：HP −$hungerHpLoss\"",
+"ctx": "if (hungerHpLoss > 0) notes += \"太久沒專注，島嶼餓壞了：HP −$hungerHpLoss\""
+},
+{
+"i": 1,
+"line": 248,
+"zh": "\"專注餵飽了島嶼：飢餓 −${hungerBeforeFeed - hungerState.hunger}\"",
+"ctx": "if (fed && hungerBeforeFeed > hungerState.hunger) notes += \"專注餵飽了島嶼：飢餓 −${hungerBeforeFeed - hungerState.hunger}\""
+},
+{
+"i": 2,
+"line": 269,
+"zh": "\"今天專注很久了，獎勵變少，明天再來！\"",
+"ctx": "notes += \"今天專注很久了，獎勵變少，明天再來！\""
+},
+{
+"i": 3,
+"line": 271,
+"zh": "\"超過今日目標的時間，金幣會變少\"",
+"ctx": "notes += \"超過今日目標的時間，金幣會變少\""
+},
+{
+"i": 4,
+"line": 278,
+"zh": "\"達成今日目標 $goal 分鐘！回島上打開今日寶箱\"",
+"ctx": "notes += \"達成今日目標 $goal 分鐘！回島上打開今日寶箱\""
+},
+{
+"i": 5,
+"line": 289,
+"zh": "\"今日首次完成：HP +$bonus（HP 上限 $maxHp）\"",
+"ctx": "notes += \"今日首次完成：HP +$bonus（HP 上限 $maxHp）\""
+},
+{
+"i": 6,
+"line": 299,
+"zh": "\"回春露生效：HP 回復更多\"",
+"ctx": "notes += \"回春露生效：HP 回復更多\""
+},
+{
+"i": 7,
+"line": 302,
+"zh": "\"長時間專注，獎勵更多\"",
+"ctx": "if (effectiveMinutes >= 45) notes += \"長時間專注，獎勵更多\""
+},
+{
+"i": 8,
+"line": 305,
+"zh": "\"HP 偏低，專注回復有加成\"",
+"ctx": "notes += \"HP 偏低，專注回復有加成\""
+},
+{
+"i": 9,
+"line": 308,
+"zh": "\"用了封印 App 的時間不算進專注，但不扣 HP\"",
+"ctx": "notes += \"用了封印 App 的時間不算進專注，但不扣 HP\""
+},
+{
+"i": 10,
+"line": 312,
+"zh": "\"專注的力量修復了一塊焦黑土地\"",
+"ctx": "notes += \"專注的力量修復了一塊焦黑土地\""
+},
+{
+"i": 11,
+"line": 318,
+"zh": "\"專注中手機重開機，只發基本獎勵，不影響 HP\"",
+"ctx": "notes += \"專注中手機重開機，只發基本獎勵，不影響 HP\""
+},
+{
+"i": 12,
+"line": 333,
+"zh": "\"選擇使用「$sealedApp」，這場專注失敗（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost\"",
+"ctx": "\"選擇使用「$sealedApp」，這場專注失敗（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost\""
+},
+{
+"i": 13,
+"line": 335,
+"zh": "\"主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多\"",
+"ctx": "\"主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多\""
+},
+{
+"i": 14,
+"line": 337,
+"zh": "\"守護盾生效：失敗扣分減少\"",
+"ctx": "if (guard) notes += \"守護盾生效：失敗扣分減少\" else if (grit) notes += \"堅毅徽章生效：放棄扣分減少\""
+},
+{
+"i": 15,
+"line": 337,
+"zh": "\"堅毅徽章生效：放棄扣分減少\"",
+"ctx": "if (guard) notes += \"守護盾生效：失敗扣分減少\" else if (grit) notes += \"堅毅徽章生效：放棄扣分減少\""
+},
+{
+"i": 16,
+"line": 342,
+"zh": "\"緊急退出：不扣 HP，也不發獎勵（今日剩 ${p.emergencyLeft(today).coerceAtLeast(0)} 次）\"",
+"ctx": "notes += \"緊急退出：不扣 HP，也不發獎勵（今日剩 ${p.emergencyLeft(today).coerceAtLeast(0)} 次）\""
+},
+{
+"i": 17,
+"line": 357,
+"zh": "\"燈火通明：島上的燈飾讓金幣變多\"",
+"ctx": "notes += \"燈火通明：島上的燈飾讓金幣變多\""
+},
+{
+"i": 18,
+"line": 365,
+"zh": "\"經驗之書生效：XP 翻倍\"",
+"ctx": "notes += \"經驗之書生效：XP 翻倍\""
+},
+{
+"i": 19,
+"line": 370,
+"zh": "\"專注之茶生效：XP 提升\"",
+"ctx": "notes += \"專注之茶生效：XP 提升\""
+},
+{
+"i": 20,
+"line": 374,
+"zh": "\"金幣磁鐵生效：金幣提升\"",
+"ctx": "notes += \"金幣磁鐵生效：金幣提升\""
+},
+{
+"i": 21,
+"line": 380,
+"zh": "\"雙倍金幣券生效：金幣翻倍\"",
+"ctx": "notes += \"雙倍金幣券生效：金幣翻倍\""
+},
+{
+"i": 22,
+"line": 392,
+"zh": "\"礦工頭燈生效：挖到更多鑽石\"",
+"ctx": "notes += \"礦工頭燈生效：挖到更多鑽石\""
+},
+{
+"i": 23,
+"line": 399,
+"zh": "\"星期一礦坑挖到了寶物：鑽石 +$found、金幣 +${dig.coins}\"",
+"ctx": "notes += \"星期一礦坑挖到了寶物：鑽石 +$found、金幣 +${dig.coins}\""
+},
+{
+"i": 24,
+"line": 404,
+"zh": "\"這場沒有監測封印 App，不會扣 HP\"",
+"ctx": "notes += \"這場沒有監測封印 App，不會扣 HP\""
+},
+{
+"i": 25,
+"line": 406,
+"zh": "\"專注期間系統時間被更改，違規紀錄僅供參考，不扣 HP\"",
+"ctx": "notes += \"專注期間系統時間被更改，違規紀錄僅供參考，不扣 HP\""
+},
+{
+"i": 26,
+"line": 417,
+"zh": "\"防火護符擋下了大火\"",
+"ctx": "notes += \"防火護符擋下了大火\""
+},
+{
+"i": 27,
+"line": 424,
+"zh": "\"HP 歸零，大火燒過整座島！${scorched.size} 塊土地燒焦了（建築都還在，可以修復）\"",
+"ctx": "notes += \"HP 歸零，大火燒過整座島！${scorched.size} 塊土地燒焦了（建築都還在，可以修復）\""
+},
+{
+"i": 28,
+"line": 426,
+"zh": "\"HP 歸零，島上的土地都已經燒焦。完成專注回復 HP、修復土地\"",
+"ctx": "notes += \"HP 歸零，島上的土地都已經燒焦。完成專注回復 HP、修復土地\""
+},
+{
+"i": 29,
+"line": 437,
+"zh": "\"升到 Lv $levelAfter！島嶼更耐餓了\"",
+"ctx": "notes += \"升到 Lv $levelAfter！島嶼更耐餓了\" +"
+},
+{
+"i": 30,
+"line": 438,
+"zh": "\"，看看商店解鎖了什麼\"",
+"ctx": "if (levelAfter < Progression.MAX_LEVEL) \"，看看商店解鎖了什麼\" else \"，已達最高等級\""
+},
+{
+"i": 31,
+"line": 438,
+"zh": "\"，已達最高等級\"",
+"ctx": "if (levelAfter < Progression.MAX_LEVEL) \"，看看商店解鎖了什麼\" else \"，已達最高等級\""
+}
+]

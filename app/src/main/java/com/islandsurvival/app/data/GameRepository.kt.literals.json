@@ -1,0 +1,20 @@
+[
+{
+"i": 0,
+"line": 218,
+"zh": "\"通行證點數 +$it\"",
+"ctx": "listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { \"通行證點數 +$it\" })"
+},
+{
+"i": 1,
+"line": 264,
+"zh": "\"升到 Lv $level：\"",
+"ctx": "notes += \"升到 Lv $level：\" + LevelRewards.lines(g).joinToString(\"、\")"
+},
+{
+"i": 2,
+"line": 264,
+"zh": "\"、\"",
+"ctx": "notes += \"升到 Lv $level：\" + LevelRewards.lines(g).joinToString(\"、\")"
+}
+]

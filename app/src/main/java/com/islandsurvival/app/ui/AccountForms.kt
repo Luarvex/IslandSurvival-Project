@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,28 +36,28 @@ fun ReferralSection(vm: GameViewModel) {
     val r = vm.referral
     var editing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.testTag("referral")) {
-        Text("推薦碼", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+        Text(tr("推薦碼", "Referral code"), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
         if (r == null) {
-            HelpText("連上網路後顯示")
+            HelpText(tr("連上網路後顯示", "Shown once online"))
             return@Column
         }
         Text(
-            if (r.code == null) "還沒設定推薦碼" else "我的推薦碼：${r.code}",
+            if (r.code == null) tr("還沒設定推薦碼", "No referral code yet") else tr("我的推薦碼：${r.code}", "My referral code: ${r.code}"),
             style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
             modifier = Modifier.testTag("referral-code"),
         )
-        HelpText("已推薦 ${r.count} 人・得 ${r.claimed} 鑽石。" + com.islandsurvival.app.domain.ReferralRules.nextStep(r.count))
+        HelpText(tr("已推薦 ${r.count} 人・得 ${r.claimed} 鑽石。", "${r.count} invited・${r.claimed} diamonds earned. ") + com.islandsurvival.app.domain.ReferralRules.nextStep(r.count))
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { editing = true },
                 enabled = !vm.cloudBusy,
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("referral-set"),
-            ) { Text(if (r.code == null) "設定推薦碼" else "更改推薦碼") }
+            ) { Text(if (r.code == null) tr("設定推薦碼", "Set a referral code") else tr("更改推薦碼", "Change referral code")) }
         }
     }
     if (editing) CodeDialog(
-        title = "設定推薦碼",
-        hint = "${com.islandsurvival.app.domain.ReferralRules.CODE_HINT}；朋友註冊時填這個碼，你就能拿鑽石。",
+        title = tr("設定推薦碼", "Set a referral code"),
+        hint = tr("${com.islandsurvival.app.domain.ReferralRules.CODE_HINT}；朋友註冊時填這個碼，你就能拿鑽石。", "${com.islandsurvival.app.domain.ReferralRules.CODE_HINT}. Friends enter it when they sign up, and you get diamonds."),
         initial = r?.code.orEmpty(),
         tag = "referral-code-field",
         onClose = { editing = false },
@@ -83,9 +84,9 @@ private fun CodeDialog(title: String, hint: String, initial: String, tag: String
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(code) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("$tag-ok")) { Text("確定") }
+            TextButton(onClick = { onSubmit(code) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("$tag-ok")) { Text(tr("確定", "OK")) }
         },
-        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -94,23 +95,23 @@ private fun CodeDialog(title: String, hint: String, initial: String, tag: String
 fun PlayerIdSection(vm: GameViewModel) {
     var editing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.testTag("player-id")) {
-        Text("玩家 ID", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+        Text(tr("玩家 ID", "Player ID"), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
         val name = vm.myUsername
         if (name != null) {
             Text("@$name", style = androidx.compose.material3.MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("player-id-value"))
-            HelpText("朋友用它加你好友")
+            HelpText(tr("朋友用它加你好友", "Friends use it to add you"))
         } else {
-            HelpText("朋友用它找你，設定後不能更改")
+            HelpText(tr("朋友用它找你，設定後不能更改", "Friends find you with it; it can’t be changed later"))
             OutlinedButton(
                 onClick = { editing = true },
                 enabled = !vm.cloudBusy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("player-id-set"),
-            ) { Text("設定玩家 ID") }
+            ) { Text(tr("設定玩家 ID", "Set player ID")) }
         }
     }
     if (editing) CodeDialog(
-        title = "設定玩家 ID",
-        hint = "${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}。設定後不能更改。",
+        title = tr("設定玩家 ID", "Set player ID"),
+        hint = tr("${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}。設定後不能更改。", "${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}. It can’t be changed later."),
         initial = "",
         tag = "player-id-field",
         maxLength = 20,

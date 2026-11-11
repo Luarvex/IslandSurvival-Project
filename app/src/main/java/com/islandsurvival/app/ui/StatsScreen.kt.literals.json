@@ -1,0 +1,158 @@
+[
+{
+"i": 0,
+"line": 53,
+"zh": "\"M/d（E）\"",
+"ctx": "private val dayLabel = DateTimeFormatter.ofPattern(\"M/d（E）\", Locale.TAIWAN)"
+},
+{
+"i": 1,
+"line": 74,
+"zh": "\"專注統計\"",
+"ctx": "item { ScreenHeader(\"專注統計\", onBack = { vm.route = Route.Tabs }, modifier = Modifier.bleed(Spacing.lg)) }"
+},
+{
+"i": 2,
+"line": 93,
+"zh": "\"每天專注\"",
+"ctx": "SectionTitle(\"每天專注\")"
+},
+{
+"i": 3,
+"line": 96,
+"zh": "\"每天專注\"",
+"ctx": "SectionTitle(\"每天專注\")"
+},
+{
+"i": 4,
+"line": 111,
+"zh": "\"完成的專注合計\"",
+"ctx": "HelpText(\"完成的專注合計\")"
+},
+{
+"i": 5,
+"line": 118,
+"zh": "\"完成場數\"",
+"ctx": "StatTile(\"完成場數\", \"${s.completed} 場\", Modifier.weight(1f))"
+},
+{
+"i": 6,
+"line": 118,
+"zh": "\"${s.completed} 場\"",
+"ctx": "StatTile(\"完成場數\", \"${s.completed} 場\", Modifier.weight(1f))"
+},
+{
+"i": 7,
+"line": 119,
+"zh": "\"完成率\"",
+"ctx": "StatTile(\"完成率\", if (s.sessions == 0) \"—\" else \"${s.completionPercent}%\", Modifier.weight(1f))"
+},
+{
+"i": 8,
+"line": 120,
+"zh": "\"平均每天\"",
+"ctx": "StatTile(\"平均每天\", FocusStats.formatMinutes(s.averagePerDay), Modifier.weight(1f))"
+},
+{
+"i": 9,
+"line": 121,
+"zh": "\"有專注的天數\"",
+"ctx": "StatTile(\"有專注的天數\", \"${s.activeDays} 天\", Modifier.weight(1f))"
+},
+{
+"i": 10,
+"line": 121,
+"zh": "\"${s.activeDays} 天\"",
+"ctx": "StatTile(\"有專注的天數\", \"${s.activeDays} 天\", Modifier.weight(1f))"
+},
+{
+"i": 11,
+"line": 122,
+"zh": "\"最長一場\"",
+"ctx": "StatTile(\"最長一場\", if (s.longestSession == 0) \"—\" else FocusStats.formatMinutes(s.longestSession), Modifier.weight(1f))"
+},
+{
+"i": 12,
+"line": 123,
+"zh": "\"最多的一天\"",
+"ctx": "StatTile(\"最多的一天\", s.bestDay?.let { it.day.format(shortDay) } ?: \"—\", Modifier.weight(1f))"
+},
+{
+"i": 13,
+"line": 152,
+"zh": "\"${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場\"",
+"ctx": "if (sel != null) \"${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場\""
+},
+{
+"i": 14,
+"line": 153,
+"zh": "\"點長條看當天的專注\"",
+"ctx": "else \"點長條看當天的專注\","
+},
+{
+"i": 15,
+"line": 235,
+"zh": "\"${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場\"",
+"ctx": "if (sel != null) \"${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場\" else \"點格子看當天的專注\","
+},
+{
+"i": 16,
+"line": 235,
+"zh": "\"點格子看當天的專注\"",
+"ctx": "if (sel != null) \"${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場\" else \"點格子看當天的專注\","
+},
+{
+"i": 17,
+"line": 258,
+"zh": "\"少\"",
+"ctx": "Text(\"少\", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"
+},
+{
+"i": 18,
+"line": 260,
+"zh": "\"多\"",
+"ctx": "Text(\"多\", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"
+},
+{
+"i": 19,
+"line": 262,
+"zh": "\"滿色＝達成每日目標兩倍\"",
+"ctx": "Text(\"滿色＝達成每日目標兩倍\", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"
+},
+{
+"i": 20,
+"line": 270,
+"zh": "\"專注在做什麼\"",
+"ctx": "SectionTitle(\"專注在做什麼\")"
+},
+{
+"i": 21,
+"line": 273,
+"zh": "\"專注時選標籤，這裡會分類統計\"",
+"ctx": "HelpText(\"專注時選標籤，這裡會分類統計\")"
+},
+{
+"i": 22,
+"line": 280,
+"zh": "\"未分類\"",
+"ctx": "Text(t.tag?.label ?: \"未分類\", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))"
+},
+{
+"i": 23,
+"line": 311,
+"zh": "\"近 7 天\"",
+"ctx": "SectionTitle(\"近 7 天\") {"
+},
+{
+"i": 24,
+"line": 312,
+"zh": "\"專注統計\"",
+"ctx": "TextButton(onClick = vm::openStats, modifier = Modifier.heightIn(min = TouchTarget).testTag(\"open-stats\")) { Text(\"專注統計\") }"
+},
+{
+"i": 25,
+"line": 315,
+"zh": "\"共 ${FocusStats.formatMinutes(s.totalMinutes)}・${s.completed} 場\"",
+"ctx": "\"共 ${FocusStats.formatMinutes(s.totalMinutes)}・${s.completed} 場\","
+}
+]

@@ -123,10 +123,14 @@ object AppealRules {
     const val WINDOW_MS = 7 * 24 * 3_600_000L
     const val LEDGER_REASON = "APPEAL"
 
-    enum class Reason(val label: String) {
-        NOT_ME("不是我在用（家人、朋友借用）"),
-        WRONG("紀錄有誤（我沒有打開它）"),
-        URGENT("有急事必須使用"),
+    enum class Reason(private val labelText: Txt) {
+        NOT_ME(Txt("不是我在用（家人、朋友借用）", "It wasn’t me (family or a friend used it)")),
+        WRONG(Txt("紀錄有誤（我沒有打開它）", "The record is wrong (I didn’t open it)")),
+        URGENT(Txt("有急事必須使用", "I had an emergency")),
+    ;
+
+    val label: String get() = labelText.toString()
+
     }
 
     fun key(eventId: Long) = "appeal:$eventId"
@@ -143,9 +147,13 @@ object AppealRules {
     fun refund(k: Int, hp: Int, maxHp: Int): Int = HpRules.violationCost(k).coerceAtMost((maxHp - hp).coerceAtLeast(0))
 }
 
-enum class AppealCheck(val message: String) {
-    OK("申訴成立，退回了這次扣的 HP"),
-    NOT_PENALIZED("這筆紀錄沒有扣 HP，不需要申訴"),
-    ALREADY("這筆紀錄已經申訴過了"),
-    LIMIT("7 天內只能申訴 ${AppealRules.PER_WEEK} 次，過幾天再試"),
+enum class AppealCheck(private val messageText: Txt) {
+    OK(Txt("申訴成立，退回了這次扣的 HP", "Appeal accepted: the HP taken is back")),
+    NOT_PENALIZED(Txt("這筆紀錄沒有扣 HP，不需要申訴", "This record took no HP, nothing to appeal")),
+    ALREADY(Txt("這筆紀錄已經申訴過了", "This record was already appealed")),
+    LIMIT(Txt("7 天內只能申訴 ${AppealRules.PER_WEEK} 次，過幾天再試", "Only ${AppealRules.PER_WEEK} appeals in 7 days. Try again in a few days")),
+    ;
+
+    val message: String get() = messageText.toString()
+
 }

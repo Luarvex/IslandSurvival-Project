@@ -62,8 +62,8 @@ object BrowserAuth {
 
     /** What the player reads when the browser came back with an error. */
     fun message(error: String, description: String?): String = when {
-        "access_denied" in error -> "已取消登入"
-        "flow_state" in error || "bad_code_verifier" in error || "expired" in error -> "登入逾時了，請再試一次"
-        else -> "瀏覽器登入失敗（$error${description?.let { "：${it.take(80)}" } ?: ""}）"
+        "access_denied" in error -> tr("已取消登入", "Sign-in cancelled")
+        "flow_state" in error || "bad_code_verifier" in error || "expired" in error -> tr("登入逾時了，請再試一次", "Sign-in timed out. Please try again.")
+        else -> tr("瀏覽器登入失敗（$error${description?.let { "：${it.take(80)}" } ?: ""}）", "Browser sign-in failed ($error${description?.let { ": ${it.take(80)}" } ?: ""})")
     }
 }

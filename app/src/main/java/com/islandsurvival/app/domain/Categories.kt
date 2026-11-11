@@ -1,28 +1,31 @@
 package com.islandsurvival.app.domain
 
 /** Shop and build-palette categories. */
-enum class BuildingCategory(val label: String) {
-    PLANT("植物"),
-    FURNITURE("家具"),
-    FENCE("柵欄"),
-    FLOOR("地板"),
-    HOUSE("房屋"),
-    DECOR("裝飾"),
-    LIGHT("燈飾"),
-    STATUE("雕像"),
-    TOWER("塔樓"),
-    WATER("水景"),
-    GATE("拱門"),
-    BANNER("旗幟"),
-    STALL("攤位"),
-    GEM("水晶寶石"),
+enum class BuildingCategory(private val labelText: Txt) {
+    PLANT(Txt("植物", "Plants")),
+    FURNITURE(Txt("家具", "Furniture")),
+    FENCE(Txt("柵欄", "Fences")),
+    FLOOR(Txt("地板", "Floors")),
+    HOUSE(Txt("房屋", "Houses")),
+    DECOR(Txt("裝飾", "Decor")),
+    LIGHT(Txt("燈飾", "Lights")),
+    STATUE(Txt("雕像", "Statues")),
+    TOWER(Txt("塔樓", "Towers")),
+    WATER(Txt("水景", "Water")),
+    GATE(Txt("拱門", "Gates")),
+    BANNER(Txt("旗幟", "Banners")),
+    STALL(Txt("攤位", "Stalls")),
+    GEM(Txt("水晶寶石", "Gems")),
     /** 0.58.0: silly decorations. */
-    FUNNY("搞笑"),
+    FUNNY(Txt("搞笑", "Funny")),
     /** 0.58.0: animals; once placed they walk around the island. */
-    ANIMAL("動物"),
+    ANIMAL(Txt("動物", "Animals")),
     /** Drift items and streak milestones: earned, never bought. */
-    COLLECTIBLE("收藏品"),
+    COLLECTIBLE(Txt("收藏品", "Collectibles")),
     ;
+
+    val label: String get() = labelText.toString()
+
 
     companion object {
         private val BY_TYPE: Map<BuildingType, BuildingCategory> = mapOf(

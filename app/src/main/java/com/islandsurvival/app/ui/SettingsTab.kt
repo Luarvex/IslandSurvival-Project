@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.material3.FilledTonalButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -263,6 +264,27 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        if (section == SettingsSection.APPEARANCE) item(key = "language") {
+            AppCard(Modifier.testTag("language-card")) {
+                SectionTitle(tr("語言", "Language"))
+                HelpText(
+                    tr(
+                        "跟隨系統：手機是繁體中文就用繁體中文，其他語言都用英文。",
+                        "System default: Traditional Chinese when the phone is set to it, English otherwise.",
+                    ),
+                )
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    com.islandsurvival.app.domain.LanguageChoice.entries.forEach { c ->
+                        androidx.compose.material3.FilterChip(
+                            selected = vm.language == c,
+                            onClick = { vm.updateLanguage(c) },
+                            label = { Text(c.label, maxLines = 1) },
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("language-${c.wire}"),
+                        )
+                    }
+                }
+            }
+        }
         if (section == SettingsSection.APPEARANCE) item(key = "appearance") {
             AppCard {
                 SectionTitle("外觀與音效")

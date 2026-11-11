@@ -5,10 +5,12 @@ package com.islandsurvival.app.domain
  * - [ADMIN]: posts announcements, unlimited resources.
  * - [DEFAULT]: everyone else (and anyone not signed in).
  */
-enum class Role(val key: String, val label: String) {
-    ADMIN("admin", "Admin"),
-    DEFAULT("default", "一般"),
+enum class Role(val key: String, private val labelText: Txt) {
+    ADMIN("admin", Txt("Admin", "Admin")),
+    DEFAULT("default", Txt("一般", "Regular")),
     ;
+
+    val label: String get() = labelText.toString()
 
     val unlimited: Boolean get() = this == ADMIN
 
@@ -41,10 +43,10 @@ object AnnouncementRules {
 
     /** Null when it can be posted, otherwise what to fix. */
     fun problem(title: String, body: String): String? = when {
-        title.isBlank() -> "請輸入標題"
-        body.isBlank() -> "請輸入內容"
-        title.trim().length > TITLE_MAX -> "標題最多 $TITLE_MAX 個字"
-        body.trim().length > BODY_MAX -> "內容最多 $BODY_MAX 個字"
+        title.isBlank() -> tr("請輸入標題", "Enter a title")
+        body.isBlank() -> tr("請輸入內容", "Enter the text")
+        title.trim().length > TITLE_MAX -> tr("標題最多 $TITLE_MAX 個字", "The title can be at most $TITLE_MAX characters")
+        body.trim().length > BODY_MAX -> tr("內容最多 $BODY_MAX 個字", "The text can be at most $BODY_MAX characters")
         else -> null
     }
 }

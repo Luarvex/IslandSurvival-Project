@@ -1,0 +1,122 @@
+[
+{
+"i": 0,
+"line": 41,
+"zh": "\"獎勵\"",
+"ctx": "SectionTitle(\"獎勵\")"
+},
+{
+"i": 1,
+"line": 49,
+"zh": "\"${pass.month.monthValue} 月通行證\"",
+"ctx": "SectionTitle(\"${pass.month.monthValue} 月通行證\") {"
+},
+{
+"i": 2,
+"line": 50,
+"zh": "\"還剩 ${pass.daysLeft} 天\"",
+"ctx": "Text(\"還剩 ${pass.daysLeft} 天\", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)"
+},
+{
+"i": 3,
+"line": 53,
+"zh": "\"第 ${pass.tier} 階\"",
+"ctx": "Text(\"第 ${pass.tier} 階\", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag(\"pass-tier\"))"
+},
+{
+"i": 4,
+"line": 59,
+"zh": "\"${MonthlyPass.pointsIntoTier(pass.points)} / ${MonthlyPass.POINTS_PER_TIER} 點\"",
+"ctx": "\"${MonthlyPass.pointsIntoTier(pass.points)} / ${MonthlyPass.POINTS_PER_TIER} 點\","
+},
+{
+"i": 5,
+"line": 69,
+"zh": "\"專注每 ${MonthlyPass.FOCUS_STEP_MINUTES} 分鐘 +${MonthlyPass.FOCUS_STEP_POINTS} 點，任務也有點數。每月 1 號重置。\"",
+"ctx": "\"專注每 ${MonthlyPass.FOCUS_STEP_MINUTES} 分鐘 +${MonthlyPass.FOCUS_STEP_POINTS} 點，任務也有點數。每月 1 號重置。\","
+},
+{
+"i": 6,
+"line": 73,
+"zh": "\"今天專注得到 ${pass.focusToday} / ${MonthlyPass.FOCUS_DAILY_MAX} 點\"",
+"ctx": "\"今天專注得到 ${pass.focusToday} / ${MonthlyPass.FOCUS_DAILY_MAX} 點\","
+},
+{
+"i": 7,
+"line": 82,
+"zh": "\"全部領取（${pass.claimable}）\"",
+"ctx": ") { Text(\"全部領取（${pass.claimable}）\") }"
+},
+{
+"i": 8,
+"line": 90,
+"zh": "\"本週目標\"",
+"ctx": "SectionTitle(\"本週目標\") {"
+},
+{
+"i": 9,
+"line": 92,
+"zh": "\"明天更新\"",
+"ctx": "if (pass.daysToRefresh <= 1) \"明天更新\" else \"${pass.daysToRefresh} 天後更新\","
+},
+{
+"i": 10,
+"line": 92,
+"zh": "\"${pass.daysToRefresh} 天後更新\"",
+"ctx": "if (pass.daysToRefresh <= 1) \"明天更新\" else \"${pass.daysToRefresh} 天後更新\","
+},
+{
+"i": 11,
+"line": 102,
+"zh": "\"${g.progress.shown} / ${g.progress.goal.target}・${WeeklyGoals.POINTS} 點\"",
+"ctx": "HelpText(\"${g.progress.shown} / ${g.progress.goal.target}・${WeeklyGoals.POINTS} 點\")"
+},
+{
+"i": 12,
+"line": 105,
+"zh": "\"已領取\"",
+"ctx": "g.claimed -> Text(\"已領取\", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)"
+},
+{
+"i": 13,
+"line": 110,
+"zh": "\"領取\"",
+"ctx": ") { Text(\"領取\") }"
+},
+{
+"i": 14,
+"line": 143,
+"zh": "\"獎勵\"",
+"ctx": "TrackRewards(\"獎勵\", MonthlyPass.free(tier, pass.month))"
+},
+{
+"i": 15,
+"line": 159,
+"zh": "\"已領取\"",
+"ctx": "claimed -> Text(\"已領取\", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)"
+},
+{
+"i": 16,
+"line": 160,
+"zh": "\"領取\"",
+"ctx": "reached -> TextButton(onClick = onClaim, modifier = Modifier.heightIn(min = TouchTarget).testTag(tag)) { Text(\"領取\") }"
+},
+{
+"i": 17,
+"line": 170,
+"zh": "\"通行證獎勵\"",
+"ctx": "title = { Text(\"通行證獎勵\") },"
+},
+{
+"i": 18,
+"line": 174,
+"zh": "\"道具和建物已放進背包\"",
+"ctx": "HelpText(\"道具和建物已放進背包\")"
+},
+{
+"i": 19,
+"line": 178,
+"zh": "\"好\"",
+"ctx": "TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget).testTag(\"pass-reward-ok\")) { Text(\"好\") }"
+}
+]

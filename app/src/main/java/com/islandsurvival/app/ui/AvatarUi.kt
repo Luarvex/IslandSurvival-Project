@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,28 +41,28 @@ import com.islandsurvival.app.domain.HairStyle
 fun AvatarCard(vm: GameViewModel) {
     val a = vm.avatar
     AppCard(Modifier.testTag("avatar-card")) {
-        SectionTitle("島主外觀") {
-            OutlinedButton(onClick = { vm.updateAvatar(Avatar.random()) }, modifier = Modifier.testTag("avatar-random")) { Text("隨機") }
+        SectionTitle(tr("島主外觀", "Island owner’s look")) {
+            OutlinedButton(onClick = { vm.updateAvatar(Avatar.random()) }, modifier = Modifier.testTag("avatar-random")) { Text(tr("隨機", "Random")) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             AvatarPreview(a, Modifier.size(112.dp))
-            HelpText("你的島主會在島上走來走去。", Modifier.weight(1f))
+            HelpText(tr("你的島主會在島上走來走去。", "Your island owner walks around the island."), Modifier.weight(1f))
         }
-        OptionLabel("髮型")
+        OptionLabel(tr("髮型", "Hair"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             HairStyle.entries.forEach { h ->
                 FilterChip(selected = a.hair == h, onClick = { vm.updateAvatar(a.copy(hair = h)) }, label = { Text(h.label) }, modifier = Modifier.testTag("avatar-hair-${h.name}"))
             }
         }
-        OptionLabel("髮色")
+        OptionLabel(tr("髮色", "Hair colour"))
         Swatches(Avatar.HAIR_COLOURS, a.hairColour, "hair-colour") { vm.updateAvatar(a.copy(hairColour = it)) }
-        OptionLabel("膚色")
+        OptionLabel(tr("膚色", "Skin"))
         Swatches(Avatar.SKINS, a.skin, "skin") { vm.updateAvatar(a.copy(skin = it)) }
-        OptionLabel("上衣")
+        OptionLabel(tr("上衣", "Top"))
         Swatches(Avatar.SHIRTS, a.shirt, "shirt") { vm.updateAvatar(a.copy(shirt = it)) }
-        OptionLabel("褲子")
+        OptionLabel(tr("褲子", "Trousers"))
         Swatches(Avatar.PANTS, a.pants, "pants") { vm.updateAvatar(a.copy(pants = it)) }
-        OptionLabel("臉上")
+        OptionLabel(tr("臉上", "Face"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             FaceExtra.entries.forEach { e ->
                 FilterChip(selected = a.extra == e, onClick = { vm.updateAvatar(a.copy(extra = e)) }, label = { Text(e.label) }, modifier = Modifier.testTag("avatar-extra-${e.name}"))
@@ -88,7 +89,7 @@ private fun Swatches(options: List<AvatarColour>, selected: Char, tag: String, o
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable { onPick(c.key) }
-                    .semantics { contentDescription = c.label + if (on) "（已選）" else "" }
+                    .semantics { contentDescription = c.label + if (on) tr("（已選）", " (selected)") else "" }
                     .testTag("avatar-$tag-${c.key}"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -108,7 +109,7 @@ private fun Swatches(options: List<AvatarColour>, selected: Char, tag: String, o
 fun AvatarPreview(a: Avatar, modifier: Modifier = Modifier) {
     val rows = Avatar.rows(a)
     Box(
-        modifier.clip(MaterialTheme.shapes.large).background(Color(0xFFDCEFC8)).semantics { contentDescription = "島主外觀預覽" }.testTag("avatar-preview"),
+        modifier.clip(MaterialTheme.shapes.large).background(Color(0xFFDCEFC8)).semantics { contentDescription = tr("島主外觀預覽", "Island owner preview") }.testTag("avatar-preview"),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxWidth().padding(Spacing.md).size(88.dp)) {

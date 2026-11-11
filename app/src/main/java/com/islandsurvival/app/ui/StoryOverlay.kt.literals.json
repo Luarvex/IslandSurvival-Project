@@ -1,0 +1,38 @@
+[
+{
+"i": 0,
+"line": 121,
+"zh": "\"略過\"",
+"ctx": "Text(\"略過\", color = Paper.copy(alpha = 0.7f))"
+},
+{
+"i": 1,
+"line": 142,
+"zh": "\"島的名字（最多 ${IslandName.MAX_LENGTH} 個字）\"",
+"ctx": "label = { Text(\"島的名字（最多 ${IslandName.MAX_LENGTH} 個字）\") },"
+},
+{
+"i": 2,
+"line": 161,
+"zh": "\"就叫這個名字\"",
+"ctx": ") { Text(\"就叫這個名字\", fontSize = 17.sp, fontWeight = FontWeight.Bold) }"
+},
+{
+"i": 3,
+"line": 175,
+"zh": "\"點一下顯示全部\"",
+"ctx": "if (typing) \"點一下顯示全部\" else if (last) \"點一下繼續\" else \"點一下看下一頁\","
+},
+{
+"i": 4,
+"line": 175,
+"zh": "\"點一下繼續\"",
+"ctx": "if (typing) \"點一下顯示全部\" else if (last) \"點一下繼續\" else \"點一下看下一頁\","
+},
+{
+"i": 5,
+"line": 175,
+"zh": "\"點一下看下一頁\"",
+"ctx": "if (typing) \"點一下顯示全部\" else if (last) \"點一下繼續\" else \"點一下看下一頁\","
+}
+]

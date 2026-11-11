@@ -19,6 +19,6 @@ enum class ShopReveal {
 
         /** See-through for [NEXT]. */
         const val NEXT_ALPHA = 0.5f
-        const val HIDDEN_NAME = "？？？"
+        val HIDDEN_NAME: String get() = tr("？？？", "???")
     }
 }

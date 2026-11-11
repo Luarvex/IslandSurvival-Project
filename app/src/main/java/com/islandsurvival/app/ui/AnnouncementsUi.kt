@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.material3.OutlinedButton
 
 import androidx.compose.foundation.layout.Arrangement
@@ -49,12 +50,12 @@ import com.islandsurvival.app.domain.AnnouncementRules
 fun InboxCard(vm: GameViewModel) {
     val list = vm.inbox
     AppCard(Modifier.testTag("inbox")) {
-        SectionTitle("最近 ${list.size} 則") {
+        SectionTitle(tr("最近 ${list.size} 則", "Latest ${list.size}")) {
             if (Inbox.unread(list) > 0) {
-                TextButton(onClick = vm::readAllInbox, modifier = Modifier.heightIn(min = TouchTarget).testTag("inbox-read-all")) { Text("全部已讀") }
+                TextButton(onClick = vm::readAllInbox, modifier = Modifier.heightIn(min = TouchTarget).testTag("inbox-read-all")) { Text(tr("全部已讀", "Mark all read")) }
             }
         }
-        if (list.isEmpty()) HelpText("信箱是空的。公告和提醒會放在這裡，最多保留 ${Inbox.MAX} 則。")
+        if (list.isEmpty()) HelpText(tr("信箱是空的。公告和提醒會放在這裡，最多保留 ${Inbox.MAX} 則。", "The mailbox is empty. Announcements and reminders land here; the newest ${Inbox.MAX} are kept."))
         list.forEachIndexed { i, m ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             InboxRow(m, onOpen = { vm.readInbox(m.id) })
@@ -122,11 +123,11 @@ fun AnnouncementPopup(vm: GameViewModel, a: Announcement) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(a.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 MarkdownText(a.body, Modifier.testTag("announcement-body"))
-                HelpText("按確認後就不會再跳出，之後可以在 我的 → 信箱 再看")
+                HelpText(tr("按確認後就不會再跳出，之後可以在 我的 → 信箱 再看", "It won’t pop up again once confirmed; find it later in Me → Mailbox"))
             }
         },
         confirmButton = {
-            Button(onClick = vm::confirmAnnouncement, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("announcement-ok")) { Text("確認") }
+            Button(onClick = vm::confirmAnnouncement, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("announcement-ok")) { Text(tr("確認", "OK")) }
         },
         modifier = Modifier.testTag("announcement-popup").buttonSounds(),
     )
@@ -152,8 +153,8 @@ fun AdminCard(vm: GameViewModel) {
     AdminFeedbackCard(vm)
     ReportsCard(vm)
     AppCard(Modifier.testTag("admin-settings")) {
-        SectionTitle("發布公告")
-        HelpText("所有玩家登入或打開 App 時會跳出，按確認後放進信箱。內容用 Markdown 寫：上傳 .md 檔，或直接在下面輸入。")
+        SectionTitle(tr("發布公告", "Post an announcement"))
+        HelpText(tr("所有玩家登入或打開 App 時會跳出，按確認後放進信箱。內容用 Markdown 寫：上傳 .md 檔，或直接在下面輸入。", "Pops up for every player who signs in or opens the app, then goes to their mailbox. Written in Markdown: upload a .md file or type below."))
         val context = androidx.compose.ui.platform.LocalContext.current
         val pickMd = androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
@@ -163,24 +164,24 @@ fun AdminCard(vm: GameViewModel) {
         OutlinedButton(
             onClick = { pickMd.launch(arrayOf("text/markdown", "text/x-markdown", "text/plain", "application/octet-stream")) },
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("announce-upload-md"),
-        ) { Text("上傳 .md 檔") }
+        ) { Text(tr("上傳 .md 檔", "Upload a .md file")) }
         OutlinedTextField(
             value = title,
             onValueChange = { if (it.length <= AnnouncementRules.TITLE_MAX + 5) title = it },
-            label = { Text("標題（最多 ${AnnouncementRules.TITLE_MAX} 字）") },
+            label = { Text(tr("標題（最多 ${AnnouncementRules.TITLE_MAX} 字）", "Title (up to ${AnnouncementRules.TITLE_MAX} characters)")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("announce-title"),
         )
         OutlinedTextField(
             value = body,
             onValueChange = { if (it.length <= AnnouncementRules.BODY_MAX + 20) body = it },
-            label = { Text("內容（Markdown，最多 ${AnnouncementRules.BODY_MAX} 字）") },
+            label = { Text(tr("內容（Markdown，最多 ${AnnouncementRules.BODY_MAX} 字）", "Text (Markdown, up to ${AnnouncementRules.BODY_MAX} characters)")) },
             minLines = 3,
             maxLines = 12,
             modifier = Modifier.fillMaxWidth().testTag("announce-body"),
         )
         if (body.isNotBlank()) {
-            Text("預覽", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(tr("預覽", "Preview"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -197,11 +198,11 @@ fun AdminCard(vm: GameViewModel) {
             enabled = !vm.cloudBusy,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("announce-post"),
-        ) { Text("發布") }
+        ) { Text(tr("發布", "Post")) }
     }
     if (vm.announcements.isNotEmpty()) {
         AppCard {
-            SectionTitle("已發布的公告")
+            SectionTitle(tr("已發布的公告", "Posted announcements"))
             vm.announcements.forEachIndexed { i, a ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(verticalAlignment = Alignment.Top) {
@@ -211,7 +212,7 @@ fun AdminCard(vm: GameViewModel) {
                         onClick = { vm.deleteAnnouncement(a.id) },
                         enabled = !vm.cloudBusy,
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-delete-${a.id}"),
-                    ) { Text("刪除", color = MaterialTheme.colorScheme.error) }
+                    ) { Text(tr("刪除", "Delete"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

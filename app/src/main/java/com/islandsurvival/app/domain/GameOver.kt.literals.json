@@ -1,0 +1,14 @@
+[
+{
+"i": 0,
+"line": 25,
+"zh": "\"HP 歸零，Game Over：等級 Lv ${g.fromLevel} → Lv ${g.toLevel}，經驗值歸零\"",
+"ctx": "if (g.fromLevel > g.toLevel) \"HP 歸零，Game Over：等級 Lv ${g.fromLevel} → Lv ${g.toLevel}，經驗值歸零\""
+},
+{
+"i": 1,
+"line": 26,
+"zh": "\"HP 歸零，Game Over：經驗值歸零\"",
+"ctx": "else \"HP 歸零，Game Over：經驗值歸零\""
+}
+]

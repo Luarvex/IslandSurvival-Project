@@ -1,0 +1,188 @@
+[
+{
+"i": 0,
+"line": 75,
+"zh": "\"${body.length}／${FeedbackRules.MAX}\"",
+"ctx": "supportingText = { Text(\"${body.length}／${FeedbackRules.MAX}\") },"
+},
+{
+"i": 1,
+"line": 81,
+"zh": "\"附上最近一次閃退紀錄\"",
+"ctx": "Text(\"附上最近一次閃退紀錄\", style = MaterialTheme.typography.bodyMedium)"
+},
+{
+"i": 2,
+"line": 84,
+"zh": "\"會附上 App 版本和手機型號\"",
+"ctx": "HelpText(\"會附上 App 版本和手機型號\" + if (vm.cloudSignedIn) \"，以及你的玩家 ID，方便我們回覆。\" else \"。\")"
+},
+{
+"i": 3,
+"line": 84,
+"zh": "\"，以及你的玩家 ID，方便我們回覆。\"",
+"ctx": "HelpText(\"會附上 App 版本和手機型號\" + if (vm.cloudSignedIn) \"，以及你的玩家 ID，方便我們回覆。\" else \"。\")"
+},
+{
+"i": 4,
+"line": 84,
+"zh": "\"。\"",
+"ctx": "HelpText(\"會附上 App 版本和手機型號\" + if (vm.cloudSignedIn) \"，以及你的玩家 ID，方便我們回覆。\" else \"。\")"
+},
+{
+"i": 5,
+"line": 89,
+"zh": "\"傳送中…\"",
+"ctx": ") { Text(if (vm.feedbackSending) \"傳送中…\" else \"送出\") }"
+},
+{
+"i": 6,
+"line": 89,
+"zh": "\"送出\"",
+"ctx": ") { Text(if (vm.feedbackSending) \"傳送中…\" else \"送出\") }"
+},
+{
+"i": 7,
+"line": 96,
+"zh": "\"改用其他 App 傳送\"",
+"ctx": ") { Text(\"改用其他 App 傳送\") }"
+},
+{
+"i": 8,
+"line": 106,
+"zh": "\"回報與閃退紀錄\"",
+"ctx": "SectionTitle(\"回報與閃退紀錄\")"
+},
+{
+"i": 9,
+"line": 107,
+"zh": "\"玩家送出的問題回報、建議回饋，和自動傳來的閃退紀錄，不用再去 Supabase 翻。\"",
+"ctx": "HelpText(\"玩家送出的問題回報、建議回饋，和自動傳來的閃退紀錄，不用再去 Supabase 翻。\")"
+},
+{
+"i": 10,
+"line": 111,
+"zh": "\"查看\"",
+"ctx": ") { Text(\"查看\") }"
+},
+{
+"i": 11,
+"line": 119,
+"zh": "\"回報與閃退紀錄\"",
+"ctx": "ScreenHeader(\"回報與閃退紀錄\", onBack = { vm.back() })"
+},
+{
+"i": 12,
+"line": 139,
+"zh": "\"顯示已處理\"",
+"ctx": "label = { Text(\"顯示已處理\") },"
+},
+{
+"i": 13,
+"line": 144,
+"zh": "\"最近 90 天，同一種閃退合併\"",
+"ctx": "HelpText(\"最近 90 天，同一種閃退合併\", modifier = Modifier.weight(1f))"
+},
+{
+"i": 14,
+"line": 146,
+"zh": "\"重新整理\"",
+"ctx": "TextButton(onClick = vm::loadAdminFeedback, modifier = Modifier.testTag(\"admin-feedback-refresh\")) { Text(\"重新整理\") }"
+},
+{
+"i": 15,
+"line": 158,
+"zh": "\"最近 90 天沒有閃退紀錄\"",
+"ctx": "HelpText(\"最近 90 天沒有閃退紀錄\", modifier = Modifier.align(Alignment.Center))"
+},
+{
+"i": 16,
+"line": 172,
+"zh": "\"還沒有任何${vm.adminFeedbackTab.label}\"",
+"ctx": "HelpText(if (vm.adminShowDone) \"還沒有任何${vm.adminFeedbackTab.label}\" else \"沒有待處理的${vm.adminFeedbackTab.label}\", modifier = Modifier.align(Alignment.Center))"
+},
+{
+"i": 17,
+"line": 172,
+"zh": "\"沒有待處理的${vm.adminFeedbackTab.label}\"",
+"ctx": "HelpText(if (vm.adminShowDone) \"還沒有任何${vm.adminFeedbackTab.label}\" else \"沒有待處理的${vm.adminFeedbackTab.label}\", modifier = Modifier.align(Alignment.Center))"
+},
+{
+"i": 18,
+"line": 198,
+"zh": "\"未登入的玩家\"",
+"ctx": "f.name?.let { n -> n + (f.username?.let { \" @$it\" } ?: \"\") } ?: \"未登入的玩家\","
+},
+{
+"i": 19,
+"line": 205,
+"zh": "\"已處理\"",
+"ctx": "if (f.done) Text(\"已處理\", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)"
+},
+{
+"i": 20,
+"line": 211,
+"zh": "\"收起閃退紀錄\"",
+"ctx": "Text(if (showCrash) \"收起閃退紀錄\" else \"查看附上的閃退紀錄\")"
+},
+{
+"i": 21,
+"line": 211,
+"zh": "\"查看附上的閃退紀錄\"",
+"ctx": "Text(if (showCrash) \"收起閃退紀錄\" else \"查看附上的閃退紀錄\")"
+},
+{
+"i": 22,
+"line": 217,
+"zh": "\"改回未處理\"",
+"ctx": "TextButton(onClick = { vm.setFeedbackDone(f, false) }, modifier = Modifier.testTag(\"feedback-reopen\")) { Text(\"改回未處理\") }"
+},
+{
+"i": 23,
+"line": 219,
+"zh": "\"標記已處理\"",
+"ctx": "FilledTonalButton(onClick = { vm.setFeedbackDone(f, true) }, modifier = Modifier.testTag(\"feedback-done\")) { Text(\"標記已處理\") }"
+},
+{
+"i": 24,
+"line": 230,
+"zh": "\"${c.reports} 次・${c.installs} 支手機・最近 ${FeedbackRules.time(c.lastAt)}\"",
+"ctx": "HelpText(\"${c.reports} 次・${c.installs} 支手機・最近 ${FeedbackRules.time(c.lastAt)}\")"
+},
+{
+"i": 25,
+"line": 231,
+"zh": "\"版本：\"",
+"ctx": "if (c.versions.isNotEmpty()) HelpText(\"版本：\" + c.versions.joinToString(\"、\"))"
+},
+{
+"i": 26,
+"line": 231,
+"zh": "\"、\"",
+"ctx": "if (c.versions.isNotEmpty()) HelpText(\"版本：\" + c.versions.joinToString(\"、\"))"
+},
+{
+"i": 27,
+"line": 232,
+"zh": "\"機型：\"",
+"ctx": "if (c.devices.isNotEmpty()) HelpText(\"機型：\" + c.devices.joinToString(\"、\"))"
+},
+{
+"i": 28,
+"line": 232,
+"zh": "\"、\"",
+"ctx": "if (c.devices.isNotEmpty()) HelpText(\"機型：\" + c.devices.joinToString(\"、\"))"
+},
+{
+"i": 29,
+"line": 233,
+"zh": "\"收起\"",
+"ctx": "TextButton(onClick = { open = !open }, modifier = Modifier.testTag(\"crash-toggle\")) { Text(if (open) \"收起\" else \"查看最新一筆完整紀錄\") }"
+},
+{
+"i": 30,
+"line": 233,
+"zh": "\"查看最新一筆完整紀錄\"",
+"ctx": "TextButton(onClick = { open = !open }, modifier = Modifier.testTag(\"crash-toggle\")) { Text(if (open) \"收起\" else \"查看最新一筆完整紀錄\") }"
+}
+]

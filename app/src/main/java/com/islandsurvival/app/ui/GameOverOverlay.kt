@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -179,7 +180,7 @@ fun GameOverOverlay(g: GameOver, onDismiss: () -> Unit) {
                 Modifier.semantics(mergeDescendants = true) {
                     heading()
                     liveRegion = LiveRegionMode.Assertive
-                    contentDescription = "Game Over。$summary"
+                    contentDescription = tr("Game Over。$summary", "Game Over. $summary")
                 },
             ) {
                 TITLE.forEachIndexed { i, c ->
@@ -203,7 +204,7 @@ fun GameOverOverlay(g: GameOver, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(Spacing.sm))
             Text(
-                "HP 歸零了，島上燃起大火",
+                tr("HP 歸零了，島上燃起大火", "HP hit 0 and a fire swept the island"),
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White.copy(alpha = 0.9f),
                 modifier = Modifier.alpha(letters.last().value.coerceIn(0f, 1f)),
@@ -226,7 +227,7 @@ fun GameOverOverlay(g: GameOver, onDismiss: () -> Unit) {
                     modifier = Modifier.graphicsLayer { translationY = slide * 28.dp.toPx(); alpha = 1f - kotlin.math.abs(slide) * 0.6f },
                 )
                 Text(
-                    if (dropped) "等級 −1（Lv ${g.fromLevel} → Lv ${g.toLevel}）" else "已經是 Lv 1，等級不再下降",
+                    if (dropped) tr("等級 −1（Lv ${g.fromLevel} → Lv ${g.toLevel}）", "Level −1 (Lv ${g.fromLevel} → Lv ${g.toLevel})") else tr("已經是 Lv 1，等級不再下降", "Already Lv 1: the level doesn’t drop further"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f),
                 )
@@ -252,14 +253,14 @@ fun GameOverOverlay(g: GameOver, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(Spacing.xs))
                 val xpShown = (g.xpLost * (1f - drain.value)).toInt()
                 Text(
-                    if (drain.value >= 1f) "經驗值歸零（−${g.xpLost} XP）" else "XP $xpShown",
+                    if (drain.value >= 1f) tr("經驗值歸零（−${g.xpLost} XP）", "XP reset (−${g.xpLost} XP)") else "XP $xpShown",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.8f),
                 )
             }
             Spacer(Modifier.height(Spacing.xl))
             Text(
-                "完成專注回復 HP，再修復燒焦的土地。\n已經拿過的升級禮不會再發，建築都還在。",
+                tr("完成專注回復 HP，再修復燒焦的土地。\n已經拿過的升級禮不會再發，建築都還在。", "Finish a focus session to restore HP, then repair the burnt land.\nLevel-up gifts already received won’t come again; your buildings are all still here."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
@@ -272,7 +273,7 @@ fun GameOverOverlay(g: GameOver, onDismiss: () -> Unit) {
                 shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.buttonColors(containerColor = Ember, contentColor = Color(0xFF2B0A04)),
                 modifier = Modifier.heightIn(min = TouchTarget).alpha(button.value.coerceIn(0f, 1f)).testTag("game-over-ok"),
-            ) { Text("重新出發", fontWeight = FontWeight.Bold) }
+            ) { Text(tr("重新出發", "Start again"), fontWeight = FontWeight.Bold) }
             Spacer(Modifier.height(Spacing.sm))
         }
     }

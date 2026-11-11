@@ -151,7 +151,7 @@ object Markdown {
             heading.groupValues[1].trim() to body.ifEmpty { heading.groupValues[1].trim() }
         } else {
             val name = fileName.orEmpty().substringAfterLast('/').substringBeforeLast('.').trim()
-            name.ifEmpty { "公告" } to text
+            name.ifEmpty { tr("公告", "Announcement") } to text
         }
     }
 

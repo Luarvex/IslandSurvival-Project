@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,7 @@ fun LazyListScope.passItems(vm: GameViewModel) {
     item(key = "pass-header") { PassHeaderCard(vm, pass) }
     item(key = "pass-weekly") { WeeklyGoalsCard(vm, pass) }
     item(key = "pass-tiers-title") {
-        SectionTitle("獎勵")
+        SectionTitle(tr("獎勵", "Rewards"))
     }
     items(MonthlyPass.TIERS, key = { "pass-tier-${it + 1}" }) { i -> PassTierCard(vm, pass, i + 1) }
 }
@@ -46,17 +47,17 @@ fun LazyListScope.passItems(vm: GameViewModel) {
 @Composable
 private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
     AppCard(Modifier.testTag("pass-header"), color = MaterialTheme.colorScheme.primaryContainer) {
-        SectionTitle("${pass.month.monthValue} 月通行證") {
-            Text("還剩 ${pass.daysLeft} 天", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        SectionTitle(tr("${pass.month.monthValue} 月通行證", "${java.time.Month.of(pass.month.monthValue).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)} pass")) {
+            Text(tr("還剩 ${pass.daysLeft} 天", "${pass.daysLeft} days left"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("第 ${pass.tier} 階", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("pass-tier"))
+            Text(tr("第 ${pass.tier} 階", "Tier ${pass.tier}"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("pass-tier"))
             Spacer(Modifier.width(Spacing.sm))
             Text("/ ${MonthlyPass.TIERS}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Spacer(Modifier.weight(1f))
             if (pass.tier < MonthlyPass.TIERS) {
                 Text(
-                    "${MonthlyPass.pointsIntoTier(pass.points)} / ${MonthlyPass.POINTS_PER_TIER} 點",
+                    tr("${MonthlyPass.pointsIntoTier(pass.points)} / ${MonthlyPass.POINTS_PER_TIER} 點", "${MonthlyPass.pointsIntoTier(pass.points)} / ${MonthlyPass.POINTS_PER_TIER} pts"),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -66,11 +67,11 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
             color = MaterialTheme.colorScheme.primary,
         )
         HelpText(
-            "專注每 ${MonthlyPass.FOCUS_STEP_MINUTES} 分鐘 +${MonthlyPass.FOCUS_STEP_POINTS} 點，任務也有點數。每月 1 號重置。",
+            tr("專注每 ${MonthlyPass.FOCUS_STEP_MINUTES} 分鐘 +${MonthlyPass.FOCUS_STEP_POINTS} 點，任務也有點數。每月 1 號重置。", "Every ${MonthlyPass.FOCUS_STEP_MINUTES} minutes of focus gives +${MonthlyPass.FOCUS_STEP_POINTS} points; quests give points too. Resets on the 1st of each month."),
             color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
         Text(
-            "今天專注得到 ${pass.focusToday} / ${MonthlyPass.FOCUS_DAILY_MAX} 點",
+            tr("今天專注得到 ${pass.focusToday} / ${MonthlyPass.FOCUS_DAILY_MAX} 點", "Focus points today: ${pass.focusToday} / ${MonthlyPass.FOCUS_DAILY_MAX}"),
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.testTag("pass-focus-today"),
         )
@@ -79,7 +80,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
                 onClick = vm::claimAllPass,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("pass-claim-all"),
-            ) { Text("全部領取（${pass.claimable}）") }
+            ) { Text(tr("全部領取（${pass.claimable}）", "Claim all (${pass.claimable})")) }
         }
     }
 }
@@ -87,9 +88,9 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
 @Composable
 private fun WeeklyGoalsCard(vm: GameViewModel, pass: PassUi) {
     AppCard(Modifier.testTag("pass-weekly")) {
-        SectionTitle("本週目標") {
+        SectionTitle(tr("本週目標", "This week’s goals")) {
             Text(
-                if (pass.daysToRefresh <= 1) "明天更新" else "${pass.daysToRefresh} 天後更新",
+                if (pass.daysToRefresh <= 1) tr("明天更新", "New tomorrow") else tr("${pass.daysToRefresh} 天後更新", "New in ${pass.daysToRefresh} days"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -99,15 +100,15 @@ private fun WeeklyGoalsCard(vm: GameViewModel, pass: PassUi) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(g.progress.goal.title, style = MaterialTheme.typography.bodyLarge)
-                        HelpText("${g.progress.shown} / ${g.progress.goal.target}・${WeeklyGoals.POINTS} 點")
+                        HelpText(tr("${g.progress.shown} / ${g.progress.goal.target}・${WeeklyGoals.POINTS} 點", "${g.progress.shown} / ${g.progress.goal.target}・${WeeklyGoals.POINTS} pts"))
                     }
                     when {
-                        g.claimed -> Text("已領取", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        g.claimed -> Text(tr("已領取", "Claimed"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         g.progress.done -> FilledTonalButton(
                             onClick = { vm.claimWeeklyGoal(g.progress.goal) },
                             shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.heightIn(min = TouchTarget).testTag("weekly-claim-${g.progress.goal.name}"),
-                        ) { Text("領取") }
+                        ) { Text(tr("領取", "Claim")) }
                     }
                 }
                 LinearMeter(
@@ -140,7 +141,7 @@ private fun PassTierCard(vm: GameViewModel, pass: PassUi, tier: Int) {
             }
             Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                TrackRewards("獎勵", MonthlyPass.free(tier, pass.month))
+                TrackRewards(tr("獎勵", "Rewards"), MonthlyPass.free(tier, pass.month))
                 TrackAction(reached, tier in pass.freeClaimed, tag = "pass-free-$tier") { vm.claimPassTier(tier) }
             }
         }
@@ -156,8 +157,8 @@ private fun ColumnScope.TrackRewards(label: String, gift: PassGift) {
 @Composable
 private fun TrackAction(reached: Boolean, claimed: Boolean, tag: String, onClaim: () -> Unit) {
     when {
-        claimed -> Text("已領取", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        reached -> TextButton(onClick = onClaim, modifier = Modifier.heightIn(min = TouchTarget).testTag(tag)) { Text("領取") }
+        claimed -> Text(tr("已領取", "Claimed"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        reached -> TextButton(onClick = onClaim, modifier = Modifier.heightIn(min = TouchTarget).testTag(tag)) { Text(tr("領取", "Claim")) }
         else -> Unit
     }
 }
@@ -167,15 +168,15 @@ fun PassRewardDialog(lines: List<String>, onDismiss: () -> Unit) {
     AlertDialog(
         modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
-        title = { Text("通行證獎勵") },
+        title = { Text(tr("通行證獎勵", "Pass rewards")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.testTag("pass-reward")) {
                 lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
-                HelpText("道具和建物已放進背包")
+                HelpText(tr("道具和建物已放進背包", "Items and buildings are in your bag"))
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget).testTag("pass-reward-ok")) { Text("好") }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget).testTag("pass-reward-ok")) { Text(tr("好", "OK")) }
         },
     )
 }

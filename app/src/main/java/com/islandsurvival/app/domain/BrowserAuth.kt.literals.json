@@ -1,0 +1,20 @@
+[
+{
+"i": 0,
+"line": 65,
+"zh": "\"已取消登入\"",
+"ctx": "\"access_denied\" in error -> \"已取消登入\""
+},
+{
+"i": 1,
+"line": 66,
+"zh": "\"登入逾時了，請再試一次\"",
+"ctx": "\"flow_state\" in error || \"bad_code_verifier\" in error || \"expired\" in error -> \"登入逾時了，請再試一次\""
+},
+{
+"i": 2,
+"line": 67,
+"zh": "\"瀏覽器登入失敗（$error${description?.let { \"：${it.take(80)}\" } ?: \"\"}）\"",
+"ctx": "else -> \"瀏覽器登入失敗（$error${description?.let { \"：${it.take(80)}\" } ?: \"\"}）\""
+}
+]

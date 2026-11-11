@@ -1,0 +1,146 @@
+[
+{
+"i": 0,
+"line": 69,
+"zh": "\"送禮給 ${f.name}\"",
+"ctx": "\"送禮給 ${f.name}\","
+},
+{
+"i": 1,
+"line": 79,
+"zh": "\"免費禮物\"",
+"ctx": "SectionTitle(\"免費禮物\") {"
+},
+{
+"i": 2,
+"line": 82,
+"zh": "\"查詢中…\"",
+"ctx": "null -> \"查詢中…\""
+},
+{
+"i": 3,
+"line": 83,
+"zh": "\"今天還能送 ${GiftRules.FREE_PER_DAY} 次\"",
+"ctx": "true -> \"今天還能送 ${GiftRules.FREE_PER_DAY} 次\""
+},
+{
+"i": 4,
+"line": 84,
+"zh": "\"今天送過了\"",
+"ctx": "false -> \"今天送過了\""
+},
+{
+"i": 5,
+"line": 93,
+"zh": "\"你有 ${vm.amount(haveCoins)}\"",
+"ctx": "KindTile(GiftKind.COINS, ShopArt.pile(Badge.COIN, 2), \"你有 ${vm.amount(haveCoins)}\", kind == GiftKind.COINS, Modifier.weight(1f)) { kind = it }"
+},
+{
+"i": 6,
+"line": 94,
+"zh": "\"你有 ${vm.amount(haveDiamonds)}\"",
+"ctx": "KindTile(GiftKind.DIAMONDS, ShopArt.pile(Badge.DIAMOND, 1), \"你有 ${vm.amount(haveDiamonds)}\", kind == GiftKind.DIAMONDS, Modifier.weight(1f)) { kind = it }"
+},
+{
+"i": 7,
+"line": 95,
+"zh": "\"隨機 ${GiftRules.PACK_SIZE} 樣\"",
+"ctx": "KindTile(GiftKind.PACK, PACK_ART, \"隨機 ${GiftRules.PACK_SIZE} 樣\", kind == GiftKind.PACK, Modifier.weight(1f)) { kind = it }"
+},
+{
+"i": 8,
+"line": 103,
+"zh": "\"送多少金幣\"",
+"ctx": "GiftKind.COINS -> AmountChips(\"送多少金幣\", GiftRules.COIN_STEPS, coinPick, haveCoins, \"gift-coins\") { coins = it }"
+},
+{
+"i": 9,
+"line": 104,
+"zh": "\"送多少鑽石\"",
+"ctx": "GiftKind.DIAMONDS -> AmountChips(\"送多少鑽石\", GiftRules.DIAMOND_STEPS, diamondPick, haveDiamonds, \"gift-diamonds\") { diamonds = it }"
+},
+{
+"i": 10,
+"line": 106,
+"zh": "\"從背包隨機抽 ${GiftRules.PACK_SIZE} 樣道具\"",
+"ctx": "Text(\"從背包隨機抽 ${GiftRules.PACK_SIZE} 樣道具\", style = MaterialTheme.typography.titleSmall)"
+},
+{
+"i": 11,
+"line": 107,
+"zh": "\"送出時才抽，抽到什麼就送什麼。背包裡的道具越多，越容易抽到。\"",
+"ctx": "HelpText(\"送出時才抽，抽到什麼就送什麼。背包裡的道具越多，越容易抽到。\")"
+},
+{
+"i": 12,
+"line": 115,
+"zh": "\"背包可抽：無限\"",
+"ctx": "if (vm.role.unlimited) \"背包可抽：無限\" else \"背包可抽 $packable 樣\","
+},
+{
+"i": 13,
+"line": 115,
+"zh": "\"背包可抽 $packable 樣\"",
+"ctx": "if (vm.role.unlimited) \"背包可抽：無限\" else \"背包可抽 $packable 樣\","
+},
+{
+"i": 14,
+"line": 136,
+"zh": "\"明天再送\"",
+"ctx": "freeLeft == false -> \"明天再送\""
+},
+{
+"i": 15,
+"line": 137,
+"zh": "\"Lv${GiftRules.FREE_MIN_LEVEL} 才能送免費禮物\"",
+"ctx": "!levelOk -> \"Lv${GiftRules.FREE_MIN_LEVEL} 才能送免費禮物\""
+},
+{
+"i": 16,
+"line": 138,
+"zh": "\"${kind.label}不夠\"",
+"ctx": "!enough -> \"${kind.label}不夠\""
+},
+{
+"i": 17,
+"line": 139,
+"zh": "\"抽 ${GiftRules.PACK_SIZE} 樣送出\"",
+"ctx": "kind == GiftKind.PACK -> \"抽 ${GiftRules.PACK_SIZE} 樣送出\""
+},
+{
+"i": 18,
+"line": 140,
+"zh": "\"送出 ${formatAmount(amount)} ${kind.label}\"",
+"ctx": "else -> \"送出 ${formatAmount(amount)} ${kind.label}\""
+},
+{
+"i": 19,
+"line": 153,
+"zh": "\"已送給 ${f.name}\"",
+"ctx": "Text(\"已送給 ${f.name}\", style = MaterialTheme.typography.titleMedium)"
+},
+{
+"i": 20,
+"line": 154,
+"zh": "\"、\"",
+"ctx": "Text(lines.joinToString(\"、\"), style = MaterialTheme.typography.bodyMedium)"
+},
+{
+"i": 21,
+"line": 155,
+"zh": "\"對方下次打開 App 就會收到\"",
+"ctx": "HelpText(\"對方下次打開 App 就會收到\")"
+},
+{
+"i": 22,
+"line": 163,
+"zh": "\"免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計），註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送。\"",
+"ctx": "\"免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計），註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送。\","
+},
+{
+"i": 23,
+"line": 227,
+"zh": "\"不夠送最少的 ${steps.first()}\"",
+"ctx": "if (have < steps.first()) HelpText(\"不夠送最少的 ${steps.first()}\", color = MaterialTheme.colorScheme.error)"
+}
+]

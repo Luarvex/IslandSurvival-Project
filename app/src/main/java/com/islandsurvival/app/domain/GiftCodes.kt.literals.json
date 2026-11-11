@@ -1,0 +1,62 @@
+[
+{
+"i": 0,
+"line": 17,
+"zh": "\"現有金幣 ×${GiftCodeRules.formatMultiplier(coinMultiplier)}\"",
+"ctx": "if (coinMultiplier > 1.0) add(\"現有金幣 ×${GiftCodeRules.formatMultiplier(coinMultiplier)}\")"
+},
+{
+"i": 1,
+"line": 18,
+"zh": "\"商店半價 $shopSaleHours 小時\"",
+"ctx": "if (shopSaleHours > 0) add(\"商店半價 $shopSaleHours 小時\")"
+},
+{
+"i": 2,
+"line": 19,
+"zh": "\"金幣 ×$coins\"",
+"ctx": "if (coins > 0) add(\"金幣 ×$coins\")"
+},
+{
+"i": 3,
+"line": 20,
+"zh": "\"鑽石 ×$diamonds\"",
+"ctx": "if (diamonds > 0) add(\"鑽石 ×$diamonds\")"
+},
+{
+"i": 4,
+"line": 21,
+"zh": "\"開拓旗 ×$flags\"",
+"ctx": "if (flags > 0) add(\"開拓旗 ×$flags\")"
+},
+{
+"i": 5,
+"line": 46,
+"zh": "\"沒有這個禮包碼\"",
+"ctx": "\"code_not_found\" in e -> \"沒有這個禮包碼\""
+},
+{
+"i": 6,
+"line": 47,
+"zh": "\"這個禮包碼不在使用期間\"",
+"ctx": "\"code_expired\" in e -> \"這個禮包碼不在使用期間\""
+},
+{
+"i": 7,
+"line": 48,
+"zh": "\"這個禮包碼已經被領完了\"",
+"ctx": "\"code_used_up\" in e -> \"這個禮包碼已經被領完了\""
+},
+{
+"i": 8,
+"line": 49,
+"zh": "\"你已經用過這個禮包碼了\"",
+"ctx": "\"code_already_used\" in e -> \"你已經用過這個禮包碼了\""
+},
+{
+"i": 9,
+"line": 50,
+"zh": "\"輸入錯太多次了，一小時後再試\"",
+"ctx": "\"code_too_many_tries\" in e -> \"輸入錯太多次了，一小時後再試\""
+}
+]

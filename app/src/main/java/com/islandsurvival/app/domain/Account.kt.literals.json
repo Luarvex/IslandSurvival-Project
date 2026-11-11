@@ -1,0 +1,110 @@
+[
+{
+"i": 0,
+"line": 11,
+"zh": "\"3～20 個英文小寫、數字、底線或點（點不能在頭尾，也不能連續）\"",
+"ctx": "const val USERNAME_HINT = \"3～20 個英文小寫、數字、底線或點（點不能在頭尾，也不能連續）\""
+},
+{
+"i": 1,
+"line": 32,
+"zh": "\"這個玩家 ID 已經有人用了\"",
+"ctx": "\"username_taken\" in e -> \"這個玩家 ID 已經有人用了\""
+},
+{
+"i": 2,
+"line": 33,
+"zh": "\"玩家 ID 設定後就不能更改\"",
+"ctx": "\"username_set\" in e -> \"玩家 ID 設定後就不能更改\""
+},
+{
+"i": 3,
+"line": 34,
+"zh": "\"玩家 ID 要是 $USERNAME_HINT\"",
+"ctx": "\"invalid_username\" in e -> \"玩家 ID 要是 $USERNAME_HINT\""
+},
+{
+"i": 4,
+"line": 35,
+"zh": "\"這種登入方式還沒在伺服器開啟\"",
+"ctx": "\"provider_disabled\" in e || \"provider is not enabled\" in e -> \"這種登入方式還沒在伺服器開啟\""
+},
+{
+"i": 5,
+"line": 36,
+"zh": "\"沒有權限做這件事\"",
+"ctx": "\"row-level security\" in e || \"permission denied\" in e -> \"沒有權限做這件事\""
+},
+{
+"i": 6,
+"line": 37,
+"zh": "\"嘗試太多次了，等一下再試\"",
+"ctx": "\"over_request_rate_limit\" in e || \"rate limit\" in e -> \"嘗試太多次了，等一下再試\""
+},
+{
+"i": 7,
+"line": 38,
+"zh": "\"雲端有另一支手機存的島\"",
+"ctx": "\"save_conflict\" in e -> \"雲端有另一支手機存的島\""
+},
+{
+"i": 8,
+"line": 39,
+"zh": "\"存檔太大，上傳不了\"",
+"ctx": "\"save_too_large\" in e -> \"存檔太大，上傳不了\""
+},
+{
+"i": 9,
+"line": 40,
+"zh": "\"登入過期了，請重新登入\"",
+"ctx": "\"not_signed_in\" in e || \"jwt expired\" in e || \"invalid jwt\" in e -> \"登入過期了，請重新登入\""
+},
+{
+"i": 10,
+"line": 41,
+"zh": "\"連不上網路，等一下再試\"",
+"ctx": "\"network\" in e || \"unable to resolve host\" in e || \"timeout\" in e || \"failed to connect\" in e -> \"連不上網路，等一下再試\""
+},
+{
+"i": 11,
+"line": 43,
+"zh": "\"發生錯誤，請稍後再試\"",
+"ctx": "e.isBlank() -> \"發生錯誤，請稍後再試\""
+},
+{
+"i": 12,
+"line": 44,
+"zh": "\"發生錯誤，請稍後再試（${error.orEmpty().take(80)}）\"",
+"ctx": "else -> \"發生錯誤，請稍後再試（${error.orEmpty().take(80)}）\""
+},
+{
+"i": 13,
+"line": 56,
+"zh": "\"Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）（$e）\"",
+"ctx": "\"Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）（$e）\""
+},
+{
+"i": 14,
+"line": 58,
+"zh": "\"找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）\"",
+"ctx": "\"找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）\""
+},
+{
+"i": 15,
+"line": 60,
+"zh": "\"Google 登入失敗（${e.removePrefix(\"google:\").trim().take(80)}）\"",
+"ctx": "\"Google 登入失敗（${e.removePrefix(\"google:\").trim().take(80)}）\""
+},
+{
+"i": 16,
+"line": 62,
+"zh": "\"伺服器的 Google 登入設定不符（Client ID），請檢查 Supabase 的 Google provider\"",
+"ctx": "\"伺服器的 Google 登入設定不符（Client ID），請檢查 Supabase 的 Google provider\""
+},
+{
+"i": 17,
+"line": 63,
+"zh": "\"Google 登入驗證失敗（nonce），請再試一次\"",
+"ctx": "\"nonce\" in e -> \"Google 登入驗證失敗（nonce），請再試一次\""
+}
+]

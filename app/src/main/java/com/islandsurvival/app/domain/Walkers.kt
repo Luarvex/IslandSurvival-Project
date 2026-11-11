@@ -3,31 +3,34 @@ package com.islandsurvival.app.domain
 import kotlin.random.Random
 
 /** Animals that roam a big enough island. [land] = owned tiles needed. Art: 8×8, sprite palette. */
-enum class Critter(val label: String, val land: Int, val art: List<String>) {
+enum class Critter(private val labelText: Txt, val land: Int, val art: List<String>) {
     CHICKEN(
-        "雞", 50,
+        Txt("雞", "Chicken"), 50,
         listOf(
             "....RR..", "...VVVV.", "...VkVVY", "..VVVVV.", ".VVVVVV.", "VVVVVVV.", ".VVVVV..", "..Y..Y..",
         ),
     ),
     CAT(
-        "貓", 50,
+        Txt("貓", "Cat"), 50,
         listOf(
             ".O....O.", ".OO..OO.", ".OOOOOO.", ".OkOOkO.", ".OOrrOO.", "..OOOO.O", ".OOOOOOO", ".O.O.O..",
         ),
     ),
     DOG(
-        "狗", 80,
+        Txt("狗", "Dog"), 80,
         listOf(
             "WW....WW", "WWWWWWW.", ".WkWWkW.", ".WWWkWW.", "..WWWW.W", ".WWWWWWW", ".WWWWWW.", ".W.W.W.W",
         ),
     ),
     RABBIT(
-        "兔子", 120,
+        Txt("兔子", "Rabbit"), 120,
         listOf(
             ".V..V...", ".Vh.Vh..", ".V..V...", ".VVVV...", ".VkVkV..", ".VVVVVV.", "..VVVVVV", "..V..V..",
         ),
     ),
+    ;
+
+    val label: String get() = labelText.toString()
 }
 
 /** Something walking: who it is, and the route of tiles it goes back and forth on. */

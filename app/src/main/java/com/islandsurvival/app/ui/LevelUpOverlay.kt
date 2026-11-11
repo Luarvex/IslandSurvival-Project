@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -213,7 +214,7 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    "升級了！",
+                    tr("升級了！", "Level up!"),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                     modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
@@ -226,7 +227,7 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                     modifier = Modifier.testTag("level-up-level"),
                 )
                 if (ui.to - ui.from > 1) {
-                    Text("連升 ${ui.to - ui.from} 級（Lv ${ui.from} → Lv ${ui.to}）", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                    Text(tr("連升 ${ui.to - ui.from} 級（Lv ${ui.from} → Lv ${ui.to}）", "Up ${ui.to - ui.from} levels (Lv ${ui.from} → Lv ${ui.to})"), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 }
             }
             Spacer(Modifier.height(Spacing.lg))
@@ -235,11 +236,11 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                if (ui.coins > 0) GiftChip(Badge.COIN, "金幣 +${ui.coins}", gifts[0].value)
-                if (ui.diamonds > 0) GiftChip(Badge.DIAMOND, "鑽石 +${ui.diamonds}", gifts[0].value)
-                if (ui.flags > 0) GiftChip(Badge.FLAG, "開拓旗 +${ui.flags}", gifts[1].value)
-                if (ui.maxHpGain > 0) GiftChip(Badge.HEART, "HP 上限 +${ui.maxHpGain}", gifts[2].value)
-                if (ui.hungerGain > 0) GiftChip(Badge.BENTO, "飢餓上限 +${ui.hungerGain}", gifts[2].value)
+                if (ui.coins > 0) GiftChip(Badge.COIN, tr("金幣 +${ui.coins}", "Coins +${ui.coins}"), gifts[0].value)
+                if (ui.diamonds > 0) GiftChip(Badge.DIAMOND, tr("鑽石 +${ui.diamonds}", "Diamonds +${ui.diamonds}"), gifts[0].value)
+                if (ui.flags > 0) GiftChip(Badge.FLAG, tr("開拓旗 +${ui.flags}", "Flags +${ui.flags}"), gifts[1].value)
+                if (ui.maxHpGain > 0) GiftChip(Badge.HEART, tr("HP 上限 +${ui.maxHpGain}", "Max HP +${ui.maxHpGain}"), gifts[2].value)
+                if (ui.hungerGain > 0) GiftChip(Badge.BENTO, tr("飢餓上限 +${ui.hungerGain}", "Hunger cap +${ui.hungerGain}"), gifts[2].value)
                 ui.items.groupBy({ it.first }, { it.second }).forEach { (item, counts) ->
                     GiftChip(itemBadge(item), "${item.label} ×${counts.sum()}", gifts[3].value)
                 }
@@ -249,7 +250,7 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 onClick = onDismiss,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.heightIn(min = TouchTarget).alpha(gifts.last().value.coerceIn(0f, 1f)).testTag("level-up-ok"),
-            ) { Text("太好了") }
+            ) { Text(tr("太好了", "Great")) }
         }
     }
 }

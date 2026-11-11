@@ -1,0 +1,56 @@
+[
+{
+"i": 0,
+"line": 127,
+"zh": "\"孤島求生\"",
+"ctx": ".putExtra(\"package_name\", pkg).putExtra(\"package_label\", \"孤島求生\"),"
+},
+{
+"i": 1,
+"line": 327,
+"zh": "\"專注中：封印守護開啟\"",
+"ctx": "GuardState.FOCUS -> \"專注中：封印守護開啟\" to \"打開封印的 App 會看到封印畫面\""
+},
+{
+"i": 2,
+"line": 327,
+"zh": "\"打開封印的 App 會看到封印畫面\"",
+"ctx": "GuardState.FOCUS -> \"專注中：封印守護開啟\" to \"打開封印的 App 會看到封印畫面\""
+},
+{
+"i": 3,
+"line": 328,
+"zh": "\"睡眠時間：封印守護開啟\"",
+"ctx": "GuardState.SLEEP -> \"睡眠時間：封印守護開啟\" to \"好好休息，明天起床再用手機\""
+},
+{
+"i": 4,
+"line": 328,
+"zh": "\"好好休息，明天起床再用手機\"",
+"ctx": "GuardState.SLEEP -> \"睡眠時間：封印守護開啟\" to \"好好休息，明天起床再用手機\""
+},
+{
+"i": 5,
+"line": 329,
+"zh": "\"睡眠模式待命中\"",
+"ctx": "GuardState.STANDBY -> \"睡眠模式待命中\" to \"$window 會封鎖 App\""
+},
+{
+"i": 6,
+"line": 329,
+"zh": "\"$window 會封鎖 App\"",
+"ctx": "GuardState.STANDBY -> \"睡眠模式待命中\" to \"$window 會封鎖 App\""
+},
+{
+"i": 7,
+"line": 436,
+"zh": "\"封印守護\"",
+"ctx": "NotificationChannel(CHANNEL_ID, \"封印守護\", NotificationManager.IMPORTANCE_LOW).apply {"
+},
+{
+"i": 8,
+"line": 437,
+"zh": "\"專注時與睡眠模式開啟時的封印守護\"",
+"ctx": "description = \"專注時與睡眠模式開啟時的封印守護\""
+}
+]

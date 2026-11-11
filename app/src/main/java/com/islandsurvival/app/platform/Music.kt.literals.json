@@ -1,0 +1,32 @@
+[
+{
+"i": 0,
+"line": 19,
+"zh": "\"標題\"",
+"ctx": "TITLE(R.raw.bgm_title, 0.45f, \"標題\"),"
+},
+{
+"i": 1,
+"line": 21,
+"zh": "\"島嶼（白天）\"",
+"ctx": "ISLAND(R.raw.bgm_island, 0.4f, \"島嶼（白天）\"),"
+},
+{
+"i": 2,
+"line": 23,
+"zh": "\"夜晚\"",
+"ctx": "NIGHT(R.raw.bgm_night, 0.4f, \"夜晚\"),"
+},
+{
+"i": 3,
+"line": 25,
+"zh": "\"專注\"",
+"ctx": "FOCUS(R.raw.bgm_focus, 0.28f, \"專注\"),"
+},
+{
+"i": 4,
+"line": 26,
+"zh": "\"商店\"",
+"ctx": "SHOP(R.raw.bgm_shop, 0.4f, \"商店\"),"
+}
+]

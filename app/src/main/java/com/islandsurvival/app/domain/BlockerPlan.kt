@@ -9,37 +9,41 @@ package com.islandsurvival.app.domain
  * The skin still matters for where background running and autostart are allowed.
  */
 enum class RomFamily(
-    val label: String,
+    private val labelText: Txt,
     /** The skin has its own background manager that can stop the guard unless the app is allowed. */
     val strictBackground: Boolean,
     /** Where the user allows background running / autostart. */
-    val backgroundTip: String,
+    private val backgroundTipText: Txt,
 ) {
     COLOROS(
-        "ColorOS（OPPO／realme／OnePlus）", true,
-        "耗電管理允許背景執行與自動啟動，並在最近任務鎖定孤島求生",
+        Txt("ColorOS（OPPO／realme／OnePlus）", "ColorOS (OPPO / realme / OnePlus)"), true,
+        Txt("耗電管理允許背景執行與自動啟動，並在最近任務鎖定孤島求生", "In battery management, allow background running and auto-start, and lock Island Survival in recent apps"),
     ),
     MIUI(
-        "MIUI／HyperOS（小米／Redmi／POCO）", true,
-        "其他權限開啟「後台彈出介面」，自啟動打開，省電策略選「無限制」",
+        Txt("MIUI／HyperOS（小米／Redmi／POCO）", "MIUI / HyperOS (Xiaomi / Redmi / POCO)"), true,
+        Txt("其他權限開啟「後台彈出介面」，自啟動打開，省電策略選「無限制」", "Under other permissions turn on “Display pop-up windows while running in the background”, turn on autostart, and set battery saver to “No restrictions”"),
     ),
     EMUI(
-        "EMUI／HarmonyOS／MagicOS（華為／榮耀）", true,
-        "啟動管理改成手動，允許自動啟動與背景活動",
+        Txt("EMUI／HarmonyOS／MagicOS（華為／榮耀）", "EMUI / HarmonyOS / MagicOS (Huawei / Honor)"), true,
+        Txt("啟動管理改成手動，允許自動啟動與背景活動", "Set app launch to manual and allow auto-launch and background activity"),
     ),
     VIVO(
-        "OriginOS／Funtouch OS（vivo／iQOO）", true,
-        "允許自啟動與背景高耗電",
+        Txt("OriginOS／Funtouch OS（vivo／iQOO）", "OriginOS / Funtouch OS (vivo / iQOO)"), true,
+        Txt("允許自啟動與背景高耗電", "Allow autostart and high background power use"),
     ),
     SAMSUNG(
-        "One UI（Samsung）", false,
-        "電池的背景使用限制裡，不要把孤島求生放進睡眠清單",
+        Txt("One UI（Samsung）", "One UI (Samsung)"), false,
+        Txt("電池的背景使用限制裡，不要把孤島求生放進睡眠清單", "In battery background limits, don’t put Island Survival on the sleeping apps list"),
     ),
     STOCK(
-        "Android", false,
-        "應用程式的電池設定選「不受限制」",
+        Txt("Android", "Android"), false,
+        Txt("應用程式的電池設定選「不受限制」", "Set the app’s battery setting to “Unrestricted”"),
     ),
     ;
+
+    val label: String get() = labelText.toString()
+    val backgroundTip: String get() = backgroundTipText.toString()
+
 
     companion object {
         /**
@@ -66,11 +70,16 @@ enum class RomFamily(
 }
 
 /** One thing the user may need to switch on in system settings. */
-enum class BlockerStep(val label: String, val why: String) {
-    USAGE_ACCESS("使用情況存取", "知道現在是哪個 App 在前景"),
-    OVERLAY("顯示在其他應用程式上層", "蓋上封印畫面"),
-    BATTERY("不限制背景耗電", "避免守護被系統關掉"),
-    BACKGROUND("允許背景執行", "這個系統另有背景管理"),
+enum class BlockerStep(private val labelText: Txt, private val whyText: Txt) {
+    USAGE_ACCESS(Txt("使用情況存取", "Usage access"), Txt("知道現在是哪個 App 在前景", "Knows which app is in the foreground")),
+    OVERLAY(Txt("顯示在其他應用程式上層", "Display over other apps"), Txt("蓋上封印畫面", "Shows the seal screen")),
+    BATTERY(Txt("不限制背景耗電", "Unrestricted battery"), Txt("避免守護被系統關掉", "Keeps the system from stopping the guard")),
+    BACKGROUND(Txt("允許背景執行", "Allow background running"), Txt("這個系統另有背景管理", "This system has its own background manager")),
+    ;
+
+    val label: String get() = labelText.toString()
+    val why: String get() = whyText.toString()
+
 }
 
 /** What the user has granted right now. */

@@ -14,11 +14,11 @@ data class CodeReward(
     val shopSaleHours: Int = 0,
 ) {
     fun lines(): List<String> = buildList {
-        if (coinMultiplier > 1.0) add("現有金幣 ×${GiftCodeRules.formatMultiplier(coinMultiplier)}")
-        if (shopSaleHours > 0) add("商店半價 $shopSaleHours 小時")
-        if (coins > 0) add("金幣 ×$coins")
-        if (diamonds > 0) add("鑽石 ×$diamonds")
-        if (flags > 0) add("開拓旗 ×$flags")
+        if (coinMultiplier > 1.0) add(tr("現有金幣 ×${GiftCodeRules.formatMultiplier(coinMultiplier)}", "Current coins ×${GiftCodeRules.formatMultiplier(coinMultiplier)}"))
+        if (shopSaleHours > 0) add(tr("商店半價 $shopSaleHours 小時", "Shop half price for $shopSaleHours hours"))
+        if (coins > 0) add(tr("金幣 ×$coins", "Coins ×$coins"))
+        if (diamonds > 0) add(tr("鑽石 ×$diamonds", "Diamonds ×$diamonds"))
+        if (flags > 0) add(tr("開拓旗 ×$flags", "Flags ×$flags"))
         items.forEach { (item, n) -> add("${item.label} ×$n") }
         buildings.forEach { (type, n) -> add("${type.label} ×$n") }
     }
@@ -43,11 +43,11 @@ object GiftCodeRules {
     fun message(code: String?): String? {
         val e = code.orEmpty()
         return when {
-            "code_not_found" in e -> "沒有這個禮包碼"
-            "code_expired" in e -> "這個禮包碼不在使用期間"
-            "code_used_up" in e -> "這個禮包碼已經被領完了"
-            "code_already_used" in e -> "你已經用過這個禮包碼了"
-            "code_too_many_tries" in e -> "輸入錯太多次了，一小時後再試"
+            "code_not_found" in e -> tr("沒有這個禮包碼", "That gift code doesn’t exist")
+            "code_expired" in e -> tr("這個禮包碼不在使用期間", "That gift code isn’t active right now")
+            "code_used_up" in e -> tr("這個禮包碼已經被領完了", "That gift code has run out")
+            "code_already_used" in e -> tr("你已經用過這個禮包碼了", "You’ve already used this gift code")
+            "code_too_many_tries" in e -> tr("輸入錯太多次了，一小時後再試", "Too many wrong tries. Try again in an hour")
             else -> null
         }
     }

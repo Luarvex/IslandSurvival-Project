@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,20 +53,20 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
     }
     if (!vm.cloudSignedIn) {
         AppCard(Modifier.testTag("friends")) {
-            SectionTitle("好友")
-            HelpText("登入後可加好友：參觀島嶼、送禮。")
-            Button(onClick = onSignIn, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) { Text("去登入") }
+            SectionTitle(tr("好友", "Friends"))
+            HelpText(tr("登入後可加好友：參觀島嶼、送禮。", "Sign in to add friends: visit islands, send gifts."))
+            Button(onClick = onSignIn, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) { Text(tr("去登入", "Sign in")) }
         }
         return
     }
     AppCard(Modifier.testTag("friends")) {
-        SectionTitle("加好友") { if (vm.friendsLoading) LoadingIndicator(Modifier.size(24.dp)) }
+        SectionTitle(tr("加好友", "Add a friend")) { if (vm.friendsLoading) LoadingIndicator(Modifier.size(24.dp)) }
         var name by rememberSaveable { mutableStateOf("") }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.trim().lowercase().take(20) },
-                label = { Text("對方的玩家 ID") },
+                label = { Text(tr("對方的玩家 ID", "Their player ID")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 modifier = Modifier.weight(1f).testTag("friend-username"),
@@ -75,9 +76,9 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                 enabled = name.length >= 3 && !vm.friendsLoading,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("friend-add"),
-            ) { Text("邀請") }
+            ) { Text(tr("邀請", "Invite")) }
         }
-        HelpText(if (vm.myUsername == null) "先到 設定 → 帳號 設定你的玩家 ID" else "你的玩家 ID：@${vm.myUsername}")
+        HelpText(if (vm.myUsername == null) tr("先到 設定 → 帳號 設定你的玩家 ID", "Set your player ID first in Settings → Account") else tr("你的玩家 ID：@${vm.myUsername}", "Your player ID: @${vm.myUsername}"))
         vm.friendsError?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
     }
 
@@ -86,7 +87,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
     val incoming = vm.friends.filter { it.incoming }
     if (incoming.isNotEmpty()) {
         AppCard(Modifier.testTag("friend-requests")) {
-            SectionTitle("好友邀請（${incoming.size}）")
+            SectionTitle(tr("好友邀請（${incoming.size}）", "Friend requests (${incoming.size})"))
             incoming.forEachIndexed { i, f ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ListRow(
@@ -95,9 +96,9 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                     glyph = Glyph.VERIFIED,
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            TextButton(onClick = { vm.answerFriend(f, false) }) { Text("拒絕") }
-                            if (f.username != null) TextButton(onClick = { acting = f }, modifier = Modifier.testTag("request-report")) { Text("檢舉") }
-                            Button(onClick = { vm.answerFriend(f, true) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("friend-accept")) { Text("接受") }
+                            TextButton(onClick = { vm.answerFriend(f, false) }) { Text(tr("拒絕", "Decline")) }
+                            if (f.username != null) TextButton(onClick = { acting = f }, modifier = Modifier.testTag("request-report")) { Text(tr("檢舉", "Report")) }
+                            Button(onClick = { vm.answerFriend(f, true) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("friend-accept")) { Text(tr("接受", "Accept")) }
                         }
                     },
                 )
@@ -108,10 +109,10 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
     val accepted = vm.friends.filter { it.accepted }
     var removing by remember { mutableStateOf<Friend?>(null) }
     AppCard(Modifier.testTag("friend-list")) {
-        SectionTitle("我的好友（${accepted.size}）") {
-            TextButton(onClick = vm::loadFriends, enabled = !vm.friendsLoading) { Text("重新整理") }
+        SectionTitle(tr("我的好友（${accepted.size}）", "My friends (${accepted.size})")) {
+            TextButton(onClick = vm::loadFriends, enabled = !vm.friendsLoading) { Text(tr("重新整理", "Refresh")) }
         }
-        if (accepted.isEmpty()) HelpText("還沒有好友")
+        if (accepted.isEmpty()) HelpText(tr("還沒有好友", "No friends yet"))
         accepted.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FriendRow(vm, f, onGift = { vm.openGift(f) }, onRemove = { removing = f }, onReport = { acting = f })
@@ -119,13 +120,13 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         val outgoing = vm.friends.filter { !it.accepted && !it.incoming }
         if (outgoing.isNotEmpty()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            HelpText("等待對方回覆")
+            HelpText(tr("等待對方回覆", "Waiting for them to reply"))
             outgoing.forEach { f ->
                 ListRow(
                     title = f.name,
                     supporting = f.username?.let { "@$it" },
                     glyph = Glyph.BELL,
-                    trailing = { TextButton(onClick = { vm.removeFriend(f) }) { Text("取消邀請") } },
+                    trailing = { TextButton(onClick = { vm.removeFriend(f) }) { Text(tr("取消邀請", "Cancel request")) } },
                 )
             }
         }
@@ -140,9 +141,9 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         AlertDialog(
             modifier = Modifier.buttonSounds(),
             onDismissRequest = { removing = null },
-            title = { Text("解除和 ${f.name} 的好友關係？") },
-            confirmButton = { TextButton(onClick = { vm.removeFriend(f); removing = null }) { Text("解除", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("取消") } },
+            title = { Text(tr("解除和 ${f.name} 的好友關係？", "Remove ${f.name} from your friends?")) },
+            confirmButton = { TextButton(onClick = { vm.removeFriend(f); removing = null }) { Text(tr("解除", "Remove"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("取消", "Cancel")) } },
         )
     }
 }
@@ -154,30 +155,30 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 HelpText(
-                    listOfNotNull(f.islandName?.let { "「$it」" }, "Lv ${f.level}").joinToString("・"),
+                    listOfNotNull(f.islandName?.let { tr("「$it」", "“$it”") }, "Lv ${f.level}").joinToString("・"),
                 )
             }
             if (f.username != null) {
-                TextButton(onClick = onReport, modifier = Modifier.testTag("friend-report")) { Text("檢舉") }
+                TextButton(onClick = onReport, modifier = Modifier.testTag("friend-report")) { Text(tr("檢舉", "Report")) }
             }
-            TextButton(onClick = onRemove) { Text("解除") }
+            TextButton(onClick = onRemove) { Text(tr("解除", "Remove")) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Button(
                 onClick = { vm.visitFriend(f) },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-visit"),
-            ) { Text("參觀") }
+            ) { Text(tr("參觀", "Visit")) }
             FilledTonalButton(
                 onClick = { vm.openFriendFocus(f) },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-focus-open"),
-            ) { Text("專注紀錄", maxLines = 1) }
+            ) { Text(tr("專注紀錄", "Focus"), maxLines = 1) }
             FilledTonalButton(
                 onClick = onGift,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-gift"),
-            ) { Text("送禮") }
+            ) { Text(tr("送禮", "Gift")) }
         }
     }
 }
@@ -198,8 +199,8 @@ fun VisitScreen(vm: GameViewModel) {
     }
     Column(Modifier.fillMaxSize().testTag("visit")) {
         ScreenHeader(
-            title = island?.islandName?.let { "「$it」" } ?: "${f.name} 的島",
-            subtitle = island?.let { "${it.name} 的島・Lv ${it.level}" },
+            title = island?.islandName?.let { tr("「$it」", "“$it”") } ?: tr("${f.name} 的島", "${f.name}’s island"),
+            subtitle = island?.let { tr("${it.name} 的島・Lv ${it.level}", "${it.name}’s island・Lv ${it.level}") },
             onBack = { vm.closeVisit() },
         )
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -222,7 +223,7 @@ fun VisitScreen(vm: GameViewModel) {
         if (island != null) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    OutlinedButton(onClick = { vm.closeVisit(home = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("visit-home")) { Text("回到我的島") }
+                    OutlinedButton(onClick = { vm.closeVisit(home = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("visit-home")) { Text(tr("回到我的島", "Back to my island")) }
                     Spacer(Modifier.size(0.dp))
                 }
             }

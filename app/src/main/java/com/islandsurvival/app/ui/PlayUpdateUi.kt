@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,19 +46,19 @@ fun ForceUpdateScreen(vm: GameViewModel, policy: UpdatePolicy) {
         verticalArrangement = Arrangement.spacedBy(Spacing.lg, Alignment.CenterVertically),
     ) {
         BadgeIcon(Badge.GIFT, contentDescription = null, size = 72.dp)
-        Text("需要更新", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(tr("需要更新", "Update required"), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Text(
             policy.message ?: AppUpdateRules.DEFAULT_MESSAGE,
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
-        HelpText("目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）")
+        HelpText(tr("目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）", "Current version ${BuildConfigInfo.versionName(LocalContext.current)} (${BuildConfig.VERSION_CODE})"))
         Button(
             onClick = vm::updateNow,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("force-update-go"),
         ) {
-            Text(if (vm.fromPlay) "立即更新" else "前往 Google Play")
+            Text(if (vm.fromPlay) tr("立即更新", "Update now") else tr("前往 Google Play", "Open Google Play"))
         }
     }
 }
@@ -72,10 +73,10 @@ fun UpdateReadyBar(vm: GameViewModel, modifier: Modifier = Modifier) {
         modifier = modifier.navigationBarsPadding().padding(Spacing.lg).testTag("update-ready"),
     ) {
         Row(Modifier.padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.xs, bottom = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text("新版本已經下載好了", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(tr("新版本已經下載好了", "The new version has downloaded"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(Spacing.sm))
             FilledTonalButton(onClick = vm::restartForUpdate, modifier = Modifier.heightIn(min = TouchTarget).testTag("update-restart")) {
-                Text("重新啟動")
+                Text(tr("重新啟動", "Restart"))
             }
         }
     }
@@ -85,27 +86,27 @@ fun UpdateReadyBar(vm: GameViewModel, modifier: Modifier = Modifier) {
 @Composable
 fun PlayUpdateCard(vm: GameViewModel) {
     AppCard(Modifier.testTag("play-update")) {
-        SectionTitle("更新")
+        SectionTitle(tr("更新", "Updates"))
         Text(
-            "目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）",
+            tr("目前版本 ${BuildConfigInfo.versionName(LocalContext.current)}（${BuildConfig.VERSION_CODE}）", "Current version ${BuildConfigInfo.versionName(LocalContext.current)} (${BuildConfig.VERSION_CODE})"),
             style = MaterialTheme.typography.bodyLarge,
         )
         HelpText(
             when {
-                vm.playUpdateDownloaded -> "新版本已經下載好了，重新啟動就會安裝"
-                vm.playAvailable > 0 -> "Google Play 上有新版本（${vm.playAvailable}）"
-                else -> "更新由 Google Play 提供，有新版本時會自動在背景下載"
+                vm.playUpdateDownloaded -> tr("新版本已經下載好了，重新啟動就會安裝", "The new version has downloaded; restart to install it")
+                vm.playAvailable > 0 -> tr("Google Play 上有新版本（${vm.playAvailable}）", "A new version is on Google Play (${vm.playAvailable})")
+                else -> tr("更新由 Google Play 提供，有新版本時會自動在背景下載", "Updates come from Google Play and download in the background")
             },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             if (vm.playUpdateDownloaded) {
-                Button(onClick = vm::restartForUpdate, modifier = Modifier.heightIn(min = TouchTarget)) { Text("重新啟動") }
+                Button(onClick = vm::restartForUpdate, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("重新啟動", "Restart")) }
             } else {
                 FilledTonalButton(
                     onClick = { vm.checkAppUpdate(manual = true) },
                     enabled = !vm.playChecking,
                     modifier = Modifier.heightIn(min = TouchTarget).testTag("play-check"),
-                ) { Text(if (vm.playChecking) "檢查中…" else "檢查更新") }
+                ) { Text(if (vm.playChecking) tr("檢查中…", "Checking…") else tr("檢查更新", "Check for updates")) }
             }
         }
     }

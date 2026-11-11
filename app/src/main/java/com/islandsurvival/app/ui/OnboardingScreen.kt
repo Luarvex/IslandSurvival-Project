@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -74,13 +75,13 @@ fun OnboardingScreen(vm: GameViewModel) {
                         contentAlignment = Alignment.Center,
                     ) { GlyphIcon(Glyph.ISLAND, contentDescription = null, size = 48.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(
-                        "歡迎來到孤島求生",
+                        tr("歡迎來到孤島求生", "Welcome to Island Survival"),
                         style = MaterialTheme.typography.headlineMediumEmphasized,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "開好三個權限，App 才能提醒你、擋住分心 App。之後也能在設定改。",
+                        tr("開好三個權限，App 才能提醒你、擋住分心 App。之後也能在設定改。", "Turn on three permissions so the app can remind you and block distracting apps. You can change them later in Settings."),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -91,10 +92,10 @@ fun OnboardingScreen(vm: GameViewModel) {
                 PermissionCard(
                     step = 1,
                     glyph = Glyph.BELL,
-                    title = "通知",
-                    body = "專注時間到時提醒你。",
+                    title = tr("通知", "Notifications"),
+                    body = tr("專注時間到時提醒你。", "Tells you when a focus session ends."),
                     granted = vm.canNotify,
-                    action = "允許通知",
+                    action = tr("允許通知", "Allow notifications"),
                     tag = "perm-notify",
                 ) {
                     if (Build.VERSION.SDK_INT >= 33) {
@@ -112,10 +113,10 @@ fun OnboardingScreen(vm: GameViewModel) {
                 PermissionCard(
                     step = 2,
                     glyph = Glyph.EYE,
-                    title = "使用情況存取",
-                    body = "知道哪個 App 在前景，用來封印和檢查違規。不看內容。",
+                    title = tr("使用情況存取", "Usage access"),
+                    body = tr("知道哪個 App 在前景，用來封印和檢查違規。不看內容。", "Knows which app is in the foreground, to seal apps and check for slips. Never reads content."),
                     granted = vm.hasUsageAccess,
-                    action = "前往設定",
+                    action = tr("前往設定", "Open settings"),
                     tag = "perm-usage",
                 ) { showUsageInfo = true }
             }
@@ -123,10 +124,10 @@ fun OnboardingScreen(vm: GameViewModel) {
                 PermissionCard(
                     step = 3,
                     glyph = Glyph.SHIELD,
-                    title = "封印守護",
-                    body = "專注和睡覺時，打開封印的 App 會被封印畫面蓋住。",
+                    title = tr("封印守護", "Seal guard"),
+                    body = tr("專注和睡覺時，打開封印的 App 會被封印畫面蓋住。", "During focus and bedtime, a sealed app you open is covered by the seal screen."),
                     granted = vm.blockerEnabled,
-                    action = "開啟",
+                    action = tr("開啟", "Turn on"),
                     tag = "perm-blocker",
                 ) { showBlockerInfo = true }
             }
@@ -137,7 +138,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                 ) {
                     GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(Spacing.sm))
-                    HelpText("資料存在手機上，登入後才備份到雲端")
+                    HelpText(tr("資料存在手機上，登入後才備份到雲端", "Your data stays on the phone; it’s backed up only after you sign in"))
                 }
             }
         }
@@ -148,7 +149,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    "已開啟 $granted / 3",
+                    tr("已開啟 $granted / 3", "$granted / 3 on"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -156,7 +157,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                     onClick = vm::finishOnboarding,
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("onboarding-done"),
-                ) { Text(if (granted == 3) "開始專注" else "先這樣，進入小島", style = MaterialTheme.typography.titleMedium) }
+                ) { Text(if (granted == 3) tr("開始專注", "Start focus") else tr("先這樣，進入小島", "That’s enough, to the island"), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }
@@ -204,7 +205,7 @@ private fun PermissionCard(
             }
             Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f)) {
-                Text("步驟 $step", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("步驟 $step", "Step $step"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
             Surface(
@@ -212,7 +213,7 @@ private fun PermissionCard(
                 color = if (granted) success.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest,
             ) {
                 Text(
-                    if (granted) "已開啟" else "未開啟",
+                    if (granted) tr("已開啟", "On") else tr("未開啟", "Off"),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (granted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),

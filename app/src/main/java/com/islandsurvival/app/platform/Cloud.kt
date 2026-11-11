@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.content.Context
 import com.islandsurvival.app.BuildConfig
 import com.islandsurvival.app.domain.AccountRules
@@ -477,7 +478,7 @@ class CloudClient(private val store: CloudStore) {
                 com.islandsurvival.app.domain.Friend(
                     userId = r.optString("user_id"),
                     username = r.str("username"),
-                    name = r.str("name") ?: r.str("username") ?: "島主",
+                    name = r.str("name") ?: r.str("username") ?: tr("島主", "Islander"),
                     islandName = r.str("island_name"),
                     level = r.optInt("level", 1),
                     status = r.optString("status", "pending"),
@@ -500,7 +501,7 @@ class CloudClient(private val store: CloudStore) {
                 else -> default
             }
             return com.islandsurvival.app.domain.VisitedIsland(
-                name = r.str("name") ?: "島主",
+                name = r.str("name") ?: tr("島主", "Islander"),
                 islandName = r.str("island_name"),
                 level = r.optInt("level", 1),
                 tiles = (0 until tiles.length()).mapNotNull { i ->
@@ -550,7 +551,7 @@ class CloudClient(private val store: CloudStore) {
                 }
                 com.islandsurvival.app.domain.FriendGift(
                     id = r.optLong("id"),
-                    from = r.str("sender_name") ?: "好友",
+                    from = r.str("sender_name") ?: tr("好友", "Friend"),
                     kind = kind,
                     amount = if (kind == com.islandsurvival.app.domain.GiftKind.PACK) items.sumOf { it.second } else amount,
                     items = items,
@@ -653,7 +654,7 @@ class CloudClient(private val store: CloudStore) {
                 val r = rows.optJSONObject(i) ?: return@mapNotNull null
                 com.islandsurvival.app.domain.LeaderRow(
                     place = r.optInt("place").takeIf { it > 0 } ?: return@mapNotNull null,
-                    name = r.str("name") ?: "島主",
+                    name = r.str("name") ?: tr("島主", "Islander"),
                     username = r.str("username"),
                     islandName = r.str("island_name"),
                     level = r.optInt("level", 1),
@@ -697,7 +698,7 @@ class CloudClient(private val store: CloudStore) {
                 val r = rows.optJSONObject(i) ?: return@mapNotNull null
                 val type = runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(r.optString("building")) }.getOrNull()
                     ?: return@mapNotNull null
-                com.islandsurvival.app.domain.Contribution(r.optLong("id"), r.str("builder_name") ?: "好友", type, r.optInt("x"), r.optInt("y"))
+                com.islandsurvival.app.domain.Contribution(r.optLong("id"), r.str("builder_name") ?: tr("好友", "Friend"), type, r.optInt("x"), r.optInt("y"))
             }
         }
 

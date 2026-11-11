@@ -1,0 +1,86 @@
+[
+{
+"i": 0,
+"line": 91,
+"zh": "\"使用情況存取：\"",
+"ctx": "out += \"使用情況存取：\" + if (hasAccess()) \"已授權\" else \"未授權\""
+},
+{
+"i": 1,
+"line": 91,
+"zh": "\"已授權\"",
+"ctx": "out += \"使用情況存取：\" + if (hasAccess()) \"已授權\" else \"未授權\""
+},
+{
+"i": 2,
+"line": 91,
+"zh": "\"未授權\"",
+"ctx": "out += \"使用情況存取：\" + if (hasAccess()) \"已授權\" else \"未授權\""
+},
+{
+"i": 3,
+"line": 92,
+"zh": "\"查詢時間：${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}\"",
+"ctx": "out += \"查詢時間：${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}\""
+},
+{
+"i": 4,
+"line": 98,
+"zh": "\"系統回傳 null\"",
+"ctx": "out += \"系統回傳 null\""
+},
+{
+"i": 5,
+"line": 120,
+"zh": "\"系統回報前景／背景事件共 $total 筆\"",
+"ctx": "out += \"系統回報前景／背景事件共 $total 筆\""
+},
+{
+"i": 6,
+"line": 121,
+"zh": "\"黑名單是空的\"",
+"ctx": "if (packages.isEmpty()) out += \"黑名單是空的\""
+},
+{
+"i": 7,
+"line": 122,
+"zh": "\"封印 $p：前景 ${fg[p] ?: 0} 次、背景 ${bg[p] ?: 0} 次\"",
+"ctx": "packages.forEach { p -> out += \"封印 $p：前景 ${fg[p] ?: 0} 次、背景 ${bg[p] ?: 0} 次\" }"
+},
+{
+"i": 8,
+"line": 123,
+"zh": "\"這段時間到過前景的 App：\"",
+"ctx": "out += \"這段時間到過前景的 App：\""
+},
+{
+"i": 9,
+"line": 126,
+"zh": "\"查詢被拒絕：${ex.message}\"",
+"ctx": "out += \"查詢被拒絕：${ex.message}\""
+},
+{
+"i": 10,
+"line": 225,
+"zh": "\"專注完成提醒\"",
+"ctx": "NotificationChannel(CHANNEL_ID, \"專注完成提醒\", NotificationManager.IMPORTANCE_DEFAULT).apply {"
+},
+{
+"i": 11,
+"line": 226,
+"zh": "\"專注時間結束時提醒你回島上結算（只有這一種通知）\"",
+"ctx": "description = \"專注時間結束時提醒你回島上結算（只有這一種通知）\""
+},
+{
+"i": 12,
+"line": 265,
+"zh": "\"專注完成！\"",
+"ctx": ".setContentTitle(\"專注完成！\")"
+},
+{
+"i": 13,
+"line": 266,
+"zh": "\"回到島上領取這次的獎勵吧\"",
+"ctx": ".setContentText(\"回到島上領取這次的獎勵吧\")"
+}
+]

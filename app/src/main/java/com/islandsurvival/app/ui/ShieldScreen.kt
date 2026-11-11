@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -139,7 +140,7 @@ fun ShieldScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "封印中",
+                    tr("封印中", "Sealed"),
                     fontSize = 15.sp,
                     letterSpacing = 6.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -147,7 +148,7 @@ fun ShieldScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "專注結束前，先讓它休息一下。\n你的小島正在等你。",
+                    tr("專注結束前，先讓它休息一下。\n你的小島正在等你。", "Give it a rest until the session ends.\nYour island is waiting for you."),
                     fontSize = 15.sp,
                     lineHeight = 22.sp,
                     color = Color.White.copy(alpha = 0.72f),
@@ -162,7 +163,7 @@ fun ShieldScreen(
                         .padding(horizontal = 18.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        "專注還剩  ${formatMs(state.focusRemainingMs)}",
+                        tr("專注還剩  ${formatMs(state.focusRemainingMs)}", "Focus left  ${formatMs(state.focusRemainingMs)}"),
                         fontSize = 16.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
@@ -188,7 +189,7 @@ fun ShieldScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = IslandColors.Sand, contentColor = Color(0xFF3B2A12)),
-                ) { Text("關閉 ${state.appLabel}", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center) }
+                ) { Text(tr("關閉 ${state.appLabel}", "Close ${state.appLabel}"), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center) }
 
                 Spacer(Modifier.height(12.dp))
                 if (!confirming) {
@@ -197,9 +198,9 @@ fun ShieldScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("shield-use-anyway"),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
-                    ) { Text("一定要使用", fontSize = 15.sp) }
+                    ) { Text(tr("一定要使用", "I need it"), fontSize = 15.sp) }
                     Text(
-                        "打開不扣分；一定要用，這場專注就失敗",
+                        tr("打開不扣分；一定要用，這場專注就失敗", "Opening it costs nothing; using it fails this session"),
                         fontSize = 12.sp,
                         color = Color.White.copy(alpha = 0.5f),
                         textAlign = TextAlign.Center,
@@ -207,7 +208,7 @@ fun ShieldScreen(
                     )
                 } else {
                     Text(
-                        "使用 ${state.appLabel}？這場專注會失敗並扣分。",
+                        tr("使用 ${state.appLabel}？這場專注會失敗並扣分。", "Use ${state.appLabel}? This session will fail and cost HP."),
                         fontSize = 14.sp,
                         color = Color.White,
                         textAlign = TextAlign.Center,
@@ -219,17 +220,17 @@ fun ShieldScreen(
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
-                        ) { Text("算了", fontSize = 15.sp) }
+                        ) { Text(tr("算了", "Never mind"), fontSize = 15.sp) }
                         Button(
                             onClick = onUseAnyway,
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("shield-confirm-use"),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935), contentColor = Color.White),
-                        ) { Text("確定使用", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text(tr("確定使用", "Use it"), fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
                 TextButton(onClick = onOpenIsland, modifier = Modifier.padding(top = 2.dp)) {
-                    Text("回到孤島求生", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+                    Text(tr("回到孤島求生", "Back to Island Survival"), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
                 }
             }
         }
@@ -410,12 +411,12 @@ fun SleepShieldScreen(
                 Text("☾", fontSize = 56.sp, color = Star)
             }
             Spacer(Modifier.height(20.dp))
-            Text("睡覺時間到了", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(tr("睡覺時間到了", "Time for bed"), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(8.dp))
-            Text("睡眠模式 $window", fontSize = 16.sp, color = Color.White.copy(alpha = 0.8f))
+            Text(tr("睡眠模式 $window", "Sleep mode $window"), fontSize = 16.sp, color = Color.White.copy(alpha = 0.8f))
             Spacer(Modifier.height(16.dp))
             Text(
-                "今晚不打開 App，明早可領睡眠獎勵",
+                tr("今晚不打開 App，明早可領睡眠獎勵", "Leave apps closed tonight for a sleep reward in the morning"),
                 fontSize = 16.sp, color = Star, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(32.dp))
@@ -424,10 +425,10 @@ fun SleepShieldScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = IslandColors.Sand, contentColor = Color(0xFF3B2A12)),
-            ) { Text("好，去睡覺", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+            ) { Text(tr("好，去睡覺", "OK, off to bed"), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = onUseAnyway) {
-                Text("仍要使用 $appLabel（今晚不領睡眠獎勵）", color = Color.White.copy(alpha = 0.75f), maxLines = 2, textAlign = TextAlign.Center)
+                Text(tr("仍要使用 $appLabel（今晚不領睡眠獎勵）", "Use $appLabel anyway (no sleep reward tonight)"), color = Color.White.copy(alpha = 0.75f), maxLines = 2, textAlign = TextAlign.Center)
             }
         }
         }

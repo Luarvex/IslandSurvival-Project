@@ -20,8 +20,8 @@ object EveningReminder {
     fun message(minutesToday: Int, goal: Int, vacation: Boolean): String? = when {
         vacation -> null
         minutesToday >= goal -> null
-        minutesToday == 0 -> "今天還沒專注，花 $goal 分鐘就能達成目標"
-        else -> "今天還差 ${goal - minutesToday} 分鐘就達成目標"
+        minutesToday == 0 -> tr("今天還沒專注，花 $goal 分鐘就能達成目標", "No focus yet today: $goal minutes reaches your goal")
+        else -> tr("今天還差 ${goal - minutesToday} 分鐘就達成目標", "${goal - minutesToday} more minutes to reach today’s goal")
     }
 
     fun dayOf(nowMs: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()

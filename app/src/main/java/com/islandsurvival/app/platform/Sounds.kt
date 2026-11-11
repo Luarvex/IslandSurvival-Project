@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.Txt
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
@@ -10,22 +11,26 @@ import com.islandsurvival.app.R
  * `tools/generate_sfx.py` from pulse, triangle and noise channels (no third-party samples).
  * Files are peak-normalised, so [volume] sets how loud each one plays.
  */
-enum class Sfx(val res: Int, val volume: Float, val label: String) {
+enum class Sfx(val res: Int, val volume: Float, private val labelText: Txt) {
     /** Every button ([com.islandsurvival.app.ui.buttonSounds]). */
-    TAP(R.raw.sfx_tap, 0.3f, "按鈕"),
-    FOCUS_START(R.raw.sfx_focus_start, 0.7f, "專注開始"),
-    FOCUS_COMPLETE(R.raw.sfx_focus_complete, 0.8f, "專注完成"),
-    ABANDON(R.raw.sfx_abandon, 0.6f, "放棄"),
-    COIN(R.raw.sfx_coin, 0.5f, "金幣"),
-    PLACE(R.raw.sfx_place, 0.7f, "放置建築"),
-    EXPAND(R.raw.sfx_expand, 0.7f, "開拓土地"),
-    CHEST(R.raw.sfx_chest, 0.7f, "寶箱"),
-    LEVEL_UP(R.raw.sfx_level_up, 0.8f, "升級"),
-    PURCHASE(R.raw.sfx_purchase, 0.7f, "購買"),
-    ITEM(R.raw.sfx_item, 0.6f, "使用道具"),
-    ERROR(R.raw.sfx_error, 0.45f, "錯誤"),
-    FIRE(R.raw.sfx_fire, 0.7f, "大火"),
-    GAME_OVER(R.raw.sfx_game_over, 0.8f, "Game Over"),
+    TAP(R.raw.sfx_tap, 0.3f, Txt("按鈕", "Button")),
+    FOCUS_START(R.raw.sfx_focus_start, 0.7f, Txt("專注開始", "Focus start")),
+    FOCUS_COMPLETE(R.raw.sfx_focus_complete, 0.8f, Txt("專注完成", "Focus complete")),
+    ABANDON(R.raw.sfx_abandon, 0.6f, Txt("放棄", "Give up")),
+    COIN(R.raw.sfx_coin, 0.5f, Txt("金幣", "Coins")),
+    PLACE(R.raw.sfx_place, 0.7f, Txt("放置建築", "Place a building")),
+    EXPAND(R.raw.sfx_expand, 0.7f, Txt("開拓土地", "Claim land")),
+    CHEST(R.raw.sfx_chest, 0.7f, Txt("寶箱", "Chest")),
+    LEVEL_UP(R.raw.sfx_level_up, 0.8f, Txt("升級", "Level up")),
+    PURCHASE(R.raw.sfx_purchase, 0.7f, Txt("購買", "Purchase")),
+    ITEM(R.raw.sfx_item, 0.6f, Txt("使用道具", "Use an item")),
+    ERROR(R.raw.sfx_error, 0.45f, Txt("錯誤", "Error")),
+    FIRE(R.raw.sfx_fire, 0.7f, Txt("大火", "Fire")),
+    GAME_OVER(R.raw.sfx_game_over, 0.8f, Txt("Game Over", "Game Over")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 /**

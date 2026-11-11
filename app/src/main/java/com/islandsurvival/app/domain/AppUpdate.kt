@@ -60,8 +60,11 @@ object AppUpdateRules {
         return a > c && !sameSeries(c, a)
     }
 
-    const val DEFAULT_MESSAGE = "這個版本已經不能使用了，請更新到最新版本再繼續。島嶼和進度都會保留。"
+    val DEFAULT_MESSAGE: String get() = tr(
+        "這個版本已經不能使用了，請更新到最新版本再繼續。島嶼和進度都會保留。",
+        "This version can no longer be used. Please update to the latest version to continue. Your island and progress are kept.",
+    )
 
     /** Shown when the update is required because A or B changed. */
-    fun seriesMessage(available: String) = "新版本 $available 有重要更新，請更新後再繼續。島嶼和進度都會保留。"
+    fun seriesMessage(available: String) = tr("新版本 $available 有重要更新，請更新後再繼續。島嶼和進度都會保留。", "Version $available has an important update. Please update to continue. Your island and progress are kept.")
 }

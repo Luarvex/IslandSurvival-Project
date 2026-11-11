@@ -1,10 +1,13 @@
 package com.islandsurvival.app.domain
 
 /** What a 信箱 message is. */
-enum class InboxKind(val label: String) {
-    ANNOUNCEMENT("公告"),
-    GIFT("禮物"),
-    REMINDER("提醒"),
+enum class InboxKind(private val labelText: Txt) {
+    ANNOUNCEMENT(Txt("公告", "Announcement")),
+    GIFT(Txt("禮物", "Gift")),
+    REMINDER(Txt("提醒", "Reminder")),
+    ;
+
+    val label: String get() = labelText.toString()
 }
 
 /** One message in the 信箱: an admin announcement, or a note the game left (gifts, reminders). */

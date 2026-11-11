@@ -1,0 +1,32 @@
+[
+{
+"i": 0,
+"line": 10,
+"zh": "\"一般\"",
+"ctx": "DEFAULT(\"default\", \"一般\"),"
+},
+{
+"i": 1,
+"line": 44,
+"zh": "\"請輸入標題\"",
+"ctx": "title.isBlank() -> \"請輸入標題\""
+},
+{
+"i": 2,
+"line": 45,
+"zh": "\"請輸入內容\"",
+"ctx": "body.isBlank() -> \"請輸入內容\""
+},
+{
+"i": 3,
+"line": 46,
+"zh": "\"標題最多 $TITLE_MAX 個字\"",
+"ctx": "title.trim().length > TITLE_MAX -> \"標題最多 $TITLE_MAX 個字\""
+},
+{
+"i": 4,
+"line": 47,
+"zh": "\"內容最多 $BODY_MAX 個字\"",
+"ctx": "body.trim().length > BODY_MAX -> \"內容最多 $BODY_MAX 個字\""
+}
+]

@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -309,7 +310,7 @@ class ShieldOverlay(
     private fun sleepBypass() {
         SleepMode.bypass(SleepStore(service))
         hide()
-        Toast.makeText(service, "今晚的睡眠獎勵取消了，${SleepRules.BYPASS_MINUTES} 分鐘內可以使用手機", Toast.LENGTH_SHORT).show()
+        Toast.makeText(service, tr("今晚的睡眠獎勵取消了，${SleepRules.BYPASS_MINUTES} 分鐘內可以使用手機", "Tonight’s sleep reward is cancelled. You can use your phone for ${SleepRules.BYPASS_MINUTES} minutes."), Toast.LENGTH_SHORT).show()
     }
 
     private fun closeApp() {
@@ -331,7 +332,7 @@ class ShieldOverlay(
             val ok = FocusSync.failFromShield(service, label)
             withContext(Dispatchers.Main) {
                 hide()
-                if (ok) Toast.makeText(service, "這場專注失敗了，回到孤島求生看結算", Toast.LENGTH_LONG).show()
+                if (ok) Toast.makeText(service, tr("這場專注失敗了，回到孤島求生看結算", "This focus session failed. Back in Island Survival to see the result."), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -342,7 +343,7 @@ class ShieldOverlay(
             withContext(Dispatchers.Main) {
                 if (ok) {
                     hide()
-                    Toast.makeText(service, "已暫停專注，時間到會自動恢復封印", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(service, tr("已暫停專注，時間到會自動恢復封印", "Focus paused. Sealing comes back when the pause ends."), Toast.LENGTH_SHORT).show()
                 } else {
                     uiState = uiState?.copy(pausesLeft = 0)
                 }

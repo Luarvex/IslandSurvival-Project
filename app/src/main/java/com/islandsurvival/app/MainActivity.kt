@@ -84,12 +84,22 @@ import com.islandsurvival.app.ui.buttonSounds
 class IslandApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The language first: everything after shows text.
+        applyLanguage(this)
         com.islandsurvival.app.platform.CrashLog.install(this)
         FocusNotifications.createChannel(this)
         com.islandsurvival.app.platform.Reminders.createChannel(this)
         Sounds.init(this)
         com.islandsurvival.app.platform.Music.init(this)
         forgetGitHubUpdater()
+    }
+
+    companion object {
+        /** Picks Chinese or English from the setting and the phone's language. */
+        fun applyLanguage(context: Context) {
+            val choice = com.islandsurvival.app.domain.LanguageChoice.from(com.islandsurvival.app.platform.UiPrefs(context).language)
+            com.islandsurvival.app.domain.I18n.lang = com.islandsurvival.app.domain.I18n.resolve(choice, context.resources.configuration.locales[0])
+        }
     }
 
     /**

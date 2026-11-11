@@ -1,0 +1,50 @@
+[
+{
+"i": 0,
+"line": 216,
+"zh": "\"升級了！\"",
+"ctx": "\"升級了！\","
+},
+{
+"i": 1,
+"line": 229,
+"zh": "\"連升 ${ui.to - ui.from} 級（Lv ${ui.from} → Lv ${ui.to}）\"",
+"ctx": "Text(\"連升 ${ui.to - ui.from} 級（Lv ${ui.from} → Lv ${ui.to}）\", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))"
+},
+{
+"i": 2,
+"line": 238,
+"zh": "\"金幣 +${ui.coins}\"",
+"ctx": "if (ui.coins > 0) GiftChip(Badge.COIN, \"金幣 +${ui.coins}\", gifts[0].value)"
+},
+{
+"i": 3,
+"line": 239,
+"zh": "\"鑽石 +${ui.diamonds}\"",
+"ctx": "if (ui.diamonds > 0) GiftChip(Badge.DIAMOND, \"鑽石 +${ui.diamonds}\", gifts[0].value)"
+},
+{
+"i": 4,
+"line": 240,
+"zh": "\"開拓旗 +${ui.flags}\"",
+"ctx": "if (ui.flags > 0) GiftChip(Badge.FLAG, \"開拓旗 +${ui.flags}\", gifts[1].value)"
+},
+{
+"i": 5,
+"line": 241,
+"zh": "\"HP 上限 +${ui.maxHpGain}\"",
+"ctx": "if (ui.maxHpGain > 0) GiftChip(Badge.HEART, \"HP 上限 +${ui.maxHpGain}\", gifts[2].value)"
+},
+{
+"i": 6,
+"line": 242,
+"zh": "\"飢餓上限 +${ui.hungerGain}\"",
+"ctx": "if (ui.hungerGain > 0) GiftChip(Badge.BENTO, \"飢餓上限 +${ui.hungerGain}\", gifts[2].value)"
+},
+{
+"i": 7,
+"line": 252,
+"zh": "\"太好了\"",
+"ctx": ") { Text(\"太好了\") }"
+}
+]

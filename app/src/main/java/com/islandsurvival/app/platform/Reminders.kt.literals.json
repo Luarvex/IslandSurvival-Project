@@ -1,0 +1,44 @@
+[
+{
+"i": 0,
+"line": 56,
+"zh": "\"島嶼提醒\"",
+"ctx": "NotificationChannel(CHANNEL_ID, \"島嶼提醒\", NotificationManager.IMPORTANCE_DEFAULT).apply {"
+},
+{
+"i": 1,
+"line": 57,
+"zh": "\"島嶼挨餓、晚間目標的提醒；可以在設定裡關掉\"",
+"ctx": "description = \"島嶼挨餓、晚間目標的提醒；可以在設定裡關掉\""
+},
+{
+"i": 2,
+"line": 121,
+"zh": "\"今天的目標\"",
+"ctx": "if (text != null) show(context, \"今天的目標\", text, NOTIFICATION_EVENING)"
+},
+{
+"i": 3,
+"line": 138,
+"zh": "\"島嶼餓了\"",
+"ctx": "show(context, \"島嶼餓了\", \"完成一場專注就能餵飽它\", NOTIFICATION_HUNGER)"
+},
+{
+"i": 4,
+"line": 138,
+"zh": "\"完成一場專注就能餵飽它\"",
+"ctx": "show(context, \"島嶼餓了\", \"完成一場專注就能餵飽它\", NOTIFICATION_HUNGER)"
+},
+{
+"i": 5,
+"line": 142,
+"zh": "\"島嶼快撐不住了\"",
+"ctx": "show(context, \"島嶼快撐不住了\", \"再不專注，大火就要燒起來了\", NOTIFICATION_HUNGER)"
+},
+{
+"i": 6,
+"line": 142,
+"zh": "\"再不專注，大火就要燒起來了\"",
+"ctx": "show(context, \"島嶼快撐不住了\", \"再不專注，大火就要燒起來了\", NOTIFICATION_HUNGER)"
+}
+]

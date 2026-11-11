@@ -244,8 +244,8 @@ object Settlement {
         val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, p.hungerCapBonus)
         p = p.copy(hunger = afterSession.state)
         val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
-        if (hungerHpLoss > 0) notes += "太久沒專注，島嶼餓壞了：HP −$hungerHpLoss"
-        if (fed && hungerBeforeFeed > hungerState.hunger) notes += "專注餵飽了島嶼：飢餓 −${hungerBeforeFeed - hungerState.hunger}"
+        if (hungerHpLoss > 0) notes += tr("太久沒專注，島嶼餓壞了：HP −$hungerHpLoss", "No focus for too long, the island went hungry: HP −$hungerHpLoss")
+        if (fed && hungerBeforeFeed > hungerState.hunger) notes += tr("專注餵飽了島嶼：飢餓 −${hungerBeforeFeed - hungerState.hunger}", "Focus fed the island: hunger −${hungerBeforeFeed - hungerState.hunger}")
 
         var xp = 0
         var coins = 0
@@ -266,16 +266,16 @@ object Settlement {
             xp += LevelScale.xp(if (completed) FocusRewards.boosted(r.xp, minutes) else r.xp, levelBefore)
             coins += LevelScale.coins(if (completed) FocusRewards.boosted(r.coins, minutes) else r.coins, levelBefore)
             if (r.farOver) {
-                notes += "今天專注很久了，獎勵變少，明天再來！"
+                notes += tr("今天專注很久了，獎勵變少，明天再來！", "Lots of focus today already: rewards are smaller now. Come back tomorrow!")
             } else if (r.overGoal) {
-                notes += "超過今日目標的時間，金幣會變少"
+                notes += tr("超過今日目標的時間，金幣會變少", "Time past today’s goal earns fewer coins")
             }
             goalAdded = minutes
             p = p.copy(focusMinutesToday = before + minutes)
             // The streak now follows daily quests (see GameRepository.updateStreak).
             if (before < goal && before + minutes >= goal) {
                 goalReachedNow = true
-                notes += "達成今日目標 $goal 分鐘！回島上打開今日寶箱"
+                notes += tr("達成今日目標 $goal 分鐘！回島上打開今日寶箱", "Today’s $goal-minute goal reached! Open today’s chest on the island")
             }
         }
 
@@ -286,7 +286,7 @@ object Settlement {
                     val bonus = LevelScale.hp(R.HP_DAILY_FIRST_COMPLETION, levelBefore)
                     hp += bonus
                     p = p.copy(lastDailyBonusDate = today)
-                    notes += "今日首次完成：HP +$bonus（HP 上限 $maxHp）"
+                    notes += tr("今日首次完成：HP +$bonus（HP 上限 $maxHp）", "First session today: HP +$bonus (max HP $maxHp)")
                 }
                 var heal = LevelScale.hp(HpRules.completionHeal(effectiveMinutes, p.hp, maxHp), levelBefore)
                 if (phase == DayPhase.LATE_NIGHT && heal > 0) {
@@ -296,26 +296,26 @@ object Settlement {
                 if (heal > 0 && p.buff(BuffType.VITALITY_DEW, nowMs)) {
                     heal *= 2
                     p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.VITALITY_DEW))
-                    notes += "回春露生效：HP 回復更多"
+                    notes += tr("回春露生效：HP 回復更多", "Vitality dew: more HP back")
                 }
                 hp += heal
-                if (effectiveMinutes >= 45) notes += "長時間專注，獎勵更多"
+                if (effectiveMinutes >= 45) notes += tr("長時間專注，獎勵更多", "Long session, bigger rewards")
                 val boost = HpRules.comebackMultiplier(p.hp, maxHp)
                 if (heal > 0 && boost >= 1.3) {
-                    notes += "HP 偏低，專注回復有加成"
+                    notes += tr("HP 偏低，專注回復有加成", "Low HP: focus restores more")
                 }
                 if (trustworthy && violations.any { it.confidence == Confidence.HIGH }) {
-                    notes += "用了封印 App 的時間不算進專注，但不扣 HP"
+                    notes += tr("用了封印 App 的時間不算進專注，但不扣 HP", "Time spent in sealed apps doesn’t count as focus, but costs no HP")
                 }
                 damagedTiles.firstOrNull()?.let {
                     repaired += it
-                    notes += "專注的力量修復了一塊焦黑土地"
+                    notes += tr("專注的力量修復了一塊焦黑土地", "The power of focus repaired a patch of burnt land")
                 }
             }
 
             FocusStatus.UNVERIFIED -> {
                 focusTime(effectiveMinutes)
-                notes += "專注中手機重開機，只發基本獎勵，不影響 HP"
+                notes += tr("專注中手機重開機，只發基本獎勵，不影響 HP", "The phone restarted during focus: basic rewards only, HP unaffected")
             }
 
             FocusStatus.ABANDONED -> {
@@ -330,16 +330,16 @@ object Settlement {
                 hp -= hpCost
                 coins -= coinCost
                 notes += if (sealedApp != null) {
-                    "選擇使用「$sealedApp」，這場專注失敗（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost"
+                    tr("選擇使用「$sealedApp」，這場專注失敗（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost", "You chose to use “$sealedApp”, so this session failed ($remaining min left): HP −$hpCost, coins −$coinCost")
                 } else {
-                    "主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多"
+                    tr("主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多", "Gave up ($remaining min left): HP −$hpCost, coins −$coinCost; the time focused gives only part of its XP. The more time left, the more it costs")
                 }
-                if (guard) notes += "守護盾生效：失敗扣分減少" else if (grit) notes += "堅毅徽章生效：放棄扣分減少"
+                if (guard) notes += tr("守護盾生效：失敗扣分減少", "Guard shield: the failure cost less") else if (grit) notes += tr("堅毅徽章生效：放棄扣分減少", "Grit badge: giving up cost less")
             }
 
             FocusStatus.EMERGENCY -> {
                 p = p.copy(emergencyCountToday = p.emergencyCountToday + 1)
-                notes += "緊急退出：不扣 HP，也不發獎勵（今日剩 ${p.emergencyLeft(today).coerceAtLeast(0)} 次）"
+                notes += tr("緊急退出：不扣 HP，也不發獎勵（今日剩 ${p.emergencyLeft(today).coerceAtLeast(0)} 次）", "Emergency exit: no HP lost and no rewards (${p.emergencyLeft(today).coerceAtLeast(0)} left today)")
             }
 
             FocusStatus.RUNNING, FocusStatus.PAUSED -> error("unreachable")
@@ -354,7 +354,7 @@ object Settlement {
                     val bonus = DayPhase.lightBonusPercent(lights)
                     if (bonus > 0) {
                         coins = coins * (100 + bonus) / 100
-                        notes += "燈火通明：島上的燈飾讓金幣變多"
+                        notes += tr("燈火通明：島上的燈飾讓金幣變多", "Lights on: the island’s lights brought more coins")
                     }
                 }
                 else -> Unit
@@ -362,22 +362,22 @@ object Settlement {
             if (p.buff(BuffType.XP_BOOK, nowMs)) {
                 xp *= 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.XP_BOOK))
-                notes += "經驗之書生效：XP 翻倍"
+                notes += tr("經驗之書生效：XP 翻倍", "Book of XP: double XP")
             }
             if (p.buff(BuffType.FOCUS_TEA, nowMs)) {
                 xp = xp * 3 / 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.FOCUS_TEA))
-                notes += "專注之茶生效：XP 提升"
+                notes += tr("專注之茶生效：XP 提升", "Focus tea: more XP")
             }
             if (p.buff(BuffType.COIN_MAGNET, nowMs)) {
                 coins = coins * 3 / 2
-                notes += "金幣磁鐵生效：金幣提升"
+                notes += tr("金幣磁鐵生效：金幣提升", "Coin magnet: more coins")
             }
         }
         if (session.status == FocusStatus.COMPLETED && coins > 0 && p.coinBoosts > 0) {
             coins *= 2
             p = p.copy(coinBoosts = p.coinBoosts - 1)
-            notes += "雙倍金幣券生效：金幣翻倍"
+            notes += tr("雙倍金幣券生效：金幣翻倍", "Double coin coupon: double coins")
         }
 
         // Monday mine: focus digs layers that pay coins and the only free diamonds.
@@ -389,21 +389,21 @@ object Settlement {
             if (found > 0 && p.buff(BuffType.MINER_LAMP, nowMs)) {
                 found = found * 3 / 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.MINER_LAMP))
-                notes += "礦工頭燈生效：挖到更多鑽石"
+                notes += tr("礦工頭燈生效：挖到更多鑽石", "Miner’s lamp: more diamonds dug up")
             }
             p = p.copy(mineDate = today, mineMinutes = dig.minutesToday, diamonds = p.diamonds + found)
             coins += dig.coins
             mineDiamonds = found
             mineLayers = dig.newLayers
             if (dig.newLayers > 0) {
-                notes += "星期一礦坑挖到了寶物：鑽石 +$found、金幣 +${dig.coins}"
+                notes += tr("星期一礦坑挖到了寶物：鑽石 +$found、金幣 +${dig.coins}", "The Monday mine turned up treasure: diamonds +$found, coins +${dig.coins}")
             }
         }
 
         if (!monitoringAvailable) {
-            notes += "這場沒有監測封印 App，不會扣 HP"
+            notes += tr("這場沒有監測封印 App，不會扣 HP", "Sealed apps weren’t watched this session, so no HP is lost")
         } else if (session.clockChanged && violations.isNotEmpty()) {
-            notes += "專注期間系統時間被更改，違規紀錄僅供參考，不扣 HP"
+            notes += tr("專注期間系統時間被更改，違規紀錄僅供參考，不扣 HP", "The system clock changed during focus: slips are for reference only, no HP lost")
         }
 
         // HP + wildfire: at 0 HP the fire sweeps over the whole territory.
@@ -414,16 +414,16 @@ object Settlement {
         if (newHp == 0 && p.hp > 0 && hasFireCharm) {
             newHp = 1
             charmUsed = true
-            notes += "防火護符擋下了大火"
+            notes += tr("防火護符擋下了大火", "The fire charm stopped the fire")
         }
         if (newHp == 0) {
             scorched = Wildfire.burn(intactTiles, spared = repaired)
             if (scorched.isNotEmpty()) {
                 disaster = true
                 p = p.copy(lastDisasterAtMs = nowMs)
-                notes += "HP 歸零，大火燒過整座島！${scorched.size} 塊土地燒焦了（建築都還在，可以修復）"
+                notes += tr("HP 歸零，大火燒過整座島！${scorched.size} 塊土地燒焦了（建築都還在，可以修復）", "HP hit 0 and a fire swept the island! ${scorched.size} tiles burnt (buildings are all still there and can be repaired)")
             } else {
-                notes += "HP 歸零，島上的土地都已經燒焦。完成專注回復 HP、修復土地"
+                notes += tr("HP 歸零，島上的土地都已經燒焦。完成專注回復 HP、修復土地", "HP hit 0 and the land is all burnt already. Focus to restore HP and repair the land")
             }
         }
         val hpDelta = newHp - p.hp
@@ -434,8 +434,8 @@ object Settlement {
 
         val levelAfter = Progression.levelFor(p.xp)
         if (levelAfter > levelBefore) {
-            notes += "升到 Lv $levelAfter！島嶼更耐餓了" +
-                if (levelAfter < Progression.MAX_LEVEL) "，看看商店解鎖了什麼" else "，已達最高等級"
+            notes += tr("升到 Lv $levelAfter！島嶼更耐餓了", "Reached Lv $levelAfter! The island holds out against hunger longer") +
+                if (levelAfter < Progression.MAX_LEVEL) tr("，看看商店解鎖了什麼", "; see what’s new in the shop") else tr("，已達最高等級", "; that’s the top level")
         }
 
         val ledger = buildList {

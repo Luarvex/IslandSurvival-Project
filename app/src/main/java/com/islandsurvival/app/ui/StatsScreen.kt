@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,8 +51,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val dayLabel = DateTimeFormatter.ofPattern("M/d（E）", Locale.TAIWAN)
-private val shortDay = DateTimeFormatter.ofPattern("M/d", Locale.TAIWAN)
+private val dayLabel: DateTimeFormatter get() = DateTimeFormatter.ofPattern(tr("M/d（E）", "EEE M/d"), com.islandsurvival.app.domain.I18n.locale)
+private val shortDay: DateTimeFormatter get() = DateTimeFormatter.ofPattern("M/d", com.islandsurvival.app.domain.I18n.locale)
 
 /** Full-screen focus statistics: totals, a per-day chart or a 12-week calendar, and tags. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,7 +72,7 @@ fun StatsScreen(vm: GameViewModel) {
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        item { ScreenHeader("專注統計", onBack = { vm.route = Route.Tabs }, modifier = Modifier.bleed(Spacing.lg)) }
+        item { ScreenHeader(tr("專注統計", "Focus stats"), onBack = { vm.route = Route.Tabs }, modifier = Modifier.bleed(Spacing.lg)) }
 
         item(key = "range") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -90,10 +91,10 @@ fun StatsScreen(vm: GameViewModel) {
         item(key = "chart") {
             AppCard {
                 if (range == StatsRange.QUARTER) {
-                    SectionTitle("每天專注")
+                    SectionTitle(tr("每天專注", "Focus per day"))
                     HeatCalendar(summary.days, goal)
                 } else {
-                    SectionTitle("每天專注")
+                    SectionTitle(tr("每天專注", "Focus per day"))
                     DayBars(summary.days, goal)
                 }
             }
@@ -108,19 +109,19 @@ fun StatsScreen(vm: GameViewModel) {
 private fun TotalsCard(s: StatsSummary) {
     AppCard(Modifier.testTag("stats-totals")) {
         Text(FocusStats.formatMinutes(s.totalMinutes), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-        HelpText("完成的專注合計")
+        HelpText(tr("完成的專注合計", "Completed sessions in total"))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             maxItemsInEachRow = 2,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            StatTile("完成場數", "${s.completed} 場", Modifier.weight(1f))
-            StatTile("完成率", if (s.sessions == 0) "—" else "${s.completionPercent}%", Modifier.weight(1f))
-            StatTile("平均每天", FocusStats.formatMinutes(s.averagePerDay), Modifier.weight(1f))
-            StatTile("有專注的天數", "${s.activeDays} 天", Modifier.weight(1f))
-            StatTile("最長一場", if (s.longestSession == 0) "—" else FocusStats.formatMinutes(s.longestSession), Modifier.weight(1f))
-            StatTile("最多的一天", s.bestDay?.let { it.day.format(shortDay) } ?: "—", Modifier.weight(1f))
+            StatTile(tr("完成場數", "Sessions"), tr("${s.completed} 場", "${s.completed}"), Modifier.weight(1f))
+            StatTile(tr("完成率", "Completion rate"), if (s.sessions == 0) "—" else "${s.completionPercent}%", Modifier.weight(1f))
+            StatTile(tr("平均每天", "Daily average"), FocusStats.formatMinutes(s.averagePerDay), Modifier.weight(1f))
+            StatTile(tr("有專注的天數", "Days with focus"), tr("${s.activeDays} 天", "${s.activeDays} days"), Modifier.weight(1f))
+            StatTile(tr("最長一場", "Longest session"), if (s.longestSession == 0) "—" else FocusStats.formatMinutes(s.longestSession), Modifier.weight(1f))
+            StatTile(tr("最多的一天", "Best day"), s.bestDay?.let { it.day.format(shortDay) } ?: "—", Modifier.weight(1f))
         }
     }
 }
@@ -149,8 +150,8 @@ fun DayBars(days: List<DayTotal>, goal: Int, height: androidx.compose.ui.unit.Dp
     val sel = selected?.let { days.getOrNull(it) }
     if (interactive) {
         Text(
-            if (sel != null) "${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場"
-            else "點長條看當天的專注",
+            if (sel != null) tr("${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場", "${sel.day.format(dayLabel)}: ${FocusStats.formatMinutes(sel.minutes)}, ${sel.sessions} sessions")
+            else tr("點長條看當天的專注", "Tap a bar to see that day"),
             style = MaterialTheme.typography.bodyMedium,
             color = if (sel != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("bar-detail"),
@@ -202,7 +203,7 @@ fun DayBars(days: List<DayTotal>, goal: Int, height: androidx.compose.ui.unit.Dp
     }
     // Axis labels: first, middle and last day.
     Row(Modifier.fillMaxWidth()) {
-        val labels = if (days.size <= 7) days.map { it.day.format(DateTimeFormatter.ofPattern("E", Locale.TAIWAN)).takeLast(1) }
+        val labels = if (days.size <= 7) days.map { it.day.format(DateTimeFormatter.ofPattern("E", com.islandsurvival.app.domain.I18n.locale)).let { w -> if (com.islandsurvival.app.domain.I18n.isEnglish) w.take(1) else w.takeLast(1) } }
         else null
         if (labels != null) {
             labels.forEach { l ->
@@ -232,7 +233,7 @@ private fun HeatCalendar(days: List<DayTotal>, goal: Int) {
     }
     val sel = selected
     Text(
-        if (sel != null) "${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場" else "點格子看當天的專注",
+        if (sel != null) tr("${sel.day.format(dayLabel)}：${FocusStats.formatMinutes(sel.minutes)}，${sel.sessions} 場", "${sel.day.format(dayLabel)}: ${FocusStats.formatMinutes(sel.minutes)}, ${sel.sessions} sessions") else tr("點格子看當天的專注", "Tap a square to see that day"),
         style = MaterialTheme.typography.bodyMedium,
         color = if (sel != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -255,11 +256,11 @@ private fun HeatCalendar(days: List<DayTotal>, goal: Int) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Text("少", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("少", "Less"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         (0..4).forEach { Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(color(it))) }
-        Text("多", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("多", "More"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(Spacing.sm))
-        Text("滿色＝達成每日目標兩倍", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("滿色＝達成每日目標兩倍", "Full colour = twice the daily goal"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -267,17 +268,17 @@ private fun HeatCalendar(days: List<DayTotal>, goal: Int) {
 @Composable
 private fun TagsCard(s: StatsSummary) {
     AppCard(Modifier.testTag("stats-tags")) {
-        SectionTitle("專注在做什麼")
+        SectionTitle(tr("專注在做什麼", "What you focused on"))
         val withTime = s.byTag.filter { it.minutes > 0 }
         if (withTime.isEmpty()) {
-            HelpText("專注時選標籤，這裡會分類統計")
+            HelpText(tr("專注時選標籤，這裡會分類統計", "Pick a tag when focusing to see a breakdown here"))
             return@AppCard
         }
         val top = withTime.maxOf { it.minutes }
         withTime.forEach { t ->
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.tag?.label ?: "未分類", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(t.tag?.label ?: tr("未分類", "Untagged"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Text(
                         "${FocusStats.formatMinutes(t.minutes)}・${t.minutes * 100 / s.totalMinutes.coerceAtLeast(1)}%",
                         style = MaterialTheme.typography.bodyMedium,
@@ -308,11 +309,11 @@ fun WeekStatsCard(vm: GameViewModel) {
         FocusStats.summarize(records, FocusStats.rangeStart(StatsRange.WEEK, today), today, ZoneId.systemDefault())
     }
     AppCard(Modifier.testTag("week-stats")) {
-        SectionTitle("近 7 天") {
-            TextButton(onClick = vm::openStats, modifier = Modifier.heightIn(min = TouchTarget).testTag("open-stats")) { Text("專注統計") }
+        SectionTitle(tr("近 7 天", "Last 7 days")) {
+            TextButton(onClick = vm::openStats, modifier = Modifier.heightIn(min = TouchTarget).testTag("open-stats")) { Text(tr("專注統計", "Focus stats")) }
         }
         Text(
-            "共 ${FocusStats.formatMinutes(s.totalMinutes)}・${s.completed} 場",
+            tr("共 ${FocusStats.formatMinutes(s.totalMinutes)}・${s.completed} 場", "${FocusStats.formatMinutes(s.totalMinutes)} total・${s.completed} sessions"),
             style = MaterialTheme.typography.bodyLarge,
         )
         DayBars(s.days, goal, height = 72.dp, interactive = false)

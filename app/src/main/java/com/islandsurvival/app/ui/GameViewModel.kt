@@ -2017,8 +2017,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * [activity] shows Google's account picker. A phone without Google Play services, or one
-     * whose account sheet can't open, signs in through the browser instead (signInWithBrowser).
+     * The one Google button. [activity] shows Google's account picker; a phone without Google
+     * Play services, or where the picker can't sign in (no account, key not registered), goes on
+     * to the default browser instead (BrowserAuth).
      */
     fun signInWithGoogle(activity: android.content.Context, inviteCode: String = "") {
         if (!com.islandsurvival.app.platform.GoogleSignIn.servicesAvailable(activity)) {
@@ -2038,8 +2039,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 用瀏覽器登入: Supabase's Google page in the default browser; [finishBrowserSignIn] completes it. */
-    fun signInWithBrowser(context: android.content.Context, inviteCode: String = "") {
+    /** Supabase's Google page in the default browser; [finishBrowserSignIn] completes it. */
+    private fun signInWithBrowser(context: android.content.Context, inviteCode: String) {
         runCatching { openBrowserSignIn(context, inviteCode) }
             .onFailure { e -> message = com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
     }

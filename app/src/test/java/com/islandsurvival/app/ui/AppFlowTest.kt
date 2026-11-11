@@ -700,11 +700,12 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
         if (com.islandsurvival.app.platform.CloudConfig.googleReady) waitTag("login-invite")
         assertTrue(rule.onAllNodesWithText("註冊並登入").fetchSemanticsNodes().isEmpty())
         if (com.islandsurvival.app.platform.CloudConfig.googleReady) {
-            // No Google Play services here (as on Huawei phones): the browser opens Supabase's
-            // Google page with a PKCE challenge, and the verifier waits on the phone.
+            // No Google Play services here (as on Huawei phones): the one Google button opens
+            // Supabase's Google page in the browser with a PKCE challenge; the verifier waits here.
             val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+            assertTrue(rule.onAllNodesWithText("用瀏覽器登入", substring = true).fetchSemanticsNodes().isEmpty())
             rule.onNodeWithTag("login-invite").performTextInput("FRIEND1")
-            rule.onNodeWithTag("login-browser").performScrollTo().performClick()
+            rule.onNodeWithTag("login-google").performScrollTo().performClick()
             val opened = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
             assertTrue(opened.action == android.content.Intent.ACTION_VIEW)
             val url = opened.data.toString()

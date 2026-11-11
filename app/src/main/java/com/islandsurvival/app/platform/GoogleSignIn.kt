@@ -16,7 +16,11 @@ import java.util.UUID
  * account, we get an ID token and hand it to Supabase. [context] must be an Activity.
  */
 object GoogleSignIn {
-    /** The account sheet can't open on this phone; the browser can still sign in (BrowserAuth). */
+    /**
+     * The account sheet can't sign in here (no Play services, no Google account on the phone, or
+     * this build's signing key not registered); the browser still can (BrowserAuth), so the one
+     * Google button falls back to it.
+     */
     const val UNAVAILABLE = "google_unavailable"
 
     /**
@@ -54,8 +58,14 @@ object GoogleSignIn {
             throw CloudException(UNAVAILABLE, e)
         } catch (e: androidx.credentials.exceptions.GetCredentialUnsupportedException) {
             throw CloudException(UNAVAILABLE, e)
+        } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+            // No Google account on the phone, or this build's key isn't registered in Google Cloud:
+            // the browser signs in either way (it needs neither).
+            throw CloudException(UNAVAILABLE, e)
         } catch (e: GetCredentialException) {
-            throw CloudException("google: ${e.type} ${e.message}", e)
+            val text = "${e.type} ${e.message}"
+            if ("28444" in text || "developer console" in text.lowercase()) throw CloudException(UNAVAILABLE, e)
+            throw CloudException("google: $text", e)
         }
         val credential = result.credential
         if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {

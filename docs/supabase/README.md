@@ -45,7 +45,7 @@ SHA-256: 6F:63:42:AE:B9:9F:9E:E5:1A:7D:63:26:B2:3D:B2:16:A7:85:3F:21:C3:6E:51:63
 
 ### 用瀏覽器登入（0.60.14 起，沒有 Google 服務的手機）
 
-App 打開 Supabase 的 Google 登入頁，登入後經由 `islandsurvival://auth-callback` 回到 App（PKCE，別的 App 攔到連結也沒用）。要設定三個地方：
+同一個「使用 Google 帳號登入」按鈕，在手機沒有 Google Play 服務、手機上沒有 Google 帳號，或 Google 登入視窗沒辦法登入時，自動改走瀏覽器。App 打開 Supabase 的 Google 登入頁，登入後經由 `islandsurvival://auth-callback` 回到 App（PKCE，別的 App 攔到連結也沒用）。要設定三個地方：
 
 1. **Supabase → Authentication → URL Configuration → Redirect URLs** → **Add URL**，填：
    ```

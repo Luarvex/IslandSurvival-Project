@@ -114,14 +114,6 @@ fun LoginScreen(vm: GameViewModel) {
                         Spacer(Modifier.size(12.dp))
                         Text("使用 Google 帳號登入", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    // Phones without Google Play services (or when the account sheet fails).
-                    TextButton(
-                        onClick = { vm.signInWithBrowser(context, invite) },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("login-browser"),
-                    ) {
-                        Text("沒有 Google 服務？用瀏覽器登入", color = Paper.copy(alpha = 0.85f), fontSize = 14.sp)
-                    }
                 } else {
                     Text("這個版本沒有設定登入，可以直接玩。", color = Paper.copy(alpha = 0.7f), fontSize = 14.sp)
                 }

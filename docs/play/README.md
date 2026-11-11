@@ -52,8 +52,8 @@
 
 **每次發版**：
 
-1. 改 `versionName`、推送（照 `HANDOFF.md` 第 3 節）。
-2. GitHub → Actions → **Build AAB** → Run workflow → 選分支（競賽版選 `competition`）。
+1. 改 `versionName`、推到 `competition`（照 `HANDOFF.md` 第 3 節）。**Build AAB 會自己跑**，不用按按鈕（手動的 Run workflow 按鈕只會出現在預設分支 `main` 上的 workflow，競賽期間不動 `main`）。
+2. GitHub → Actions → **Build AAB** → 點最新那次執行。還沒設 Secrets 時，它會顯示「No upload key」並略過，不會變紅。
 3. 跑完（約 5 分鐘）在那次執行的 Artifacts 下載 `island-survival-aab-<版本>`，解壓縮得到 `.aab`。
 4. Play Console → 測試與發布 → 選軌道 → 建立新版本 → 上傳 `.aab`。
 

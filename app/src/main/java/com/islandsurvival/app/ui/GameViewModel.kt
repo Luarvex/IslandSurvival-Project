@@ -1,5 +1,7 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
+import com.islandsurvival.app.domain.Txt
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,14 +90,18 @@ import java.time.LocalDate
  * Top-level pages. [inBar] = shown in the bottom navigation bar; 專注 is opened from the island's
  * toolbar instead (0.22.0 swapped it with 背包).
  */
-enum class Tab(val label: String, val glyph: Glyph, val inBar: Boolean = true) {
-    ISLAND("島嶼", Glyph.ISLAND),
-    TODAY("今日", Glyph.CALENDAR),
-    BAG("背包", Glyph.BACKPACK),
-    SHOP("商店", Glyph.BAG),
+enum class Tab(private val labelText: Txt, val glyph: Glyph, val inBar: Boolean = true) {
+    ISLAND(Txt("島嶼", "Island"), Glyph.ISLAND),
+    TODAY(Txt("今日", "Today"), Glyph.CALENDAR),
+    BAG(Txt("背包", "Bag"), Glyph.BACKPACK),
+    SHOP(Txt("商店", "Shop"), Glyph.BAG),
     /** 我的 (競賽版): the player, achievements and records; 設定 is a button on it. */
-    SETTINGS("我的", Glyph.PERSON),
-    FOCUS("專注", Glyph.HOURGLASS, inBar = false),
+    SETTINGS(Txt("我的", "Me"), Glyph.PERSON),
+    FOCUS(Txt("專注", "Focus"), Glyph.HOURGLASS, inBar = false),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 /** Full-screen pages shown above the tabs (no tab bar). */
@@ -124,27 +130,39 @@ sealed interface Route {
 }
 
 /** The bookmark tabs on the 我的 page (成就 and 紀錄 moved here from 今日). */
-enum class MeSection(val label: String) {
-    PROGRESS("成就"), RECORDS("紀錄"),
+enum class MeSection(private val labelText: Txt) {
+    PROGRESS(Txt("成就", "Achievements")), RECORDS(Txt("紀錄", "Records")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 /** The bookmark tabs on the 今日 page. */
-enum class TodaySection(val label: String) {
-    OVERVIEW("今日"), QUESTS("任務"), PASS("通行證"),
+enum class TodaySection(private val labelText: Txt) {
+    OVERVIEW(Txt("今日", "Today")), QUESTS(Txt("任務", "Quests")), PASS(Txt("通行證", "Pass")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
-enum class ShopSection(val label: String) {
-    BUILDINGS("建築"), ITEMS("道具"),
+enum class ShopSection(private val labelText: Txt) {
+    BUILDINGS(Txt("建築", "Buildings")), ITEMS(Txt("道具", "Items")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 /** The chip row above the building grid. */
 sealed interface BuildingFilter {
     val label: String
-    data object All : BuildingFilter { override val label = "全部" }
-    data object Diamond : BuildingFilter { override val label = "鑽石限定" }
-    data object Winter : BuildingFilter { override val label = "冬季限定" }
-    data object Big : BuildingFilter { override val label = "大型（2×2）" }
-    data class Category(val category: BuildingCategory) : BuildingFilter { override val label = category.label }
+    data object All : BuildingFilter { override val label get() = tr("全部", "All") }
+    data object Diamond : BuildingFilter { override val label get() = tr("鑽石限定", "Diamond only") }
+    data object Winter : BuildingFilter { override val label get() = tr("冬季限定", "Winter only") }
+    data object Big : BuildingFilter { override val label get() = tr("大型（2×2）", "Large (2×2)") }
+    data class Category(val category: BuildingCategory) : BuildingFilter { override val label get() = category.label }
 
     fun matches(t: BuildingType): Boolean = when (this) {
         // Collectibles (daily chest, streak milestones) are earned, not sold: only in 圖鑑 (0.56.0).
@@ -178,7 +196,11 @@ data class PassUi(
 
 data class WeeklyGoalUi(val progress: WeeklyGoalProgress, val claimed: Boolean)
 
-enum class BuildTool(val label: String) { PLACE("放置"), MOVE("移動"), REMOVE("移除"), REPAIR("修復"), EXPAND("開拓") }
+enum class BuildTool(private val labelText: Txt) { PLACE(Txt("放置", "Place")), MOVE(Txt("移動", "Move")), REMOVE(Txt("移除", "Remove")), REPAIR(Txt("修復", "Repair")), EXPAND(Txt("開拓", "Expand"))
+    ;
+
+    val label: String get() = labelText.toString()
+ }
 
 /** Everything the "today" card shows. */
 data class QuestUi(val progress: QuestProgress, val claimed: Boolean)
@@ -288,7 +310,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         repo.currentPlayer() ?: return
         // The old till (before progress bars) is paid out once.
         repo.cashOldTill(System.currentTimeMillis()).takeIf { it > 0 }?.let {
-            message = "攤位改用進度條了：舊收銀台的 $it 金幣已經存進來"
+            message = tr("攤位改用進度條了：舊收銀台的 $it 金幣已經存進來", "Stalls use a progress bar now: the $it coins in the old till have been added to yours")
         }
         val land = world.value.count { it.owned }.takeIf { it > 0 } ?: repo.achievementStats().land
         val houses = repo.houseCount()
@@ -340,11 +362,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun openStall(id: Long) = viewModelScope.launch {
         val st = repo.stalls().firstOrNull { it.id == id } ?: return@launch
         when {
-            !st.open -> message = "${st.type.label}休息中：領土越大能同時營業越多攤位"
-            !st.ready -> message = "${st.type.label}：再專注 ${st.fill - st.minutes} 分鐘就能營業"
+            !st.open -> message = tr("${st.type.label}休息中：領土越大能同時營業越多攤位", "${st.type.label} is closed: the more land you have, the more stalls can open at once")
+            !st.ready -> message = tr("${st.type.label}：再專注 ${st.fill - st.minutes} 分鐘就能營業", "${st.type.label}: focus ${st.fill - st.minutes} more minutes to open")
             else -> {
                 val random = kotlin.random.Random.Default
-                val names = village.islanders.map { it.who.label } + listOf("旅人", "觀光客", "小朋友", "老奶奶", "釣客")
+                val names = village.islanders.map { it.who.label } + listOf(tr("旅人", "Traveller"), tr("觀光客", "Tourist"), tr("小朋友", "Kid"), tr("老奶奶", "Grandma"), tr("釣客", "Angler"))
                 val menu = com.islandsurvival.app.domain.StallGame.menu(st.type)
                 val rounds = com.islandsurvival.app.domain.StallGame.ROUNDS
                 stallGame = StallGameUi(
@@ -365,7 +387,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (g.finished || serving) return
         val grade = com.islandsurvival.app.domain.StallGame.grade(marker, g.zones[g.round], g.zoneHalf)
         val (who, _) = g.orders[g.round]
-        val next = g.copy(grades = g.grades + grade, reaction = who + "：" + com.islandsurvival.app.domain.StallGame.reaction(grade))
+        val next = g.copy(grades = g.grades + grade, reaction = who + tr("：", ": ") + com.islandsurvival.app.domain.StallGame.reaction(grade))
         Sounds.play(if (grade == com.islandsurvival.app.domain.ServeGrade.OK) Sfx.TAP else Sfx.COIN)
         stallGame = next
         if (!next.finished) return
@@ -391,7 +413,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun claimIslander(who: com.islandsurvival.app.domain.Islander) = viewModelScope.launch {
         if (repo.claimIslander(who, LocalDate.now(), System.currentTimeMillis())) {
             Sounds.play(Sfx.CHEST)
-            message = "${who.label}謝謝你：金幣 +${who.coins}" + if (who.flags > 0) "、開拓旗 +${who.flags}" else ""
+            message = tr("${who.label}謝謝你：金幣 +${who.coins}", "${who.label} thanks you: coins +${who.coins}") + if (who.flags > 0) tr("、開拓旗 +${who.flags}", ", flags +${who.flags}") else ""
         }
         loadDaily()
     }
@@ -399,7 +421,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun claimAchievement(a: com.islandsurvival.app.domain.Achievement) = viewModelScope.launch {
         if (repo.claimAchievement(a, System.currentTimeMillis())) {
             Sounds.play(Sfx.LEVEL_UP)
-            message = "成就「${a.title}」：金幣 +${a.coins}" + if (a.diamonds > 0) "、鑽石 +${a.diamonds}" else ""
+            message = tr("成就「${a.title}」：金幣 +${a.coins}", "Achievement “${a.title}”: coins +${a.coins}") + if (a.diamonds > 0) tr("、鑽石 +${a.diamonds}", ", diamonds +${a.diamonds}") else ""
         }
         loadDaily()
     }
@@ -432,22 +454,22 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         appealEvent = null
         val (check, refund) = repo.appeal(id, reason, System.currentTimeMillis())
         Sounds.play(if (check == com.islandsurvival.app.domain.AppealCheck.OK) Sfx.ITEM else Sfx.ERROR)
-        message = if (check == com.islandsurvival.app.domain.AppealCheck.OK && refund > 0) "申訴成立：HP +$refund" else check.message
+        message = if (check == com.islandsurvival.app.domain.AppealCheck.OK && refund > 0) tr("申訴成立：HP +$refund", "Appeal upheld: HP +$refund") else check.message
     }
 
     /** Shares a picture of the island (from the map) with a caption. */
     fun shareIsland(map: android.graphics.Bitmap?) = viewModelScope.launch {
         val p = player.value
         if (map == null || p == null) {
-            message = "現在沒辦法截圖，稍後再試"
+            message = tr("現在沒辦法截圖，稍後再試", "Can’t take a screenshot right now, try again later")
             return@launch
         }
         val level = Progression.levelFor(p.xp)
         val streak = daily?.streak?.count ?: 0
-        val caption = "$shownIslandName・Lv $level" + if (streak > 0) "・連續 $streak 天" else ""
-        val text = "我在「孤島求生」用專注蓋出來的「$shownIslandName」：Lv $level" + if (streak > 0) "，已經連續 $streak 天" else ""
+        val caption = "$shownIslandName・Lv $level" + if (streak > 0) tr("・連續 $streak 天", " · $streak-day streak") else ""
+        val text = tr("我在「孤島求生」用專注蓋出來的「$shownIslandName」：Lv $level", "“$shownIslandName”, the island I built by focusing in Island Survival: Lv $level") + if (streak > 0) tr("，已經連續 $streak 天", ", on a $streak-day streak") else ""
         if (!com.islandsurvival.app.platform.IslandShare.share(getApplication(), map, caption, text)) {
-            message = "分享失敗，請再試一次"
+            message = tr("分享失敗，請再試一次", "Sharing failed, please try again")
         }
     }
 
@@ -493,11 +515,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun renameIsland(name: String): Boolean {
         val clean = com.islandsurvival.app.domain.IslandName.clean(name) ?: run {
-            message = "名字要 1～${com.islandsurvival.app.domain.IslandName.MAX_LENGTH} 個字"
+            message = tr("名字要 1～${com.islandsurvival.app.domain.IslandName.MAX_LENGTH} 個字", "Names must be 1–${com.islandsurvival.app.domain.IslandName.MAX_LENGTH} characters")
             return false
         }
         if (!com.islandsurvival.app.domain.NameFilter.isClean(clean)) {
-            message = "這個名字不能用，換一個吧"
+            message = tr("這個名字不能用，換一個吧", "That name can’t be used, try another")
             return false
         }
         uiPrefs.islandName = clean
@@ -626,7 +648,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (repo.claimSleepReward(n.night, n.reward, System.currentTimeMillis())) {
             sleepStore.recordReward(n.night, n.streakBefore + 1)
             Sounds.play(Sfx.COIN)
-            message = "睡眠獎勵：金幣 +${n.reward}" + if (n.streakBefore > 0) "（連續 ${n.streakBefore + 1} 晚）" else ""
+            message = tr("睡眠獎勵：金幣 +${n.reward}", "Sleep reward: coins +${n.reward}") + if (n.streakBefore > 0) tr("（連續 ${n.streakBefore + 1} 晚）", " (${n.streakBefore + 1} nights in a row)") else ""
         }
         loadDaily()
     }
@@ -699,8 +721,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, "Game Over", com.islandsurvival.app.domain.GameOverRules.note(it))
         }
         if (r.hpLoss > 0) {
-            message = "島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它"
-            note(com.islandsurvival.app.domain.InboxKind.REMINDER, "島嶼餓壞了", "HP −${r.hpLoss}。完成專注就能餵飽它")
+            message = tr("島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它", "Your island is starving: HP −${r.hpLoss}. Finish a focus session to feed it")
+            note(com.islandsurvival.app.domain.InboxKind.REMINDER, tr("島嶼餓壞了", "Your island is starving"), tr("HP −${r.hpLoss}。完成專注就能餵飽它", "HP −${r.hpLoss}. Finish a focus session to feed it"))
         }
         Reminders.rescheduleHunger(getApplication())
     }
@@ -741,7 +763,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun buyItem(item: ShopItem, quantity: Int = 1) = viewModelScope.launch {
         val c = repo.buyItem(item, System.currentTimeMillis(), quantity)
         Sounds.play(if (c == ItemCheck.OK) Sfx.COIN else Sfx.ERROR)
-        message = if (c == ItemCheck.OK) "買好了：${item.label}" + (if (quantity > 1) " ×$quantity" else "") + "，已放進背包" else c.message
+        message = if (c == ItemCheck.OK) tr("買好了：${item.label}", "Bought: ${item.label}") + (if (quantity > 1) " ×$quantity" else "") + tr("，已放進背包", ", now in your bag") else c.message
         loadDaily()
     }
 
@@ -762,8 +784,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 Sounds.play(if (r.check == PlaceCheck.OK) Sfx.PLACE else Sfx.ERROR)
                 if (r.check == PlaceCheck.OK) {
                     detailBuilding = null
-                    message = "${type.label}" + (if (quantity > 1) " ×$quantity" else "") + " 已經在島上走來走去了" +
-                        if (r.toBag > 0) "（島上沒有空地，${r.toBag} 隻先放在背包）" else ""
+                    message = "${type.label}" + (if (quantity > 1) " ×$quantity" else "") + tr(" 已經在島上走來走去了", " is now wandering the island") +
+                        if (r.toBag > 0) tr("（島上沒有空地，${r.toBag} 隻先放在背包）", " (no free space on the island, so ${r.toBag} went to your bag)") else ""
                 } else {
                     message = r.check.message
                 }
@@ -779,7 +801,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (c == PlaceCheck.OK) {
                 // Bought: close its page so the next one is one tap away, and say so.
                 detailBuilding = null
-                message = "買好了：${type.label}" + (if (quantity > 1) " ×$quantity" else "") + "，已放進背包。到島嶼的建造模式放置"
+                message = tr("買好了：${type.label}", "Bought: ${type.label}") + (if (quantity > 1) " ×$quantity" else "") + tr("，已放進背包。到島嶼的建造模式放置", ", now in your bag. Place it in the island’s build mode")
             } else {
                 message = c.message
             }
@@ -812,14 +834,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             Sounds.play(if (c == ItemCheck.OK) Sfx.ITEM else Sfx.ERROR)
             message = if (c == ItemCheck.OK) {
                 when (item.kind) {
-                    ItemKind.HEAL -> "${item.label}：HP 回復了"
-                    ItemKind.FOOD -> "${item.label}：飢餓減少了"
-                    ItemKind.BOOST -> "下一場專注的金幣翻倍"
-                    ItemKind.REST -> "今天休息：今天剩下的時間不會飢餓"
-                    ItemKind.BUFF -> "${item.label}生效了"
-                    ItemKind.FULL -> "${item.label}：一段時間內不會飢餓"
-                    ItemKind.ELIXIR -> "${item.label}：HP 回復、飢餓減少了"
-                    ItemKind.VACATION -> "今天休假：不算進連續天數，連續也不會中斷"
+                    ItemKind.HEAL -> tr("${item.label}：HP 回復了", "${item.label}: HP restored")
+                    ItemKind.FOOD -> tr("${item.label}：飢餓減少了", "${item.label}: hunger reduced")
+                    ItemKind.BOOST -> tr("下一場專注的金幣翻倍", "Coins doubled for your next focus session")
+                    ItemKind.REST -> tr("今天休息：今天剩下的時間不會飢餓", "Rest day: no hunger for the rest of today")
+                    ItemKind.BUFF -> tr("${item.label}生效了", "${item.label} is active")
+                    ItemKind.FULL -> tr("${item.label}：一段時間內不會飢餓", "${item.label}: no hunger for a while")
+                    ItemKind.ELIXIR -> tr("${item.label}：HP 回復、飢餓減少了", "${item.label}: HP restored and hunger reduced")
+                    ItemKind.VACATION -> tr("今天休假：不算進連續天數，連續也不會中斷", "Day off: it doesn’t count toward your streak, and your streak won’t break")
                     else -> null
                 }
             } else {
@@ -849,7 +871,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun claimNewbie() = viewModelScope.launch {
         if (repo.claimNewbieReward(System.currentTimeMillis())) {
             Sounds.play(Sfx.CHEST)
-            message = "新手任務完成！休息券、鑽石、金幣和道具都收下了"
+            message = tr("新手任務完成！休息券、鑽石、金幣和道具都收下了", "Newbie tasks complete! Rest ticket, diamonds, coins and items collected")
         }
         loadDaily()
     }
@@ -991,7 +1013,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             Sounds.play(Sfx.LEVEL_UP)
             queueStories(com.islandsurvival.app.domain.StoryChapter.reached(from, target))
         } else {
-            message = "等級設為 Lv$target"
+            message = tr("等級設為 Lv$target", "Level set to Lv$target")
         }
         loadDaily()
     }
@@ -1009,7 +1031,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!devTools) return@launch
         sessionLock.withLock {
             if (repo.activeSession() != null) {
-                message = "專注進行中，先結束才能跳過"
+                message = tr("專注進行中，先結束才能跳過", "Focus in progress; end it before skipping")
                 return@withLock
             }
             val now = time.now()
@@ -1108,7 +1130,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     playRequired = null
                     // An immediate update left half way (the app was closed) carries on.
                     if (info?.immediateInProgress == true) playFlow = true
-                    if (manual) message = if (fromPlay) "已經是最新版本" else "不是從 Google Play 安裝的版本，請到 Google Play 下載正式版"
+                    if (manual) message = if (fromPlay) tr("已經是最新版本", "You’re on the latest version") else tr("不是從 Google Play 安裝的版本，請到 Google Play 下載正式版", "This copy wasn’t installed from Google Play. Get the official version from Google Play.")
                 }
             }
         } finally {
@@ -1126,7 +1148,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Google Play's flow closed; cancelling a required update leaves the app blocked (the screen offers to try again). */
     fun onPlayFlowResult(@Suppress("UNUSED_PARAMETER") ok: Boolean) {
-        if (requiredUpdate != null) message = "要更新後才能繼續使用"
+        if (requiredUpdate != null) message = tr("要更新後才能繼續使用", "Update to keep playing")
     }
 
     /** The required-update screen's button: Play's update again, or the store page. */
@@ -1175,7 +1197,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         var imported = false
         sessionLock.withLock {
             if (repo.activeSession() != null) {
-                message = "專注進行中，結束後再換存檔"
+                message = tr("專注進行中，結束後再換存檔", "Focus in progress; switch saves after it ends")
                 return@withLock
             }
             when (val result = withContext(Dispatchers.IO) { Backup.import(GameDatabase.get(app), app, json) }) {
@@ -1289,9 +1311,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (name.isEmpty()) return
         friendTask {
             message = when (cloud.sendFriendRequest(name)) {
-                "accepted" -> "你們成為好友了"
-                "already" -> "已經是好友，或邀請還在等對方回覆"
-                else -> "已送出好友邀請，等對方接受"
+                "accepted" -> tr("你們成為好友了", "You’re now friends")
+                "already" -> tr("已經是好友，或邀請還在等對方回覆", "Already friends, or your request is still waiting for a reply")
+                else -> tr("已送出好友邀請，等對方接受", "Friend request sent; waiting for them to accept")
             }
             friends = cloud.listFriends()
         }
@@ -1299,13 +1321,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun answerFriend(f: com.islandsurvival.app.domain.Friend, accept: Boolean) = friendTask {
         cloud.respondFriendRequest(f.userId, accept)
-        message = if (accept) "你和 ${f.name} 成為好友了" else "已拒絕邀請"
+        message = if (accept) tr("你和 ${f.name} 成為好友了", "You and ${f.name} are now friends") else tr("已拒絕邀請", "Request declined")
         friends = cloud.listFriends()
     }
 
     fun removeFriend(f: com.islandsurvival.app.domain.Friend) = friendTask {
         cloud.removeFriend(f.userId)
-        message = if (f.accepted) "已解除好友" else "已取消邀請"
+        message = if (f.accepted) tr("已解除好友", "Friend removed") else tr("已取消邀請", "Request cancelled")
         friends = cloud.listFriends()
     }
 
@@ -1325,19 +1347,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reportPlayer(username: String, reason: com.islandsurvival.app.domain.ReportReason) = friendTask {
         cloud.reportPlayer(username, reason)
-        message = "已送出檢舉，管理員會盡快處理"
+        message = tr("已送出檢舉，管理員會盡快處理", "Report sent; an admin will look at it soon")
     }
 
     fun blockPlayer(username: String, name: String) = friendTask {
         cloud.blockPlayer(username)
-        message = "已封鎖 $name"
+        message = tr("已封鎖 $name", "Blocked $name")
         blocked = cloud.blockedPlayers()
         friends = cloud.listFriends()
     }
 
     fun unblockPlayer(p: com.islandsurvival.app.domain.BlockedPlayer) = friendTask {
         cloud.unblockPlayer(p.username)
-        message = "已解除封鎖 ${p.name}"
+        message = tr("已解除封鎖 ${p.name}", "Unblocked ${p.name}")
         blocked = cloud.blockedPlayers()
     }
 
@@ -1349,10 +1371,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun resolveReport(p: com.islandsurvival.app.domain.ReportedPlayer, clearName: Boolean, clearIsland: Boolean) = cloudTask {
         cloud.adminResolveReport(p.username, clearName, clearIsland)
         message = when {
-            clearName && clearIsland -> "已清除 ${p.name} 的暱稱和島名"
-            clearName -> "已清除 ${p.name} 的暱稱"
-            clearIsland -> "已清除 ${p.name} 的島名"
-            else -> "已略過這筆檢舉"
+            clearName && clearIsland -> tr("已清除 ${p.name} 的暱稱和島名", "Cleared ${p.name}’s nickname and island name")
+            clearName -> tr("已清除 ${p.name} 的暱稱", "Cleared ${p.name}’s nickname")
+            clearIsland -> tr("已清除 ${p.name} 的島名", "Cleared ${p.name}’s island name")
+            else -> tr("已略過這筆檢舉", "Report skipped")
         }
         reports = cloud.adminReports()
     }
@@ -1379,7 +1401,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         leaderRows = null
         leaderError = null
         if (!cloudConfigured || !cloudStore.signedIn) {
-            leaderError = "登入後就能看排行榜"
+            leaderError = tr("登入後就能看排行榜", "Sign in to see the leaderboard")
             leaderRows = emptyList()
             return
         }
@@ -1486,14 +1508,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = when (kind) {
             com.islandsurvival.app.domain.GiftKind.PACK -> {
                 val items = com.islandsurvival.app.domain.GiftRules.drawPack(this.items.value)
-                    ?: run { message = "背包裡的道具不到 ${com.islandsurvival.app.domain.GiftRules.PACK_SIZE} 樣"; return@friendTask }
+                    ?: run { message = tr("背包裡的道具不到 ${com.islandsurvival.app.domain.GiftRules.PACK_SIZE} 樣", "Fewer than ${com.islandsurvival.app.domain.GiftRules.PACK_SIZE} items in your bag"); return@friendTask }
                 com.islandsurvival.app.domain.FriendGift(0, "", kind, items.sumOf { it.second }, items)
             }
             com.islandsurvival.app.domain.GiftKind.COINS, com.islandsurvival.app.domain.GiftKind.DIAMONDS ->
                 com.islandsurvival.app.domain.FriendGift(0, "", kind, amount)
         }
         if (!repo.takeForGift(g, now)) {
-            message = "${kind.label}不夠"
+            message = tr("${kind.label}不夠", "Not enough ${kind.label}")
             return@friendTask
         }
         try {
@@ -1506,7 +1528,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         freeGiftLeft = false
         giftSent = g.lines()
         Sounds.play(Sfx.COIN)
-        message = "已送給 ${f.name}"
+        message = tr("已送給 ${f.name}", "Sent to ${f.name}")
     }
 
     fun visitFriend(f: com.islandsurvival.app.domain.Friend) {
@@ -1556,9 +1578,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val lines = buildList {
-                if (got.isNotEmpty()) add("收到 ${got.map { it.from }.distinct().joinToString("、")} 的禮物：" + got.flatMap { it.lines() }.joinToString("、"))
-                got.forEach { g -> note(com.islandsurvival.app.domain.InboxKind.GIFT, "收到 ${g.from} 的禮物", g.lines().joinToString("、")) }
-                if (placed + bagged > 0) add("${built.map { it.from }.distinct().joinToString("、")} 幫你蓋了 ${placed + bagged} 棟建築" + (if (bagged > 0) "（$bagged 棟原位置被佔用，放進背包）" else ""))
+                if (got.isNotEmpty()) add(tr("收到 ${got.map { it.from }.distinct().joinToString("、")} 的禮物：", "Gifts from ${got.map { it.from }.distinct().joinToString(", ")}: ") + got.flatMap { it.lines() }.joinToString(tr("、", ", ")))
+                got.forEach { g -> note(com.islandsurvival.app.domain.InboxKind.GIFT, tr("收到 ${g.from} 的禮物", "Gift from ${g.from}"), g.lines().joinToString(tr("、", ", "))) }
+                if (placed + bagged > 0) add(tr("${built.map { it.from }.distinct().joinToString("、")} 幫你蓋了 ${placed + bagged} 棟建築", "${built.map { it.from }.distinct().joinToString(", ")} built ${placed + bagged} buildings for you") + (if (bagged > 0) tr("（$bagged 棟原位置被佔用，放進背包）", " ($bagged went to your bag because their spot was taken)") else ""))
             }
             if (lines.isNotEmpty()) {
                 Sounds.play(Sfx.ITEM)
@@ -1583,7 +1605,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** An amount as shown: admins have everything without limit, so theirs read 「無限」. */
-    fun amount(n: Int): String = if (role.unlimited) "無限" else formatAmount(n)
+    fun amount(n: Int): String = if (role.unlimited) tr("無限", "Unlimited") else formatAmount(n)
 
     /** Admins' announcements, newest first (the last ones read, so they show offline too). */
     var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
@@ -1635,7 +1657,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (feedbackSending) return
         if (!cloudConfigured) {
-            message = "回報功能尚未設定，請改用其他 App 傳送"
+            message = tr("回報功能尚未設定，請改用其他 App 傳送", "Reporting isn’t set up; please send it with another app")
             done(false)
             return
         }
@@ -1648,7 +1670,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             feedbackSending = false
             result.onSuccess {
-                message = if (kind == com.islandsurvival.app.domain.FeedbackKind.BUG) "已送出問題回報，謝謝你！" else "已送出建議，謝謝你！"
+                message = if (kind == com.islandsurvival.app.domain.FeedbackKind.BUG) tr("已送出問題回報，謝謝你！", "Problem report sent, thank you!") else tr("已送出建議，謝謝你！", "Feedback sent, thank you!")
                 done(true)
             }.onFailure { e ->
                 message = com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message)
@@ -1689,7 +1711,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         adminFeedbackError = null
         if (tab == com.islandsurvival.app.domain.AdminFeedbackTab.CRASH) adminCrashes = null else adminFeedback = null
         if (!cloudConfigured || !cloudStore.signedIn) {
-            adminFeedbackError = "登入管理員帳號後才能看"
+            adminFeedbackError = tr("登入管理員帳號後才能看", "Sign in with an admin account to see this")
             return
         }
         adminLoad?.cancel()
@@ -1714,7 +1736,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         adminFeedback = adminFeedback?.let { list ->
             if (done && !adminShowDone) list.filter { it.id != item.id } else list.map { if (it.id == item.id) it.copy(done = done) else it }
         }
-        message = if (done) "已標記為已處理" else "已改回未處理"
+        message = if (done) tr("已標記為已處理", "Marked as handled") else tr("已改回未處理", "Marked as not handled")
     }
 
     /** Tests: the admin page as if read from the server. */
@@ -1814,14 +1836,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun setUsername(raw: String, done: () -> Unit) {
         val name = com.islandsurvival.app.domain.AccountRules.cleanUsername(raw)
         if (name == null) {
-            message = "玩家 ID 要是 ${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}"
+            message = tr("玩家 ID 要是 ${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}", "Player IDs must be ${com.islandsurvival.app.domain.AccountRules.USERNAME_HINT}")
             return
         }
         cloudTask {
             cloud.setUsername(name)
             myUsername = name
             askPlayerId = false
-            message = "玩家 ID 已設定：$name"
+            message = tr("玩家 ID 已設定：$name", "Player ID set: $name")
             done()
         }
     }
@@ -1830,20 +1852,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun redeemGiftCode(raw: String, done: () -> Unit) {
         val code = com.islandsurvival.app.domain.GiftCodeRules.clean(raw)
         if (code == null) {
-            message = "禮包碼是 4～32 個英文字母、數字、- 或 _"
+            message = tr("禮包碼是 4～32 個英文字母、數字、- 或 _", "Gift codes are 4–32 letters, digits, - or _")
             return
         }
         cloudTask {
             val reward = cloud.redeemGiftCode(code)
             if (repo.grantCodeReward(reward, System.currentTimeMillis())) {
                 Sounds.play(Sfx.CHEST)
-                val lines = reward.lines().joinToString("、").ifBlank { "（沒有內容）" }
-                message = "禮包碼兌換成功：$lines"
-                note(com.islandsurvival.app.domain.InboxKind.GIFT, "禮包碼 ${reward.code}", lines)
+                val lines = reward.lines().joinToString(tr("、", ", ")).ifBlank { tr("（沒有內容）", "(nothing)") }
+                message = tr("禮包碼兌換成功：$lines", "Gift code redeemed: $lines")
+                note(com.islandsurvival.app.domain.InboxKind.GIFT, tr("禮包碼 ${reward.code}", "Gift code ${reward.code}"), lines)
                 refresh()
                 loadDaily()
             } else {
-                message = "這個禮包碼已經在這支手機上兌換過了"
+                message = tr("這個禮包碼已經在這支手機上兌換過了", "This gift code was already redeemed on this phone")
             }
             done()
         }
@@ -1864,8 +1886,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             referral = status
             if (claimed > 0 && status != null && repo.grantReferralDiamonds(claimed, status.claimed, System.currentTimeMillis())) {
                 Sounds.play(Sfx.COIN)
-                message = "推薦獎勵：鑽石 +$claimed"
-                note(com.islandsurvival.app.domain.InboxKind.GIFT, "推薦獎勵", "朋友用了你的推薦碼：鑽石 +$claimed")
+                message = tr("推薦獎勵：鑽石 +$claimed", "Referral reward: diamonds +$claimed")
+                note(com.islandsurvival.app.domain.InboxKind.GIFT, tr("推薦獎勵", "Referral reward"), tr("朋友用了你的推薦碼：鑽石 +$claimed", "A friend used your referral code: diamonds +$claimed"))
             }
         }
     }
@@ -1873,12 +1895,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun setReferralCode(raw: String, done: () -> Unit) {
         val code = com.islandsurvival.app.domain.ReferralRules.cleanCode(raw)
         if (code == null) {
-            message = "推薦碼要是 ${com.islandsurvival.app.domain.ReferralRules.CODE_HINT}"
+            message = tr("推薦碼要是 ${com.islandsurvival.app.domain.ReferralRules.CODE_HINT}", "Referral codes must be ${com.islandsurvival.app.domain.ReferralRules.CODE_HINT}")
             return
         }
         cloudTask {
             cloud.setReferralCode(code)
-            message = "推薦碼已設定：$code"
+            message = tr("推薦碼已設定：$code", "Referral code set: $code")
             refreshReferral()
             done()
         }
@@ -1920,11 +1942,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             val parsed = read?.let { (name, text) -> com.islandsurvival.app.domain.Markdown.announcement(name, text) }
             when {
-                read == null -> message = "讀不到這個檔案（.md 檔最大 64 KB）"
-                parsed == null -> message = "這個檔案是空的"
+                read == null -> message = tr("讀不到這個檔案（.md 檔最大 64 KB）", "Couldn’t read this file (.md files up to 64 KB)")
+                parsed == null -> message = tr("這個檔案是空的", "This file is empty")
                 else -> {
                     fill(parsed.first.take(com.islandsurvival.app.domain.AnnouncementRules.TITLE_MAX), parsed.second)
-                    message = "已載入「${read.first ?: "檔案"}」，確認預覽後按發布"
+                    message = tr("已載入「${read.first ?: "檔案"}」，確認預覽後按發布", "Loaded “${read.first ?: "file"}”. Check the preview, then publish")
                 }
             }
         }
@@ -1937,7 +1959,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         cloudTask {
             cloud.postAnnouncement(title.trim(), body.trim())
-            message = "公告已發布"
+            message = tr("公告已發布", "Announcement published")
             done()
             refreshRoleAndNews()
         }
@@ -1945,7 +1967,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteAnnouncement(id: Long) = cloudTask {
         cloud.deleteAnnouncement(id)
-        message = "公告已刪除"
+        message = tr("公告已刪除", "Announcement deleted")
         refreshRoleAndNews()
     }
 
@@ -2062,9 +2084,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun openBrowserSignIn(context: android.content.Context, inviteCode: String) {
         val url = cloud.startBrowserSignIn(inviteCode)
         message = if (com.islandsurvival.app.platform.GoogleSignIn.openInBrowser(context, url)) {
-            "請在瀏覽器完成 Google 登入，完成後會自動回到孤島求生"
+            tr("請在瀏覽器完成 Google 登入，完成後會自動回到孤島求生", "Finish signing in with Google in your browser; you’ll come back to Island Survival automatically")
         } else {
-            "找不到可以開啟的瀏覽器"
+            tr("找不到可以開啟的瀏覽器", "No browser found to open")
         }
     }
 
@@ -2087,12 +2109,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** After either way of signing in with Google: the invite code, the island, the 玩家 ID. */
     private suspend fun afterGoogleSignIn(inviteCode: String) {
-        message = "已用 Google 登入"
+        message = tr("已用 Google 登入", "Signed in with Google")
         // A friend's code counts only for a brand-new account; the server says if it's too late.
         if (inviteCode.isNotBlank()) {
             runCatching { cloud.redeemReferral(inviteCode.trim()) }
-                .onSuccess { message = "已用 Google 登入，邀請碼已生效" }
-                .onFailure { e -> message = "已用 Google 登入，但邀請碼沒有生效：" + com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
+                .onSuccess { message = tr("已用 Google 登入，邀請碼已生效", "Signed in with Google; invite code applied") }
+                .onFailure { e -> message = tr("已用 Google 登入，但邀請碼沒有生效：", "Signed in with Google, but the invite code didn’t apply: ") + com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
         }
         afterSignIn()
         // A new account (or one that never picked a 玩家 ID) is asked for it right away.
@@ -2107,7 +2129,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun resetAccountData(done: () -> Unit) = cloudTask {
         cloud.resetMyData()
         clearAllData().join()
-        message = "遊戲資料已重設，從新的島開始；帳號、好友和推薦碼都還在"
+        message = tr("遊戲資料已重設，從新的島開始；帳號、好友和推薦碼都還在", "Game data reset. Starting a new island; your account, friends and referral code are kept")
         done()
     }
 
@@ -2117,7 +2139,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         autoSave.forgetUploads()
         cloudConflict = null
         role = com.islandsurvival.app.domain.Role.DEFAULT
-        message = "帳號已刪除，雲端資料已清除；這支手機上的島嶼還在"
+        message = tr("帳號已刪除，雲端資料已清除；這支手機上的島嶼還在", "Account deleted and cloud data cleared; the island on this phone is still here")
         done()
     }
 
@@ -2128,7 +2150,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         role = com.islandsurvival.app.domain.Role.DEFAULT
         referral = null
         myUsername = null
-        message = "已登出，島嶼還留在這支手機上"
+        message = tr("已登出，島嶼還留在這支手機上", "Signed out; your island stays on this phone")
     }
 
     /** Right after signing in: upload, download, or ask, depending on both islands. */
@@ -2147,14 +2169,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun upload(expected: Long = cloudStore.syncedRevision, quiet: Boolean = false) {
         when (autoSave.upload(expected, force = true)) {
             com.islandsurvival.app.platform.UploadResult.UPLOADED, com.islandsurvival.app.platform.UploadResult.UNCHANGED -> {
-                if (!quiet) message = "已上傳到雲端"
+                if (!quiet) message = tr("已上傳到雲端", "Uploaded to the cloud")
                 shareFocus()
             }
             com.islandsurvival.app.platform.UploadResult.CONFLICT -> cloudConflict = cloud.fetchSave()
             com.islandsurvival.app.platform.UploadResult.OFFLINE ->
-                if (!quiet) message = "沒有網路：島嶼已存在這支手機上，連上網路後會自動上傳"
+                if (!quiet) message = tr("沒有網路：島嶼已存在這支手機上，連上網路後會自動上傳", "No connection: your island is saved on this phone and will upload once you’re online")
             com.islandsurvival.app.platform.UploadResult.FAILED ->
-                if (!quiet) message = "上傳失敗，稍後會自動再試"
+                if (!quiet) message = tr("上傳失敗，稍後會自動再試", "Upload failed; it will retry automatically")
             com.islandsurvival.app.platform.UploadResult.SIGNED_OUT -> Unit
         }
         refreshCloudState()
@@ -2165,7 +2187,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             cloudStore.syncedRevision = save.revision
             cloudStore.lastSyncMs = System.currentTimeMillis()
             autoSave.markSynced()
-            message = "已從雲端載入島嶼"
+            message = tr("已從雲端載入島嶼", "Island loaded from the cloud")
         }
     }
 
@@ -2173,7 +2195,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun downloadNow() = cloudTask {
         val save = cloud.fetchSave()
-        if (save == null) message = "雲端還沒有存檔" else cloudConflict = save
+        if (save == null) message = tr("雲端還沒有存檔", "No cloud save yet") else cloudConflict = save
     }
 
     /** The choice: keep this phone's island (overwrite the cloud) or the cloud's (overwrite this phone). */
@@ -2200,7 +2222,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** This phone's island, for the choice dialog: its level and name. */
     fun localSummary(): String {
         val level = player.value?.let { Progression.levelFor(it.xp) } ?: 1
-        return "「$shownIslandName」Lv $level"
+        return tr("「$shownIslandName」Lv $level", "“$shownIslandName” Lv $level")
     }
 
     /** Settings that live outside the database, read again after an import. */
@@ -2352,7 +2374,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Raw UsageStats view of a session window, to debug detection on a real device. */
     suspend fun diagnose(sessionId: Long): List<String> {
-        val s = repo.observeSession(sessionId).first() ?: return listOf("找不到這場紀錄")
+        val s = repo.observeSession(sessionId).first() ?: return listOf(tr("找不到這場紀錄", "Couldn’t find that session"))
         val end = (s.endWallMs ?: System.currentTimeMillis()) + 5 * 60_000L
         val blocked = repo.blockedPackages()
         return withContext(Dispatchers.IO) { usage.diagnose(blocked, s.wallStartMs, end) }
@@ -2412,11 +2434,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (repo.unclaimTile(t.x, t.y, System.currentTimeMillis())) {
             expandRedo.addLast(t)
             Sounds.play(Sfx.TAP)
-            message = "上一步：收回這塊地，退回 1 面開拓旗"
+            message = tr("上一步：收回這塊地，退回 1 面開拓旗", "Undo: took back this land and returned 1 expansion flag")
             loadDaily()
         } else {
             Sounds.play(Sfx.ERROR)
-            message = "這塊地已經不能收回了"
+            message = tr("這塊地已經不能收回了", "This land can no longer be taken back")
         }
         syncExpandHistory()
     }
@@ -2428,7 +2450,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (r.check == ClaimCheck.OK) {
             expandUndo.addLast(t)
             Sounds.play(Sfx.EXPAND)
-            message = "下一步：重新開拓這塊地"
+            message = tr("下一步：重新開拓這塊地", "Redo: claimed this land again")
             loadDaily()
         } else {
             Sounds.play(Sfx.ERROR)
@@ -2447,7 +2469,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             expandRedo.clear() // a new claim starts a new branch
             syncExpandHistory()
         }
-        message = if (r.check == ClaimCheck.OK) "開拓了一塊${r.terrain?.label ?: "土地"}！" else r.check.message
+        message = if (r.check == ClaimCheck.OK) tr("開拓了一塊${r.terrain?.label ?: "土地"}！", "New land claimed: ${r.terrain?.label ?: "land"}!") else r.check.message
         if (r.check == ClaimCheck.OK) loadDaily()
     }
 
@@ -2514,7 +2536,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 val r = repo.useFertilizer(item, x, y)
                 Sounds.play(if (r.check == ItemCheck.OK) Sfx.ITEM else Sfx.ERROR)
-                message = if (r.check == ItemCheck.OK) "${item.label}恢復了 ${r.restored.size} 塊土地！" else r.check.message
+                message = if (r.check == ItemCheck.OK) tr("${item.label}恢復了 ${r.restored.size} 塊土地！", "${item.label} restored ${r.restored.size} tiles of land!") else r.check.message
                 if (r.check == ItemCheck.OK) fertilizing = null
             }
             return
@@ -2535,13 +2557,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     val owned = inventory.value[type] ?: 0
                     if (!selectedFromBag) {
                         Sounds.play(Sfx.ERROR)
-                        message = "先從選單選一個背包裡的建築"
+                        message = tr("先從選單選一個背包裡的建築", "Pick a building from your bag in the menu first")
                         paletteCollapsed = false
                         return@launch
                     }
                     if (owned <= 0) {
                         Sounds.play(Sfx.ERROR)
-                        message = "背包裡沒有${type.label}了，到商店購買後再放置"
+                        message = tr("背包裡沒有${type.label}了，到商店購買後再放置", "No ${type.label} left in your bag; buy one in the shop to place it")
                         selectedFromBag = false
                         paletteCollapsed = false
                         return@launch
@@ -2550,7 +2572,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     if (r.check == PlaceCheck.OK && r.buildingId != null) push(BuildStep.Placed(r.buildingId, type, x, y, type.cost, fromBag = true))
                     if (r.check == PlaceCheck.OK && owned - 1 <= 0) {
                         Sounds.play(Sfx.PLACE)
-                        message = "${type.label}放好了，背包裡已經沒有了"
+                        message = tr("${type.label}放好了，背包裡已經沒有了", "${type.label} placed; none left in your bag")
                         selectedFromBag = false
                         paletteCollapsed = false
                     } else {
@@ -2562,10 +2584,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     val moving = movingId
                     if (moving == null) {
                         if (at == null) {
-                            message = "先點一個要移動的建築"
+                            message = tr("先點一個要移動的建築", "Tap a building to move first")
                         } else {
                             movingId = at.id
-                            message = "選好了，再點目的地（移動免費）"
+                            message = tr("選好了，再點目的地（移動免費）", "Selected. Now tap where it should go (moving is free)")
                         }
                     } else if (at?.id == moving) {
                         movingId = null
@@ -2580,11 +2602,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 BuildTool.REMOVE -> {
                     if (at == null) {
-                        message = "這格是空的"
+                        message = tr("這格是空的", "This tile is empty")
                     } else {
                         val check = repo.remove(at.id, nowMs)
                         if (check == PlaceCheck.OK) push(BuildStep.Removed(at.type, x, y, refund = 0))
-                        report(check, "${at.type.label}已收回背包")
+                        report(check, tr("${at.type.label}已收回背包", "${at.type.label} returned to your bag"))
                     }
                 }
                 BuildTool.EXPAND -> Unit // taps go to claim() above while expanding
@@ -2610,7 +2632,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             openStall(here.id)
             return
         }
-        message = "「${here.type.label}」・${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}"
+        message = tr("「${here.type.label}」・${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}", "${here.type.label} · ${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}")
     }
 
     /** The bag building a long-press drag places (build mode, 放置, something picked from the bag). */
@@ -2624,7 +2646,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val check = repo.move(b.id, x, y)
             if (check == PlaceCheck.OK) push(BuildStep.Moved(b.id, b.x, b.y, x, y))
             movingId = null
-            report(check, "${b.type.label}移好了")
+            report(check, tr("${b.type.label}移好了", "${b.type.label} moved"))
         }
     }
 
@@ -2641,8 +2663,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val check = repo.repair(t.x, t.y, now)
         Sounds.play(if (check == PlaceCheck.OK) Sfx.ITEM else Sfx.ERROR)
         message = when (check) {
-            PlaceCheck.OK -> "土地修復完成！花了 $cost"
-            PlaceCheck.NOT_ENOUGH_COINS, PlaceCheck.NOT_ENOUGH_DIAMONDS -> "${check.message}：修這塊要 $cost"
+            PlaceCheck.OK -> tr("土地修復完成！花了 $cost", "Land repaired! Cost: $cost")
+            PlaceCheck.NOT_ENOUGH_COINS, PlaceCheck.NOT_ENOUGH_DIAMONDS -> tr("${check.message}：修這塊要 $cost", "${check.message}: repairing this costs $cost")
             else -> check.message
         }
         if (check == PlaceCheck.OK || check == PlaceCheck.NOT_DAMAGED) cancelRepair()
@@ -2673,7 +2695,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             redoAs?.let { redoStack.addLast(it) }
             syncBuildHistory()
-            report(check, "上一步：已復原")
+            report(check, tr("上一步：已復原", "Undone"))
             if (check == PlaceCheck.OK) refreshDaily()
         }
     }
@@ -2701,7 +2723,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 redoStack.clear() // the island changed under it; the rest can't be replayed either
             }
             syncBuildHistory()
-            report(check, "下一步：已重做")
+            report(check, tr("下一步：已重做", "Redone"))
             if (check == PlaceCheck.OK) refreshDaily()
         }
     }
@@ -2718,12 +2740,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val roll = StreakRules.rollover(before.streak, today)
         val p = repo.rolloverDaily(today)
         if (roll.broken) {
-            message = "連續天數中斷了（最佳紀錄 ${p.streak.best} 天），今天重新開始！"
+            message = tr("連續天數中斷了（最佳紀錄 ${p.streak.best} 天），今天重新開始！", "Your streak ended (best: ${p.streak.best} days). Starting again today!")
         }
         // The streak grows on the first day's quest done (not on a vacation day).
         repo.updateStreak(today, System.currentTimeMillis())?.let { count ->
-            message = "完成每日任務，連續 $count 天！" +
-                (StreakRules.MILESTONES[count]?.let { "獲得連續里程碑：${it.label}" } ?: "")
+            message = tr("完成每日任務，連續 $count 天！", "Daily quests done, $count days in a row!") +
+                (StreakRules.MILESTONES[count]?.let { tr("獲得連續里程碑：${it.label}", "Streak milestone reached: ${it.label}") } ?: "")
         }
         val vacation = repo.onVacation(today)
         newbie = repo.newbieProgress()
@@ -2755,7 +2777,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadPass(today: LocalDate) {
         val month = MonthlyPass.season(today)
-        if (repo.undoAdminFill()) message = "通行證已恢復為實際進度：獎勵要累積點數再領取"
+        if (repo.undoAdminFill()) message = tr("通行證已恢復為實際進度：獎勵要累積點數再領取", "Pass restored to your real progress: earn points before claiming rewards")
         val week = repo.weekDigest(today)
         val weekClaimed = repo.weeklyClaimed(today)
         pass = PassUi(
@@ -2775,7 +2797,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now()
         if (repo.claimWeeklyGoal(goal, today, System.currentTimeMillis())) {
             Sounds.play(Sfx.COIN)
-            message = "週目標完成！通行證點數 +${WeeklyGoals.POINTS}"
+            message = tr("週目標完成！通行證點數 +${WeeklyGoals.POINTS}", "Weekly goal done! Pass points +${WeeklyGoals.POINTS}")
         }
         loadPass(today)
     }
@@ -2812,7 +2834,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val d = daily ?: return@launch
         if (repo.claimQuest(type, d.today, System.currentTimeMillis())) {
             Sounds.play(Sfx.COIN)
-            message = "任務完成！+${type.reward} 金幣"
+            message = tr("任務完成！+${type.reward} 金幣", "Quest complete! +${type.reward} coins")
         }
         refreshDaily()
     }
@@ -2821,7 +2843,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val d = daily ?: return@launch
         if (repo.claimQuestBonus(d.today, System.currentTimeMillis())) {
             Sounds.play(Sfx.CHEST)
-            message = "今日任務全清！+${questCoins(DailyQuests.ALL_DONE_BONUS)} 金幣"
+            message = tr("今日任務全清！+${questCoins(DailyQuests.ALL_DONE_BONUS)} 金幣", "All of today’s quests done! +${questCoins(DailyQuests.ALL_DONE_BONUS)} coins")
         }
         refreshDaily()
     }
@@ -2850,7 +2872,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             exitBuildMode()
             route = Route.Tabs
             tab = Tab.ISLAND
-            message = "所有資料已清除"
+            message = tr("所有資料已清除", "All data deleted")
         }
         refreshDaily()
         Reminders.rescheduleHunger(getApplication())

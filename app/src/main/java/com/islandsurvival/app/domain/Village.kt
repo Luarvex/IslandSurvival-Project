@@ -52,10 +52,14 @@ object StallRules {
 }
 
 /** How well one dish came out in [StallGame]. */
-enum class ServeGrade(val label: String, val bonusPercent: Int) {
-    PERFECT("完美", 15),
-    GOOD("不錯", 8),
-    OK("還可以", 0),
+enum class ServeGrade(private val labelText: Txt, val bonusPercent: Int) {
+    PERFECT(Txt("完美", "Perfect"), 15),
+    GOOD(Txt("不錯", "Good"), 8),
+    OK(Txt("還可以", "Okay"), 0),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 /**
@@ -100,47 +104,47 @@ object StallGame {
         MENUS[stall]?.let { return it }
         val n = stall.name
         return when {
-            "SEAFOOD" in n -> listOf("烤魷魚", "鮮蝦串", "海鮮粥")
-            "HONEY" in n -> listOf("蜂蜜檸檬", "蜂蜜蛋糕", "蜂蜜鬆餅")
-            "COCOA" in n -> listOf("熱可可", "棉花糖可可", "可可餅乾")
-            "ICE_CREAM" in n -> listOf("香草冰淇淋", "芒果雪酪", "巧克力甜筒")
-            "CHESTNUT" in n -> listOf("糖炒栗子", "栗子蛋糕", "烤栗子")
-            "HOTPOT" in n -> listOf("小火鍋", "關東煮", "熱湯圓")
-            "DESERT" in n -> listOf("椰棗茶", "仙人掌果汁", "烤餅")
-            "TENT" in n -> listOf("椰子水", "烤棉花糖", "熱茶")
-            "CART" in n -> listOf("烤香腸", "爆米花", "雞蛋糕")
-            else -> listOf("飯糰", "烤玉米", "鮮榨果汁")
+            "SEAFOOD" in n -> listOf(tr("烤魷魚", "Grilled squid"), tr("鮮蝦串", "Shrimp skewers"), tr("海鮮粥", "Seafood congee"))
+            "HONEY" in n -> listOf(tr("蜂蜜檸檬", "Honey lemon"), tr("蜂蜜蛋糕", "Honey cake"), tr("蜂蜜鬆餅", "Honey pancakes"))
+            "COCOA" in n -> listOf(tr("熱可可", "Hot cocoa"), tr("棉花糖可可", "Marshmallow cocoa"), tr("可可餅乾", "Cocoa cookies"))
+            "ICE_CREAM" in n -> listOf(tr("香草冰淇淋", "Vanilla ice cream"), tr("芒果雪酪", "Mango sorbet"), tr("巧克力甜筒", "Chocolate cone"))
+            "CHESTNUT" in n -> listOf(tr("糖炒栗子", "Sugared chestnuts"), tr("栗子蛋糕", "Chestnut cake"), tr("烤栗子", "Roast chestnuts"))
+            "HOTPOT" in n -> listOf(tr("小火鍋", "Mini hotpot"), tr("關東煮", "Oden"), tr("熱湯圓", "Sweet rice balls"))
+            "DESERT" in n -> listOf(tr("椰棗茶", "Date tea"), tr("仙人掌果汁", "Cactus juice"), tr("烤餅", "Flatbread"))
+            "TENT" in n -> listOf(tr("椰子水", "Coconut water"), tr("烤棉花糖", "Toasted marshmallows"), tr("熱茶", "Hot tea"))
+            "CART" in n -> listOf(tr("烤香腸", "Grilled sausage"), tr("爆米花", "Popcorn"), tr("雞蛋糕", "Egg waffles"))
+            else -> listOf(tr("飯糰", "Rice ball"), tr("烤玉米", "Grilled corn"), tr("鮮榨果汁", "Fresh juice"))
         }
     }
 
-    private val MENUS: Map<BuildingType, List<String>> = mapOf(
-        BuildingType.WINTER_COCOA_STALL to listOf("熱巧克力", "薑餅人", "肉桂捲"),
-        BuildingType.LEMONADE_STAND to listOf("檸檬水", "蜂蜜檸檬汁", "檸檬塔"),
-        BuildingType.NOODLE_STALL to listOf("豚骨拉麵", "味噌拉麵", "煎餃"),
-        BuildingType.TAKOYAKI_STALL to listOf("章魚燒", "大阪燒", "炒麵麵包"),
-        BuildingType.BOBA_STALL to listOf("珍珠奶茶", "黑糖鮮奶", "芋圓冰"),
-        BuildingType.FLOWER_STALL to listOf("玫瑰花束", "向日葵", "滿天星"),
-        BuildingType.BBQ_STALL to listOf("烤肉串", "烤玉米", "烤香菇"),
-        BuildingType.TEA_HOUSE_STALL to listOf("抹茶", "烏龍茶", "糰子"),
-        BuildingType.SPICE_BAZAAR to listOf("咖哩飯", "香料奶茶", "烤餅"),
-        BuildingType.CANDY_FLOSS_CART to listOf("粉紅棉花糖", "彩虹棉花糖", "焦糖蘋果"),
-        BuildingType.PASTRY_STALL to listOf("草莓蛋糕", "可頌", "馬卡龍"),
-        BuildingType.STARGAZE_CAFE to listOf("星空拿鐵", "流星鬆餅", "銀河氣泡飲"),
-        BuildingType.GOLDEN_FEAST_STALL to listOf("黃金烤雞", "龍蝦湯", "皇家布丁"),
+    private val MENUS: Map<BuildingType, List<String>> get() = mapOf(
+        BuildingType.WINTER_COCOA_STALL to listOf(tr("熱巧克力", "Hot chocolate"), tr("薑餅人", "Gingerbread man"), tr("肉桂捲", "Cinnamon roll")),
+        BuildingType.LEMONADE_STAND to listOf(tr("檸檬水", "Lemonade"), tr("蜂蜜檸檬汁", "Honey lemonade"), tr("檸檬塔", "Lemon tart")),
+        BuildingType.NOODLE_STALL to listOf(tr("豚骨拉麵", "Tonkotsu ramen"), tr("味噌拉麵", "Miso ramen"), tr("煎餃", "Pan-fried dumplings")),
+        BuildingType.TAKOYAKI_STALL to listOf(tr("章魚燒", "Takoyaki"), tr("大阪燒", "Okonomiyaki"), tr("炒麵麵包", "Yakisoba bun")),
+        BuildingType.BOBA_STALL to listOf(tr("珍珠奶茶", "Bubble tea"), tr("黑糖鮮奶", "Brown sugar milk"), tr("芋圓冰", "Taro ball ice")),
+        BuildingType.FLOWER_STALL to listOf(tr("玫瑰花束", "Rose bouquet"), tr("向日葵", "Sunflowers"), tr("滿天星", "Baby’s breath")),
+        BuildingType.BBQ_STALL to listOf(tr("烤肉串", "Meat skewers"), tr("烤玉米", "Grilled corn"), tr("烤香菇", "Grilled mushrooms")),
+        BuildingType.TEA_HOUSE_STALL to listOf(tr("抹茶", "Matcha"), tr("烏龍茶", "Oolong tea"), tr("糰子", "Dango")),
+        BuildingType.SPICE_BAZAAR to listOf(tr("咖哩飯", "Curry rice"), tr("香料奶茶", "Masala chai"), tr("烤餅", "Flatbread")),
+        BuildingType.CANDY_FLOSS_CART to listOf(tr("粉紅棉花糖", "Pink candy floss"), tr("彩虹棉花糖", "Rainbow candy floss"), tr("焦糖蘋果", "Caramel apple")),
+        BuildingType.PASTRY_STALL to listOf(tr("草莓蛋糕", "Strawberry cake"), tr("可頌", "Croissant"), tr("馬卡龍", "Macaron")),
+        BuildingType.STARGAZE_CAFE to listOf(tr("星空拿鐵", "Starry latte"), tr("流星鬆餅", "Shooting-star pancakes"), tr("銀河氣泡飲", "Galaxy soda")),
+        BuildingType.GOLDEN_FEAST_STALL to listOf(tr("黃金烤雞", "Golden roast chicken"), tr("龍蝦湯", "Lobster bisque"), tr("皇家布丁", "Royal pudding")),
     )
 
     /** What each grade gets from the customer. */
     fun reaction(grade: ServeGrade): String = when (grade) {
-        ServeGrade.PERFECT -> "「剛剛好！太好吃了，這是小費！」"
-        ServeGrade.GOOD -> "「好吃！多給你一點。」"
-        ServeGrade.OK -> "「謝謝，下次再來。」"
+        ServeGrade.PERFECT -> tr("「剛剛好！太好吃了，這是小費！」", "“Just right! Delicious, here’s a tip!”")
+        ServeGrade.GOOD -> tr("「好吃！多給你一點。」", "“Tasty! Have a little extra.”")
+        ServeGrade.OK -> tr("「謝謝，下次再來。」", "“Thanks, see you again.”")
     }
 }
 
 /** Someone who moves to the island once there are enough houses. [art] is a 12×12 portrait. */
-enum class Islander(val label: String, val role: String, val houses: Int, val coins: Int, val flags: Int, val art: List<String>) {
+enum class Islander(private val labelText: Txt, private val roleText: Txt, val houses: Int, val coins: Int, val flags: Int, val art: List<String>) {
     FISHER(
-        "阿海", "漁夫", 1, 30, 0,
+        Txt("阿海", "Hai"), Txt("漁夫", "fisher"), 1, 30, 0,
         listOf(
             "...BBBBBB...", "..BBBBBBBB..", ".bbbbbbbbbb.", "..oooooooo..",
             "..okkookko..", "..oooooooo..", "..oWWooWWo..", "...WWWWWW...",
@@ -148,7 +152,7 @@ enum class Islander(val label: String, val role: String, val houses: Int, val co
         ),
     ),
     BAKER(
-        "小麥", "麵包師", 2, 35, 0,
+        Txt("小麥", "Mai"), Txt("麵包師", "baker"), 2, 35, 0,
         listOf(
             "..VVV..VVV..", ".VVVVVVVVVV.", ".VVVVVVVVVV.", "..vvvvvvvv..",
             "..oooooooo..", "..okoooook..", "..roooooor..", "...oorroo...",
@@ -156,7 +160,7 @@ enum class Islander(val label: String, val role: String, val houses: Int, val co
         ),
     ),
     CARPENTER(
-        "阿杉", "木匠", 4, 40, 1,
+        Txt("阿杉", "Shan"), Txt("木匠", "carpenter"), 4, 40, 1,
         listOf(
             "..GGGGGGGG..", ".GGgGGGGgGGG", ".DDDDDDDDDD.", "..oooooooo..",
             "..okkookko..", "..oooooooo..", "...oossoo...", "....oooo....",
@@ -164,7 +168,7 @@ enum class Islander(val label: String, val role: String, val houses: Int, val co
         ),
     ),
     FLORIST(
-        "小葵", "花農", 6, 45, 0,
+        Txt("小葵", "Kwai"), Txt("花農", "florist"), 6, 45, 0,
         listOf(
             "..hhhhhhYY..", ".hhhhhhhYyY.", ".hhhhhhhhYh.", ".hoooooooohh",
             ".hokooookoh.", ".hoooooooohh", ".hrooRRoorh.", "..hoooooo...",
@@ -172,7 +176,7 @@ enum class Islander(val label: String, val role: String, val houses: Int, val co
         ),
     ),
     CAPTAIN(
-        "老船長", "船長", 9, 55, 1,
+        Txt("老船長", "Old Captain"), Txt("船長", "captain"), 9, 55, 1,
         listOf(
             "...NNNNNN...", "..NNNAANNN..", ".kkkkkkkkkk.", "..oooooooo..",
             "..okooooko..", "..oooooooo..", ".VVoVVVVoVV.", ".VVVVVVVVVV.",
@@ -180,7 +184,7 @@ enum class Islander(val label: String, val role: String, val houses: Int, val co
         ),
     ),
     PAINTER(
-        "小彩", "畫家", 12, 60, 1,
+        Txt("小彩", "Choi"), Txt("畫家", "painter"), 12, 60, 1,
         listOf(
             "....MMMM....", "..MMMMMMMm..", ".MMMMMMMMMM.", "..DDoooooD..",
             "..DkkooookD.", "..DooooooD..", "..DooRRooD..", "...oooooo...",
@@ -188,6 +192,10 @@ enum class Islander(val label: String, val role: String, val houses: Int, val co
         ),
     ),
     ;
+
+    val label: String get() = labelText.toString()
+    val role: String get() = roleText.toString()
+
 
     companion object {
         /** Houses on the island (the hut counts) → who lives there. */

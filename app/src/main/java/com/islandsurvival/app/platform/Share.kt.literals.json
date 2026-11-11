@@ -1,8 +1,0 @@
-[
-{
-"i": 0,
-"line": 38,
-"zh": "\"分享我的島嶼\"",
-"ctx": "val chooser = Intent.createChooser(send, \"分享我的島嶼\")"
-}
-]

@@ -10,8 +10,19 @@ class WalkersTest {
 
     @Test
     fun `islanders and animals come out as the island grows`() {
-        assertFalse(WalkerRules.islandersOut(29))
-        assertTrue(WalkerRules.islandersOut(30))
+        // A new island (5×5): only the owner. Then one more person every 9 tiles, up to 10.
+        assertEquals(25, WalkerRules.START_LAND)
+        assertEquals(0, WalkerRules.people(25))
+        assertEquals(0, WalkerRules.people(33))
+        assertEquals(1, WalkerRules.people(34))
+        assertEquals(2, WalkerRules.people(43))
+        assertEquals(10, WalkerRules.people(500))
+        assertEquals(0, WalkerRules.people(9))
+        // Islanders from the player's houses go first, villagers fill the rest.
+        assertEquals(0 to 0, WalkerRules.walking(25, named = 3))
+        assertEquals(1 to 0, WalkerRules.walking(34, named = 3))
+        assertEquals(3 to 1, WalkerRules.walking(61, named = 3))
+        assertEquals(0 to 2, WalkerRules.walking(43, named = 0))
         assertTrue(WalkerRules.critters(49).isEmpty())
         assertEquals(listOf(Critter.CHICKEN, Critter.CAT), WalkerRules.critters(50))
         assertEquals(Critter.entries, WalkerRules.critters(500))
@@ -43,11 +54,7 @@ class WalkersTest {
     }
 
     @org.junit.Test
-    fun `villagers come with land, animals set off from their own tile`() {
-        assertEquals(0, WalkerRules.villagers(8))
-        assertEquals(1, WalkerRules.villagers(9))
-        assertEquals(3, WalkerRules.villagers(33))
-        assertEquals(10, WalkerRules.villagers(10_000))
+    fun `animals set off from their own tile`() {
         val square = (0..5).flatMap { x -> (0..5).map { y -> Tile(x, y) } }.toSet()
         assertEquals(Tile(4, 1), WalkerRules.route(square, seed = 9, start = Tile(4, 1)).first())
         // A start that isn't free to walk on is ignored.

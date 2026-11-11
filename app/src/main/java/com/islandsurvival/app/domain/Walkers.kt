@@ -34,17 +34,32 @@ enum class Critter(val label: String, val land: Int, val art: List<String>) {
 data class WalkerPlan(val id: String, val route: List<Tile>)
 
 object WalkerRules {
-    /** Owned tiles needed before the islanders come out to walk. */
-    const val ISLANDERS_LAND = 30
     /** Tiles in one walk (one way): long enough to wander across the whole island (0.56.0, was 6). */
     const val ROUTE_STEPS = 40
-
-    fun islandersOut(land: Int): Boolean = land >= ISLANDERS_LAND
+    /** A new island's tiles (5×5): on it only the owner walks. */
+    val START_LAND: Int get() = IslandRules.SIZE * IslandRules.SIZE
+    /** One more person out walking for every this many tiles beyond the start (0.60.16). */
+    const val TILES_PER_PERSON = 9
+    /** At most this many besides the owner, so a huge island stays smooth. */
+    const val MAX_PEOPLE = 10
 
     fun critters(land: Int): List<Critter> = Critter.entries.filter { land >= it.land }
 
-    /** Villagers out and about: one on a small island, one more for every 12 tiles, up to 10 (0.58.0). */
-    fun villagers(land: Int): Int = if (land < 9) 0 else (1 + (land - 9) / 12).coerceAtMost(10)
+    /**
+     * People walking besides the owner: none on a new island, one more for every
+     * [TILES_PER_PERSON] tiles beyond [START_LAND], up to [MAX_PEOPLE].
+     */
+    fun people(land: Int): Int = ((land - START_LAND) / TILES_PER_PERSON).coerceIn(0, MAX_PEOPLE)
+
+    /**
+     * Who fills those places: islanders living in the player's houses first ([named] of them),
+     * then villagers. Returns (islanders out, villagers out).
+     */
+    fun walking(land: Int, named: Int): Pair<Int, Int> {
+        val places = people(land)
+        val islanders = named.coerceIn(0, places)
+        return islanders to (places - islanders)
+    }
 
     /**
      * A random walk over [free] tiles (owned, not burnt, nothing standing on them), moving to a

@@ -143,10 +143,11 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     add(ownerWalker(vm.avatar))
                     // Bought animals walk from where they were placed (in build mode they stand still on it).
                     if (!vm.buildMode) buildings.filter { it.type.isAnimal }.forEach { b -> animalWalker(b)?.let(::add) }
-                    repeat(com.islandsurvival.app.domain.WalkerRules.villagers(owned.size)) { add(villagerWalker(it)) }
-                    if (com.islandsurvival.app.domain.WalkerRules.islandersOut(owned.size)) {
-                        vm.village.islanders.forEach { add(islanderWalker(it.who)) }
-                    }
+                    // Only the owner on a new island; one more person for every 9 tiles beyond it,
+                    // the islanders living in the player's houses first, then villagers.
+                    val (islanders, villagers) = com.islandsurvival.app.domain.WalkerRules.walking(owned.size, vm.village.islanders.size)
+                    vm.village.islanders.take(islanders).forEach { add(islanderWalker(it.who)) }
+                    repeat(villagers) { add(villagerWalker(it)) }
                     com.islandsurvival.app.domain.WalkerRules.critters(owned.size).forEach { add(critterWalker(it)) }
                 }
             },

@@ -1011,7 +1011,8 @@ private fun DrawScope.drawTerrainDetail(c: Offset, w: Float, tile: WorldTile) {
             for (k in 0 until 7) {
                 val ox = ((tile.x * 5 + k * 7) % 9 - 4) * w / 20f
                 val oy = ((tile.y * 3 + k * 5) % 7 - 3) * w / 32f
-                drawRect(petals[(k + tile.x) % petals.size], Offset(c.x + ox, c.y + oy), Size(w / 18f, w / 18f))
+                // floorMod: land west of the start has a negative x, and % would give a negative index.
+                drawRect(petals[Math.floorMod(k + tile.x, petals.size)], Offset(c.x + ox, c.y + oy), Size(w / 18f, w / 18f))
             }
         }
         Terrain.MUSHROOM -> {

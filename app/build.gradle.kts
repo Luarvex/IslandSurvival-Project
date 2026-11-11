@@ -13,7 +13,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.60.21"
+        versionName = "0.60.22"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so the app can tell from Google Play's versionCode alone when A or B changed — those
         // updates are required (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -47,13 +47,25 @@ android {
         }
     }
 
+    // Google Play's upload key: only on CI's Build AAB workflow, which writes the keystore from
+    // GitHub Secrets and passes its path and passwords in these variables. Never commit the key.
+    val uploadKeystore = System.getenv("UPLOAD_KEYSTORE_FILE")?.let(::file)?.takeIf { it.isFile }
+    if (uploadKeystore != null) {
+        signingConfigs.create("upload") {
+            storeFile = uploadKeystore
+            storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+            keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("test")
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("test")
+            signingConfig = signingConfigs.getByName(if (uploadKeystore != null) "upload" else "test")
         }
     }
     compileOptions {

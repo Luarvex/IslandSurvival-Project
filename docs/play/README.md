@@ -31,9 +31,33 @@
 ## 你要做的（依序）
 
 1. ~~發布公開網頁~~ 已發布：https://sites.google.com/view/dynity-legal/（隱私權政策，最下面是刪除帳號說明）。Play Console 的「隱私權政策」和「刪除帳號網址」都填這個網址。內容改了 `privacy-policy.md`、`account-deletion.md` 之後，要同步改網頁。
-2. **上傳金鑰**：做 AAB 時一起處理（上傳金鑰不能用 repo 裡的測試金鑰）。
+2. **上傳金鑰**：做 AAB 時一起處理（上傳金鑰不能用 repo 裡的測試金鑰）。可以讓 GitHub 包 AAB，見下一節。
 3. **Play Console**：建立應用程式 → 應用程式內容（照上面的文件填）→ 商店資訊 → 封閉測試（個人開發者帳號要 12 位以上測試者、連續 14 天）→ 正式版送審。
 4. **Google 登入**（見下一節）：每一把簽過 App 的金鑰都要在 Google Cloud 有一個 Android OAuth 用戶端，不然從 Play 安裝的版本不能用 Google 登入。
+
+## 用 GitHub 包 AAB（0.60.22 起）
+
+`.github/workflows/build-aab.yml` 用上傳金鑰建置 AAB，不用自己在電腦上包。
+
+**第一次：把上傳金鑰放進 GitHub Secrets**（repo → Settings → Secrets and variables → Actions → New repository secret）：
+
+| Secret | 內容 |
+| --- | --- |
+| `UPLOAD_KEYSTORE_BASE64` | 上傳金鑰檔轉成 base64：macOS／Linux `base64 -w0 upload.jks`（macOS 用 `base64 -i upload.jks`），Windows PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.jks"))` |
+| `UPLOAD_KEYSTORE_PASSWORD` | 金鑰庫密碼 |
+| `UPLOAD_KEY_ALIAS` | 金鑰別名 |
+| `UPLOAD_KEY_PASSWORD` | 金鑰密碼 |
+
+金鑰檔本身**不要提交進 repo**，原檔自己另外備份好。
+
+**每次發版**：
+
+1. 改 `versionName`、推送（照 `HANDOFF.md` 第 3 節）。
+2. GitHub → Actions → **Build AAB** → Run workflow → 選分支（競賽版選 `competition`）。
+3. 跑完（約 5 分鐘）在那次執行的 Artifacts 下載 `island-survival-aab-<版本>`，解壓縮得到 `.aab`。
+4. Play Console → 測試與發布 → 選軌道 → 建立新版本 → 上傳 `.aab`。
+
+workflow 會擋下用測試金鑰簽的 AAB，並在日誌印出簽章的 SHA-1，可以和 Play Console → 應用程式完整性 → 上傳金鑰憑證對照。AAB 只留在 Actions 的 Artifacts（30 天），不會出現在 Releases。
 
 ## Google 登入：要登記的三把金鑰
 

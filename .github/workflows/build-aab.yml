@@ -1,0 +1,76 @@
+# The Google Play bundle (AAB), signed with the upload key from GitHub Secrets. Run it by hand:
+# Actions → Build AAB → Run workflow → pick the branch. The AAB is kept as a workflow artifact
+# (not a release: it is for Play Console only), download it and upload it to a Play track.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   UPLOAD_KEYSTORE_BASE64    the upload keystore (.jks), base64: base64 -w0 upload.jks
+#   UPLOAD_KEYSTORE_PASSWORD  the keystore password
+#   UPLOAD_KEY_ALIAS          the key alias
+#   UPLOAD_KEY_PASSWORD       the key password
+name: Build AAB
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Read version
+        id: version
+        run: |
+          echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - name: Write the upload keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret UPLOAD_KEYSTORE_BASE64 is missing (see the top of build-aab.yml)."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+
+      - name: Build the bundle
+        env:
+          UPLOAD_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon bundleRelease
+
+      - name: Check the signature
+        run: |
+          aab=app/build/outputs/bundle/release/app-release.aab
+          # The repo's test key (app/signing/test.keystore) must never sign a Play bundle.
+          if keytool -printcert -jarfile "$aab" | grep -q "64:46:C9:D5:D3:54:CF:27:9E:AA:FC:7A:CB:85:EC:6D:73:B5:E0:3E"; then
+            echo "::error::The bundle is signed with the test key, not the upload key."
+            exit 1
+          fi
+          echo "Signer (compare its SHA-1 with Play Console → App integrity → Upload key certificate):"
+          keytool -printcert -jarfile "$aab" | grep -E "Owner|SHA1|SHA-1"
+          mkdir -p dist
+          cp "$aab" "dist/island-survival-${{ steps.version.outputs.version }}.aab"
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: island-survival-aab-${{ steps.version.outputs.version }}
+          path: dist/
+          retention-days: 30

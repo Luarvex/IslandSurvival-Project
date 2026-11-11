@@ -9,6 +9,7 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.60.22 | 競賽版：修正擁有 x 座標為負的「花田」時，島嶼畫面每一幀都閃退（`IsoIsland.kt` 用 `Math.floorMod` 選花瓣顏色；`IsoTerrainDetailTest`）。Google Play 的 AAB 可由 GitHub Actions「Build AAB」用上傳金鑰建置（`.github/workflows/build-aab.yml`） |
 | App 0.60.21 | 競賽版：繁體中文與英文。`domain/I18n.kt` 的 `tr`／`Txt`，設定 → 外觀與音效 → 語言（跟隨系統／繁體中文／English；跟隨系統時 zh-Hant 用中文、其他用英文）；App 名稱與小工具名稱的資源分 `values`（英文）和 `values-zh-rTW` 等（中文）。0.60.11～0.60.20 見 `docs/releases/competition-0.60.*.md` |
 | App 0.59.0 | 大型建築：BuildingType.size（預設 1，大型 2），IslandRules.footprint／fits／onDamaged，occupied 依佔地重疊判斷；PlacedBuilding.tiles／covers；repo 修復、取消開拓、好友建築與 VM 點擊都用 covers。IsoIsland：byTile 對應每個佔地格、standingOrder 依最前格深度排序、drawStanding 以佔地中心放大 n 倍、拖曳預覽與島民遮擋都依佔地。6 款：BIG_WINDMILL、GIANT_TREE、CAROUSEL、FERRIS_WHEEL、GRAND_CASTLE、BIG_TEMPLE；商店「大型（2×2）」篩選 |
 | App 0.58.0 | 內容：BuildingCategory.FUNNY（12 款搞笑建築）、ANIMAL（12 種可購買動物，isAnimal；非建造模式不畫在格子上，改成 animalWalker 從所在格出發走動，WalkerRules.route(start)）。村民 WalkerRules.villagers(land)：9 格 1 位、每 12 格 +1、最多 10（villagerWalker 不同配色）。新地形 BAMBOO／ROCKY／FLOWERS／MUSHROOM（World.terrainAt 第二層雜訊，只影響新開拓的格子）。非建造模式點建築顯示名稱（vm.inspectTile）。重畫 AMBER_CRYSTAL、WHEELBARROW、SPINNING_WHEEL |

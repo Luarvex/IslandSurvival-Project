@@ -28,7 +28,7 @@
 
 ## 你要做的（依序）
 
-1. **發布兩個公開網頁**：把 `privacy-policy.md`、`account-deletion.md` 裡的〈開發者名稱〉〈聯絡信箱〉換成真的，發布成網頁（最簡單是 Google 協作平台 sites.google.com）。把隱私權政策網址填進 `gradle.properties` 的 `privacyPolicyUrl=`，或告訴我，我改好再發一版。
+1. **發布兩個公開網頁**：把 `privacy-policy.md`、`account-deletion.md` 裡的〈開發者名稱〉換成真的（聯絡信箱已填 ericwu100306@gmail.com），發布成網頁（最簡單是 Google 協作平台 sites.google.com）。把隱私權政策網址填進 `gradle.properties` 的 `privacyPolicyUrl=`，或告訴我，我改好再發一版。
 2. **上傳金鑰**：做 AAB 時一起處理（上傳金鑰不能用 repo 裡的測試金鑰）。
 3. **Play Console**：建立應用程式 → 應用程式內容（照上面的文件填）→ 商店資訊 → 封閉測試（個人開發者帳號要 12 位以上測試者、連續 14 天）→ 正式版送審。
 4. **Google 登入**：Play 應用程式簽署開啟後，到 Google Cloud 用「應用程式簽署金鑰」和「上傳金鑰」的 SHA-1 各建一個 Android OAuth 用戶端（套件名稱 `com.islandsurvival.app`），不然從 Play 安裝的版本不能用 Google 登入。

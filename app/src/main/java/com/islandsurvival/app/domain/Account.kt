@@ -78,10 +78,12 @@ enum class FirstSync {
     /** The account already has an island: ask whether to use it or this phone's. */
     ASK,
     /**
-     * The account has no island yet, and the one on this phone belongs to another account:
-     * ask whether to start a new island or bring this one in. Never copied without asking.
+     * This phone's island belongs to another account, and this account has none yet: it starts
+     * on a new island. Another account's island never goes into this one.
      */
-    ASK_FOREIGN,
+    NEW_ISLAND,
+    /** This phone's island belongs to another account: load this account's own island. */
+    LOAD_CLOUD,
     /** This phone already follows the cloud save. */
     NOTHING,
 }
@@ -96,15 +98,16 @@ object SyncRules {
     fun afterSignIn(localRevision: Long, cloud: CloudSave?, islandOwner: String? = null, me: String? = null): FirstSync {
         val foreign = foreign(islandOwner, me)
         return when {
-            cloud == null -> if (foreign) FirstSync.ASK_FOREIGN else FirstSync.UPLOAD
-            !foreign && localRevision == cloud.revision -> FirstSync.NOTHING
+            foreign -> if (cloud == null) FirstSync.NEW_ISLAND else FirstSync.LOAD_CLOUD
+            cloud == null -> FirstSync.UPLOAD
+            localRevision == cloud.revision -> FirstSync.NOTHING
             else -> FirstSync.ASK
         }
     }
 
     /**
      * The island on this phone belongs to another account than the one signed in ([me]), so it
-     * must not be uploaded to [me]'s account unless the player chooses to bring it in.
+     * must never be uploaded to [me]'s account.
      */
     fun foreign(islandOwner: String?, me: String?): Boolean = islandOwner != null && me != null && islandOwner != me
 }

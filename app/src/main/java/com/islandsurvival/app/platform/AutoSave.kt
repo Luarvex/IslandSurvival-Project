@@ -91,8 +91,8 @@ class AutoSave(context: Context) {
      */
     suspend fun upload(expectedRevision: Long = store.syncedRevision, force: Boolean = false, retryJob: Boolean = true): UploadResult {
         if (!CloudConfig.configured || !store.signedIn) return UploadResult.SIGNED_OUT
-        // Another account's island stays out of this one until the player chooses (GameViewModel
-        // sets the owner first when they do). This also stops the background job.
+        // Another account's island never goes into this one (GameViewModel swaps in this
+        // account's own island). This also stops the background job.
         if (com.islandsurvival.app.domain.SyncRules.foreign(store.islandOwner, store.userId)) return UploadResult.FOREIGN_ISLAND
         val json = saveLocal()
         val fp = AutoSaveRules.fingerprint(json)

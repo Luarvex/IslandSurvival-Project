@@ -199,48 +199,22 @@ fun CloudChoiceDialog(vm: GameViewModel) {
                 Text(tr("這支手機目前的資料", "This phone’s island"), style = MaterialTheme.typography.titleSmall)
                 Text(vm.localSummary(), style = MaterialTheme.typography.bodyLarge)
                 if (vm.islandIsForeign) {
-                    HelpText(tr("這支手機上的島是另一個帳號的。選「使用這支手機的資料」會把它複製進這個帳號。", "The island on this phone belongs to another account. “Use this phone’s island” copies it into this account."))
+                    HelpText(tr("這支手機上的島是另一個帳號的，不能放進這個帳號", "The island on this phone belongs to another account and can’t go into this one"))
+                } else {
+                    HelpText(tr("另一份會被覆蓋", "The other one will be replaced"))
                 }
-                HelpText(tr("另一份會被覆蓋", "The other one will be replaced"))
             }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 TextButton(onClick = vm::keepCloud, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-cloud")) { Text(tr("使用帳號的資料", "Use the account’s island")) }
-                TextButton(onClick = vm::keepThisPhone, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-phone")) { Text(tr("使用這支手機的資料", "Use this phone’s island")) }
+                if (!vm.islandIsForeign) {
+                    TextButton(onClick = vm::keepThisPhone, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-phone")) { Text(tr("使用這支手機的資料", "Use this phone’s island")) }
+                }
             }
         },
         dismissButton = {
             TextButton(onClick = vm::dismissCloudChoice, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("之後再說", "Later")) }
-        },
-    )
-}
-
-/**
- * Signed in to an account that has no island yet, on a phone whose island is another account's:
- * start a new island (recommended) or bring that one in. There is no "later": until the player
- * chooses, the island isn't uploaded to this account (AutoSave refuses), and it asks again.
- */
-@Composable
-fun ForeignIslandDialog(vm: GameViewModel) {
-    if (!vm.foreignIsland) return
-    AlertDialog(
-        modifier = Modifier.buttonSounds().testTag("foreign-island"),
-        onDismissRequest = {},
-        title = { Text(tr("要從新的島開始嗎？", "Start a new island?")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                HelpText(tr("這個帳號還沒有島。", "This account doesn’t have an island yet."))
-                Text(tr("這支手機上的島", "The island on this phone"), style = MaterialTheme.typography.titleSmall)
-                Text(vm.localSummary(), style = MaterialTheme.typography.bodyLarge)
-                HelpText(tr("它是另一個帳號的島。從新的島開始，這座島會從這支手機移除；它如果上傳過，還在原本帳號的雲端，登入那個帳號就能拿回來。", "It belongs to another account. Starting a new island removes it from this phone; if it was ever uploaded, it’s still in that account’s cloud, and signing in to that account brings it back."))
-            }
-        },
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = vm::startFreshIsland, enabled = !vm.cloudBusy, modifier = Modifier.heightIn(min = TouchTarget).testTag("new-island")) { Text(tr("從新的島開始", "Start a new island")) }
-                TextButton(onClick = vm::bringIslandIn, enabled = !vm.cloudBusy, modifier = Modifier.heightIn(min = TouchTarget).testTag("bring-island")) { Text(tr("把這座島帶進這個帳號", "Bring this island into this account")) }
-            }
         },
     )
 }

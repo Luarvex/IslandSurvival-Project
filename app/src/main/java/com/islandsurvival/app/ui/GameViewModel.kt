@@ -1250,7 +1250,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         showLogin = false
         // The account has an island: let the player choose first (the story only plays for a
         // brand-new island, which taking the account's island isn't).
-        if (cloudConflict != null || foreignIsland) afterChoice = true else afterLogin()
+        if (cloudConflict != null) afterChoice = true else afterLogin()
     }
 
     /** The opening (story, permissions) waits for the account/phone choice. */
@@ -1988,11 +1988,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var cloudBusy by mutableStateOf(false); private set
     /** The cloud save that differs from this phone's: the player picks which island to keep. */
     var cloudConflict by mutableStateOf<com.islandsurvival.app.domain.CloudSave?>(null); private set
-    /**
-     * Signed in to an account with no island yet, and this phone's island is another account's:
-     * the player picks a new island or brings this one in (ForeignIslandDialog).
-     */
-    var foreignIsland by mutableStateOf(false); private set
     /** This phone's island belongs to another account than the one signed in. */
     val islandIsForeign: Boolean get() = com.islandsurvival.app.domain.SyncRules.foreign(cloudStore.islandOwner, cloudStore.userId)
 
@@ -2145,8 +2140,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 刪除帳號: the account and its cloud data go; the island stays on this phone. */
     fun deleteAccount(done: () -> Unit) = cloudTask {
-        cloud.deleteAccount()
-        cloudStore.islandOwner = null // the account is gone: the island on this phone is nobody's
+        cloud.deleteAccount() // keeps islandOwner: the island stays playable here, but never joins another account
         autoSave.forgetUploads()
         cloudConflict = null
         role = com.islandsurvival.app.domain.Role.DEFAULT
@@ -2154,7 +2148,25 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         done()
     }
 
+    /**
+     * Signs out, after making sure the cloud has this island: the next account to sign in on this
+     * phone gets its own island and this one leaves the phone, so its progress must be uploaded.
+     */
     fun signOut() = cloudTask {
+        if (!islandIsForeign) {
+            when (autoSave.upload()) {
+                com.islandsurvival.app.platform.UploadResult.OFFLINE, com.islandsurvival.app.platform.UploadResult.FAILED -> {
+                    message = tr("登出前要先把島上傳到雲端，請連上網路再試一次", "Your island needs to be uploaded before signing out. Connect to the internet and try again")
+                    return@cloudTask
+                }
+                com.islandsurvival.app.platform.UploadResult.CONFLICT -> {
+                    cloudConflict = cloud.fetchSave()
+                    message = tr("另一支手機也存過這座島，先選要保留哪一份再登出", "Another phone saved this island too. Choose which one to keep, then sign out")
+                    return@cloudTask
+                }
+                else -> Unit
+            }
+        }
         cloud.signOut()
         autoSave.forgetUploads()
         cloudConflict = null
@@ -2172,7 +2184,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         when (com.islandsurvival.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save, cloudStore.islandOwner, cloudStore.userId)) {
             com.islandsurvival.app.domain.FirstSync.UPLOAD -> upload(expected = save?.revision ?: 0)
             com.islandsurvival.app.domain.FirstSync.ASK -> cloudConflict = save
-            com.islandsurvival.app.domain.FirstSync.ASK_FOREIGN -> foreignIsland = true
+            com.islandsurvival.app.domain.FirstSync.NEW_ISLAND -> freshIslandForThisAccount()
+            com.islandsurvival.app.domain.FirstSync.LOAD_CLOUD -> download(save!!)
             com.islandsurvival.app.domain.FirstSync.NOTHING -> Unit
         }
     }
@@ -2190,7 +2203,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             com.islandsurvival.app.platform.UploadResult.FAILED ->
                 if (!quiet) message = tr("上傳失敗，稍後會自動再試", "Upload failed; it will retry automatically")
             com.islandsurvival.app.platform.UploadResult.SIGNED_OUT -> Unit
-            com.islandsurvival.app.platform.UploadResult.FOREIGN_ISLAND -> askAboutForeignIsland()
+            com.islandsurvival.app.platform.UploadResult.FOREIGN_ISLAND -> swapInOwnIsland()
         }
         refreshCloudState()
     }
@@ -2214,9 +2227,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The choice: keep this phone's island (overwrite the cloud) or the cloud's (overwrite this phone). */
     fun keepThisPhone() = cloudTask {
         val c = cloudConflict ?: return@cloudTask
+        if (islandIsForeign) return@cloudTask // another account's island never goes into this one
         cloudConflict = null
-        // Chosen by the player: the island now belongs to this account, even if another one's.
-        cloudStore.islandOwner = cloudStore.userId
         upload(expected = c.revision)
         choiceMade()
     }
@@ -2234,43 +2246,34 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         choiceMade()
     }
 
-    /** The new account starts on a new island; the other account's island stays in its cloud. */
-    fun startFreshIsland() = cloudTask {
-        foreignIsland = false
-        clearAllData().join()
-        // What else belongs to an island rather than the phone (Backup carries these along).
+    /**
+     * This account has no island yet and the one here is another account's: start a new island
+     * (the name, story progress and inbox belong to the island too), then the opening story.
+     */
+    private suspend fun freshIslandForThisAccount() {
+        clearAllData().join() // also makes the signed-in account the island's owner
         uiPrefs.islandName = ""
         uiPrefs.storySeen = emptySet()
         uiPrefs.inbox = emptyList()
         inbox = emptyList()
         reloadPrefs()
-        cloudStore.islandOwner = cloudStore.userId
         autoSave.forgetUploads()
         upload(expected = 0, quiet = true)
-        message = tr("已從新的島開始；原本的島如果上傳過，還在原本帳號的雲端", "Started a new island. The other island, if it was ever uploaded, is still in its own account’s cloud")
-        afterChoice = false
+        message = tr("這個帳號還沒有島，已經幫你建立一座新的島", "This account didn’t have an island yet, so a new one was made for it")
         story = com.islandsurvival.app.domain.StoryChapter.INTRO
     }
 
-    /** The player brings the other account's island into this one (it is then copied, not moved). */
-    fun bringIslandIn() = cloudTask {
-        foreignIsland = false
-        cloudStore.islandOwner = cloudStore.userId
-        upload(expected = 0)
-        choiceMade()
-    }
-
-    /** Back in the app with another account's island and no choice made yet: ask again. */
+    /** Back in the app with another account's island still here (e.g. offline at sign-in): fix it now. */
     private fun checkForeignIsland() {
-        if (!cloudConfigured || !cloudStore.signedIn || foreignIsland || cloudConflict != null || cloudBusy) return
+        if (!cloudConfigured || !cloudStore.signedIn || cloudConflict != null || cloudBusy) return
         if (!islandIsForeign) return
-        viewModelScope.launch { askAboutForeignIsland() }
+        cloudTask { swapInOwnIsland() }
     }
 
-    /** The right question for another account's island: new or bring it (no cloud island), or which to keep. */
-    private suspend fun askAboutForeignIsland() {
-        val save = runCatching { cloud.fetchSave() }.getOrElse { return }
-        if (save == null) foreignIsland = true else cloudConflict = save
+    /** Replaces another account's island with this account's own (or a new one). */
+    private suspend fun swapInOwnIsland() {
+        val save = cloud.fetchSave()
+        if (save == null) freshIslandForThisAccount() else download(save)
     }
 
     /** This phone's island, for the choice dialog: its level and name. */

@@ -83,8 +83,8 @@ class CloudStore(context: Context) {
 
     /**
      * The account this phone's island belongs to (null: never signed in with it). Kept when
-     * signing out, so another account signing in on this phone doesn't take the island over
-     * (SyncRules.foreign); the island only joins another account when the player chooses so.
+     * signing out (and deleting the account), so another account signing in on this phone never
+     * takes the island over (SyncRules.foreign): that account gets its own island instead.
      */
     var islandOwner: String?
         get() = prefs.getString("island_owner", null)

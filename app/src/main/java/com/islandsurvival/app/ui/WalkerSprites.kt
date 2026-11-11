@@ -13,6 +13,11 @@ data class WalkerSprite(
     val frameB: List<String> = frameA,
     /** Where it sets off from (an animal's tile); null = anywhere. */
     val home: com.islandsurvival.app.domain.Tile? = null,
+    /**
+     * The house an islander lives in: their walk starts at its door, they step out of it when
+     * they come out and walk back in when they go home (0.60.17).
+     */
+    val house: com.islandsurvival.app.domain.Tile? = null,
 )
 
 /** Hat/hair and shirt colours (sprite palette letters) for each islander's little walking figure. */
@@ -41,10 +46,10 @@ private val legsA = "..K..K.."
 private val legsB = ".K....K."
 
 /** An islander's walking figure, two frames. */
-fun islanderWalker(who: Islander): WalkerSprite {
+fun islanderWalker(who: Islander, house: com.islandsurvival.app.domain.Tile? = null): WalkerSprite {
     val (hat, shirt) = islanderColours[who] ?: ('D' to 'B')
     fun frame(legs: String) = (figure + legs).map { row -> row.replace('H', hat).replace('S', shirt) }
-    return WalkerSprite(who.name, frame(legsA), frame(legsB))
+    return WalkerSprite(who.name, frame(legsA), frame(legsB), house = house)
 }
 
 /** Hat and shirt colours for the villagers, so no two in a row look alike. */

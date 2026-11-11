@@ -34,31 +34,55 @@ enum class Critter(val label: String, val land: Int, val art: List<String>) {
 data class WalkerPlan(val id: String, val route: List<Tile>)
 
 object WalkerRules {
+    /** The free tile beside [house] where its islander steps out and goes back in; null if none. */
+    fun door(house: Tile, free: Set<Tile>): Tile? =
+        listOf(Tile(house.x, house.y + 1), Tile(house.x + 1, house.y), Tile(house.x - 1, house.y), Tile(house.x, house.y - 1))
+            .firstOrNull { it in free }
+
     /** Tiles in one walk (one way): long enough to wander across the whole island (0.56.0, was 6). */
     const val ROUTE_STEPS = 40
     /** A new island's tiles (5×5): on it only the owner walks. */
     val START_LAND: Int get() = IslandRules.SIZE * IslandRules.SIZE
-    /** One more person out walking for every this many tiles beyond the start (0.60.16). */
+    /** One more villager out walking for every this many tiles beyond the start (0.60.16). */
     const val TILES_PER_PERSON = 9
-    /** At most this many besides the owner, so a huge island stays smooth. */
-    const val MAX_PEOPLE = 10
+    /** At most this many villagers; islanders living in houses don't count (0.60.17). */
+    const val MAX_VILLAGERS = 10
+    /** Everyone out at once, the owner included, outside special events (0.60.17). */
+    const val MAX_OUT = 15
 
     fun critters(land: Int): List<Critter> = Critter.entries.filter { land >= it.land }
 
-    /**
-     * People walking besides the owner: none on a new island, one more for every
-     * [TILES_PER_PERSON] tiles beyond [START_LAND], up to [MAX_PEOPLE].
-     */
-    fun people(land: Int): Int = ((land - START_LAND) / TILES_PER_PERSON).coerceIn(0, MAX_PEOPLE)
+    /** Villagers the land allows: none on a new island, one more every [TILES_PER_PERSON] tiles. */
+    fun people(land: Int): Int = ((land - START_LAND) / TILES_PER_PERSON).coerceIn(0, MAX_VILLAGERS)
 
     /**
-     * Who fills those places: islanders living in the player's houses first ([named] of them),
-     * then villagers. Returns (islanders out, villagers out).
+     * Which of the [residents] islanders living in the player's houses are out walking at
+     * [nowMinute] (minutes since the epoch), as indexes. Each keeps their own rhythm, out for
+     * about 3/5 of a 30–50 minute cycle and home for the rest; and they are never all out at
+     * once: when the rhythms line up, one of them (a different one every 15 minutes) stays in.
+     * So a single islander stays home, and on a new island only the owner walks.
      */
-    fun walking(land: Int, named: Int): Pair<Int, Int> {
-        val places = people(land)
-        val islanders = named.coerceIn(0, places)
-        return islanders to (places - islanders)
+    fun islandersOut(residents: Int, nowMinute: Long): List<Int> {
+        if (residents <= 1) return emptyList()
+        val out = (0 until residents).filter { i ->
+            val period = 30 + (i * 7) % 21
+            val offset = (i * 13 + 5) % period
+            ((nowMinute + offset) % period) < period * 3 / 5
+        }
+        if (out.size < residents) return out
+        val stays = ((nowMinute / 15) % residents).toInt()
+        return out - stays
+    }
+
+    /**
+     * Who is out at [nowMinute] besides the owner: the islanders' indexes ([islandersOut]) and
+     * how many villagers ([people]), together never more than [MAX_OUT] with the owner;
+     * islanders first.
+     */
+    fun walking(land: Int, residents: Int, nowMinute: Long): Pair<List<Int>, Int> {
+        val islanders = islandersOut(residents, nowMinute).take(MAX_OUT - 1)
+        val villagers = people(land).coerceAtMost(MAX_OUT - 1 - islanders.size)
+        return islanders to villagers
     }
 
     /**
@@ -93,13 +117,31 @@ object WalkerRules {
         val legs = route.size - 1
         val p = ((phase % 1f) + 1f) % 1f
         val along = if (p < 0.5f) p * 2f * legs else (1f - p) * 2f * legs
+        return at(route, along, forward = p < 0.5f)
+    }
+
+    /** How far along [route] (in tiles from its start) a walker is at [phase]. */
+    fun along(route: List<Tile>, phase: Float): Float {
+        val legs = (route.size - 1).coerceAtLeast(0)
+        val p = ((phase % 1f) + 1f) % 1f
+        return if (p < 0.5f) p * 2f * legs else (1f - p) * 2f * legs
+    }
+
+    /**
+     * A walker [along] tiles from the start of [route], heading away from the start ([forward])
+     * or back towards it; as [position]. Islanders going home walk back to the start, their door.
+     */
+    fun at(route: List<Tile>, along: Float, forward: Boolean): Triple<Float, Float, Boolean> {
+        if (route.isEmpty()) return Triple(0f, 0f, true)
+        if (route.size == 1) return Triple(route[0].x.toFloat(), route[0].y.toFloat(), true)
+        val legs = route.size - 1
+        @Suppress("NAME_SHADOWING") val along = along.coerceIn(0f, legs.toFloat())
         val i = along.toInt().coerceIn(0, legs - 1)
         val f = along - i
         val a = route[i]
         val b = route[i + 1]
         val x = a.x + (b.x - a.x) * f
         val y = a.y + (b.y - a.y) * f
-        val forward = p < 0.5f
         val dx = (b.x - a.x) - (b.y - a.y) // screen x grows with x − y
         return Triple(x, y, if (forward) dx >= 0 else dx < 0)
     }

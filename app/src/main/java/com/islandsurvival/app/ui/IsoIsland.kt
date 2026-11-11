@@ -259,9 +259,17 @@ fun IsoIslandView(
     val standing = remember(byTile) { byTile.filterValues { !it.type.isAnimal } }
     val freeTiles = remember(world, standing) { world.filter { it.owned && !it.damaged }.map { it.tile }.toSet() - standing.keys }
     val routes = remember(freeTiles, walkers) {
-        walkers.mapIndexed { i, w -> w to com.islandsurvival.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31 + i, start = w.home) }
-            .filter { it.second.isNotEmpty() }
+        // Seeded by who it is, not where in the list, so nobody jumps when someone goes home.
+        // An islander's walk starts at their front door.
+        walkers.map { w ->
+            val start = w.home ?: w.house?.let { com.islandsurvival.app.domain.WalkerRules.door(it, freeTiles) }
+            w to com.islandsurvival.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31, start = start)
+        }.filter { it.second.isNotEmpty() }
     }
+    // Islanders coming out and going home (0.60.17): who stepped out of their door while the map
+    // was showing (and when), and who is walking back to it. Plain maps, read while drawing.
+    val doors = remember { DoorWalks() }
+    LaunchedEffect(routes) { doors.update(routes, System.currentTimeMillis(), animate) }
     val walkState = rememberInfiniteTransition(label = "walk").animateFloat(
         0f, 1f, infiniteRepeatable(tween(WALK_LOOP_MS, easing = LinearEasing), RepeatMode.Restart), label = "w",
     )
@@ -495,9 +503,11 @@ fun IsoIslandView(
                 for (tile in damagedTiles) drawEmber(geo, tile, t)
             }
             // Walkers, then any building just in front of them again so it still covers them.
-            val placed = routes.mapIndexed { i, (w, route) ->
-                w to com.islandsurvival.app.domain.WalkerRules.position(route, walkT + i * 0.37f)
-            }.sortedBy { (_, p) -> p.first + p.second }
+            val now = System.currentTimeMillis()
+            val placed = (
+                routes.map { (w, route) -> w to doors.position(w, route, walkT, now) } +
+                    doors.goingHome(now)
+                ).sortedBy { (_, p) -> p.first + p.second }
             for ((w, p) in placed) {
                 val (fx, fy, right) = p
                 val ground = Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev + geo.w * 0.05f)
@@ -572,7 +582,67 @@ fun IsoIslandView(
 private data class DragGhost(val type: BuildingType, val tile: Tile, val moving: PlacedBuilding?)
 
 /** One there-and-back walk on a route of [com.islandsurvival.app.domain.WalkerRules.ROUTE_STEPS] tiles: about a tile a second. */
-private const val WALK_LOOP_MS = 80_000
+internal const val WALK_LOOP_MS = 80_000
+
+/**
+ * Islanders stepping out of their house and walking back in (0.60.17). Someone who appears while
+ * the map is showing starts at their door ([since]); someone who leaves the walker list turns
+ * round and walks back to it at the usual pace ([leaving]), then goes in. Those already out
+ * when the map opens are mid-walk, as before.
+ */
+internal class DoorWalks {
+    private class Leaving(val sprite: WalkerSprite, val route: List<com.islandsurvival.app.domain.Tile>, val along: Float, val atMs: Long)
+
+    private var known: Map<String, Pair<WalkerSprite, List<com.islandsurvival.app.domain.Tile>>>? = null
+    /** The shared walking clock as last drawn, so someone leaving turns round where they were seen. */
+    private var walkT = 0f
+    private val since = HashMap<String, Long>()
+    private val leaving = HashMap<String, Leaving>()
+
+    /** A walker's usual clock: from when they stepped out, or the shared one. */
+    private fun phase(w: WalkerSprite, walkT: Float, now: Long): Float =
+        since[w.id]?.let { ((now - it).toFloat() / WALK_LOOP_MS) } ?: (walkT + (w.id.hashCode() and 0xFFFF) / 65_536f)
+
+    fun position(w: WalkerSprite, route: List<com.islandsurvival.app.domain.Tile>, walkT: Float, now: Long): Triple<Float, Float, Boolean> {
+        this.walkT = walkT
+        return com.islandsurvival.app.domain.WalkerRules.position(route, phase(w, walkT, now))
+    }
+
+    /** Islanders still on their way home, where they are now; those who got in are dropped. */
+    fun goingHome(now: Long): List<Pair<WalkerSprite, Triple<Float, Float, Boolean>>> {
+        if (leaving.isEmpty()) return emptyList()
+        val out = ArrayList<Pair<WalkerSprite, Triple<Float, Float, Boolean>>>()
+        val it = leaving.values.iterator()
+        while (it.hasNext()) {
+            val l = it.next()
+            val tilesPerMs = 2f * (l.route.size - 1).coerceAtLeast(1) / WALK_LOOP_MS
+            val along = l.along - (now - l.atMs) * tilesPerMs
+            if (along <= 0f) it.remove() else out += l.sprite to com.islandsurvival.app.domain.WalkerRules.at(l.route, along, forward = false)
+        }
+        return out
+    }
+
+    fun update(routes: List<Pair<WalkerSprite, List<com.islandsurvival.app.domain.Tile>>>, now: Long, animate: Boolean) {
+        val next = routes.associate { (w, r) -> w.id to (w to r) }
+        val before = known
+        known = next
+        if (before == null || !animate) return // the map just opened, or no movement wanted
+        for ((id, wr) in before) {
+            val (w, route) = wr
+            if (w.house == null || id in next) continue
+            // Gone home: walk back from wherever they were (with the shared clock).
+            val along = com.islandsurvival.app.domain.WalkerRules.along(route, phase(w, walkT, now))
+            leaving[id] = Leaving(w, route, along, now)
+            since -= id
+        }
+        for ((id, wr) in next) {
+            if (wr.first.house == null || id in before) continue
+            leaving -= id
+            since[id] = now // out of the door just now
+        }
+    }
+
+}
 
 private const val FIRE_MS = 4200
 /** Share of the animation the front takes to cross the island; the rest is each tile's burn time. */

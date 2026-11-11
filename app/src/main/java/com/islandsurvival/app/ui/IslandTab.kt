@@ -115,6 +115,16 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val sheetOut = if (reduced) ExitTransition.None else slideOutVertically { it } + fadeOut()
 
     Box(modifier.fillMaxSize().background(IslandColors.OceanDeep)) {
+        // Who is out walking changes through the day: checked once a minute.
+        val minute by androidx.compose.runtime.produceState(System.currentTimeMillis() / 60_000) {
+            while (true) {
+                kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000)
+                value = System.currentTimeMillis() / 60_000
+            }
+        }
+        val (islandersOut, villagersOut) = remember(owned.size, vm.village.islanders.size, minute) {
+            com.islandsurvival.app.domain.WalkerRules.walking(owned.size, vm.village.islanders.size, minute)
+        }
         IsoIslandView(
             world = world,
             buildings = buildings,
@@ -137,17 +147,22 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             fire = vm.pendingFire,
             phase = phase,
             onFireDone = { vm.pendingFire = null },
-            walkers = remember(owned.size, vm.village.islanders, vm.avatar, buildings, vm.buildMode) {
+            walkers = remember(owned.size, vm.village.islanders, vm.avatar, buildings, vm.buildMode, islandersOut) {
                 buildList {
                     // The island owner is always out walking.
                     add(ownerWalker(vm.avatar))
                     // Bought animals walk from where they were placed (in build mode they stand still on it).
                     if (!vm.buildMode) buildings.filter { it.type.isAnimal }.forEach { b -> animalWalker(b)?.let(::add) }
-                    // Only the owner on a new island; one more person for every 9 tiles beyond it,
-                    // the islanders living in the player's houses first, then villagers.
-                    val (islanders, villagers) = com.islandsurvival.app.domain.WalkerRules.walking(owned.size, vm.village.islanders.size)
-                    vm.village.islanders.take(islanders).forEach { add(islanderWalker(it.who)) }
-                    repeat(villagers) { add(villagerWalker(it)) }
+                    // Islanders living in houses take turns going home (never all out at once);
+                    // villagers come with the land; at most 15 out with the owner.
+                    // Each lives in a house (the i-th islander in the i-th one built) and walks out of
+                    // and back into it.
+                    val houses = buildings.filter { com.islandsurvival.app.domain.BuildingCategory.of(it.type) == com.islandsurvival.app.domain.BuildingCategory.HOUSE }
+                        .sortedBy { it.id }
+                    islandersOut.forEach { i ->
+                        vm.village.islanders.getOrNull(i)?.let { add(islanderWalker(it.who, houses.getOrNull(i)?.let { h -> com.islandsurvival.app.domain.Tile(h.x, h.y) })) }
+                    }
+                    repeat(villagersOut) { add(villagerWalker(it)) }
                     com.islandsurvival.app.domain.WalkerRules.critters(owned.size).forEach { add(critterWalker(it)) }
                 }
             },

@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- English is the default; Traditional Chinese is in values-zh-rTW/-rHK/-rMO and values-b+zh+Hant.
+     In-app text follows 設定 → 語言 (domain/I18n.kt); these few follow the phone's language,
+     because the launcher and the widget picker read them. -->
 <resources>
-    <string name="app_name">孤島求生</string>
-    <string name="widget_description">你的島和今天的專注進度，一鍵開始專注</string>
-    <string name="widget_island_label">我的島</string>
-    <string name="widget_progress_label">今日進度</string>
-    <string name="widget_progress_description">今天專注了幾分鐘、連續幾天</string>
-    <string name="widget_button_label">專注按鈕</string>
-    <string name="widget_button_description">一鍵開始專注，專注中顯示倒數</string>
-    <string name="widget_island_picture">我的島</string>
-    <string name="widget_start">開始專注</string>
+    <string name="app_name">Island Survival</string>
+    <string name="widget_description">Your island and today\'s focus, start focusing in one tap</string>
+    <string name="widget_island_label">My island</string>
+    <string name="widget_progress_label">Today\'s progress</string>
+    <string name="widget_progress_description">Minutes focused today and your streak</string>
+    <string name="widget_button_label">Focus button</string>
+    <string name="widget_button_description">Start focusing in one tap; shows the countdown while focusing</string>
+    <string name="widget_island_picture">My island</string>
+    <string name="widget_start">Start focus</string>
 </resources>

@@ -140,7 +140,7 @@ object IslandWidget {
         val today = LocalDate.now()
         val dao = GameDatabase.get(context).dao()
         val p = dao.player()?.toDomain()?.rolledTo(today)
-        val name = UiPrefs(context).islandName.ifBlank { context.getString(R.string.app_name) }
+        val name = UiPrefs(context).islandName.ifBlank { tr("孤島求生", "Island Survival") }
         val focus = runCatching { dao.activeSession()?.toDomain() }.getOrNull()?.let { s ->
             val now = AndroidTimeSource(context).now()
             Focus(FocusEngine.remainingMs(s, now), s.targetMs, s.status == FocusStatus.PAUSED)
@@ -241,11 +241,11 @@ object IslandWidget {
 
     /** 開始專注 (filled, ▶) or, during a session, 回到專注 (outlined, back into the app). */
     private fun startButton(context: Context, v: RemoteViews, focusing: Boolean) {
-        v.setTextViewText(R.id.widget_start, if (focusing) tr("回到專注", "Back to focus") else context.getString(R.string.widget_start))
+        v.setTextViewText(R.id.widget_start, if (focusing) tr("回到專注", "Back to focus") else tr("開始專注", "Start focus"))
         v.setInt(R.id.widget_start, "setBackgroundResource", if (focusing) R.drawable.widget_button_outline else R.drawable.widget_button)
         v.setTextColor(R.id.widget_start, context.getColor(if (focusing) R.color.widget_text else R.color.widget_on_accent))
         v.setImageViewResource(R.id.widget_play, if (focusing) R.drawable.widget_ic_open else R.drawable.widget_ic_play)
-        v.setContentDescription(R.id.widget_play, if (focusing) tr("回到專注", "Back to focus") else context.getString(R.string.widget_start))
+        v.setContentDescription(R.id.widget_play, if (focusing) tr("回到專注", "Back to focus") else tr("開始專注", "Start focus"))
     }
 
     private fun launch(context: Context, code: Int, focusPage: Boolean): PendingIntent {

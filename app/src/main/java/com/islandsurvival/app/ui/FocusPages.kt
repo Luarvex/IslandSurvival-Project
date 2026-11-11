@@ -350,7 +350,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                             val appealed = com.islandsurvival.app.domain.AppealRules.reasonOf(e.details)
                             ListRow(
                                 title = tr("${vm.labelFor(e.packageName)}　${formatMs(e.endMs - e.startMs)}", "${vm.labelFor(e.packageName)}  ${formatMs(e.endMs - e.startMs)}"),
-                                supporting = timeFormat.format(Date(e.startMs)) + "・" +
+                                supporting = timeFormat.format(Date(e.startMs)) + tr("・", " · ") +
                                     (if (e.confidence == Confidence.HIGH.name) tr("已確認", "Confirmed") else tr("不確定（不扣血）", "Unsure (no HP lost)")) +
                                     (if (e.penalized) "・HP −${HpRules.violationCost(k)}" else "") +
                                     (if (appealed != null) tr("・已申訴，HP 已退回", "・appealed, HP returned") else ""),

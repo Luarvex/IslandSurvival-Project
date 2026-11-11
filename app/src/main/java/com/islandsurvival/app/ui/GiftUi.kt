@@ -68,7 +68,7 @@ fun GiftScreen(vm: GameViewModel) {
     Column(Modifier.fillMaxSize().testTag("gift")) {
         ScreenHeader(
             tr("送禮給 ${f.name}", "Gift to ${f.name}"),
-            listOfNotNull(f.username?.let { "@$it" }, "Lv ${f.level}").joinToString("・"),
+            listOfNotNull(f.username?.let { "@$it" }, "Lv ${f.level}").joinToString(tr("・", " · ")),
             onBack = vm::closeGift,
         )
         LazyColumn(

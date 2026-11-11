@@ -307,7 +307,7 @@ fun StallGameSheet(vm: GameViewModel, g: GameViewModel.StallGameUi) {
             } else {
                 val bonus = com.islandsurvival.app.domain.StallGame.bonusPercent(g.grades)
                 Text(
-                    g.grades.joinToString("・") { it.label },
+                    g.grades.joinToString(tr("・", " · ")) { it.label },
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(

@@ -1173,3 +1173,46 @@ class PlayUpdateFlowTest : FlowTestBase("play_") {
     }
 }
 
+
+/** 設定 → 外觀與音效 → 語言: English switches every screen at once, and the choice is kept. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class LanguageFlowTest : FlowTestBase("en_") {
+
+    @org.junit.After
+    fun backToChinese() {
+        com.islandsurvival.app.domain.I18n.lang = com.islandsurvival.app.domain.Lang.ZH
+    }
+
+    @Test
+    fun englishCanBeChosenInSettingsAndShowsEverywhere() {
+        waitTag("island-map")
+        tab("settings")
+        openSettings("APPEARANCE")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("language-en"))
+        rule.onNodeWithTag("language-en").performClick()
+        rule.waitForIdle()
+        waitText("Look & sound")
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("en", com.islandsurvival.app.platform.UiPrefs(ctx).language)
+        assertEquals(com.islandsurvival.app.domain.Lang.EN, com.islandsurvival.app.domain.I18n.lang)
+        // The bottom bar and other tabs are in English too.
+        tab("shop")
+        waitText("Buildings")
+        shot("shop")
+        tab("today")
+        waitText("Quests")
+        tab("island")
+        waitTag("island-map")
+        shot("island")
+        // Back to Chinese.
+        tab("settings")
+        // The 我的 tab comes back on the settings page it was left on (外觀與音效).
+        waitTag("settings-back")
+        waitText("Look & sound")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("language-zh"))
+        rule.onNodeWithTag("language-zh").performClick()
+        waitText("外觀與音效")
+    }
+}

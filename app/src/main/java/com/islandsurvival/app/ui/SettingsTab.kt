@@ -622,7 +622,7 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
             tr("飢餓提醒", "Hunger").takeIf { vm.hungerReminder },
             tr("晚間提醒", "Evening").takeIf { vm.eveningReminder },
         ).let { if (it.isEmpty()) tr("都已關閉", "All off") else it.joinToString(tr("、", ", ")) + tr("開啟中", " on") } to false
-        SettingsSection.APPEARANCE -> (if (vm.musicOn) tr("音樂開", "Music on") else tr("音樂關", "Music off")) + "・" + (if (vm.soundOn) tr("音效開", "Sounds on") else tr("音效關", "Sounds off")) + tr("・配色", " · Theme") to false
+        SettingsSection.APPEARANCE -> (if (vm.musicOn) tr("音樂開", "Music on") else tr("音樂關", "Music off")) + tr("・", " · ") + (if (vm.soundOn) tr("音效開", "Sounds on") else tr("音效關", "Sounds off")) + tr("・配色", " · Theme") to false
         SettingsSection.DATA -> (if (vm.uploadPending && vm.cloudSignedIn) tr("有存檔等待上傳", "A save is waiting to upload") else tr("自動存檔、清除資料", "Autosave, delete data")) to false
         SettingsSection.ABOUT -> when {
             vm.playUpdateDownloaded -> tr("新版本已下載，點這裡重新啟動", "Update downloaded, tap to restart") to true

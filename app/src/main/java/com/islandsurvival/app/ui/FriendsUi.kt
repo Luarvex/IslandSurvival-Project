@@ -92,7 +92,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ListRow(
                     title = f.name,
-                    supporting = listOfNotNull(f.username?.let { "@$it" }, "Lv ${f.level}").joinToString("・"),
+                    supporting = listOfNotNull(f.username?.let { "@$it" }, "Lv ${f.level}").joinToString(tr("・", " · ")),
                     glyph = Glyph.VERIFIED,
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -155,7 +155,7 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 HelpText(
-                    listOfNotNull(f.islandName?.let { tr("「$it」", "“$it”") }, "Lv ${f.level}").joinToString("・"),
+                    listOfNotNull(f.islandName?.let { tr("「$it」", "“$it”") }, "Lv ${f.level}").joinToString(tr("・", " · ")),
                 )
             }
             if (f.username != null) {

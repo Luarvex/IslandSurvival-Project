@@ -131,7 +131,7 @@ fun ReportsCard(vm: GameViewModel) {
                 Column(Modifier.testTag("report-${p.username}"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(p.name, style = MaterialTheme.typography.titleMedium)
                     HelpText(
-                        listOfNotNull("@${p.username}", p.islandName?.let { tr("「$it」", "“$it”") }, tr("${p.reports} 次檢舉", "${p.reports} reports")).joinToString("・"),
+                        listOfNotNull("@${p.username}", p.islandName?.let { tr("「$it」", "“$it”") }, tr("${p.reports} 次檢舉", "${p.reports} reports")).joinToString(tr("・", " · ")),
                     )
                     HelpText(p.reasons.joinToString(tr("、", ", ")) { it.label })
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {

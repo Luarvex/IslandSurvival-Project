@@ -111,6 +111,19 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     // The map draws through this layer too, so 分享 can take a picture of exactly what is shown.
     val mapLayer = rememberGraphicsLayer()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // The home-screen widgets show the island as last seen here: a picture a few seconds after
+    // it settles (not while building), at most once a minute.
+    val widgetContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val viewing = !vm.buildMode && !vm.expandMode && vm.fertilizing == null
+    androidx.compose.runtime.LaunchedEffect(viewing, world, buildings) {
+        if (!viewing) return@LaunchedEffect
+        kotlinx.coroutines.delay(3_000)
+        if (!com.islandsurvival.app.platform.WidgetSnapshot.due()) return@LaunchedEffect
+        val bmp = runCatching { mapLayer.toImageBitmap().asAndroidBitmap() }.getOrNull() ?: return@LaunchedEffect
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.islandsurvival.app.platform.WidgetSnapshot.save(widgetContext, bmp) }
+        }
+    }
     val sheetIn = if (reduced) EnterTransition.None else slideInVertically { it } + fadeIn()
     val sheetOut = if (reduced) ExitTransition.None else slideOutVertically { it } + fadeOut()
 

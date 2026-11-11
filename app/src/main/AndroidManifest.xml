@@ -78,16 +78,39 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Home-screen widget: today's focus, the streak, and a button to start. -->
+        <!-- Home-screen widgets (platform/Widget.kt): ① 我的島, ② 今日進度, ③ 專注按鈕. -->
         <receiver
             android:name=".platform.IslandWidgetProvider"
-            android:exported="false">
+            android:exported="false"
+            android:label="@string/widget_island_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/island_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".platform.ProgressWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_progress_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/progress_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".platform.FocusButtonWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_button_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/button_widget_info" />
         </receiver>
 
         <!-- Island reminders (hunger); re-planned after a reboot or an update. -->

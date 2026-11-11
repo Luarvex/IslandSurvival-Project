@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Home-screen widget (amber theme). -->
-    <color name="widget_surface">#FFFFF8F1</color>
-    <color name="widget_text">#FF1F1B16</color>
-    <color name="widget_text_muted">#FF51453A</color>
-    <color name="widget_accent">#FFB45309</color>
-    <color name="widget_on_accent">#FFFFFFFF</color>
-    <color name="widget_track">#FFF1E0C9</color>
+    <!-- Home-screen widgets (0.60.18): the game's paper, gold and night colours. -->
+    <color name="widget_surface">#FFF7EBD3</color>
+    <color name="widget_text">#FF2A2116</color>
+    <color name="widget_text_muted">#FF6E5E49</color>
+    <color name="widget_accent">#FFFFCF4D</color>
+    <color name="widget_accent_deep">#FFE0A21B</color>
+    <color name="widget_on_accent">#FF3A2500</color>
+    <color name="widget_track">#FFEBDDC1</color>
+    <color name="widget_sea">#FF123A5C</color>
+    <color name="widget_heart">#FFE5484D</color>
+    <color name="widget_flame">#FFFF8A3D</color>
 </resources>

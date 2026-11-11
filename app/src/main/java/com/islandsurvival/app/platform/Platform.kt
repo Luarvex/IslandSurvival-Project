@@ -278,6 +278,8 @@ object FocusNotifications {
 class FocusAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         FocusNotifications.showCompleted(context)
+        // The widgets' countdown says 完成！ until the app hands out the rewards.
+        IslandWidget.updateAll(context)
     }
 }
 

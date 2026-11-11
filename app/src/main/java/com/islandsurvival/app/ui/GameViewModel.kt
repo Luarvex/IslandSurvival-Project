@@ -2326,6 +2326,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun publish(s: FocusSession?) {
         active = s
         syncBlocker()
+        // The widgets count down during a session and go back to today's minutes after it.
+        IslandWidget.updateAll(getApplication())
     }
 
     private suspend fun syncBlocker() {

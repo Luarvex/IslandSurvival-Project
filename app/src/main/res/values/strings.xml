@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">孤島求生</string>
-    <string name="widget_description">今天的專注進度、連續天數，一鍵開始專注</string>
+    <string name="widget_description">你的島和今天的專注進度，一鍵開始專注</string>
+    <string name="widget_island_label">我的島</string>
+    <string name="widget_progress_label">今日進度</string>
+    <string name="widget_progress_description">今天專注了幾分鐘、連續幾天</string>
+    <string name="widget_button_label">專注按鈕</string>
+    <string name="widget_button_description">一鍵開始專注，專注中顯示倒數</string>
+    <string name="widget_island_picture">我的島</string>
+    <string name="widget_start">開始專注</string>
 </resources>

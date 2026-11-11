@@ -13,7 +13,8 @@ name: Build AAB
 
 on:
   push:
-    branches: ["competition"]
+    # Development branches too, like Build APK: a branch's AAB can be checked before it is merged.
+    branches: ["competition", "claude/**"]
   workflow_dispatch:
 
 permissions:

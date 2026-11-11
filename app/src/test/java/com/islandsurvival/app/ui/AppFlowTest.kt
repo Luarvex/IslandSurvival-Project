@@ -1106,6 +1106,8 @@ class PlayUpdateFlowTest : FlowTestBase("play_") {
         // The last policy read from the server (kept for when the phone is offline).
         com.islandsurvival.app.platform.UpdatePolicyStore(rule.activity).policy =
             com.islandsurvival.app.domain.UpdatePolicy(minVersionCode = com.islandsurvival.app.BuildConfig.VERSION_CODE + 1, message = "修正存檔問題，請更新")
+        // Offline for real: CI can reach the project's Supabase, whose live policy would win.
+        vm.policySourceForTest = { throw java.io.IOException("offline") }
         rule.runOnUiThread { vm.checkAppUpdate() }
         settle(vm) { vm.requiredUpdate != null }
         waitTag("force-update")

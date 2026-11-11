@@ -1040,6 +1040,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         playListener = p.onDownloaded { playUpdateDownloaded = true }
     }
 
+    /** Tests: where the update policy comes from instead of Supabase (e.g. a phone that is offline). */
+    @androidx.annotation.VisibleForTesting
+    internal var policySourceForTest: (suspend () -> com.islandsurvival.app.domain.UpdatePolicy)? = null
+
     /** Tests: use a fake Google Play ([com.google.android.play.core.appupdate.testing.FakeAppUpdateManager]). */
     @androidx.annotation.VisibleForTesting
     internal fun usePlayUpdatesForTest(p: com.islandsurvival.app.platform.PlayUpdates) {
@@ -1056,7 +1060,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (manual) playChecking = true
         try {
             val policy = if (cloudConfigured) {
-                runCatching { cloud.updatePolicy() }.getOrNull()?.also { policyStore.policy = it } ?: policyStore.policy
+                runCatching { (policySourceForTest ?: { cloud.updatePolicy() })() }.getOrNull()?.also { policyStore.policy = it } ?: policyStore.policy
             } else {
                 policyStore.policy
             }

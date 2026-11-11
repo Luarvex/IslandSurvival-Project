@@ -13,4 +13,7 @@
 ### 登入失敗會說原因
 - Google 登入失敗時，不再只顯示「發生錯誤」，會說是手機上沒有 Google 帳號、這個版本的簽章沒登記、還是伺服器設定不符，並附上錯誤代碼。
 
+### App 簽章 SHA-1
+- 「我的 → 設定 → 關於」最下面顯示這支手機上 App 的 **簽章 SHA-1**（長按可以複製）。從 Google Play 安裝的版本是 Play 的「應用程式簽署金鑰」簽的，和 GitHub 測試版不一樣；Google 登入要在 Google Cloud 登記這把金鑰（步驟見 `docs/play/README.md`「Google 登入：要登記的三把金鑰」）。登入失敗訊息裡提到簽章時，也會指到這裡。
+
 > 伺服器要先執行 `docs/supabase/moderation.sql`，檢舉和封鎖才能用。

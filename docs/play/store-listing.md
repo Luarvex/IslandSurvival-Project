@@ -49,7 +49,7 @@
 ## 聯絡資訊
 
 - 電子郵件：cc20110630@gmail.com（必填，會公開顯示）
-- 隱私權政策網址：〈發布後的 privacy-policy 網址〉
+- 隱私權政策網址：https://sites.google.com/view/dynity-legal/
 
 ## 圖片素材
 

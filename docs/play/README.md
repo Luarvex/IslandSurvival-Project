@@ -24,13 +24,13 @@
 | 使用者產生內容 | 暱稱、島名、玩家 ID 有字詞過濾；排行榜與好友頁可以 **檢舉**、**封鎖**；Admin 在 設定 → 管理員 處理檢舉。伺服器要先跑 `docs/supabase/moderation.sql` |
 | 閃退回報 | 匿名，可在 我的 → 設定 → 關於 關閉；Admin 在 設定 → 管理員 → 回報與閃退紀錄 看 |
 | 問題回報、建議回饋 | 我的 → 設定 → 關於，送到伺服器（`docs/supabase/feedback.sql`），不用登入 |
-| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://fyi100630.github.io/dynity-legal/>（`gradle.properties` 的 `privacyPolicyUrl`） |
+| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://sites.google.com/view/dynity-legal/>（Google 協作平台，隱私權政策和刪除帳號說明在同一頁）（`gradle.properties` 的 `privacyPolicyUrl`） |
 | 使用情況存取的揭露 | 引導頁按「前往設定」會先跳出說明（讀什麼、做什麼用、不上傳），按「同意並前往設定」才開系統設定 |
 | Android 版本 | `targetSdk`／`compileSdk` 36 |
 
 ## 你要做的（依序）
 
-1. **發布兩個公開網頁**：開發者名稱（Dynity）和聯絡信箱（cc20110630@gmail.com）已填進 `privacy-policy.md`、`account-deletion.md`，發布成網頁（最簡單是 Google 協作平台 sites.google.com）。把隱私權政策網址填進 `gradle.properties` 的 `privacyPolicyUrl=`，或告訴我，我改好再發一版。
+1. ~~發布公開網頁~~ 已發布：https://sites.google.com/view/dynity-legal/（隱私權政策，最下面是刪除帳號說明）。Play Console 的「隱私權政策」和「刪除帳號網址」都填這個網址。內容改了 `privacy-policy.md`、`account-deletion.md` 之後，要同步改網頁。
 2. **上傳金鑰**：做 AAB 時一起處理（上傳金鑰不能用 repo 裡的測試金鑰）。
 3. **Play Console**：建立應用程式 → 應用程式內容（照上面的文件填）→ 商店資訊 → 封閉測試（個人開發者帳號要 12 位以上測試者、連續 14 天）→ 正式版送審。
 4. **Google 登入**（見下一節）：每一把簽過 App 的金鑰都要在 Google Cloud 有一個 Android OAuth 用戶端，不然從 Play 安裝的版本不能用 Google 登入。

@@ -25,6 +25,7 @@ object AccountRules {
         ReferralRules.message(error)?.let { return it }
         GiftCodeRules.message(error)?.let { return it }
         ModerationErrors.message(error.orEmpty())?.let { return it }
+        FeedbackRules.message(error.orEmpty())?.let { return it }
         val e = error.orEmpty().lowercase()
         googleMessage(e)?.let { return it }
         return when {

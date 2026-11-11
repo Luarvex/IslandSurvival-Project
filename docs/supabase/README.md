@@ -273,6 +273,21 @@ insert into public.banned_words (word) values ('新的字') on conflict do nothi
 
 App 裡也有一份同樣的清單（`domain/Moderation.kt` 的 `NameFilter`），讓玩家改島名時馬上知道不能用；兩邊不一致時以伺服器為準，單元測試會檢查伺服器的字 App 也擋得到。
 
-## 13. 之後要做的事
+## 13. 問題回報、建議回饋、在 App 裡看閃退紀錄（0.60.13 起）
+
+SQL Editor 執行 [`feedback.sql`](feedback.sql)（要先跑過 `schema.sql`、`roles.sql`、`crash_reports.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+| 誰 | 在哪裡 | 做什麼 |
+| --- | --- | --- |
+| 玩家（登不登入都可以） | **設定 → 關於 → 問題回報／建議回饋** | `send_feedback()`：每支手機每天最多 10 則，全體每小時 500 則；問題回報可以附上最近一次閃退紀錄 |
+| Admin | **設定 → 管理員 → 回報與閃退紀錄** | `admin_feedback()` 看回報、`admin_set_feedback_done()` 標記已處理；`admin_crashes()` 看最近 90 天的閃退紀錄，同一種閃退合併計數 |
+
+回報存在 `feedback` 表，保留一年；有登入的玩家刪除帳號時一起刪除。直接用 SQL 看也可以：
+
+```sql
+select created_at, kind, body, app_version, device, done from public.feedback order by created_at desc limit 50;
+```
+
+## 14. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

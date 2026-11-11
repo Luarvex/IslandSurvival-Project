@@ -3,8 +3,9 @@
 --
 -- The app sends a crash the next time it starts (the player can turn this off in 設定 → 關於).
 -- Reports are anonymous: app version, Android version, phone model, the error text and a
--- random install id (to count repeats); no account or game data. Nobody can read them through
--- the app: look at them in the dashboard (Table Editor → crash_reports) or with SQL:
+-- random install id (to count repeats); no account or game data. Admins read them in the app
+-- (設定 → 管理員 → 回報與閃退紀錄, admin_crashes() in feedback.sql), or in the dashboard
+-- (Table Editor → crash_reports) or with SQL:
 --   select created_at, app_version, android, device, left(report, 300) from public.crash_reports order by created_at desc limit 50;
 
 create table if not exists public.crash_reports (

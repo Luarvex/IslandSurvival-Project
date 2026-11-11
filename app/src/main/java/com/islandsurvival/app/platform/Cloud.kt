@@ -332,6 +332,31 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- HTTP -----------------------------------------------------------------------
 
+    // ---- 問題回報、建議回饋 and the admin's view of them and of crashes (docs/supabase/feedback.sql) ----
+
+    /** Signed in or not; a signed-in report carries the account so admins can see who sent it. */
+    suspend fun sendFeedback(kind: com.islandsurvival.app.domain.FeedbackKind, body: String, appVersion: String, device: String, crash: String?) {
+        val json = JSONObject()
+            .put("p_kind", kind.wire)
+            .put("p_body", body.trim().take(com.islandsurvival.app.domain.FeedbackRules.MAX))
+            .put("p_install_id", store.deviceId)
+            .put("p_app_version", appVersion)
+            .put("p_android", android.os.Build.VERSION.SDK_INT)
+            .put("p_device", device)
+            .put("p_crash", crash?.take(16_000) ?: JSONObject.NULL)
+        rpc("send_feedback", json, auth = store.signedIn)
+    }
+
+    suspend fun adminFeedback(kind: com.islandsurvival.app.domain.FeedbackKind, withDone: Boolean): List<com.islandsurvival.app.domain.FeedbackItem> =
+        parseFeedback(rpc("admin_feedback", JSONObject().put("p_kind", kind.wire).put("p_with_done", withDone), auth = true))
+
+    suspend fun adminSetFeedbackDone(id: Long, done: Boolean) {
+        rpc("admin_set_feedback_done", JSONObject().put("p_id", id).put("p_done", done), auth = true)
+    }
+
+    suspend fun adminCrashes(): List<com.islandsurvival.app.domain.CrashGroup> =
+        parseCrashes(rpc("admin_crashes", JSONObject(), auth = true))
+
     // ---- Reports and blocks (docs/supabase/moderation.sql) ----
 
     suspend fun reportPlayer(username: String, reason: com.islandsurvival.app.domain.ReportReason) {
@@ -522,6 +547,43 @@ class CloudClient(private val store: CloudStore) {
                 coinMultiplier = o.optDouble("coinMultiplier", 1.0).takeIf { !it.isNaN() }?.coerceIn(1.0, com.islandsurvival.app.domain.GiftCodeRules.MAX_MULTIPLIER) ?: 1.0,
                 shopSaleHours = o.optInt("shopSaleHours").coerceIn(0, com.islandsurvival.app.domain.GiftCodeRules.MAX_SALE_HOURS),
             )
+        }
+
+        fun parseFeedback(json: String): List<com.islandsurvival.app.domain.FeedbackItem> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.FeedbackItem(
+                    id = r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null,
+                    kind = com.islandsurvival.app.domain.FeedbackKind.of(r.optString("kind")) ?: return@mapNotNull null,
+                    body = r.optString("body"),
+                    username = r.str("username"),
+                    name = r.str("name"),
+                    appVersion = r.str("app_version") ?: "?",
+                    android = r.optInt("android"),
+                    device = r.str("device") ?: "?",
+                    crash = r.str("crash"),
+                    done = r.optBoolean("done"),
+                    createdAt = r.optString("created_at"),
+                )
+            }
+        }
+
+        fun parseCrashes(json: String): List<com.islandsurvival.app.domain.CrashGroup> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            fun strings(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { j -> if (a!!.isNull(j)) null else a.optString(j).ifBlank { null } }
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.CrashGroup(
+                    signature = r.str("signature") ?: return@mapNotNull null,
+                    reports = r.optInt("reports", 1),
+                    installs = r.optInt("installs", 1),
+                    versions = strings(r.optJSONArray("versions")),
+                    devices = strings(r.optJSONArray("devices")),
+                    lastAt = r.optString("last_at"),
+                    sample = r.optString("sample"),
+                )
+            }
         }
 
         fun parseBlocked(json: String): List<com.islandsurvival.app.domain.BlockedPlayer> {

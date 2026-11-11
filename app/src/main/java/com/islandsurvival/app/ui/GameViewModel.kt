@@ -117,6 +117,10 @@ sealed interface Route {
     data object Leaderboard : Route
     /** A friend's focus record. */
     data object FriendFocus : Route
+    /** Admins: 問題回報, 建議回饋 and crash reports (設定 → 管理員). */
+    data object AdminFeedback : Route
+    /** Writing a 問題回報 or 建議回饋 (設定 → 關於). */
+    data class Feedback(val kind: com.islandsurvival.app.domain.FeedbackKind) : Route
 }
 
 /** The bookmark tabs on the 我的 page (成就 and 紀錄 moved here from 今日). */
@@ -533,6 +537,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route is Route.Gift -> { closeGift(); true }
         route is Route.Leaderboard -> { route = Route.Tabs; true }
         route is Route.FriendFocus -> { closeFriendFocus(); true }
+        route is Route.AdminFeedback || route is Route.Feedback -> { route = Route.Tabs; true }
         route is Route.Stats || route is Route.Achievements || route is Route.Collection -> { route = Route.Tabs; true }
         detailBuilding != null -> { detailBuilding = null; true }
         fertilizing != null -> { fertilizing = null; true }
@@ -1589,6 +1594,127 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ---- 問題回報 and 建議回饋 (docs/supabase/feedback.sql) ----------------------------------
+
+    var feedbackSending by mutableStateOf(false); private set
+
+    fun openFeedback(kind: com.islandsurvival.app.domain.FeedbackKind) {
+        route = Route.Feedback(kind)
+    }
+
+    /** The last crash saved on the phone, to attach to a 問題回報 (null when there is none). */
+    fun lastCrash(): String? = com.islandsurvival.app.platform.CrashLog.recent(getApplication()).firstOrNull()
+
+    /**
+     * Sends a 問題回報 or 建議回饋 to the server, signed in or not. [done] gets true when it went
+     * through; on false the page offers another app to send it with.
+     */
+    fun sendFeedback(kind: com.islandsurvival.app.domain.FeedbackKind, body: String, attachCrash: Boolean, done: (Boolean) -> Unit) {
+        com.islandsurvival.app.domain.FeedbackRules.problem(body)?.let {
+            message = it
+            return
+        }
+        if (feedbackSending) return
+        if (!cloudConfigured) {
+            message = "回報功能尚未設定，請改用其他 App 傳送"
+            done(false)
+            return
+        }
+        feedbackSending = true
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val crash = if (attachCrash && kind == com.islandsurvival.app.domain.FeedbackKind.BUG) withContext(Dispatchers.IO) { lastCrash() } else null
+            val result = runCatching {
+                cloud.sendFeedback(kind, body, com.islandsurvival.app.BuildConfigInfo.versionName(app), com.islandsurvival.app.platform.CrashLog.device, crash)
+            }
+            feedbackSending = false
+            result.onSuccess {
+                message = if (kind == com.islandsurvival.app.domain.FeedbackKind.BUG) "已送出問題回報，謝謝你！" else "已送出建議，謝謝你！"
+                done(true)
+            }.onFailure { e ->
+                message = com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message)
+                done(false)
+            }
+        }
+    }
+
+    // ---- Admins: 回報與閃退紀錄 -------------------------------------------------------------
+
+    var adminFeedbackTab by mutableStateOf(com.islandsurvival.app.domain.AdminFeedbackTab.BUG); private set
+    /** Show the ones already marked 已處理 too. */
+    var adminShowDone by mutableStateOf(false); private set
+    /** The open tab's rows (null while loading). */
+    var adminFeedback by mutableStateOf<List<com.islandsurvival.app.domain.FeedbackItem>?>(null); private set
+    var adminCrashes by mutableStateOf<List<com.islandsurvival.app.domain.CrashGroup>?>(null); private set
+    var adminFeedbackError by mutableStateOf<String?>(null); private set
+    private var adminLoad: kotlinx.coroutines.Job? = null
+
+    fun openAdminFeedback() {
+        route = Route.AdminFeedback
+        loadAdminFeedback()
+    }
+
+    fun selectAdminFeedbackTab(tab: com.islandsurvival.app.domain.AdminFeedbackTab) {
+        adminFeedbackTab = tab
+        loadAdminFeedback()
+    }
+
+    fun toggleAdminShowDone() {
+        adminShowDone = !adminShowDone
+        loadAdminFeedback()
+    }
+
+    fun loadAdminFeedback() {
+        val tab = adminFeedbackTab
+        val withDone = adminShowDone
+        adminFeedbackError = null
+        if (tab == com.islandsurvival.app.domain.AdminFeedbackTab.CRASH) adminCrashes = null else adminFeedback = null
+        if (!cloudConfigured || !cloudStore.signedIn) {
+            adminFeedbackError = "登入管理員帳號後才能看"
+            return
+        }
+        adminLoad?.cancel()
+        adminLoad = viewModelScope.launch {
+            runCatching {
+                when (tab) {
+                    com.islandsurvival.app.domain.AdminFeedbackTab.BUG -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.BUG, withDone)
+                    com.islandsurvival.app.domain.AdminFeedbackTab.IDEA -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.IDEA, withDone)
+                    com.islandsurvival.app.domain.AdminFeedbackTab.CRASH -> adminCrashes = cloud.adminCrashes()
+                }
+            }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                adminFeedbackError = com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message)
+                if (tab == com.islandsurvival.app.domain.AdminFeedbackTab.CRASH) adminCrashes = emptyList() else adminFeedback = emptyList()
+            }
+        }
+    }
+
+    /** 標記已處理 (or back): the row updates in place; without 顯示已處理 it leaves the list. */
+    fun setFeedbackDone(item: com.islandsurvival.app.domain.FeedbackItem, done: Boolean) = cloudTask {
+        cloud.adminSetFeedbackDone(item.id, done)
+        adminFeedback = adminFeedback?.let { list ->
+            if (done && !adminShowDone) list.filter { it.id != item.id } else list.map { if (it.id == item.id) it.copy(done = done) else it }
+        }
+        message = if (done) "已標記為已處理" else "已改回未處理"
+    }
+
+    /** Tests: the admin page as if read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun openAdminFeedbackForTest(
+        feedback: List<com.islandsurvival.app.domain.FeedbackItem>,
+        crashes: List<com.islandsurvival.app.domain.CrashGroup>,
+    ) {
+        adminLoad?.cancel()
+        adminFeedback = feedback
+        adminCrashes = crashes
+        adminFeedbackError = null
+        route = Route.AdminFeedback
+    }
+
+    /** Tests: switch tabs without reading the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun showAdminFeedbackTabForTest(tab: com.islandsurvival.app.domain.AdminFeedbackTab) { adminFeedbackTab = tab }
 
     // ---- 信箱 (0.53.0): announcements and the game's notes, the newest 20 kept --------------
 

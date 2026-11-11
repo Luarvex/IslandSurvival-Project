@@ -13,7 +13,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.60.12"
+        versionName = "0.60.13"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so the app can tell from Google Play's versionCode alone when A or B changed — those
         // updates are required (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -32,6 +32,8 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${prop("googleWebClientId")}\"")
         // A public privacy-policy page (gradle.properties privacyPolicyUrl); shown in 設定 → 關於 when set.
         buildConfigField("String", "PRIVACY_URL", "\"${prop("privacyPolicyUrl")}\"")
+        // Where 問題回報／建議回饋 go by mail when the server can't take them (gradle.properties supportEmail).
+        buildConfigField("String", "SUPPORT_EMAIL", "\"${prop("supportEmail")}\"")
     }
 
     // Test builds (debug and release) share one key committed to the repo, so every new test

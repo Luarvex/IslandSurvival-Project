@@ -66,14 +66,17 @@ object CrashLog {
     private fun appVersion(context: Context): String =
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
 
-    /** The report text: what happened (typed by the player), the phone, and the last crash. */
-    fun report(context: Context, note: String): String = buildString {
-        appendLine("【孤島求生 問題回報】")
+    /**
+     * The report text: what happened (typed by the player), the phone, and the last crash when
+     * [withCrash]. [title] is 問題回報 or 建議回饋.
+     */
+    fun report(context: Context, note: String, title: String = "問題回報", withCrash: Boolean = true): String = buildString {
+        appendLine("【孤島求生 $title】")
         appendLine(deviceLine(context))
         appendLine()
-        appendLine("發生了什麼：")
+        appendLine(if (title == "問題回報") "發生了什麼：" else "內容：")
         appendLine(note.ifBlank { "（沒有填寫）" })
-        val crashes = recent(context)
+        val crashes = if (withCrash) recent(context) else emptyList()
         if (crashes.isNotEmpty()) {
             appendLine()
             appendLine("最近一次閃退紀錄：")
@@ -81,12 +84,18 @@ object CrashLog {
         }
     }
 
-    /** Hands the report to an app the player picks (mail, LINE, …). */
-    fun share(context: Context, note: String) {
+    /**
+     * Hands the report to an app the player picks (mail, LINE, …): the way out when the server
+     * can't take it. Mail apps get the support address (gradle.properties supportEmail).
+     */
+    fun share(context: Context, note: String, title: String = "問題回報", withCrash: Boolean = true) {
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
-            .putExtra(Intent.EXTRA_SUBJECT, "孤島求生 問題回報")
-            .putExtra(Intent.EXTRA_TEXT, report(context, note))
-        context.startActivity(Intent.createChooser(send, "傳送問題回報").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .putExtra(Intent.EXTRA_SUBJECT, "孤島求生 $title")
+            .putExtra(Intent.EXTRA_TEXT, report(context, note, title, withCrash))
+        com.islandsurvival.app.BuildConfig.SUPPORT_EMAIL.takeIf { it.isNotBlank() }?.let {
+            send.putExtra(Intent.EXTRA_EMAIL, arrayOf(it))
+        }
+        context.startActivity(Intent.createChooser(send, "傳送$title").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

@@ -72,7 +72,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val player by vm.player.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
-    var reporting by remember { mutableStateOf(false) }
     // Kept in the view model so the open page survives a trip to the app picker.
     var section by vm::settingsSection
     // Hidden sections (update, test tools) close their page when they go away.
@@ -364,10 +363,16 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("privacy-policy"),
                     ) { Text("隱私權政策") }
                 }
-                OutlinedButton(
-                    onClick = { reporting = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("report-problem"),
-                ) { Text("回報問題") }
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    OutlinedButton(
+                        onClick = { vm.openFeedback(com.islandsurvival.app.domain.FeedbackKind.BUG) },
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("report-problem"),
+                    ) { Text("問題回報") }
+                    OutlinedButton(
+                        onClick = { vm.openFeedback(com.islandsurvival.app.domain.FeedbackKind.IDEA) },
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("send-idea"),
+                    ) { Text("建議回饋") }
+                }
                 Text(
                     "版本 ${BuildConfigInfo.versionName(context)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -472,7 +477,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    if (reporting) ReportProblemDialog { reporting = false }
 
     if (renaming) {
         var name by remember { mutableStateOf(vm.islandName) }
@@ -659,37 +663,3 @@ private fun PalettePicker(selected: ThemePalette?, onSelect: (ThemePalette) -> U
     }
 }
 
-/** 回報問題: what happened, plus the phone and the last crash, shared to an app the player picks. */
-@Composable
-private fun ReportProblemDialog(onClose: () -> Unit) {
-    val context = LocalContext.current
-    var note by remember { mutableStateOf("") }
-    val crashes = remember { com.islandsurvival.app.platform.CrashLog.recent(context).size }
-    AlertDialog(
-        modifier = Modifier.buttonSounds(),
-        onDismissRequest = onClose,
-        title = { Text("回報問題") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                HelpText("會附上版本、機型" + (if (crashes > 0) "和最近一次閃退紀錄" else "") + "。")
-                androidx.compose.material3.OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it.take(1_000) },
-                    label = { Text("發生了什麼") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth().testTag("report-note"),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    runCatching { com.islandsurvival.app.platform.CrashLog.share(context, note) }
-                    onClose()
-                },
-                modifier = Modifier.heightIn(min = TouchTarget).testTag("report-send"),
-            ) { Text("傳送") }
-        },
-        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") } },
-    )
-}

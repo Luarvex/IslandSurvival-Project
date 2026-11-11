@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsEnabled
 import android.content.Context
 import android.graphics.Bitmap
@@ -321,6 +322,21 @@ class AppFlowTest : FlowTestBase("") {
         openSettings("ABOUT")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("version"))
         assertTrue(rule.onAllNodesWithText("隱藏").fetchSemanticsNodes().isEmpty())
+        // 問題回報 and 建議回饋 are written in the app; 送出 waits for some text.
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.onNodeWithTag("report-problem").performScrollTo().performClick()
+        waitTag("feedback-page")
+        waitText("發生了什麼")
+        rule.onNodeWithTag("feedback-send").assertIsNotEnabled()
+        rule.onNodeWithTag("feedback-body").performTextInput("按專注就閃退")
+        rule.onNodeWithTag("feedback-send").assertIsEnabled()
+        shot("10b_feedback")
+        rule.runOnUiThread { vm.back() }
+        waitTag("settings-list")
+        rule.onNodeWithTag("send-idea").performScrollTo().performClick()
+        waitText("想要什麼功能")
+        rule.runOnUiThread { vm.back() }
+        waitTag("settings-list")
         settingsBack()
         waitTag("settings-cat-DEV")
         openSettings("DATA")
@@ -867,6 +883,43 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("leader-row-1").fetchSemanticsNodes().isEmpty() }
         waitTag("leader-row-2")
         rule.runOnUiThread { vm.setBlockedForTest(emptyList()) }
+        rule.runOnUiThread { vm.back() }
+        waitTag("settings-list")
+
+        // Admins read 問題回報, 建議回饋 and crashes in the app.
+        rule.runOnUiThread {
+            vm.openAdminFeedbackForTest(
+                listOf(
+                    com.islandsurvival.app.domain.FeedbackItem(
+                        7, com.islandsurvival.app.domain.FeedbackKind.BUG, "按專注就閃退", "bob", "鮑伯",
+                        "0.60.13", 34, "Google Pixel 8", "java.lang.IllegalStateException: boom", false, "2026-11-11T06:40:00+00:00",
+                    ),
+                    com.islandsurvival.app.domain.FeedbackItem(
+                        6, com.islandsurvival.app.domain.FeedbackKind.BUG, "商店卡住", null, null,
+                        "0.60.12", 33, "OPPO A79", null, true, "2026-11-10T01:00:00+00:00",
+                    ),
+                ),
+                listOf(
+                    com.islandsurvival.app.domain.CrashGroup(
+                        "java.lang.IllegalStateException: boom @ com.islandsurvival.app.ui.FocusTab.start", 5, 3,
+                        listOf("0.60.12", "0.60.13"), listOf("Google Pixel 8"), "2026-11-11T05:00:00+00:00", "時間：…\n\njava.lang.IllegalStateException: boom",
+                    ),
+                ),
+            )
+        }
+        waitTag("admin-feedback")
+        waitTag("feedback-7")
+        waitText("鮑伯 @bob")
+        waitText("未登入的玩家")
+        waitText("已處理")
+        rule.onNodeWithTag("feedback-crash-toggle").performClick()
+        waitText("java.lang.IllegalStateException: boom")
+        shot("16f3_admin_feedback")
+        rule.runOnUiThread { vm.showAdminFeedbackTabForTest(com.islandsurvival.app.domain.AdminFeedbackTab.CRASH) }
+        waitTag("admin-crash-list")
+        waitText("5 次・3 支手機")
+        rule.onNodeWithTag("crash-toggle").performClick()
+        shot("16f4_admin_crashes")
         rule.runOnUiThread { vm.back() }
         waitTag("settings-list")
 

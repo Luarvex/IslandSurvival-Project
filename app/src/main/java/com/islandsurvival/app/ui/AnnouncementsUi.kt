@@ -149,6 +149,7 @@ fun AdminCard(vm: GameViewModel) {
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+    AdminFeedbackCard(vm)
     ReportsCard(vm)
     AppCard(Modifier.testTag("admin-settings")) {
         SectionTitle("發布公告")

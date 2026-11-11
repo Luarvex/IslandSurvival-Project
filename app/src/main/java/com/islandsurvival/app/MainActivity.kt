@@ -244,6 +244,8 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
             route is Route.Leaderboard -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.LeaderboardScreen(vm) } }
             route is Route.FriendFocus -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.FriendFocusScreen(vm) } }
+            route is Route.AdminFeedback -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.AdminFeedbackScreen(vm) } }
+            route is Route.Feedback -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.FeedbackScreen(vm, route.kind) } }
             route is Route.Gift -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.GiftScreen(vm) } }
             else -> TabsScaffold(vm)
         }

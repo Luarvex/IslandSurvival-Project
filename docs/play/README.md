@@ -22,7 +22,8 @@
 | 帳號 | Google 登入；不登入也能完整遊玩（登入頁「先不登入，直接玩」） |
 | 刪除帳號 | 我的 → 設定 → 帳號與雲端存檔 → 刪除帳號（伺服器 `account_delete.sql`） |
 | 使用者產生內容 | 暱稱、島名、玩家 ID 有字詞過濾；排行榜與好友頁可以 **檢舉**、**封鎖**；Admin 在 設定 → 管理員 處理檢舉。伺服器要先跑 `docs/supabase/moderation.sql` |
-| 閃退回報 | 匿名，可在 我的 → 設定 → 關於 關閉 |
+| 閃退回報 | 匿名，可在 我的 → 設定 → 關於 關閉；Admin 在 設定 → 管理員 → 回報與閃退紀錄 看 |
+| 問題回報、建議回饋 | 我的 → 設定 → 關於，送到伺服器（`docs/supabase/feedback.sql`），不用登入 |
 | 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://fyi100630.github.io/dynity-legal/>（`gradle.properties` 的 `privacyPolicyUrl`） |
 | 使用情況存取的揭露 | 引導頁按「前往設定」會先跳出說明（讀什麼、做什麼用、不上傳），按「同意並前往設定」才開系統設定 |
 | Android 版本 | `targetSdk`／`compileSdk` 36 |

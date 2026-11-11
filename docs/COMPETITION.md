@@ -44,6 +44,8 @@
 
 0.60.10：8-bit 背景音樂與音效（`tools/chiptune.py`、`generate_music.py`、`generate_sfx.py` 產生 `res/raw/bgm_*.ogg`、`sfx_*.ogg`；播放 `platform/Music.kt`，曲目選擇 `ui/MusicChoice.kt`；每個按鈕的嗶聲 `ui/ButtonSounds.kt`，掛在主畫面和每個對話框、底部選單的 modifier 上；`UiPrefs.music` 開關）。
 
+0.60.11～0.60.21（各版說明見 `releases/competition-0.60.*.md`，程式位置見 `HANDOFF.md` 4.6、4.7）：試聽音樂與音效（管理員）；檢舉、封鎖、名稱過濾（**伺服器要執行 [`supabase/moderation.sql`](supabase/moderation.sql)**）；隱私權政策連結與敏感權限說明；問題回報、建議回饋與管理員看閃退（**[`supabase/feedback.sql`](supabase/feedback.sql)**）；沒有 Google 服務時改用瀏覽器登入；島民依領土增加、輪流出門回家；三種桌面小工具；動物不倒退走；琥珀色為預設主題；**中英文**（`domain/I18n.kt`，0.60.21）。合併回 `main` 時，`main` 新增的文字也要寫成 `tr(...)`／`Txt(...)`。
+
 合併時要特別看：攤位的 `StallRules`／`StallGame`／`runStall` 取代了正式版的 `HarvestRules`／`collectHarvest`（正式版的 `harvestCoins` 收銀台在競賽版只剩一次性的 `cashOldTill`）；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
 
 ## 比賽後合併回 `main`

@@ -1,14 +1,14 @@
 # 交接筆記
 
-2026-11-05 · 寫給接手的開發者或 Agent。產品規格看 [`PLAN.md`](PLAN.md)，介面規範看 [`DESIGN.md`](DESIGN.md)，每版改了什麼看 [`releases/`](releases/)。這份只寫接手需要知道、但其他文件沒寫或已經過時的事。
+2026-11-11 更新 · 寫給接手的開發者或 Agent。產品規格看 [`PLAN.md`](PLAN.md)，介面規範看 [`DESIGN.md`](DESIGN.md)，每版改了什麼看 [`releases/`](releases/)。這份只寫接手需要知道、但其他文件沒寫或已經過時的事。
 
 ## 1. 現況
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.59.0`（versionCode 89）。**這是 `competition` 分支（競賽版）**：營利與上架功能已拿掉，見 [`COMPETITION.md`](COMPETITION.md)；上架準備在 `main` 的 `docs/play/README.md`。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.60.21` 競賽版（versionCode 6021，由 versionName 算出）。最近十版做了什麼見下方第 4.6～4.8 節和 `releases/competition-0.60.1x.md`。**這是 `competition` 分支（競賽版）**：營利與上架功能已拿掉，見 [`COMPETITION.md`](COMPETITION.md)；上架準備在 `main` 的 `docs/play/README.md`。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | 0.47.1 為圓形單色設定圖示修正版，由 CI 建置、測試及發布 pre-release。前版 GitHub Releases 已發到 [v0.47.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0；v0.46.0 也沒有單獨發布（CI 偶發失敗後，使用者要求和好友功能一起發），內容併入 v0.47.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
-| 測試 | 2026-11-06 在 0.51.0 本機實測：272 個單元／Room／Robolectric 測試全過（這個 repo 的雲端環境 `fyi100630-game` 開了 dl.google.com、maven.google.com 和 Maven Central 的 Google 鏡像，照第 2 節就能在容器裡建置）。以前： 2026-11-06 在 0.47.0 實測：269 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過）；`assembleRelease` 另外單獨跑，成功 |
+| 測試 | 2026-11-11 在 0.60.21 本機實測：全部單元／Room／Robolectric 測試通過（73 個測試類別，含新的 `I18nTest`、`LanguageFlowTest`）。這個容器的本機做法：Gradle 鏡像用 `-I <init script>` 傳入，不放進 `~/.gradle/init.d`。以前：2026-11-06 在 0.51.0 本機實測：272 個單元／Room／Robolectric 測試全過（這個 repo 的雲端環境 `fyi100630-game` 開了 dl.google.com、maven.google.com 和 Maven Central 的 Google 鏡像，照第 2 節就能在容器裡建置）。以前： 2026-11-06 在 0.47.0 實測：269 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過）；`assembleRelease` 另外單獨跑，成功 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
@@ -52,7 +52,7 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 1. 改 `app/build.gradle.kts` 的 `versionName`（競賽版的 `versionCode` 會自動由它算出，見 4.5a）。
 2. 新增 `docs/releases/<版本>.md`，CI 會拿它當 release 說明。
 3. 更新 `README.md` 的版本行、`docs/PLAN.md` 開頭的版本表，以及這份文件第 1 節。
-4. 推到 `main`。CI（`.github/workflows/build-apk.yml`）會建置 release APK、跑單元測試、在模擬器跑冒煙測試。`versionName` 是新的才會發 `v<版本>` pre-release，從推送到出現在 Releases 大約 8～12 分鐘。
+4. **競賽期間只推 `competition` 分支**（使用者指示，其他分支不要動）；`versionName` 是新的，CI 就發 `competition-v<版本>` pre-release。另一個 session 也會推 `competition`，推之前 `git fetch origin competition`，確認 `origin/competition` 是 HEAD 的祖先，不是就先合併，絕不強制推送。正式版才推 `main`。CI（`.github/workflows/build-apk.yml`）會建置 release APK、跑單元測試、在模擬器跑冒煙測試。`versionName` 是新的才會發 `v<版本>` pre-release，從推送到出現在 Releases 大約 8～12 分鐘。
 
 注意：
 
@@ -165,6 +165,39 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 ### 4.5 GitHub App 內更新（0.33.0～0.60.7，0.60.8 刪除）
 
 以前的測試版會用玩家貼上的 GitHub token 讀私有 repo 的 Releases，自己下載 APK 安裝（`platform/Updater.kt`、`ui/UpdateCard.kt`、`REQUEST_INSTALL_PACKAGES`）。準備上架 Google Play 時整個刪掉：Play 不允許 App 繞過 Play 自己更新。0.60.8 第一次開啟時會清掉舊版留下的 token（`updater.xml`）和下載的 APK（`cache/updates/`），見 `IslandApp.forgetGitHubUpdater()`。CI 還是會發 `competition-v…` pre-release，測試者手動下載安裝。
+
+### 4.6 中英文（0.60.21，`domain/I18n.kt`）
+
+| 主題 | 說明 |
+| --- | --- |
+| 寫法 | 每一段文字同時帶中文和英文：`tr("中文", "English")` 在**讀取時**挑語言；只建一次的文字（enum 的名稱、固定清單、資料類別）用 `Txt("中文", "English")` 存起來，再用 getter 讀，例如 `private val labelText: Txt` ＋ `val label: String get() = labelText.toString()`。**不要**把 `tr(...)` 的結果存進 `val`（會停在建立當下的語言）。 |
+| 新增文字 | 一律寫成 `tr(...)` 或 `Txt(...)`，不要再寫只有中文的字串。`I18nTest.everyBuildingHasAnEnglishNameWithoutChinese` 會檢查所有建築名稱和故事沒有混到中文。 |
+| 選語言 | `UiPrefs.language`：`system`（預設）／`zh`／`en`。`I18n.resolve`：跟隨系統時，zh-Hant 或 zh-TW／HK／MO 用中文，其他（含簡體中文）用英文。`IslandApp.onCreate` 先呼叫 `applyLanguage`；`vm.updateLanguage` 改設定後重建通知頻道、更新小工具。`I18n.lang` 是 Compose state，切換後畫面立刻重畫。 |
+| 日期 | 星期幾、月份用 `I18n.locale`（`Locale.ENGLISH`／`Locale.TAIWAN`）格式化。 |
+| 系統顯示的名稱 | App 名稱、小工具清單的名稱與說明在 `res/values/strings.xml`（英文，預設）和 `values-zh-rTW`、`-rHK`、`-rMO`、`values-b+zh+Hant`（中文）。這幾個跟手機語言走，不跟 App 內的設定。小工具上的字是程式畫的，跟 App 內的設定。 |
+| 測試 | 舊的測試都是對著中文寫的：`app/build.gradle.kts` 給單元測試加了 `-Dislandsurvival.lang=zh`，讓「跟隨系統」在英文 JVM 上也是中文。要測英文：設 `I18n.lang = Lang.EN`，測完設回 `Lang.ZH`（見 `I18nTest`、`LanguageFlowTest`）。 |
+| 沒翻的 | 閃退紀錄內容（給開發者看）、`Moderation.kt` 的不當字詞清單、管理員輸入的公告內容。 |
+| 英文用詞 | 遊戲名 Island Survival；守護靈 the guardian spirit；阿海 Hai、小麥 Mai、陳伯 Uncle Chen、栗子 Chestnut、老船長 Old Captain；開拓旗 flag；封印 seal；島主小屋 Owner's Hut。 |
+
+### 4.7 0.60.12～0.60.20 加的東西（位置）
+
+| 功能 | 程式 |
+| --- | --- |
+| 檢舉、封鎖、名稱過濾（Play UGC 政策） | `domain/Moderation.kt`、`ui/ModerationUi.kt`；伺服器 `docs/supabase/moderation.sql` |
+| 問題回報、建議回饋、管理員看回饋與閃退 | `domain/Feedback.kt`、`ui/FeedbackUi.kt`（`Route.Feedback`、`Route.AdminFeedback`）；伺服器 `docs/supabase/feedback.sql` |
+| 沒有 Google 服務時用瀏覽器登入 | `domain/BrowserAuth.kt`（PKCE）、`platform/Cloud.kt` 的 `startBrowserSignIn`／`finishBrowserSignIn`、深層連結 `islandsurvival://auth-callback`；只有一個 Google 按鈕，`signInWithGoogle` 自己判斷要不要改走瀏覽器 |
+| 島民人數與出門回家 | `domain/Walkers.kt`（`WalkerRules`：起始只有島主、每 9 格多 1 位、上限 10；房屋島民不受上限、輪流出門、同時在外最多 15 人含島主）；`ui/IsoIsland.kt` 的 `DoorWalks` 畫走出門、走回門 |
+| 動物面向 | `ui/WalkerSprites.kt` 的 `facesLeft`：圖是朝左畫的動物，往右走時要翻面 |
+| 桌面小工具 | `platform/Widget.kt`：我的島（2×2／4×2／4×3）、今日進度（2×2）、專注按鈕（2×1）；島的圖片由 `IslandTab` 在畫面穩定 3 秒後存成 `WidgetSnapshot` |
+| 敏感權限前的說明 | `ui/BlockerSetupUi.kt` 的 `PermissionDisclosureDialog`（使用情況存取、懸浮窗），引導頁和封印守護清單都會先跳 |
+| 琥珀主題 | `ui/Theme.kt`：AmberLight／AmberDark 全部是暖色；`UiPrefs.dynamicColor` 預設 false |
+| 隱私權政策、聯絡信箱 | `gradle.properties` 的 `privacyPolicyUrl`（Google Sites）、`supportEmail`（cc20110630@gmail.com）；開發者名稱 Dynity；送審文件 `docs/play/` |
+
+### 4.8 使用者那邊還沒做的（2026-11-11）
+
+- Supabase 執行 `docs/supabase/moderation.sql`、`feedback.sql`。
+- 瀏覽器登入：Supabase 的 Redirect URLs 加 `islandsurvival://auth-callback`；Google provider 填 Client Secret；Google Cloud 的 Web 用戶端加重新導向 URI `https://<專案>.supabase.co/auth/v1/callback`；OAuth 同意畫面改成「正式版」；上傳金鑰和 Play 應用程式簽署金鑰的 SHA-1 各建一個 Android OAuth 用戶端。
+- 真機測：小工具、瀏覽器登入、英文版；自己用上傳金鑰包 AAB；填 Play Console 表單、封閉測試。
 
 ## 5. 使用者的決定
 

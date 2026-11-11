@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import com.islandsurvival.app.domain.isAnimal
 
 import androidx.compose.material3.AlertDialog
@@ -119,7 +120,7 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int) {
     Column(Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.lg, bottom = Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("商店", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(tr("商店", "Shop"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Lv $level", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(Spacing.sm))
             var giftCode by remember { mutableStateOf(false) }
@@ -129,7 +130,7 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int) {
             ) {
                 BadgeIcon(Badge.GIFT, contentDescription = null, size = IconSize.sm)
                 Spacer(Modifier.width(Spacing.xs))
-                Text("禮包碼")
+                Text(tr("禮包碼", "Gift code"))
             }
             if (giftCode) GiftCodeDialog(vm) { giftCode = false }
         }
@@ -142,7 +143,7 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int) {
                 modifier = Modifier.padding(bottom = Spacing.sm).testTag("shop-sale"),
             ) {
                 Text(
-                    "商店半價中・到 ${formatDate(saleUntil)} ${formatTime(saleUntil)}",
+                    tr("商店半價中・到 ${formatDate(saleUntil)} ${formatTime(saleUntil)}", "Half-price sale・until ${formatDate(saleUntil)} ${formatTime(saleUntil)}"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
@@ -150,9 +151,9 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            StatPill(Badge.COIN, vm.amount(p.coins), "金幣")
-            StatPill(Badge.DIAMOND, vm.amount(p.diamonds), "鑽石")
-            StatPill(Badge.FLAG, vm.amount(p.flags), "開拓旗")
+            StatPill(Badge.COIN, vm.amount(p.coins), tr("金幣", "Coins"))
+            StatPill(Badge.DIAMOND, vm.amount(p.diamonds), tr("鑽石", "Diamonds"))
+            StatPill(Badge.FLAG, vm.amount(p.flags), tr("開拓旗", "Flags"))
         }
     }
 }
@@ -216,7 +217,7 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             }
             // Every category at once, as a grid of pictures.
             FilledTonalIconButton(onClick = { pickAll = true }, modifier = Modifier.padding(end = Spacing.md).testTag("filter-all-categories")) {
-                GlyphIcon(Glyph.CHEVRON, contentDescription = "全部分類")
+                GlyphIcon(Glyph.CHEVRON, contentDescription = tr("全部分類", "All categories"))
             }
         }
         Row(
@@ -224,17 +225,17 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Text("共 ${list.size} 款", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(tr("共 ${list.size} 款", "${list.size} items"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             FilterChip(
                 selected = vm.onlyAffordable,
                 onClick = { vm.onlyAffordable = !vm.onlyAffordable },
-                label = { Text("買得起") },
+                label = { Text(tr("買得起", "Affordable")) },
                 modifier = Modifier.testTag("filter-affordable"),
             )
             FilterChip(
                 selected = vm.onlyNotOwned,
                 onClick = { vm.onlyNotOwned = !vm.onlyNotOwned },
-                label = { Text("尚未擁有") },
+                label = { Text(tr("尚未擁有", "Not owned yet")) },
                 modifier = Modifier.testTag("filter-not-owned"),
             )
         }
@@ -249,14 +250,14 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
         ) {
             if (list.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    HelpText(if (vm.onlyNotOwned && !vm.onlyAffordable) "這一類全部都有了" else "沒有符合的建築")
+                    HelpText(if (vm.onlyNotOwned && !vm.onlyAffordable) tr("這一類全部都有了", "You own everything in this category") else tr("沒有符合的建築", "No matching buildings"))
                 }
             }
             items(list, key = { it.name }) { t ->
                 val n = owned(t)
                 val reveal = if (t.purchasable) com.islandsurvival.app.domain.ShopReveal.of(t.unlockLevel, level, owned = n > 0) else com.islandsurvival.app.domain.ShopReveal.OPEN
                 BuildingCard(t, level, p, owned = n, reveal = reveal) {
-                    if (reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN) vm.message = "升到 Lv${t.unlockLevel} 就會揭曉"
+                    if (reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN) vm.message = tr("升到 Lv${t.unlockLevel} 就會揭曉", "Revealed at Lv${t.unlockLevel}")
                     else vm.detailBuilding = t
                 }
             }
@@ -269,7 +270,7 @@ private fun PriceTag(t: BuildingType, p: PlayerState, dim: Boolean = false) {
     val sale = p.saleNow()
     when {
         t.collectible -> Text(
-            if (t in StreakRules.MILESTONES.values) "連續里程碑" else "每日寶箱",
+            if (t in StreakRules.MILESTONES.values) tr("連續里程碑", "Streak milestone") else tr("每日寶箱", "Daily chest"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -301,13 +302,13 @@ private fun BuildingCard(
             .testTag("card-${t.name}")
             .semantics(mergeDescendants = true) {
                 contentDescription = if (hidden) {
-                    "尚未揭曉的建築，Lv${t.unlockLevel} 解鎖"
+                    tr("尚未揭曉的建築，Lv${t.unlockLevel} 解鎖", "Not revealed yet, unlocks at Lv${t.unlockLevel}")
                 } else {
-                    "${t.label}，" + when {
-                        t.collectible -> "收藏品"
-                        locked -> "Lv${t.unlockLevel} 解鎖"
-                        t.premium -> "${diamondsOf(t, p)} 鑽石"
-                        else -> "${costOf(t, p)} 金幣"
+                    tr("${t.label}，", "${t.label}, ") + when {
+                        t.collectible -> tr("收藏品", "Collectible")
+                        locked -> tr("Lv${t.unlockLevel} 解鎖", "Unlocks at Lv${t.unlockLevel}")
+                        t.premium -> tr("${diamondsOf(t, p)} 鑽石", "${diamondsOf(t, p)} diamonds")
+                        else -> tr("${costOf(t, p)} 金幣", "${costOf(t, p)} coins")
                     }
                 }
             },
@@ -318,7 +319,7 @@ private fun BuildingCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (hidden) {
-                    Text("？", fontSize = 40.sp, fontWeight = FontWeight.Black, color = colors.onSurfaceVariant.copy(alpha = 0.6f))
+                    Text(tr("？", "?"), fontSize = 40.sp, fontWeight = FontWeight.Black, color = colors.onSurfaceVariant.copy(alpha = 0.6f))
                 } else {
                     SpriteIcon(t, Modifier.size(60.dp).alpha(if (locked) 0.45f else 1f))
                 }
@@ -346,7 +347,7 @@ private fun BuildingCard(
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xs),
                     ) {
-                        Text("${season.label}限定", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                        Text(tr("${season.label}限定", "${season.label} only"), style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                     }
                 }
             }
@@ -357,7 +358,7 @@ private fun BuildingCard(
             )
             Spacer(Modifier.size(2.dp))
             if (hidden) {
-                Text("Lv${t.unlockLevel} 解鎖", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text(tr("Lv${t.unlockLevel} 解鎖", "Unlocks at Lv${t.unlockLevel}"), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             } else {
                 PriceTag(t, p, dim = locked || (!t.collectible && !canAfford(t, p)))
             }
@@ -389,26 +390,26 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             Text(t.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 InfoChip(BuildingCategory.of(t).label)
-                if (t.purchasable) InfoChip("Lv${t.unlockLevel} 解鎖")
-                if (t.premium) InfoChip("鑽石限定")
-                t.season?.let { InfoChip("${it.label}限定") }
+                if (t.purchasable) InfoChip(tr("Lv${t.unlockLevel} 解鎖", "Unlocks at Lv${t.unlockLevel}"))
+                if (t.premium) InfoChip(tr("鑽石限定", "Diamonds only"))
+                t.season?.let { InfoChip(tr("${it.label}限定", "${it.label} only")) }
             }
-            Text("背包 $inBag・島上 $onIsland", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("背包 $inBag・島上 $onIsland", "Bag $inBag・island $onIsland"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (t.collectible) {
-                val how = StreakRules.MILESTONES.entries.firstOrNull { it.value == t }?.let { "連續 ${it.key} 天完成每日任務取得" }
-                    ?: "達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得"
+                val how = StreakRules.MILESTONES.entries.firstOrNull { it.value == t }?.let { tr("連續 ${it.key} 天完成每日任務取得", "Earned by finishing daily quests ${it.key} days in a row") }
+                    ?: tr("達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得", "Open today’s chest after reaching your daily goal: ${DriftLoot.percent(t)}% chance")
                 HelpText(how)
             } else {
                 val season = t.season
                 val reason = when {
                     season != null && !IslandRules.inSeason(t, java.time.LocalDate.now(), level) ->
-                        "${season.label}限定：${season.window}才買得到（Lv${IslandRules.SEASON_FREE_LEVEL} 起全年開放）"
-                    level < t.unlockLevel -> "升到 Lv${t.unlockLevel} 才能購買（目前 Lv$level）"
-                    !canAfford(t, p) -> if (t.premium) "鑽石不足（還差 ${diamondsOf(t, p) - p.diamonds}）" else "金幣不足（還差 ${costOf(t, p) - p.coins}）"
+                        tr("${season.label}限定：${season.window}才買得到（Lv${IslandRules.SEASON_FREE_LEVEL} 起全年開放）", "${season.label} only: sold ${season.window} (all year from Lv${IslandRules.SEASON_FREE_LEVEL})")
+                    level < t.unlockLevel -> tr("升到 Lv${t.unlockLevel} 才能購買（目前 Lv$level）", "Reach Lv${t.unlockLevel} to buy (now Lv$level)")
+                    !canAfford(t, p) -> if (t.premium) tr("鑽石不足（還差 ${diamondsOf(t, p) - p.diamonds}）", "Not enough diamonds (${diamondsOf(t, p) - p.diamonds} short)") else tr("金幣不足（還差 ${costOf(t, p) - p.coins}）", "Not enough coins (${costOf(t, p) - p.coins} short)")
                     else -> null
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("價格", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("價格", "Price"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.width(Spacing.sm))
                     PriceTag(t, p)
                 }
@@ -422,7 +423,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                 if (reason == null) {
                     QuantityStepper(qty, { qty = it }, 1..maxQty, tag = "building-qty")
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("合計", style = MaterialTheme.typography.titleMedium)
+                        Text(tr("合計", "Total"), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.width(Spacing.sm))
                         PriceChip(
                             if (t.premium) diamondsOf(t, p) * qty else costOf(t, p) * qty,
@@ -436,15 +437,15 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-building"),
                 ) {
-                    val where = if (t.isAnimal) "直接放到島上" else "放進背包"
-                    Text(if (qty > 1) "購買 ×$qty（$where）" else "購買（$where）")
+                    val where = if (t.isAnimal) tr("直接放到島上", "straight onto the island") else tr("放進背包", "into your bag")
+                    Text(if (qty > 1) tr("購買 ×$qty（$where）", "Buy ×$qty ($where)") else tr("購買（$where）", "Buy ($where)"))
                 }
             }
             if (inBag > 0) {
                 OutlinedButton(
                     onClick = { if (t.isAnimal) vm.releaseAnimal(t) else vm.placeFromBag(t) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("place-from-bag"),
-                ) { Text(if (t.isAnimal) "放一隻回島上（背包 $inBag）" else "去島上放置（背包 $inBag）") }
+                ) { Text(if (t.isAnimal) tr("放一隻回島上（背包 $inBag）", "Let one out on the island (bag $inBag)") else tr("去島上放置（背包 $inBag）", "Place on the island (bag $inBag)")) }
             }
         }
     }
@@ -456,7 +457,7 @@ private fun LockedPill(level: Int, modifier: Modifier = Modifier) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "Lv$level 解鎖" },
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = tr("Lv$level 解鎖", "Unlocks at Lv$level") },
     ) {
         Row(
             Modifier.heightIn(min = 40.dp).padding(horizontal = Spacing.md),
@@ -485,23 +486,23 @@ private fun BuyItemDialog(item: ShopItem, p: PlayerState, onDismiss: () -> Unit,
         modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         icon = { BadgeIcon(itemBadge(item), contentDescription = null, size = 48.dp) },
-        title = { Text("購買${item.label}") },
+        title = { Text(tr("購買${item.label}", "Buy ${item.label}")) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(item.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (maxQty < 1) {
                     HelpText(
-                        if (item.kind == ItemKind.REST && p.streak.restTickets >= StreakRules.MAX_TICKETS) "休息券已經存滿了" else "金幣不足",
+                        if (item.kind == ItemKind.REST && p.streak.restTickets >= StreakRules.MAX_TICKETS) tr("休息券已經存滿了", "You can’t hold more rest tickets") else tr("金幣不足", "Not enough coins"),
                         color = MaterialTheme.colorScheme.error,
                     )
                 } else {
                     QuantityStepper(qty, { qty = it }, 1..maxQty, tag = "item-qty")
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("合計", style = MaterialTheme.typography.titleMedium)
+                        Text(tr("合計", "Total"), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.width(Spacing.sm))
                         PriceChip(price * qty, Currency.COINS)
                     }
-                    HelpText("最多可買 $maxQty 個")
+                    HelpText(tr("最多可買 $maxQty 個", "Up to $maxQty"))
                 }
             }
         },
@@ -511,10 +512,10 @@ private fun BuyItemDialog(item: ShopItem, p: PlayerState, onDismiss: () -> Unit,
                 enabled = maxQty >= 1,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-buy"),
-            ) { Text(if (qty > 1) "購買 ×$qty" else "購買") }
+            ) { Text(if (qty > 1) tr("購買 ×$qty", "Buy ×$qty") else tr("購買", "Buy")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) }
         },
     )
 }
@@ -555,9 +556,9 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             val reveal = com.islandsurvival.app.domain.ShopReveal.of(item.unlockLevel, level, owned = (items[item] ?: 0) > 0)
             val hidden = reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN
             val owned = when (item.kind) {
-                ItemKind.FLAG -> "目前 ${vm.amount(p.flags)}" + if (vm.role.unlimited) "" else " 面"
-                ItemKind.REST -> "目前 ${vm.amount(p.streak.restTickets)}" + if (vm.role.unlimited) "" else " 張"
-                else -> if (vm.role.unlimited) "背包：無限" else "背包 ×${"%,d".format(items[item] ?: 0)}"
+                ItemKind.FLAG -> tr("目前 ${vm.amount(p.flags)}", "You have ${vm.amount(p.flags)}") + if (vm.role.unlimited) "" else tr(" 面", "")
+                ItemKind.REST -> tr("目前 ${vm.amount(p.streak.restTickets)}", "You have ${vm.amount(p.streak.restTickets)}") + if (vm.role.unlimited) "" else tr(" 張", "")
+                else -> if (vm.role.unlimited) tr("背包：無限", "Bag: unlimited") else tr("背包 ×${"%,d".format(items[item] ?: 0)}", "Bag ×${"%,d".format(items[item] ?: 0)}")
             }
             val alpha = when {
                 reveal == com.islandsurvival.app.domain.ShopReveal.NEXT -> com.islandsurvival.app.domain.ShopReveal.NEXT_ALPHA
@@ -572,7 +573,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                             contentAlignment = Alignment.Center,
                         ) {
                             if (hidden) {
-                                Text("？", fontSize = 28.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                Text(tr("？", "?"), fontSize = 28.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                             } else {
                                 BadgeIcon(itemBadge(item), contentDescription = null, size = 32.dp)
                             }
@@ -589,7 +590,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                     // Always two lines (the whole text is in the buy dialog), so every card in a row
                     // is the same height and the prices and buttons line up.
                     Text(
-                        if (hidden) "升到 Lv${item.unlockLevel} 就會揭曉" else item.description,
+                        if (hidden) tr("升到 Lv${item.unlockLevel} 就會揭曉", "Revealed at Lv${item.unlockLevel}") else item.description,
                         style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -609,7 +610,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
                                 shapes = ButtonDefaults.shapes(),
                                 contentPadding = PaddingValues(horizontal = Spacing.lg),
                                 modifier = Modifier.heightIn(min = TouchTarget).testTag("buy-${item.name}"),
-                            ) { Text("購買", maxLines = 1, softWrap = false) }
+                            ) { Text(tr("購買", "Buy"), maxLines = 1, softWrap = false) }
                         }
                     }
                 }
@@ -635,7 +636,7 @@ private fun filterIcon(f: BuildingFilter): BuildingType? = when (f) {
 private fun CategoryPicker(vm: GameViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("category-picker").buttonSounds()) {
         Column(Modifier.padding(horizontal = Spacing.lg).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Text("建築分類", style = MaterialTheme.typography.titleLarge)
+            Text(tr("建築分類", "Building categories"), style = MaterialTheme.typography.titleLarge)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -657,7 +658,7 @@ private fun CategoryPicker(vm: GameViewModel, onDismiss: () -> Unit) {
                             val icon = filterIcon(f)
                             if (icon != null) SpriteIcon(icon, Modifier.size(40.dp)) else BadgeIcon(Badge.STAR, contentDescription = null, size = 40.dp)
                             Text(f.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            Text("$count 款", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("$count 款", "$count items"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

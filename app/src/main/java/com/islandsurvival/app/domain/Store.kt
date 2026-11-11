@@ -13,7 +13,7 @@ enum class ItemKind { FLAG, REST, HEAL, FERTILIZE, FOOD, CHARM, BOOST, BUFF, FUL
  * player; the rest are kept in the bag (inventory, stored as "ITEM_<name>") until used.
  */
 enum class ShopItem(
-    val label: String,
+    private val labelText: Txt,
     val kind: ItemKind,
     /** HP healed, fertilizer radius, hunger removed... depending on [kind]. */
     val power: Int,
@@ -22,33 +22,36 @@ enum class ShopItem(
     /** For [ItemKind.BUFF]: the effect it starts. */
     val buff: BuffType? = null,
 ) {
-    FLAG("開拓旗", ItemKind.FLAG, 1, 120, 1),
-    REST_TICKET("休息券", ItemKind.REST, 1, 300, 1),
-    VACATION_TICKET("休假券", ItemKind.VACATION, 1, 400, 1),
-    POTION_SMALL("小傷藥", ItemKind.HEAL, 20, 60, 1),
-    RICEBALL("飯糰", ItemKind.FOOD, 30, 40, 2),
-    FERTILIZER_SMALL("小土地營養劑", ItemKind.FERTILIZE, 1, 80, 3),
-    FOCUS_TEA("專注之茶", ItemKind.BUFF, 0, 180, 4, BuffType.FOCUS_TEA),
-    FIRE_CHARM("防火護符", ItemKind.CHARM, 1, 500, 5),
-    FULLNESS_PILL("飽足藥丸", ItemKind.FULL, 12, 220, 5),
-    COIN_MAGNET("金幣磁鐵", ItemKind.BUFF, 0, 300, 6, BuffType.COIN_MAGNET),
-    FLAG_BOX("開拓旗禮盒", ItemKind.FLAG, 3, 330, 6),
-    LUCKY_CLOVER("幸運草", ItemKind.BUFF, 0, 280, 7, BuffType.LUCKY_CLOVER),
-    BENTO("便當", ItemKind.FOOD, 80, 100, 8),
-    XP_BOOK("經驗之書", ItemKind.BUFF, 0, 260, 8, BuffType.XP_BOOK),
-    GRIT_BADGE("堅毅徽章", ItemKind.BUFF, 0, 240, 9, BuffType.GRIT_BADGE),
-    POTION_MEDIUM("中傷藥", ItemKind.HEAL, 50, 150, 10),
-    GUARD_SHIELD("守護盾", ItemKind.BUFF, 0, 350, 10, BuffType.GUARD_SHIELD),
-    FLAG_COUPON("雙倍旗幟券", ItemKind.BUFF, 0, 300, 11, BuffType.FLAG_COUPON),
-    COIN_BOOST("雙倍金幣券", ItemKind.BOOST, 1, 250, 12),
-    VITALITY_DEW("回春露", ItemKind.BUFF, 0, 320, 12, BuffType.VITALITY_DEW),
-    CAKE("蛋糕", ItemKind.FOOD, 150, 160, 14),
-    FERTILIZER_MEDIUM("中土地營養劑", ItemKind.FERTILIZE, 2, 200, 15),
-    MINER_LAMP("礦工頭燈", ItemKind.BUFF, 0, 400, 15, BuffType.MINER_LAMP),
-    ELIXIR("萬用藥水", ItemKind.ELIXIR, 40, 350, 18),
-    POTION_LARGE("大傷藥", ItemKind.HEAL, 100, 280, 25),
-    FERTILIZER_LARGE("大土地營養劑", ItemKind.FERTILIZE, 3, 400, 30),
+    FLAG(Txt("開拓旗", "Flag"), ItemKind.FLAG, 1, 120, 1),
+    REST_TICKET(Txt("休息券", "Rest ticket"), ItemKind.REST, 1, 300, 1),
+    VACATION_TICKET(Txt("休假券", "Day-off ticket"), ItemKind.VACATION, 1, 400, 1),
+    POTION_SMALL(Txt("小傷藥", "Small potion"), ItemKind.HEAL, 20, 60, 1),
+    RICEBALL(Txt("飯糰", "Rice ball"), ItemKind.FOOD, 30, 40, 2),
+    FERTILIZER_SMALL(Txt("小土地營養劑", "Small land tonic"), ItemKind.FERTILIZE, 1, 80, 3),
+    FOCUS_TEA(Txt("專注之茶", "Focus tea"), ItemKind.BUFF, 0, 180, 4, BuffType.FOCUS_TEA),
+    FIRE_CHARM(Txt("防火護符", "Fire charm"), ItemKind.CHARM, 1, 500, 5),
+    FULLNESS_PILL(Txt("飽足藥丸", "Fullness pill"), ItemKind.FULL, 12, 220, 5),
+    COIN_MAGNET(Txt("金幣磁鐵", "Coin magnet"), ItemKind.BUFF, 0, 300, 6, BuffType.COIN_MAGNET),
+    FLAG_BOX(Txt("開拓旗禮盒", "Flag box"), ItemKind.FLAG, 3, 330, 6),
+    LUCKY_CLOVER(Txt("幸運草", "Lucky clover"), ItemKind.BUFF, 0, 280, 7, BuffType.LUCKY_CLOVER),
+    BENTO(Txt("便當", "Bento"), ItemKind.FOOD, 80, 100, 8),
+    XP_BOOK(Txt("經驗之書", "Book of XP"), ItemKind.BUFF, 0, 260, 8, BuffType.XP_BOOK),
+    GRIT_BADGE(Txt("堅毅徽章", "Grit badge"), ItemKind.BUFF, 0, 240, 9, BuffType.GRIT_BADGE),
+    POTION_MEDIUM(Txt("中傷藥", "Medium potion"), ItemKind.HEAL, 50, 150, 10),
+    GUARD_SHIELD(Txt("守護盾", "Guard shield"), ItemKind.BUFF, 0, 350, 10, BuffType.GUARD_SHIELD),
+    FLAG_COUPON(Txt("雙倍旗幟券", "Double flag coupon"), ItemKind.BUFF, 0, 300, 11, BuffType.FLAG_COUPON),
+    COIN_BOOST(Txt("雙倍金幣券", "Double coin coupon"), ItemKind.BOOST, 1, 250, 12),
+    VITALITY_DEW(Txt("回春露", "Vitality dew"), ItemKind.BUFF, 0, 320, 12, BuffType.VITALITY_DEW),
+    CAKE(Txt("蛋糕", "Cake"), ItemKind.FOOD, 150, 160, 14),
+    FERTILIZER_MEDIUM(Txt("中土地營養劑", "Medium land tonic"), ItemKind.FERTILIZE, 2, 200, 15),
+    MINER_LAMP(Txt("礦工頭燈", "Miner’s lamp"), ItemKind.BUFF, 0, 400, 15, BuffType.MINER_LAMP),
+    ELIXIR(Txt("萬用藥水", "Elixir"), ItemKind.ELIXIR, 40, 350, 18),
+    POTION_LARGE(Txt("大傷藥", "Large potion"), ItemKind.HEAL, 100, 280, 25),
+    FERTILIZER_LARGE(Txt("大土地營養劑", "Large land tonic"), ItemKind.FERTILIZE, 3, 400, 30),
     ;
+
+    val label: String get() = labelText.toString()
+
 
     val key: String get() = "ITEM_$name"
 
@@ -60,29 +63,29 @@ enum class ShopItem(
 
     val description: String
         get() = when (kind) {
-            ItemKind.FLAG -> if (power > 1) "一整盒開拓旗" else "開拓一塊相鄰的土地"
-            ItemKind.REST -> "今天剩下的時間不會飢餓"
+            ItemKind.FLAG -> if (power > 1) tr("一整盒開拓旗", "A whole box of flags") else tr("開拓一塊相鄰的土地", "Claims one tile next to your island")
+            ItemKind.REST -> tr("今天剩下的時間不會飢餓", "No hunger for the rest of today")
             ItemKind.HEAL -> when {
-                power <= 20 -> "回復少量 HP"
-                power <= 50 -> "回復不少 HP"
-                else -> "回復大量 HP"
+                power <= 20 -> tr("回復少量 HP", "Restores a little HP")
+                power <= 50 -> tr("回復不少 HP", "Restores a fair amount of HP")
+                else -> tr("回復大量 HP", "Restores a lot of HP")
             }
             ItemKind.FERTILIZE -> when (power) {
-                1 -> "點一塊地，恢復周圍一小片焦土"
-                2 -> "點一塊地，恢復周圍一片焦土"
-                else -> "點一塊地，恢復周圍一大片焦土"
+                1 -> tr("點一塊地，恢復周圍一小片焦土", "Tap a tile to repair a small patch of burnt land around it")
+                2 -> tr("點一塊地，恢復周圍一片焦土", "Tap a tile to repair a patch of burnt land around it")
+                else -> tr("點一塊地，恢復周圍一大片焦土", "Tap a tile to repair a large patch of burnt land around it")
             }
             ItemKind.FOOD -> when {
-                power <= 30 -> "消除一些飢餓"
-                power <= 80 -> "消除不少飢餓"
-                else -> "消除大量飢餓"
+                power <= 30 -> tr("消除一些飢餓", "Eases some hunger")
+                power <= 80 -> tr("消除不少飢餓", "Eases a fair amount of hunger")
+                else -> tr("消除大量飢餓", "Eases a lot of hunger")
             }
-            ItemKind.CHARM -> "HP 歸零時自動使用，擋下一次大火"
-            ItemKind.BOOST -> "下一場專注的金幣翻倍"
+            ItemKind.CHARM -> tr("HP 歸零時自動使用，擋下一次大火", "Used by itself when HP hits 0, stopping one fire")
+            ItemKind.BOOST -> tr("下一場專注的金幣翻倍", "Double coins from the next session")
             ItemKind.BUFF -> buff?.description.orEmpty()
-            ItemKind.FULL -> "一段時間內不會飢餓"
-            ItemKind.ELIXIR -> "回復 HP，也消除飢餓"
-            ItemKind.VACATION -> "今天不做任務，連續天數也不中斷"
+            ItemKind.FULL -> tr("一段時間內不會飢餓", "No hunger for a while")
+            ItemKind.ELIXIR -> tr("回復 HP，也消除飢餓", "Restores HP and eases hunger")
+            ItemKind.VACATION -> tr("今天不做任務，連續天數也不中斷", "No quest needed today: the streak doesn’t break")
         }
 
     val isBuffItem: Boolean get() = kind == ItemKind.BUFF || kind == ItemKind.FULL
@@ -93,21 +96,25 @@ enum class ShopItem(
     }
 }
 
-enum class ItemCheck(val message: String) {
-    OK("OK"),
-    LOCKED("等級不夠，還沒解鎖"),
-    NOT_ENOUGH_COINS("金幣不足"),
-    NONE_OWNED("背包裡沒有這個道具"),
-    HP_FULL("HP 已經是滿的"),
-    NOT_HUNGRY("現在不餓"),
-    TICKETS_FULL("休息券已經存滿了"),
-    NOTHING_TO_RESTORE("這附近沒有焦土"),
-    ALREADY_RESTING("今天已經在休息了"),
-    NOTHING_TO_DO("HP 已滿，也不餓"),
-    NOT_USABLE("這個道具會自動生效"),
-    NO_STREAK("目前沒有連續天數，不需要休假"),
-    ALREADY_COUNTED("今天已經算進連續天數了，不需要休假"),
-    ALREADY_ON_VACATION("今天已經在休假了"),
+enum class ItemCheck(private val messageText: Txt) {
+    OK(Txt("OK", "OK")),
+    LOCKED(Txt("等級不夠，還沒解鎖", "Your level is too low; not unlocked yet")),
+    NOT_ENOUGH_COINS(Txt("金幣不足", "Not enough coins")),
+    NONE_OWNED(Txt("背包裡沒有這個道具", "You don’t have this item")),
+    HP_FULL(Txt("HP 已經是滿的", "HP is already full")),
+    NOT_HUNGRY(Txt("現在不餓", "Not hungry right now")),
+    TICKETS_FULL(Txt("休息券已經存滿了", "You can’t hold more rest tickets")),
+    NOTHING_TO_RESTORE(Txt("這附近沒有焦土", "No burnt land around here")),
+    ALREADY_RESTING(Txt("今天已經在休息了", "Already resting today")),
+    NOTHING_TO_DO(Txt("HP 已滿，也不餓", "HP is full and you’re not hungry")),
+    NOT_USABLE(Txt("這個道具會自動生效", "This item works by itself")),
+    NO_STREAK(Txt("目前沒有連續天數，不需要休假", "No streak right now, so no day off needed")),
+    ALREADY_COUNTED(Txt("今天已經算進連續天數了，不需要休假", "Today already counts for your streak; no day off needed")),
+    ALREADY_ON_VACATION(Txt("今天已經在休假了", "Already on a day off today")),
+    ;
+
+    val message: String get() = messageText.toString()
+
 }
 
 object ItemRules {
@@ -178,12 +185,16 @@ object MineRules {
 
 // ---- Newbie quests -----------------------------------------------------------------------
 
-enum class NewbieTask(val label: String) {
-    FIRST_FOCUS("完成第一次專注"),
-    FIRST_BUILD("買一個建築放到島上"),
-    FIRST_CLAIM("用開拓旗開拓一塊土地"),
-    BLOCK_APP("選一個要封印的 App"),
-    FIRST_ITEM("在商店買一個道具"),
+enum class NewbieTask(private val labelText: Txt) {
+    FIRST_FOCUS(Txt("完成第一次專注", "Finish your first focus session")),
+    FIRST_BUILD(Txt("買一個建築放到島上", "Buy a building and place it on the island")),
+    FIRST_CLAIM(Txt("用開拓旗開拓一塊土地", "Claim a tile with a flag")),
+    BLOCK_APP(Txt("選一個要封印的 App", "Pick an app to seal")),
+    FIRST_ITEM(Txt("在商店買一個道具", "Buy an item in the shop")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 data class NewbieProgress(val done: Set<NewbieTask>, val claimed: Boolean) {

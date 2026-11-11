@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
@@ -71,7 +72,7 @@ import java.util.Locale
 // Running (full screen, no tabs)
 // ---------------------------------------------------------------------------------------
 
-private val emergencyReasons = listOf("家人或他人需要我", "工作／學校緊急事務", "安全或健康問題", "其他緊急狀況")
+private val emergencyReasons: List<String> get() = listOf(tr("家人或他人需要我", "Family or someone else needs me"), tr("工作／學校緊急事務", "Urgent work or school matter"), tr("安全或健康問題", "A safety or health problem"), tr("其他緊急狀況", "Another emergency"))
 
 @Composable
 fun RunningScreen(vm: GameViewModel, session: FocusSession) {
@@ -116,7 +117,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
     ) {
         Spacer(Modifier.size(Spacing.lg))
         Text(
-            if (paused) "已暫停" else "專注中",
+            if (paused) tr("已暫停", "Paused") else tr("專注中", "Focusing"),
             style = MaterialTheme.typography.headlineSmall,
             color = if (paused) game.hpWarn else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() },
@@ -126,16 +127,16 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             // The theme's main colour while running (not the success green), amber-orange when paused.
             color = if (paused) game.hpWarn else MaterialTheme.colorScheme.primary,
             stroke = 10.dp,
-            modifier = Modifier.size(264.dp).semantics { stateDescription = "剩餘 ${formatMs(remaining)}" },
+            modifier = Modifier.size(264.dp).semantics { stateDescription = tr("剩餘 ${formatMs(remaining)}", "${formatMs(remaining)} left") },
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(formatMs(remaining), style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
-                Text("目標 ${session.targetMinutes} 分鐘", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("目標 ${session.targetMinutes} 分鐘", "Goal: ${session.targetMinutes} minutes"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Text(
-            if (paused) "暫停額度還剩 ${formatMs(FocusEngine.pauseBudgetLeftMs(session) - FocusEngine.openPauseMs(session, now))}，用完會自動繼續"
-            else "放下手機吧，島民正在等你回來",
+            if (paused) tr("暫停額度還剩 ${formatMs(FocusEngine.pauseBudgetLeftMs(session) - FocusEngine.openPauseMs(session, now))}，用完會自動繼續", "Pause time left: ${formatMs(FocusEngine.pauseBudgetLeftMs(session) - FocusEngine.openPauseMs(session, now))}; it resumes by itself when used up")
+            else tr("放下手機吧，島民正在等你回來", "Put the phone down; the islanders are waiting for you"),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
@@ -147,19 +148,19 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
                 )
                 Text(
                     "  " + when {
-                        blocked.isEmpty() -> "沒有封印 App（只計時，不會扣 HP）"
-                        vm.blockerEnabled && !paused -> "已封印 ${blocked.size} 個 App，打開會看到封印畫面"
-                        vm.blockerEnabled && paused -> "暫停中：封印的 App 暫時可以使用"
-                        vm.hasUsageAccess -> "已封印 ${blocked.size} 個 App，結束時會檢查"
-                        else -> "未監測封印 App（只計時，不會扣 HP）"
+                        blocked.isEmpty() -> tr("沒有封印 App（只計時，不會扣 HP）", "No sealed apps (timer only, no HP lost)")
+                        vm.blockerEnabled && !paused -> tr("已封印 ${blocked.size} 個 App，打開會看到封印畫面", "${blocked.size} apps sealed: opening one shows the seal screen")
+                        vm.blockerEnabled && paused -> tr("暫停中：封印的 App 暫時可以使用", "Paused: sealed apps can be used for now")
+                        vm.hasUsageAccess -> tr("已封印 ${blocked.size} 個 App，結束時會檢查", "${blocked.size} apps sealed: checked at the end")
+                        else -> tr("未監測封印 App（只計時，不會扣 HP）", "Sealed apps aren’t watched (timer only, no HP lost)")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        if (session.crossedReboot) HelpText("偵測到裝置重開機，本場將以保守方式結算", color = game.hpWarn)
-        if (session.clockChanged) HelpText("偵測到系統時間被更改，計時以開機時鐘為準", color = game.hpWarn)
+        if (session.crossedReboot) HelpText(tr("偵測到裝置重開機，本場將以保守方式結算", "The phone restarted: this session settles conservatively"), color = game.hpWarn)
+        if (session.clockChanged) HelpText(tr("偵測到系統時間被更改，計時以開機時鐘為準", "The system clock changed: time is taken from the boot clock"), color = game.hpWarn)
 
         Spacer(Modifier.weight(1f))
 
@@ -167,7 +168,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             Button(onClick = vm::resume, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 GlyphIcon(Glyph.PLAY, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
-                Text("繼續專注", style = MaterialTheme.typography.titleMedium)
+                Text(tr("繼續專注", "Keep focusing"), style = MaterialTheme.typography.titleMedium)
             }
         } else {
             FilledTonalButton(
@@ -177,15 +178,15 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             ) {
                 GlyphIcon(Glyph.PAUSE, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
-                Text("暫停（剩 ${FocusRules.MAX_PAUSES - session.pauseCount} 次）", style = MaterialTheme.typography.titleMedium)
+                Text(tr("暫停（剩 ${FocusRules.MAX_PAUSES - session.pauseCount} 次）", "Pause (${FocusRules.MAX_PAUSES - session.pauseCount} left)"), style = MaterialTheme.typography.titleMedium)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             OutlinedButton(onClick = { confirmAbandon = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-abandon")) {
-                Text("放棄")
+                Text(tr("放棄", "Give up"))
             }
             OutlinedButton(onClick = { showEmergency = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget)) {
-                Text("緊急退出（$emergencyLeft）")
+                Text(tr("緊急退出（$emergencyLeft）", "Emergency exit ($emergencyLeft)"))
             }
         }
     }
@@ -194,20 +195,20 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         AlertDialog(
             modifier = Modifier.buttonSounds(),
             onDismissRequest = { confirmAbandon = false },
-            title = { Text("確定要放棄嗎？") },
+            title = { Text(tr("確定要放棄嗎？", "Give up?")) },
             text = {
                 val remaining = FocusRewards.remainingMinutes(FocusEngine.activeMs(session, vm.now()), session.targetMs)
                 Text(
-                    "還剩 $remaining 分鐘，放棄會扣 HP 和金幣。\n真的有急事請用「緊急退出」。",
+                    tr("還剩 $remaining 分鐘，放棄會扣 HP 和金幣。\n真的有急事請用「緊急退出」。", "$remaining minutes to go: giving up costs HP and coins.\nFor a real emergency, use “Emergency exit”."),
                 )
             },
             confirmButton = {
                 TextButton(onClick = { confirmAbandon = false; vm.abandon() }, modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-abandon")) {
-                    Text("放棄", color = MaterialTheme.colorScheme.error)
+                    Text(tr("放棄", "Give up"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmAbandon = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("繼續專注") }
+                TextButton(onClick = { confirmAbandon = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("繼續專注", "Keep focusing")) }
             },
         )
     }
@@ -217,13 +218,13 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         AlertDialog(
             modifier = Modifier.buttonSounds(),
             onDismissRequest = { showEmergency = false },
-            title = { Text("緊急退出") },
+            title = { Text(tr("緊急退出", "Emergency exit")) },
             text = {
                 Column {
                     if (emergencyLeft <= 0) {
-                        Text("今天的緊急退出用完了，只能「放棄」。")
+                        Text(tr("今天的緊急退出用完了，只能「放棄」。", "Today’s emergency exits are used up; you can only give up."))
                     } else {
-                        Text("不扣分也沒獎勵，今天剩 $emergencyLeft 次。原因：")
+                        Text(tr("不扣分也沒獎勵，今天剩 $emergencyLeft 次。原因：", "No cost and no reward; $emergencyLeft left today. Reason:"))
                         Spacer(Modifier.size(Spacing.sm))
                         emergencyReasons.forEach { r ->
                             Row(
@@ -244,10 +245,10 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
                     enabled = emergencyLeft > 0 && reason != null,
                     onClick = { showEmergency = false; vm.emergencyExit(reason!!) },
                     modifier = Modifier.heightIn(min = TouchTarget),
-                ) { Text("確認退出") }
+                ) { Text(tr("確認退出", "Exit")) }
             },
             dismissButton = {
-                TextButton(onClick = { showEmergency = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+                TextButton(onClick = { showEmergency = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) }
             },
         )
     }
@@ -277,17 +278,17 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                 Column(Modifier.padding(top = Spacing.lg, bottom = Spacing.sm)) {
                     Text(
                         when (status) {
-                            FocusStatus.COMPLETED -> "專注完成！"
-                            FocusStatus.UNVERIFIED -> "專注完成（未完整驗證）"
+                            FocusStatus.COMPLETED -> tr("專注完成！", "Focus complete!")
+                            FocusStatus.UNVERIFIED -> tr("專注完成（未完整驗證）", "Focus complete (not fully verified)")
                             FocusStatus.ABANDONED ->
-                                if (s.emergencyReason?.startsWith(com.islandsurvival.app.domain.FocusRules.SEALED_PREFIX) == true) "專注失敗" else "已放棄"
-                            FocusStatus.EMERGENCY -> "緊急退出"
-                            else -> "結算中…"
+                                if (s.emergencyReason?.startsWith(com.islandsurvival.app.domain.FocusRules.SEALED_PREFIX) == true) tr("專注失敗", "Focus failed") else tr("已放棄", "Gave up")
+                            FocusStatus.EMERGENCY -> tr("緊急退出", "Emergency exit")
+                            else -> tr("結算中…", "Settling…")
                         },
                         style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
                     )
-                    HelpText("${s.effectiveMinutes ?: 0} / ${s.targetMinutes} 分鐘有效專注")
+                    HelpText(tr("${s.effectiveMinutes ?: 0} / ${s.targetMinutes} 分鐘有效專注", "${s.effectiveMinutes ?: 0} / ${s.targetMinutes} minutes of real focus"))
                 }
             }
             if (!s.settled) {
@@ -296,31 +297,31 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             }
             item(key = "rewards") {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    RewardTile(Badge.STAR, "經驗", signed(s.xpGained ?: 0), Modifier.weight(1f))
-                    RewardTile(Badge.COIN, "金幣", signed(s.coinsGained ?: 0), Modifier.weight(1f))
+                    RewardTile(Badge.STAR, tr("經驗", "XP"), signed(s.xpGained ?: 0), Modifier.weight(1f))
+                    RewardTile(Badge.COIN, tr("金幣", "Coins"), signed(s.coinsGained ?: 0), Modifier.weight(1f))
                     RewardTile(Badge.HEART, "HP", signed(s.hpDelta ?: 0), Modifier.weight(1f))
                 }
             }
             vm.daily?.let { d ->
                 item(key = "today") {
                     AppCard {
-                        SectionTitle("今日進度") { Text("${d.minutes} / ${d.goal} 分", style = MaterialTheme.typography.labelLarge) }
+                        SectionTitle(tr("今日進度", "Today’s progress")) { Text(tr("${d.minutes} / ${d.goal} 分", "${d.minutes} / ${d.goal} min"), style = MaterialTheme.typography.labelLarge) }
                         LinearMeter(d.minutes / d.goal.toFloat(), if (d.goalReached) game.success else MaterialTheme.colorScheme.primary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BadgeIcon(Badge.FLAME, contentDescription = null, size = IconSize.sm)
                             Spacer(Modifier.width(Spacing.xs))
-                            Text("連續 ${d.streak.count} 天", style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("連續 ${d.streak.count} 天", "${d.streak.count}-day streak"), style = MaterialTheme.typography.bodyMedium)
                         }
-                        if (d.goalReached && !d.chestOpened) HelpText("今日目標達成！到「今日」打開寶箱", color = MaterialTheme.colorScheme.onSurface)
+                        if (d.goalReached && !d.chestOpened) HelpText(tr("今日目標達成！到「今日」打開寶箱", "Daily goal reached! Open the chest in “Today”"), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
             if (s.disaster) {
                 item(key = "disaster") {
                     AppCard(color = MaterialTheme.colorScheme.errorContainer) {
-                        Text("大火燒過了整座島", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(tr("大火燒過了整座島", "A fire swept the whole island"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                         Text(
-                            "HP 歸零，整座島燒焦了。建築都還在，專注或花金幣就能修復。",
+                            tr("HP 歸零，整座島燒焦了。建築都還在，專注或花金幣就能修復。", "HP hit 0 and the island is burnt. The buildings are all still there; focus or coins repair it."),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
@@ -330,29 +331,29 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             if (attempts.isNotEmpty()) {
                 item(key = "blocks") {
                     AppCard {
-                        SectionTitle("封鎖紀錄")
-                        Text("幫你擋下了 ${attempts.size} 次，不扣 HP", style = MaterialTheme.typography.bodyLarge)
-                        attempts.groupBy { it.packageName }.forEach { (p, list) -> HelpText("${vm.labelFor(p)}：${list.size} 次") }
+                        SectionTitle(tr("封鎖紀錄", "Blocked"))
+                        Text(tr("幫你擋下了 ${attempts.size} 次，不扣 HP", "Blocked ${attempts.size} times for you, no HP lost"), style = MaterialTheme.typography.bodyLarge)
+                        attempts.groupBy { it.packageName }.forEach { (p, list) -> HelpText(tr("${vm.labelFor(p)}：${list.size} 次", "${vm.labelFor(p)}: ${list.size} times")) }
                     }
                 }
             }
             val violations = events.filter { it.type == "VIOLATION" }
             item(key = "violations") {
                 AppCard {
-                    SectionTitle("封印 App 紀錄")
+                    SectionTitle(tr("封印 App 紀錄", "Sealed app use"))
                     when {
-                        s.monitoringAvailable != true -> HelpText("本場未監測")
-                        violations.isEmpty() -> Text("沒有使用封印的 App，太棒了！", style = MaterialTheme.typography.bodyLarge)
+                        s.monitoringAvailable != true -> HelpText(tr("本場未監測", "Not watched this session"))
+                        violations.isEmpty() -> Text(tr("沒有使用封印的 App，太棒了！", "No sealed apps used. Brilliant!"), style = MaterialTheme.typography.bodyLarge)
                         else -> violations.forEach { e ->
                             // Penalties escalate: the k-th penalised violation costs 10·k.
                             val k = violations.takeWhile { it !== e }.count { it.penalized } + 1
                             val appealed = com.islandsurvival.app.domain.AppealRules.reasonOf(e.details)
                             ListRow(
-                                title = "${vm.labelFor(e.packageName)}　${formatMs(e.endMs - e.startMs)}",
+                                title = tr("${vm.labelFor(e.packageName)}　${formatMs(e.endMs - e.startMs)}", "${vm.labelFor(e.packageName)}  ${formatMs(e.endMs - e.startMs)}"),
                                 supporting = timeFormat.format(Date(e.startMs)) + "・" +
-                                    (if (e.confidence == Confidence.HIGH.name) "已確認" else "不確定（不扣血）") +
+                                    (if (e.confidence == Confidence.HIGH.name) tr("已確認", "Confirmed") else tr("不確定（不扣血）", "Unsure (no HP lost)")) +
                                     (if (e.penalized) "・HP −${HpRules.violationCost(k)}" else "") +
-                                    (if (appealed != null) "・已申訴，HP 已退回" else ""),
+                                    (if (appealed != null) tr("・已申訴，HP 已退回", "・appealed, HP returned") else ""),
                                 glyph = Glyph.EYE,
                                 glyphTint = if (e.penalized && appealed == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 trailing = if (e.penalized && appealed == null) {
@@ -360,7 +361,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                                         TextButton(
                                             onClick = { vm.openAppeal(e.id) },
                                             modifier = Modifier.heightIn(min = TouchTarget).testTag("appeal-${e.id}"),
-                                        ) { Text("申訴") }
+                                        ) { Text(tr("申訴", "Appeal")) }
                                     }
                                 } else {
                                     null
@@ -374,9 +375,9 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             if (notes.isNotEmpty()) {
                 item(key = "notes") {
                     AppCard {
-                        SectionTitle("說明")
+                        SectionTitle(tr("說明", "Notes"))
                         notes.forEach { HelpText("・$it") }
-                        if (status == FocusStatus.EMERGENCY) s.emergencyReason?.let { HelpText("緊急退出原因：$it") }
+                        if (status == FocusStatus.EMERGENCY) s.emergencyReason?.let { HelpText(tr("緊急退出原因：$it", "Emergency exit reason: $it")) }
                     }
                 }
             }
@@ -385,9 +386,9 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                     var diag by remember(sessionId) { mutableStateOf<List<String>?>(null) }
                     LaunchedEffect(sessionId) { diag = vm.diagnose(sessionId) }
                     AppCard {
-                        SectionTitle("偵測診斷（測試工具）")
-                        HelpText("如果偵測結果不對，請截圖這一塊。")
-                        (diag ?: listOf("查詢中…")).forEach {
+                        SectionTitle(tr("偵測診斷（測試工具）", "Detection check (test tool)"))
+                        HelpText(tr("如果偵測結果不對，請截圖這一塊。", "If the detection looks wrong, screenshot this part."))
+                        (diag ?: listOf(tr("查詢中…", "Checking…"))).forEach {
                             Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -398,7 +399,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             Button(
                 onClick = { vm.route = Route.Tabs; vm.selectTab(Tab.ISLAND) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 56.dp).testTag("btn-back-island"),
-            ) { Text("回到島嶼", style = MaterialTheme.typography.titleMedium) }
+            ) { Text(tr("回到島嶼", "Back to the island"), style = MaterialTheme.typography.titleMedium) }
         }
     }
     if (vm.appealEvent != null) AppealDialog(vm)
@@ -432,16 +433,16 @@ fun AppPickerScreen(vm: GameViewModel) {
     val apps = vm.installedApps
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("選擇封印的 App", "已選 ${blocked.size} 個", onBack = { vm.route = Route.Tabs })
+        ScreenHeader(tr("選擇封印的 App", "Pick apps to seal"), tr("已選 ${blocked.size} 個", "${blocked.size} picked"), onBack = { vm.route = Route.Tabs })
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text("搜尋 App") },
+            label = { Text(tr("搜尋 App", "Search apps")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
         )
         HelpText(
-            "只看哪個 App 在前景，不讀內容",
+            tr("只看哪個 App 在前景，不讀內容", "Only sees which app is in front, never what’s in it"),
             Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         )
         if (apps == null) {
@@ -468,7 +469,7 @@ fun AppPickerScreen(vm: GameViewModel) {
                         Column(Modifier.weight(1f)) {
                             Text(app.label, style = MaterialTheme.typography.bodyLarge)
                             if (app.suggested) {
-                                Text("常見分心 App", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Text(tr("常見分心 App", "Common distractions"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                         Checkbox(checked = checked, onCheckedChange = null)
@@ -480,7 +481,7 @@ fun AppPickerScreen(vm: GameViewModel) {
             Button(
                 onClick = { vm.route = Route.Tabs },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 56.dp),
-            ) { Text("完成（已選 ${blocked.size} 個）") }
+            ) { Text(tr("完成（已選 ${blocked.size} 個）", "Done (${blocked.size} picked)")) }
         }
     }
 }
@@ -493,12 +494,12 @@ private fun AppealDialog(vm: GameViewModel) {
     androidx.compose.material3.AlertDialog(
         modifier = Modifier.buttonSounds(),
         onDismissRequest = vm::closeAppeal,
-        title = { Text("申訴這筆紀錄") },
+        title = { Text(tr("申訴這筆紀錄", "Appeal this record")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.selectableGroup()) {
                 HelpText(
-                    if (left > 0) "成立後會退回這次扣的 HP。7 天內還能申訴 $left 次。"
-                    else "7 天內的申訴次數用完了，過幾天再試。",
+                    if (left > 0) tr("成立後會退回這次扣的 HP。7 天內還能申訴 $left 次。", "If accepted, the HP taken is returned. $left appeals left in 7 days.")
+                    else tr("7 天內的申訴次數用完了，過幾天再試。", "No appeals left for 7 days. Try again in a few days."),
                 )
                 if (left > 0) com.islandsurvival.app.domain.AppealRules.Reason.entries.forEach { r ->
                     Row(
@@ -521,10 +522,10 @@ private fun AppealDialog(vm: GameViewModel) {
                 onClick = { reason?.let(vm::appeal) },
                 enabled = left > 0 && reason != null,
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("confirm-appeal"),
-            ) { Text("送出申訴") }
+            ) { Text(tr("送出申訴", "Send appeal")) }
         },
         dismissButton = {
-            TextButton(onClick = vm::closeAppeal, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+            TextButton(onClick = vm::closeAppeal, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) }
         },
     )
 }

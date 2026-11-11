@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -44,27 +45,27 @@ fun AccountCard(vm: GameViewModel) {
     var deleting by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     AppCard(Modifier.testTag("account-settings")) {
-        SectionTitle("帳號與雲端存檔") {
+        SectionTitle(tr("帳號與雲端存檔", "Account and cloud save")) {
             if (vm.cloudBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         when {
-            !vm.cloudConfigured -> HelpText("雲端功能尚未設定。不登入也可以照常離線玩。")
+            !vm.cloudConfigured -> HelpText(tr("雲端功能尚未設定。不登入也可以照常離線玩。", "Cloud features aren’t set up. You can play offline as usual."))
             !vm.cloudSignedIn -> {
-                HelpText("登入後島嶼會備份到雲端，不登入也能玩")
+                HelpText(tr("登入後島嶼會備份到雲端，不登入也能玩", "Sign in to back up your island; you can play without it"))
                 if (vm.googleReady) {
                     Button(
                         onClick = { vm.signInWithGoogle(context) },
                         enabled = !vm.cloudBusy,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sign-in-google"),
-                    ) { Text("用 Google 登入") }
+                    ) { Text(tr("用 Google 登入", "Sign in with Google")) }
                 }
             }
             else -> {
                 ListRow(
-                    title = vm.cloudLabel ?: "已登入",
-                    supporting = "Google 帳號" +
-                        if (vm.cloudLastSync > 0) "・上次同步 ${syncTime.format(Date(vm.cloudLastSync))}" else "・還沒同步",
+                    title = vm.cloudLabel ?: tr("已登入", "Signed in"),
+                    supporting = tr("Google 帳號", "Google account") +
+                        if (vm.cloudLastSync > 0) tr("・上次同步 ${syncTime.format(Date(vm.cloudLastSync))}", "・last synced ${syncTime.format(Date(vm.cloudLastSync))}") else tr("・還沒同步", "・not synced yet"),
                     glyph = Glyph.VERIFIED,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
@@ -73,15 +74,15 @@ fun AccountCard(vm: GameViewModel) {
                         enabled = !vm.cloudBusy,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("cloud-upload"),
-                    ) { Text("上傳到雲端") }
+                    ) { Text(tr("上傳到雲端", "Upload to the cloud")) }
                     FilledTonalButton(
                         onClick = vm::downloadNow,
                         enabled = !vm.cloudBusy,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("cloud-download"),
-                    ) { Text("從雲端載入") }
+                    ) { Text(tr("從雲端載入", "Load from the cloud")) }
                 }
-                HelpText("離開 App 時自動備份")
+                HelpText(tr("離開 App 時自動備份", "Backed up automatically when you leave the app"))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 PlayerIdSection(vm)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -91,19 +92,19 @@ fun AccountCard(vm: GameViewModel) {
                     onClick = { resetting = true },
                     enabled = !vm.cloudBusy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("reset-account-data"),
-                ) { Text("重設遊戲資料", color = MaterialTheme.colorScheme.error) }
+                ) { Text(tr("重設遊戲資料", "Reset game data"), color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = vm::signOut,
                         enabled = !vm.cloudBusy,
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("sign-out"),
-                    ) { Text("登出") }
+                    ) { Text(tr("登出", "Sign out")) }
                     Spacer(Modifier.weight(1f))
                     TextButton(
                         onClick = { deleting = true },
                         enabled = !vm.cloudBusy,
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("delete-account"),
-                    ) { Text("刪除帳號", color = MaterialTheme.colorScheme.error) }
+                    ) { Text(tr("刪除帳號", "Delete account"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
@@ -119,16 +120,16 @@ private fun ResetDataDialog(vm: GameViewModel, onClose: () -> Unit) {
     AlertDialog(
         modifier = Modifier.buttonSounds(),
         onDismissRequest = onClose,
-        title = { Text("重設遊戲資料？") },
+        title = { Text(tr("重設遊戲資料？", "Reset game data?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("島嶼和雲端存檔全部清空，從新島開始，無法復原。")
-                HelpText("帳號、好友、推薦碼保留")
+                Text(tr("島嶼和雲端存檔全部清空，從新島開始，無法復原。", "The island and the cloud save are cleared and you start a new island. This can’t be undone."))
+                HelpText(tr("帳號、好友、推薦碼保留", "Your account, friends and referral code stay"))
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it.take(4) },
                     singleLine = true,
-                    label = { Text("輸入「重設」確認") },
+                    label = { Text(tr("輸入「重設」確認", "Type RESET to confirm")) },
                     modifier = Modifier.fillMaxWidth().testTag("reset-data-confirm-text"),
                 )
             }
@@ -136,11 +137,11 @@ private fun ResetDataDialog(vm: GameViewModel, onClose: () -> Unit) {
         confirmButton = {
             TextButton(
                 onClick = { vm.resetAccountData(onClose) },
-                enabled = typed.trim() == "重設" && !vm.cloudBusy,
+                enabled = typed.trim().equals(tr("重設", "RESET"), ignoreCase = true) && !vm.cloudBusy,
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("reset-data-confirm"),
-            ) { Text("重設", color = MaterialTheme.colorScheme.error) }
+            ) { Text(tr("重設", "Reset"), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -151,16 +152,16 @@ private fun DeleteAccountDialog(vm: GameViewModel, onClose: () -> Unit) {
     AlertDialog(
         modifier = Modifier.buttonSounds(),
         onDismissRequest = onClose,
-        title = { Text("刪除帳號？") },
+        title = { Text(tr("刪除帳號？", "Delete your account?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("帳號和所有雲端資料永久刪除，無法復原。")
-                HelpText("手機上的島嶼會保留")
+                Text(tr("帳號和所有雲端資料永久刪除，無法復原。", "The account and all cloud data are deleted for good. This can’t be undone."))
+                HelpText(tr("手機上的島嶼會保留", "The island on this phone stays"))
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it.take(4) },
                     singleLine = true,
-                    label = { Text("輸入「刪除」確認") },
+                    label = { Text(tr("輸入「刪除」確認", "Type DELETE to confirm")) },
                     modifier = Modifier.fillMaxWidth().testTag("delete-account-confirm-text"),
                 )
             }
@@ -168,11 +169,11 @@ private fun DeleteAccountDialog(vm: GameViewModel, onClose: () -> Unit) {
         confirmButton = {
             TextButton(
                 onClick = { vm.deleteAccount(onClose) },
-                enabled = typed.trim() == "刪除" && !vm.cloudBusy,
+                enabled = typed.trim().equals(tr("刪除", "DELETE"), ignoreCase = true) && !vm.cloudBusy,
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("delete-account-confirm"),
-            ) { Text("永久刪除", color = MaterialTheme.colorScheme.error) }
+            ) { Text(tr("永久刪除", "Delete for good"), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -185,29 +186,29 @@ fun CloudChoiceDialog(vm: GameViewModel) {
     AlertDialog(
         modifier = Modifier.buttonSounds(),
         onDismissRequest = vm::dismissCloudChoice,
-        title = { Text("要使用哪一份資料？") },
+        title = { Text(tr("要使用哪一份資料？", "Which island do you want to keep?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                HelpText("這個帳號裡已經有一座島。")
-                Text("帳號的資料", style = MaterialTheme.typography.titleSmall)
+                HelpText(tr("這個帳號裡已經有一座島。", "This account already has an island."))
+                Text(tr("帳號的資料", "The account’s island"), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "「${c.islandName ?: "無名島"}」Lv ${c.level}" +
+                    tr("「${c.islandName ?: "無名島"}」Lv ${c.level}", "“${c.islandName ?: "Nameless Isle"}” Lv ${c.level}") +
                         (c.updatedAt.take(16).replace('T', ' ').takeIf { it.isNotBlank() }?.let { "・$it UTC" } ?: ""),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Text("這支手機目前的資料", style = MaterialTheme.typography.titleSmall)
+                Text(tr("這支手機目前的資料", "This phone’s island"), style = MaterialTheme.typography.titleSmall)
                 Text(vm.localSummary(), style = MaterialTheme.typography.bodyLarge)
-                HelpText("另一份會被覆蓋")
+                HelpText(tr("另一份會被覆蓋", "The other one will be replaced"))
             }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = vm::keepCloud, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-cloud")) { Text("使用帳號的資料") }
-                TextButton(onClick = vm::keepThisPhone, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-phone")) { Text("使用這支手機的資料") }
+                TextButton(onClick = vm::keepCloud, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-cloud")) { Text(tr("使用帳號的資料", "Use the account’s island")) }
+                TextButton(onClick = vm::keepThisPhone, modifier = Modifier.heightIn(min = TouchTarget).testTag("keep-phone")) { Text(tr("使用這支手機的資料", "Use this phone’s island")) }
             }
         },
         dismissButton = {
-            TextButton(onClick = vm::dismissCloudChoice, modifier = Modifier.heightIn(min = TouchTarget)) { Text("之後再說") }
+            TextButton(onClick = vm::dismissCloudChoice, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("之後再說", "Later")) }
         },
     )
 }
@@ -220,20 +221,20 @@ fun GiftCodeDialog(vm: GameViewModel, onDismiss: () -> Unit) {
         modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         icon = { BadgeIcon(Badge.GIFT, contentDescription = null, size = 40.dp) },
-        title = { Text("兌換禮包碼") },
+        title = { Text(tr("兌換禮包碼", "Redeem a gift code")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.testTag("gift-code")) {
                 if (!vm.cloudSignedIn) {
-                    HelpText("登入 Google 帳號後才能兌換禮包碼")
+                    HelpText(tr("登入 Google 帳號後才能兌換禮包碼", "Sign in with Google to redeem gift codes"))
                 } else {
                     OutlinedTextField(
                         value = code,
                         onValueChange = { code = it.take(32) },
                         singleLine = true,
-                        placeholder = { Text("輸入禮包碼") },
+                        placeholder = { Text(tr("輸入禮包碼", "Enter a gift code")) },
                         modifier = Modifier.fillMaxWidth().testTag("gift-code-field"),
                     )
-                    HelpText("每個帳號每個禮包碼只能用一次，大小寫都可以")
+                    HelpText(tr("每個帳號每個禮包碼只能用一次，大小寫都可以", "Each gift code works once per account; upper or lower case is fine"))
                 }
             }
         },
@@ -243,7 +244,7 @@ fun GiftCodeDialog(vm: GameViewModel, onDismiss: () -> Unit) {
                     onClick = { vm.redeemGiftCode(code) { code = ""; onDismiss() } },
                     enabled = code.isNotBlank() && !vm.cloudBusy,
                     modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-code-redeem"),
-                ) { Text("兌換") }
+                ) { Text(tr("兌換", "Redeem")) }
             } else {
                 androidx.compose.material3.TextButton(
                     onClick = {
@@ -252,11 +253,11 @@ fun GiftCodeDialog(vm: GameViewModel, onDismiss: () -> Unit) {
                         vm.settingsSection = SettingsSection.ACCOUNT
                     },
                     modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-code-sign-in"),
-                ) { Text("去登入") }
+                ) { Text(tr("去登入", "Sign in")) }
             }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text("取消") }
+            androidx.compose.material3.TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) }
         },
     )
 }

@@ -5,11 +5,14 @@ package com.islandsurvival.app.domain
  * players see — 暱稱, 島名, 玩家 ID — are the app's only user-generated content. Server side:
  * docs/supabase/moderation.sql.
  */
-enum class ReportReason(val wire: String, val label: String) {
-    NAME("name", "暱稱不當"),
-    ISLAND("island", "島名不當"),
-    OTHER("other", "其他（騷擾、冒充等）"),
+enum class ReportReason(val wire: String, private val labelText: Txt) {
+    NAME("name", Txt("暱稱不當", "Offensive nickname")),
+    ISLAND("island", Txt("島名不當", "Offensive island name")),
+    OTHER("other", Txt("其他（騷擾、冒充等）", "Other (harassment, impersonation…)")),
     ;
+
+    val label: String get() = labelText.toString()
+
 
     companion object {
         fun of(wire: String): ReportReason? = entries.firstOrNull { it.wire == wire }
@@ -57,16 +60,16 @@ object NameFilter {
 
 object ModerationErrors {
     fun message(code: String): String? = when {
-        code.contains("cannot_report_self") -> "不能檢舉自己"
-        code.contains("cannot_block_self") -> "不能封鎖自己"
-        code.contains("too_many_reports") -> "今天檢舉太多次了，明天再試"
-        code.contains("too_many_blocks") -> "封鎖名單已滿"
-        code.trim() == "blocked" -> "無法和這個玩家成為好友"
-        code.contains("not_admin") -> "只有管理員可以處理檢舉"
+        code.contains("cannot_report_self") -> tr("不能檢舉自己", "You can’t report yourself")
+        code.contains("cannot_block_self") -> tr("不能封鎖自己", "You can’t block yourself")
+        code.contains("too_many_reports") -> tr("今天檢舉太多次了，明天再試", "Too many reports today. Try again tomorrow")
+        code.contains("too_many_blocks") -> tr("封鎖名單已滿", "Your blocked list is full")
+        code.trim() == "blocked" -> tr("無法和這個玩家成為好友", "You can’t be friends with this player")
+        code.contains("not_admin") -> tr("只有管理員可以處理檢舉", "Only admins can handle reports")
         // Only the moderation functions: any other missing function has its own message.
         (code.contains("PGRST202") || code.contains("Could not find the function")) &&
             Regex("report_player|block_player|blocked_players|admin_report|admin_resolve").containsMatchIn(code) ->
-            "檢舉功能尚未啟用（伺服器還沒更新）"
+            tr("檢舉功能尚未啟用（伺服器還沒更新）", "Reports aren’t available yet (the server needs updating)")
         else -> null
     }
 }

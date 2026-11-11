@@ -699,6 +699,25 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
         // Google only: an optional invite code for a new account, and no username form.
         if (com.islandsurvival.app.platform.CloudConfig.googleReady) waitTag("login-invite")
         assertTrue(rule.onAllNodesWithText("註冊並登入").fetchSemanticsNodes().isEmpty())
+        if (com.islandsurvival.app.platform.CloudConfig.googleReady) {
+            // No Google Play services here (as on Huawei phones): the browser opens Supabase's
+            // Google page with a PKCE challenge, and the verifier waits on the phone.
+            val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+            rule.onNodeWithTag("login-invite").performTextInput("FRIEND1")
+            rule.onNodeWithTag("login-browser").performScrollTo().performClick()
+            val opened = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+            assertTrue(opened.action == android.content.Intent.ACTION_VIEW)
+            val url = opened.data.toString()
+            assertTrue(url, url.startsWith(com.islandsurvival.app.platform.CloudConfig.url.trimEnd('/') + "/auth/v1/authorize?provider=google"))
+            assertTrue(url, "code_challenge_method=s256" in url && "redirect_to=islandsurvival%3A%2F%2Fauth-callback" in url)
+            val store = com.islandsurvival.app.platform.CloudStore(app)
+            assertTrue(store.pendingVerifier != null && store.pendingInvite == "FRIEND1")
+            // Coming back cancelled says so (and stays on the sign-in page).
+            val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+            rule.runOnUiThread { vm.finishBrowserSignIn("islandsurvival://auth-callback#error=access_denied&error_description=cancelled") }
+            waitText("已取消登入")
+            waitTag("login")
+        }
         rule.onNodeWithTag("login-skip").performScrollTo().performClick()
         waitTag("story")
         // Remembered: the next start goes straight to the island, not the sign-in page again.

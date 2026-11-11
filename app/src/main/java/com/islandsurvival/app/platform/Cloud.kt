@@ -62,6 +62,17 @@ class CloudStore(context: Context) {
     val signedIn: Boolean get() = refreshToken != null && userId != null
 
     /**
+     * Browser sign-in under way (BrowserAuth): the PKCE verifier and the invite code typed on the
+     * login page, kept here because the app may be closed while the player is in the browser.
+     */
+    var pendingVerifier: String?
+        get() = prefs.getString("pending_verifier", null)
+        set(v) = prefs.edit().putString("pending_verifier", v).apply()
+    var pendingInvite: String?
+        get() = prefs.getString("pending_invite", null)
+        set(v) = prefs.edit().putString("pending_invite", v).apply()
+
+    /**
      * 先不登入 was chosen: the app opens straight on the island from then on (signing in is
      * still in 我的 → 設定 → 帳號與雲端存檔). Signing in, or out, clears it.
      */
@@ -103,6 +114,29 @@ class CloudClient(private val store: CloudStore) {
     // ---- Auth -----------------------------------------------------------------------
 
     /** [nonce] is the raw nonce whose SHA-256 went to Google. */
+    /**
+     * Starts a browser sign-in: keeps a new verifier (and [invite]) and returns the page to open.
+     * Finished by [finishBrowserSignIn] when the browser comes back to BrowserAuth.REDIRECT.
+     */
+    fun startBrowserSignIn(invite: String): String {
+        if (!CloudConfig.configured) throw CloudException("not_configured")
+        val verifier = com.islandsurvival.app.domain.BrowserAuth.newVerifier()
+        store.pendingVerifier = verifier
+        store.pendingInvite = invite.trim().ifBlank { null }
+        return com.islandsurvival.app.domain.BrowserAuth.authorizeUrl(CloudConfig.url, verifier)
+    }
+
+    /** Trades the browser's one-time [code] for a session; returns the invite code typed before. */
+    suspend fun finishBrowserSignIn(code: String): String? {
+        val verifier = store.pendingVerifier ?: throw CloudException("flow_state_not_found")
+        val body = JSONObject().put("auth_code", code).put("code_verifier", verifier)
+        keepSession(JSONObject(call("POST", "/auth/v1/token?grant_type=pkce", body.toString(), auth = false)), "google")
+        val invite = store.pendingInvite
+        store.pendingVerifier = null
+        store.pendingInvite = null
+        return invite
+    }
+
     suspend fun signInWithGoogle(idToken: String, nonce: String) {
         val body = JSONObject().put("provider", "google").put("id_token", idToken).put("nonce", nonce)
         keepSession(JSONObject(call("POST", "/auth/v1/token?grant_type=id_token", body.toString(), auth = false)), "google")

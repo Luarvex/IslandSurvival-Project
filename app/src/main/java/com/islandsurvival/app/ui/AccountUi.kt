@@ -58,6 +58,11 @@ fun AccountCard(vm: GameViewModel) {
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sign-in-google"),
                     ) { Text("用 Google 登入") }
+                    TextButton(
+                        onClick = { vm.signInWithBrowser(context) },
+                        enabled = !vm.cloudBusy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sign-in-browser"),
+                    ) { Text("沒有 Google 服務？用瀏覽器登入") }
                 }
             }
             else -> {

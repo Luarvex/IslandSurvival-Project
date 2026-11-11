@@ -2016,10 +2016,62 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** [activity] shows Google's account picker. */
-    fun signInWithGoogle(activity: android.content.Context, inviteCode: String = "") = cloudTask {
-        val (idToken, nonce) = com.islandsurvival.app.platform.GoogleSignIn.idToken(activity) ?: return@cloudTask
-        cloud.signInWithGoogle(idToken, nonce)
+    /**
+     * [activity] shows Google's account picker. A phone without Google Play services, or one
+     * whose account sheet can't open, signs in through the browser instead (signInWithBrowser).
+     */
+    fun signInWithGoogle(activity: android.content.Context, inviteCode: String = "") {
+        if (!com.islandsurvival.app.platform.GoogleSignIn.servicesAvailable(activity)) {
+            signInWithBrowser(activity, inviteCode)
+            return
+        }
+        cloudTask {
+            val (idToken, nonce) = try {
+                com.islandsurvival.app.platform.GoogleSignIn.idToken(activity)
+            } catch (e: com.islandsurvival.app.platform.CloudException) {
+                if (e.code != com.islandsurvival.app.platform.GoogleSignIn.UNAVAILABLE) throw e
+                openBrowserSignIn(activity, inviteCode)
+                return@cloudTask
+            } ?: return@cloudTask
+            cloud.signInWithGoogle(idToken, nonce)
+            afterGoogleSignIn(inviteCode)
+        }
+    }
+
+    /** 用瀏覽器登入: Supabase's Google page in the default browser; [finishBrowserSignIn] completes it. */
+    fun signInWithBrowser(context: android.content.Context, inviteCode: String = "") {
+        runCatching { openBrowserSignIn(context, inviteCode) }
+            .onFailure { e -> message = com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message) }
+    }
+
+    private fun openBrowserSignIn(context: android.content.Context, inviteCode: String) {
+        val url = cloud.startBrowserSignIn(inviteCode)
+        message = if (com.islandsurvival.app.platform.GoogleSignIn.openInBrowser(context, url)) {
+            "請在瀏覽器完成 Google 登入，完成後會自動回到孤島求生"
+        } else {
+            "找不到可以開啟的瀏覽器"
+        }
+    }
+
+    /** The browser came back to islandsurvival://auth-callback (MainActivity). */
+    fun finishBrowserSignIn(uri: String) {
+        when (val r = com.islandsurvival.app.domain.BrowserAuth.parse(uri)) {
+            is com.islandsurvival.app.domain.BrowserAuth.Callback.Invalid -> Unit
+            is com.islandsurvival.app.domain.BrowserAuth.Callback.Failed ->
+                message = com.islandsurvival.app.domain.BrowserAuth.message(r.error, r.description)
+            is com.islandsurvival.app.domain.BrowserAuth.Callback.Code -> viewModelScope.launch {
+                // Another cloud call (an autosave upload) may be finishing; this one must not be dropped.
+                while (cloudBusy) delay(200)
+                cloudTask {
+                    val invite = cloud.finishBrowserSignIn(r.code)
+                    afterGoogleSignIn(invite.orEmpty())
+                }
+            }
+        }
+    }
+
+    /** After either way of signing in with Google: the invite code, the island, the 玩家 ID. */
+    private suspend fun afterGoogleSignIn(inviteCode: String) {
         message = "已用 Google 登入"
         // A friend's code counts only for a brand-new account; the server says if it's too late.
         if (inviteCode.isNotBlank()) {

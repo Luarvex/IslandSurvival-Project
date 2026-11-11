@@ -148,8 +148,13 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** The home-screen widget's 開始專注 opens the focus page. */
+    /** The home-screen widget's 開始專注 opens the focus page; the browser sign-in comes back here. */
     private fun handleIntent(intent: android.content.Intent?) {
+        val data = intent?.data
+        if (data != null && data.scheme == com.islandsurvival.app.domain.BrowserAuth.SCHEME && data.host == com.islandsurvival.app.domain.BrowserAuth.HOST) {
+            intent.data = null // not again when the activity is recreated
+            vm.finishBrowserSignIn(data.toString())
+        }
         if (intent?.getStringExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN) == com.islandsurvival.app.platform.IslandWidget.OPEN_FOCUS) {
             intent.removeExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN)
             vm.openFocusFromWidget()

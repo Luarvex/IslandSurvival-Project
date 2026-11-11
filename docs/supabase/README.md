@@ -43,6 +43,23 @@ SHA-256: 6F:63:42:AE:B9:9F:9E:E5:1A:7D:63:26:B2:3D:B2:16:A7:85:3F:21:C3:6E:51:63
 
 上架 Google Play 時改用正式簽章（Play Console → App 完整性 的 SHA-1），要另外加一個 Android client。
 
+### 用瀏覽器登入（0.60.14 起，沒有 Google 服務的手機）
+
+App 打開 Supabase 的 Google 登入頁，登入後經由 `islandsurvival://auth-callback` 回到 App（PKCE，別的 App 攔到連結也沒用）。要設定三個地方：
+
+1. **Supabase → Authentication → URL Configuration → Redirect URLs** → **Add URL**，填：
+   ```
+   islandsurvival://auth-callback
+   ```
+   沒加的話，登入完會跳到 Site URL 的網頁，回不到 App。
+2. **Supabase → Authentication → Sign In / Providers → Google**：**Client ID** 填網頁用戶端的 ID（`136994270154-…`），**Client Secret** 填同一個網頁用戶端的密鑰。只用 App 內 Google 登入時密鑰可以空著，用瀏覽器登入一定要填。
+3. **Google Cloud → API 和服務 → 憑證 → 網頁用戶端** → **已授權的重新導向 URI** 要有：
+   ```
+   https://pwravxqccmfcrubshrhd.supabase.co/auth/v1/callback
+   ```
+
+這條路不需要 Android 用戶端和 SHA-1：登入是在瀏覽器裡用網頁用戶端完成的。
+
 ### Facebook
 
 1. 到 [Meta for Developers](https://developers.facebook.com) 建一個 App，加入 **Facebook 登入**。

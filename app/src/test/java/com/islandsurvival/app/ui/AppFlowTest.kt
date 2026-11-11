@@ -639,6 +639,12 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         rule.onNodeWithTag("perm-blocker-action").performScrollTo().performClick()
         waitText("開啟封印守護")
         waitTag("blocker-step-OVERLAY")
+        // "Display over other apps" is explained and agreed to before its system screen too.
+        rule.onNodeWithTag("blocker-step-OVERLAY").performClick()
+        waitTag("overlay-disclosure")
+        waitText("不會讀取、記錄或上傳")
+        rule.onNodeWithTag("overlay-disclosure-decline").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("overlay-disclosure").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("guard-dialog-done").performClick()
 
         rule.onNodeWithTag("onboarding-done").performClick()

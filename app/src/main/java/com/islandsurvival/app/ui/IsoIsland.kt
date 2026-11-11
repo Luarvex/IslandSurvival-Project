@@ -513,7 +513,7 @@ fun IsoIslandView(
                 val ground = Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev + geo.w * 0.05f)
                 val step = ((t * 6f) % 1f) > 0.5f
                 val bob = if (step) geo.w * 0.02f else 0f
-                drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right)
+                drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right != w.facesLeft)
                 // Anything standing in front (deeper on screen) whose picture reaches the walker
                 // covers it: tall houses up to three rows ahead, fences and trees right beside it.
                 val wx = kotlin.math.floor(fx).toInt()

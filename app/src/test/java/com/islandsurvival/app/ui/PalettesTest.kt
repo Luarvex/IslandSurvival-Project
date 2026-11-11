@@ -43,4 +43,25 @@ class PalettesTest {
         val primaries = ThemePalette.entries.map { it.scheme(dark = false).primary }
         assertEquals(primaries.size, primaries.toSet().size)
     }
+
+    @Test
+    fun `amber is amber all through, no green or blue roles`() {
+        for (dark in listOf(false, true)) {
+            val s = ThemePalette.AMBER.scheme(dark)
+            val roles = mapOf(
+                "primary" to s.primary, "primaryContainer" to s.primaryContainer,
+                "secondary" to s.secondary, "secondaryContainer" to s.secondaryContainer,
+                "tertiary" to s.tertiary, "tertiaryContainer" to s.tertiaryContainer,
+                "background" to s.background, "surface" to s.surface, "surfaceVariant" to s.surfaceVariant,
+                "surfaceContainer" to s.surfaceContainer, "surfaceContainerHigh" to s.surfaceContainerHigh,
+                "surfaceContainerHighest" to s.surfaceContainerHighest, "outline" to s.outline, "outlineVariant" to s.outlineVariant,
+            )
+            for ((name, c) in roles) {
+                val hsv = FloatArray(3)
+                android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
+                // Warm hues only (reds, oranges, ambers, browns: 0–60°), or practically grey/white.
+                assertTrue("amber dark=$dark $name hue ${hsv[0]}", hsv[1] < 0.06f || hsv[0] <= 60f || hsv[0] >= 345f)
+            }
+        }
+    }
 }

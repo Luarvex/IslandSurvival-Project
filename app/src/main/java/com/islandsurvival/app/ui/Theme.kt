@@ -58,12 +58,12 @@ data class GameTokens(
 private val LightGame = GameTokens(
     coin = Color(0xFFD97706), flame = Color(0xFFEA580C), hpGood = Color(0xFF16A34A),
     hpWarn = Color(0xFFD97706), hpBad = Color(0xFFDC2626), success = Color(0xFF047857),
-    xp = Color(0xFFB45309), mapScrim = Color(0xCC0B2438),
+    xp = Color(0xFFB45309), mapScrim = Color(0xCC20170E),
 )
 private val DarkGame = GameTokens(
     coin = Color(0xFFFBBF24), flame = Color(0xFFFB923C), hpGood = Color(0xFF4ADE80),
     hpWarn = Color(0xFFFBBF24), hpBad = Color(0xFFF87171), success = Color(0xFF34D399),
-    xp = Color(0xFFFBBF24), mapScrim = Color(0xCC061827),
+    xp = Color(0xFFFBBF24), mapScrim = Color(0xCC140F0A),
 )
 
 val LocalGameTokens = staticCompositionLocalOf { DarkGame }
@@ -90,14 +90,19 @@ object IconSize {
 /** Minimum touch target (Android: 48dp). */
 val TouchTarget = 48.dp
 
-/** The original amber scheme ([ThemePalette.AMBER]). */
+/**
+ * The amber scheme ([ThemePalette.AMBER]), amber all through (0.60.20): its secondary was green
+ * and tertiary blue, and the dark scheme sat on navy. Now every role is amber, orange or a warm
+ * brown; only error stays red.
+ */
 internal val AmberLight: ColorScheme = lightColorScheme(
     primary = Color(0xFFB45309), onPrimary = Color.White,
     primaryContainer = Color(0xFFFDE7C2), onPrimaryContainer = Color(0xFF451A03),
-    secondary = Color(0xFF047857), onSecondary = Color.White,
+    inversePrimary = Color(0xFFFBBF24), surfaceTint = Color(0xFFB45309),
+    secondary = Color(0xFF92400E), onSecondary = Color.White,
     secondaryContainer = Color(0xFFFFDDB5), onSecondaryContainer = Color(0xFF431407),
-    tertiary = Color(0xFF0369A1), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE0F2FE), onTertiaryContainer = Color(0xFF082F49),
+    tertiary = Color(0xFFC2410C), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFEDD5), onTertiaryContainer = Color(0xFF431407),
     error = Color(0xFFB91C1C), onError = Color.White,
     errorContainer = Color(0xFFFEE2E2), onErrorContainer = Color(0xFF450A0A),
     background = Color(0xFFFFF8EC), onBackground = Color(0xFF1C1917),
@@ -107,26 +112,27 @@ internal val AmberLight: ColorScheme = lightColorScheme(
     surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFFDF3E1),
     surfaceContainerHighest = Color(0xFFF8EAD0),
     outline = Color(0xFFB8A27C), outlineVariant = Color(0xFFEADFC8),
-    inverseSurface = Color(0xFF1C1917), inverseOnSurface = Color(0xFFFFF8EC),
+    inverseSurface = Color(0xFF2A1F14), inverseOnSurface = Color(0xFFFFF8EC),
 )
 
 internal val AmberDark: ColorScheme = darkColorScheme(
     primary = Color(0xFFFBBF24), onPrimary = Color(0xFF1C1917),
     primaryContainer = Color(0xFF5C3A0A), onPrimaryContainer = Color(0xFFFDE7C2),
-    secondary = Color(0xFF34D399), onSecondary = Color(0xFF052E2B),
+    inversePrimary = Color(0xFFB45309), surfaceTint = Color(0xFFFBBF24),
+    secondary = Color(0xFFFCD34D), onSecondary = Color(0xFF2A1F14),
     secondaryContainer = Color(0xFF6A3B0E), onSecondaryContainer = Color(0xFFFFDDB5),
-    tertiary = Color(0xFF7DD3FC), onTertiary = Color(0xFF082F49),
-    tertiaryContainer = Color(0xFF0C4A6E), onTertiaryContainer = Color(0xFFE0F2FE),
+    tertiary = Color(0xFFFDBA74), onTertiary = Color(0xFF2A1405),
+    tertiaryContainer = Color(0xFF7C2D12), onTertiaryContainer = Color(0xFFFFEDD5),
     error = Color(0xFFFCA5A5), onError = Color(0xFF450A0A),
     errorContainer = Color(0xFF7F1D1D), onErrorContainer = Color(0xFFFEE2E2),
-    background = Color(0xFF071C2E), onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF071C2E), onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF163A5A), onSurfaceVariant = Color(0xFFB8C7D6),
-    surfaceContainerLowest = Color(0xFF061827), surfaceContainerLow = Color(0xFF0B2438),
-    surfaceContainer = Color(0xFF0F2C46), surfaceContainerHigh = Color(0xFF143654),
-    surfaceContainerHighest = Color(0xFF1A4062),
-    outline = Color(0xFF5B83A6), outlineVariant = Color(0xFF24496B),
-    inverseSurface = Color(0xFFF1F5F9), inverseOnSurface = Color(0xFF071C2E),
+    background = Color(0xFF1A140E), onBackground = Color(0xFFF7EBDC),
+    surface = Color(0xFF1A140E), onSurface = Color(0xFFF7EBDC),
+    surfaceVariant = Color(0xFF3B2E21), onSurfaceVariant = Color(0xFFD8C6AF),
+    surfaceContainerLowest = Color(0xFF140F0A), surfaceContainerLow = Color(0xFF221A12),
+    surfaceContainer = Color(0xFF281F16), surfaceContainerHigh = Color(0xFF31261B),
+    surfaceContainerHighest = Color(0xFF3B2E21),
+    outline = Color(0xFF9C8569), outlineVariant = Color(0xFF4A3B2C),
+    inverseSurface = Color(0xFFF7EBDC), inverseOnSurface = Color(0xFF1A140E),
 )
 
 /** Material You (wallpaper colours) needs Android 12+. */

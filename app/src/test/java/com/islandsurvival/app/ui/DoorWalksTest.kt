@@ -1,6 +1,7 @@
 package com.islandsurvival.app.ui
 
 import com.islandsurvival.app.domain.Tile
+import com.islandsurvival.app.domain.isAnimal
 import com.islandsurvival.app.domain.WalkerRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,5 +72,26 @@ class DoorWalksTest {
         d.update(listOf(fisher to route), now = 0, animate = true)
         d.update(emptyList(), now = 1_000, animate = false)
         assertTrue(d.goingHome(now = 1_000).isEmpty())
+    }
+
+    @Test
+    fun `animals drawn facing left are flipped so they walk forwards`() {
+        val left = com.islandsurvival.app.domain.BuildingType.FOX
+        val right = com.islandsurvival.app.domain.BuildingType.DUCKLING
+        val fox = animalWalker(com.islandsurvival.app.domain.PlacedBuilding(1, left, 2, 2))!!
+        val duck = animalWalker(com.islandsurvival.app.domain.PlacedBuilding(2, right, 3, 3))!!
+        assertTrue(fox.facesLeft)
+        assertFalse(duck.facesLeft)
+        assertTrue(critterWalker(com.islandsurvival.app.domain.Critter.CAT).facesLeft)
+        assertFalse(critterWalker(com.islandsurvival.app.domain.Critter.CHICKEN).facesLeft)
+        // Every buyable animal has a decided direction: its head (eyes, not paws) sits on that side.
+        com.islandsurvival.app.domain.BuildingType.entries.filter { it.isAnimal }.forEach { type ->
+            val art = ExtraSprites.sprites[type] ?: return@forEach
+            val eyes = art.dropLast(2).flatMapIndexed { _, row -> row.withIndex().filter { it.value == 'k' }.map { it.index } }
+            if (eyes.isEmpty()) return@forEach
+            val mid = (art[0].length - 1) / 2f
+            val headLeft = eyes.average() < mid - 0.5
+            if (headLeft) assertTrue("$type looks left", type in leftFacingAnimals)
+        }
     }
 }

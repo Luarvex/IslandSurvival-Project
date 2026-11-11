@@ -305,7 +305,7 @@ class DevPrefs(context: Context) {
 class UiPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
     var dynamicColor: Boolean
-        get() = prefs.getBoolean("dynamic_color", true)
+        get() = prefs.getBoolean("dynamic_color", false) // amber unless the player turns Material You on (0.60.20)
         set(v) = prefs.edit().putBoolean("dynamic_color", v).apply()
     /** [com.islandsurvival.app.ui.ThemePalette] name used when dynamic colour is off. */
     var palette: String

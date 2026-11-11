@@ -32,7 +32,24 @@
 1. **發布兩個公開網頁**：開發者名稱（Dynity）和聯絡信箱（cc20110630@gmail.com）已填進 `privacy-policy.md`、`account-deletion.md`，發布成網頁（最簡單是 Google 協作平台 sites.google.com）。把隱私權政策網址填進 `gradle.properties` 的 `privacyPolicyUrl=`，或告訴我，我改好再發一版。
 2. **上傳金鑰**：做 AAB 時一起處理（上傳金鑰不能用 repo 裡的測試金鑰）。
 3. **Play Console**：建立應用程式 → 應用程式內容（照上面的文件填）→ 商店資訊 → 封閉測試（個人開發者帳號要 12 位以上測試者、連續 14 天）→ 正式版送審。
-4. **Google 登入**：Play 應用程式簽署開啟後，到 Google Cloud 用「應用程式簽署金鑰」和「上傳金鑰」的 SHA-1 各建一個 Android OAuth 用戶端（套件名稱 `com.islandsurvival.app`），不然從 Play 安裝的版本不能用 Google 登入。
+4. **Google 登入**（見下一節）：每一把簽過 App 的金鑰都要在 Google Cloud 有一個 Android OAuth 用戶端，不然從 Play 安裝的版本不能用 Google 登入。
+
+## Google 登入：要登記的三把金鑰
+
+Google 登入會核對「這支手機上的 App 是用哪一把金鑰簽的」。只在 Google Cloud 做，Supabase 和 App 都不用改。
+
+| 金鑰 | 什麼時候用到 | SHA-1 從哪裡拿 |
+| --- | --- | --- |
+| 測試金鑰 `64:46:C9:D5:D3:54:CF:27:9E:AA:FC:7A:CB:85:EC:6D:73:B5:E0:3E` | GitHub 上的 APK、Android Studio 直接按 Run | 已登記，別刪 |
+| 自己的上傳金鑰 | 包 AAB 時選的那把 | Play Console → 應用程式完整性 → 上傳金鑰憑證；或 `keytool -list -v -keystore 金鑰.jks -alias 別名` |
+| Play 的應用程式簽署金鑰 | 從 Play（含內部、封閉測試）安裝的版本 | Play Console → 應用程式完整性 → 應用程式簽署金鑰憑證 |
+
+1. Google Cloud（網頁用戶端 ID 開頭是 `136994270154-` 的專案）→ API 和服務 → 憑證（新版：Google Auth Platform → 用戶端）。
+2. 建立憑證 → OAuth 用戶端 ID → 類型 **Android**，套件名稱 `com.islandsurvival.app`，貼上 SHA-1。一個用戶端只能填一組 SHA-1，上傳金鑰和應用程式簽署金鑰各建一個。建好的 Client ID 不用抄：App 用的一直是網頁用戶端的 ID。
+3. OAuth 同意畫面（新版：目標對象）的發布狀態如果是「測試中」，只有測試使用者能登入：按「發布應用程式」改成正式版（只要信箱和名稱，不用審查）。
+4. 等 5～10 分鐘，強制停止 App 再登入。
+
+不確定手機上那份是哪一把金鑰簽的：「我的 → 設定 → 關於」最下面有這支手機上 App 的 **簽章 SHA-1**（0.60.12 起），和 Google Cloud 登記的比對。登入失敗的訊息也會說明是帳號、簽章還是伺服器（Supabase）的問題。
 
 ## 送審前最後確認
 

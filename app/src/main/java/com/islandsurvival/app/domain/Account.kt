@@ -52,9 +52,9 @@ object AccountRules {
      */
     private fun googleMessage(e: String): String? = when {
         "28444" in e || "developer console" in e || "apiexception: 10" in e ->
-            "Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（$e）"
+            "Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）（$e）"
         e.startsWith("google:") && "no_credential" in e ->
-            "找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記"
+            "找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記（簽章 SHA-1 在「我的 → 設定 → 關於」）"
         e.startsWith("google:") ->
             "Google 登入失敗（${e.removePrefix("google:").trim().take(80)}）"
         "audience" in e || "invalid client" in e ->

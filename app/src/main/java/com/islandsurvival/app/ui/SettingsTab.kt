@@ -376,6 +376,19 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         .padding(vertical = Spacing.xs)
                         .testTag("version"),
                 )
+                // The signing certificate of this copy: Google sign-in needs it registered in
+                // Google Cloud (a Google Play copy is signed with Play's key). Long-press to copy.
+                val sha1 = remember { com.islandsurvival.app.platform.AppSignature.sha1(context) }
+                if (sha1 != null) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            "App 簽章 SHA-1：$sha1",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("app-sha1"),
+                        )
+                    }
+                }
             }
         }
 

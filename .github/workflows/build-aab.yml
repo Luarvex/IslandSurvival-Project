@@ -51,6 +51,46 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
+      # Before the 3-minute build: a wrong password or alias fails here in seconds, saying which.
+      - name: Check the key's passwords and alias
+        if: steps.key.outputs.ready == 'true'
+        env:
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        # Reads the key the way the Android build does (KeyStore.load, then getKey with the key
+        # password); keytool can't be used, it quietly reuses the store password for PKCS12 keys.
+        run: |
+          cat > "$RUNNER_TEMP/KeyCheck.java" <<'EOF'
+          import java.security.KeyStore;
+          // Exit 0: all right; 1: keystore password; 2: alias; 3: key password.
+          public class KeyCheck {
+              public static void main(String[] a) {
+                  KeyStore ks;
+                  try {
+                      ks = KeyStore.getInstance(new java.io.File(a[0]), System.getenv("UPLOAD_KEYSTORE_PASSWORD").toCharArray());
+                  } catch (Exception e) { System.exit(1); return; }
+                  String alias = System.getenv("UPLOAD_KEY_ALIAS");
+                  try { if (!ks.isKeyEntry(alias)) System.exit(2); } catch (Exception e) { System.exit(2); }
+                  try { ks.getKey(alias, System.getenv("UPLOAD_KEY_PASSWORD").toCharArray()); } catch (Exception e) { System.exit(3); }
+              }
+          }
+          EOF
+          set +e
+          java "$RUNNER_TEMP/KeyCheck.java" "$RUNNER_TEMP/upload.jks" > /dev/null 2>&1
+          code=$?
+          set -e
+          rm -f "$RUNNER_TEMP/KeyCheck.java"
+          case $code in
+            0) echo "UPLOAD_KEYSTORE_PASSWORD OK, UPLOAD_KEY_ALIAS OK, UPLOAD_KEY_PASSWORD OK" ;;
+            1) echo "::error::UPLOAD_KEYSTORE_PASSWORD 不對（金鑰庫密碼錯誤）。The keystore password is wrong."; exit 1 ;;
+            2) echo "UPLOAD_KEYSTORE_PASSWORD OK"
+               echo "::error::UPLOAD_KEY_ALIAS 不對：金鑰庫裡沒有這個別名。The alias is not in the keystore."; exit 1 ;;
+            3) echo "UPLOAD_KEYSTORE_PASSWORD OK, UPLOAD_KEY_ALIAS OK"
+               echo "::error::UPLOAD_KEY_PASSWORD 不對（金鑰密碼錯誤）。The key password is wrong."; exit 1 ;;
+            *) echo "::error::Key check failed unexpectedly (exit $code)."; exit 1 ;;
+          esac
+
       - name: Build the bundle
         if: steps.key.outputs.ready == 'true'
         env:

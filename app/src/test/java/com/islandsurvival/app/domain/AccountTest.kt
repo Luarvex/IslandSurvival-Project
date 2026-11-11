@@ -30,6 +30,13 @@ class AccountTest {
         assertEquals("雲端有另一支手機存的島", AccountRules.message("save_conflict"))
         assertEquals("連不上網路，等一下再試", AccountRules.message("Unable to resolve host \"x.supabase.co\""))
         assertEquals("發生錯誤，請稍後再試", AccountRules.message(null))
+        // Sign-in problems say where they come from, and keep the code.
+        assertTrue(AccountRules.message("google: android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL No credentials available").startsWith("找不到可以用的 Google 帳號"))
+        assertTrue(AccountRules.message("google: TYPE_UNKNOWN [28444] Developer console is not set up correctly.").contains("簽章還沒在 Google Cloud 登記"))
+        assertTrue(AccountRules.message("Unacceptable audience in id_token: [123.apps.googleusercontent.com]").contains("Client ID"))
+        assertEquals("發生錯誤，請稍後再試（weird_thing）", AccountRules.message("weird_thing"))
+        // A missing function elsewhere isn't blamed on reports.
+        assertFalse(AccountRules.message("PGRST202 Could not find the function public.redeem_referral").contains("檢舉"))
     }
 
     @Test

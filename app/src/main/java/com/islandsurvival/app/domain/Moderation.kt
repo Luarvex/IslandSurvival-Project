@@ -63,7 +63,9 @@ object ModerationErrors {
         code.contains("too_many_blocks") -> "封鎖名單已滿"
         code.trim() == "blocked" -> "無法和這個玩家成為好友"
         code.contains("not_admin") -> "只有管理員可以處理檢舉"
-        code.contains("PGRST202") || code.contains("Could not find the function") ->
+        // Only the moderation functions: any other missing function has its own message.
+        (code.contains("PGRST202") || code.contains("Could not find the function")) &&
+            Regex("report_player|block_player|blocked_players|admin_report|admin_resolve").containsMatchIn(code) ->
             "檢舉功能尚未啟用（伺服器還沒更新）"
         else -> null
     }

@@ -26,6 +26,7 @@ object AccountRules {
         GiftCodeRules.message(error)?.let { return it }
         ModerationErrors.message(error.orEmpty())?.let { return it }
         val e = error.orEmpty().lowercase()
+        googleMessage(e)?.let { return it }
         return when {
             "username_taken" in e -> "這個玩家 ID 已經有人用了"
             "username_set" in e -> "玩家 ID 設定後就不能更改"
@@ -37,8 +38,29 @@ object AccountRules {
             "save_too_large" in e -> "存檔太大，上傳不了"
             "not_signed_in" in e || "jwt expired" in e || "invalid jwt" in e -> "登入過期了，請重新登入"
             "network" in e || "unable to resolve host" in e || "timeout" in e || "failed to connect" in e -> "連不上網路，等一下再試"
-            else -> "發生錯誤，請稍後再試"
+            // Keep the code: it is what tells a sign-in problem apart (shown to the player, who can pass it on).
+            e.isBlank() -> "發生錯誤，請稍後再試"
+            else -> "發生錯誤，請稍後再試（${error.orEmpty().take(80)}）"
         }
+    }
+
+    /**
+     * Google sign-in problems, by where they happen. On the phone (Credential Manager, "google: …"):
+     * no account, or this build's signing key isn't registered as an Android OAuth client in Google
+     * Cloud (every key needs one: the test key, an Android Studio release key, Play's app-signing
+     * key). At Supabase: the Web client ID isn't in the Google provider's Authorized Client IDs.
+     */
+    private fun googleMessage(e: String): String? = when {
+        "28444" in e || "developer console" in e || "apiexception: 10" in e ->
+            "Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（$e）"
+        e.startsWith("google:") && "no_credential" in e ->
+            "找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記"
+        e.startsWith("google:") ->
+            "Google 登入失敗（${e.removePrefix("google:").trim().take(80)}）"
+        "audience" in e || "invalid client" in e ->
+            "伺服器的 Google 登入設定不符（Client ID），請檢查 Supabase 的 Google provider"
+        "nonce" in e -> "Google 登入驗證失敗（nonce），請再試一次"
+        else -> null
     }
 }
 

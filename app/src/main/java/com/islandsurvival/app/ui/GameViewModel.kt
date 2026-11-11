@@ -2149,8 +2149,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Signs out, after making sure the cloud has this island: the next account to sign in on this
-     * phone gets its own island and this one leaves the phone, so its progress must be uploaded.
+     * Signs out, after making sure the cloud has this island (the next account to sign in on this
+     * phone gets its own island and this one leaves the phone, so its progress must be uploaded),
+     * then shows the sign-in page.
      */
     fun signOut() = cloudTask {
         if (!islandIsForeign) {
@@ -2173,7 +2174,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         role = com.islandsurvival.app.domain.Role.DEFAULT
         referral = null
         myUsername = null
-        message = tr("已登出，島嶼還留在這支手機上", "Signed out; your island stays on this phone")
+        message = tr("已登出", "Signed out")
+        // Back to the sign-in page, as on a first start: sign in (another account gets its own
+        // island) or 先不登入 to keep playing this island on this phone.
+        route = Route.Tabs
+        tab = Tab.ISLAND
+        showLogin = true
     }
 
     /** Right after signing in: upload, download, or ask, depending on both islands. */

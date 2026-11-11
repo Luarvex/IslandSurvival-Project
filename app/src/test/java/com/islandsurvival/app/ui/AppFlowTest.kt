@@ -733,6 +733,39 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
     }
 }
 
+/** Signing out goes back to the sign-in page; 先不登入 keeps playing the same island here. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class SignOutFlowTest : FlowTestBase("signout_") {
+
+    @Test
+    fun signingOutShowsTheSignInPage() {
+        if (!com.islandsurvival.app.platform.CloudConfig.configured) return // no Supabase project: no accounts
+        waitTag("island-map")
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        // Signed in as A on its own island, and the cloud already has this island (nothing to
+        // upload before signing out, so no server is needed).
+        val store = com.islandsurvival.app.platform.CloudStore(app)
+        store.refreshToken = "r"
+        store.userId = "A"
+        store.islandOwner = "A"
+        kotlinx.coroutines.runBlocking { com.islandsurvival.app.platform.AutoSave(app).saveLocal() }
+        val autosave = app.getSharedPreferences("autosave", Context.MODE_PRIVATE)
+        autosave.edit().putString("uploaded_fp", autosave.getString("local_fp", null)).commit()
+
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.signOut() }
+        waitTag("login", timeoutMs = 30_000)
+        waitText("先不登入，直接玩")
+        assertFalse(store.signedIn)
+        assertEquals("A", store.islandOwner) // still A's island: another account won't get it
+
+        rule.onNodeWithTag("login-skip").performScrollTo().performClick()
+        waitTag("island-map")
+    }
+}
+
 /** Tablet in landscape: navigation rail on the side, content kept to a readable width. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

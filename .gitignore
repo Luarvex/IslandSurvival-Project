@@ -13,3 +13,6 @@ build/
 *.keystore
 keystore.properties
 dist/
+
+# Python bytecode (tools/)
+__pycache__/

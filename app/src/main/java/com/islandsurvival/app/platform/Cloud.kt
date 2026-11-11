@@ -332,6 +332,34 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- HTTP -----------------------------------------------------------------------
 
+    // ---- Reports and blocks (docs/supabase/moderation.sql) ----
+
+    suspend fun reportPlayer(username: String, reason: com.islandsurvival.app.domain.ReportReason) {
+        rpc("report_player", JSONObject().put("p_username", username).put("p_reason", reason.wire), auth = true)
+    }
+
+    suspend fun blockPlayer(username: String) {
+        rpc("block_player", JSONObject().put("p_username", username), auth = true)
+    }
+
+    suspend fun unblockPlayer(username: String) {
+        rpc("unblock_player", JSONObject().put("p_username", username), auth = true)
+    }
+
+    suspend fun blockedPlayers(): List<com.islandsurvival.app.domain.BlockedPlayer> =
+        parseBlocked(rpc("blocked_players", JSONObject(), auth = true))
+
+    suspend fun adminReports(): List<com.islandsurvival.app.domain.ReportedPlayer> =
+        parseReports(rpc("admin_reports", JSONObject(), auth = true))
+
+    suspend fun adminResolveReport(username: String, clearName: Boolean, clearIsland: Boolean) {
+        rpc(
+            "admin_resolve_report",
+            JSONObject().put("p_username", username).put("p_clear_name", clearName).put("p_clear_island", clearIsland),
+            auth = true,
+        )
+    }
+
     private suspend fun rpc(name: String, body: JSONObject, auth: Boolean): String =
         call("POST", "/rest/v1/rpc/$name", body.toString(), auth)
 
@@ -494,6 +522,33 @@ class CloudClient(private val store: CloudStore) {
                 coinMultiplier = o.optDouble("coinMultiplier", 1.0).takeIf { !it.isNaN() }?.coerceIn(1.0, com.islandsurvival.app.domain.GiftCodeRules.MAX_MULTIPLIER) ?: 1.0,
                 shopSaleHours = o.optInt("shopSaleHours").coerceIn(0, com.islandsurvival.app.domain.GiftCodeRules.MAX_SALE_HOURS),
             )
+        }
+
+        fun parseBlocked(json: String): List<com.islandsurvival.app.domain.BlockedPlayer> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val username = r.str("username") ?: return@mapNotNull null
+                com.islandsurvival.app.domain.BlockedPlayer(username, r.str("name") ?: username)
+            }
+        }
+
+        fun parseReports(json: String): List<com.islandsurvival.app.domain.ReportedPlayer> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val username = r.str("username") ?: return@mapNotNull null
+                val reasons = r.optJSONArray("reasons")
+                com.islandsurvival.app.domain.ReportedPlayer(
+                    username = username,
+                    name = r.str("name") ?: username,
+                    islandName = r.str("island_name"),
+                    reports = r.optInt("reports", 1),
+                    reasons = (0 until (reasons?.length() ?: 0)).mapNotNull { j ->
+                        com.islandsurvival.app.domain.ReportReason.of(reasons!!.optString(j))
+                    },
+                )
+            }
         }
 
         fun parseLeaderboard(json: String): List<com.islandsurvival.app.domain.LeaderRow> {

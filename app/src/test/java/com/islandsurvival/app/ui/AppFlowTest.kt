@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.ui.test.assertIsEnabled
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -849,6 +850,23 @@ class FriendsFlowTest : FlowTestBase("") {
         waitText("Lv 99")
         rule.onNodeWithTag("leader-me").assertExists()
         shot("16f_leaderboard")
+        // Tapping another owner offers 檢舉 (needs a reason) and 封鎖; your own row doesn't.
+        rule.onNodeWithTag("leader-row-1").performClick()
+        waitTag("player-actions")
+        rule.onNodeWithTag("player-report").assertIsNotEnabled()
+        rule.onNodeWithTag("report-reason-island").performClick()
+        rule.onNodeWithTag("player-report").assertIsEnabled()
+        rule.onNodeWithTag("player-block").assertExists()
+        shot("16f2_report")
+        rule.onNodeWithText("取消").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("player-actions").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("leader-row-me").performClick()
+        rule.onNodeWithTag("player-actions").assertDoesNotExist()
+        // Blocked owners drop off the board.
+        rule.runOnUiThread { vm.setBlockedForTest(listOf(com.islandsurvival.app.domain.BlockedPlayer("bob", "鮑伯"))) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("leader-row-1").fetchSemanticsNodes().isEmpty() }
+        waitTag("leader-row-2")
+        rule.runOnUiThread { vm.setBlockedForTest(emptyList()) }
         rule.runOnUiThread { vm.back() }
         waitTag("settings-list")
 

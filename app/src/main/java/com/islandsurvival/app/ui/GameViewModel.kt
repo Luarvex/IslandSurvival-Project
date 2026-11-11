@@ -492,6 +492,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             message = "名字要 1～${com.islandsurvival.app.domain.IslandName.MAX_LENGTH} 個字"
             return false
         }
+        if (!com.islandsurvival.app.domain.NameFilter.isClean(clean)) {
+            message = "這個名字不能用，換一個吧"
+            return false
+        }
         uiPrefs.islandName = clean
         islandName = clean
         IslandWidget.updateAll(getApplication())
@@ -1282,6 +1286,58 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         friends = cloud.listFriends()
     }
 
+    // ---- Reports and blocks (Play's user-generated content policy; docs/supabase/moderation.sql) ----
+
+    /** Players this account blocked: no friend requests either way, hidden from the leaderboard. */
+    var blocked by mutableStateOf<List<com.islandsurvival.app.domain.BlockedPlayer>>(emptyList()); private set
+    val blockedNames: Set<String> get() = blocked.mapTo(HashSet()) { it.username }
+
+    fun loadBlocked() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            // An older server without moderation.sql simply has no blocks.
+            runCatching { cloud.blockedPlayers() }.onSuccess { blocked = it }
+        }
+    }
+
+    fun reportPlayer(username: String, reason: com.islandsurvival.app.domain.ReportReason) = friendTask {
+        cloud.reportPlayer(username, reason)
+        message = "已送出檢舉，管理員會盡快處理"
+    }
+
+    fun blockPlayer(username: String, name: String) = friendTask {
+        cloud.blockPlayer(username)
+        message = "已封鎖 $name"
+        blocked = cloud.blockedPlayers()
+        friends = cloud.listFriends()
+    }
+
+    fun unblockPlayer(p: com.islandsurvival.app.domain.BlockedPlayer) = friendTask {
+        cloud.unblockPlayer(p.username)
+        message = "已解除封鎖 ${p.name}"
+        blocked = cloud.blockedPlayers()
+    }
+
+    /** Admin: open reports, one row per player (null until loaded). */
+    var reports by mutableStateOf<List<com.islandsurvival.app.domain.ReportedPlayer>?>(null); private set
+
+    fun loadReports() = cloudTask { reports = cloud.adminReports() }
+
+    fun resolveReport(p: com.islandsurvival.app.domain.ReportedPlayer, clearName: Boolean, clearIsland: Boolean) = cloudTask {
+        cloud.adminResolveReport(p.username, clearName, clearIsland)
+        message = when {
+            clearName && clearIsland -> "已清除 ${p.name} 的暱稱和島名"
+            clearName -> "已清除 ${p.name} 的暱稱"
+            clearIsland -> "已清除 ${p.name} 的島名"
+            else -> "已略過這筆檢舉"
+        }
+        reports = cloud.adminReports()
+    }
+
+    /** Tests: the blocked list as if read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun setBlockedForTest(list: List<com.islandsurvival.app.domain.BlockedPlayer>) { blocked = list }
+
     // ---- Leaderboard and friends' focus records (0.53.0; server side: docs/supabase/social.sql) ----
 
     var leaderBy by mutableStateOf(com.islandsurvival.app.domain.LeaderBy.LEVEL); private set
@@ -1292,6 +1348,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun openLeaderboard() {
         route = Route.Leaderboard
         loadLeaderboard(leaderBy)
+        loadBlocked()
     }
 
     fun loadLeaderboard(by: com.islandsurvival.app.domain.LeaderBy) {

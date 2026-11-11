@@ -114,7 +114,7 @@ object GiftRules {
 
 /** Server error codes, worded for the player. */
 object FriendErrors {
-    fun message(code: String): String = when {
+    fun message(code: String): String = ModerationErrors.message(code) ?: when {
         code.contains("user_not_found") -> "找不到這個帳號"
         code.contains("cannot_add_self") -> "不能加自己為好友"
         code.contains("too_many_friends") -> "好友數已達上限"

@@ -24,6 +24,7 @@ object AccountRules {
     fun message(error: String?): String {
         ReferralRules.message(error)?.let { return it }
         GiftCodeRules.message(error)?.let { return it }
+        ModerationErrors.message(error.orEmpty())?.let { return it }
         val e = error.orEmpty().lowercase()
         return when {
             "username_taken" in e -> "這個玩家 ID 已經有人用了"

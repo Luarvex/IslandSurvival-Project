@@ -1,5 +1,11 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,8 +48,13 @@ import com.islandsurvival.app.domain.Leaderboard
 /** 排行榜: the top island owners by level, focus time or island area, and your own place (admins aren't ranked). */
 @Composable
 fun LeaderboardScreen(vm: GameViewModel) {
-    val rows = vm.leaderRows
+    val rows = vm.leaderRows?.let { com.islandsurvival.app.domain.NameFilter.visible(it, vm.blockedNames) }
     val mine = rows?.firstOrNull { it.me }
+    // Tapping another player opens 檢舉／封鎖.
+    var acting by remember { mutableStateOf<LeaderRow?>(null) }
+    acting?.let { r ->
+        PlayerActionsDialog(vm, r.username ?: return@let, r.name) { acting = null }
+    }
     Column(Modifier.fillMaxSize().testTag("leaderboard")) {
         ScreenHeader("排行榜", "前 ${Leaderboard.TOP} 名島主", onBack = { vm.back() })
         PrimaryTabRow(selectedTabIndex = vm.leaderBy.ordinal) {
@@ -66,7 +77,7 @@ fun LeaderboardScreen(vm: GameViewModel) {
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                 ) {
                     val top = rows.filter { it.place <= Leaderboard.TOP }
-                    items(top, key = { "${it.place}-${it.name}-${it.me}" }) { r -> LeaderRowView(r, vm.leaderBy) }
+                    items(top, key = { "${it.place}-${it.name}-${it.me}" }) { r -> LeaderRowView(r, vm.leaderBy, onClick = { acting = r }) }
                 }
             }
         }
@@ -93,11 +104,14 @@ private val Silver = Color(0xFFA8B2BD)
 private val Bronze = Color(0xFFC07A45)
 
 @Composable
-private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true) {
+private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true, onClick: (() -> Unit)? = null) {
     val bg = if (r.me && highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    val tappable = onClick != null && !r.me && r.username != null
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .then(if (tappable) Modifier.clickable(onClickLabel = "檢舉或封鎖") { onClick?.invoke() } else Modifier)
             .background(bg, MaterialTheme.shapes.medium)
             .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
             .testTag(if (r.me) "leader-row-me" else "leader-row-${r.place}"),

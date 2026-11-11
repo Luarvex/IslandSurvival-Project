@@ -253,6 +253,26 @@ insert into public.gift_codes (code, reward, max_uses, starts_at, ends_at, note)
 
 也可以在 **Table Editor → gift_codes** 直接新增一列。
 
-## 12. 之後要做的事
+## 12. 檢舉、封鎖與名稱過濾（上架前必跑）
+
+SQL Editor 執行 [`moderation.sql`](moderation.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`；可重複執行，已在 PostgreSQL 16 實測）。這是 Google Play「使用者產生內容」政策要求的三件事：
+
+| 功能 | 玩家在哪裡用 | 伺服器做什麼 |
+| --- | --- | --- |
+| 名稱過濾 | 改島名時 App 先擋；暱稱來自 Google 帳號 | `name_ok()`：不當的暱稱、島名存檔時直接清空（存檔照常成功），不當的玩家 ID 拒絕設定 |
+| 檢舉 | 排行榜點別人、好友列的「檢舉」 | `report_player()`：每人每天最多 20 次，同一人同一原因只算一筆 |
+| 封鎖 | 同一個對話框的「封鎖」；好友頁最下方「封鎖名單」可解除 | `block_player()`：解除好友、雙方都不能再送好友邀請；App 把對方從排行榜藏起來 |
+
+**處理檢舉**：Admin 帳號在 **設定 → 管理員** 最上面的「玩家檢舉」按「載入」。每一位被檢舉的玩家可以「清除暱稱」「清除島名」或「略過」。清除的名字對那位玩家永久不能再用（存在 `moderated_names`），重新上傳同一個名字會被清空。
+
+**增加過濾字詞**：
+
+```sql
+insert into public.banned_words (word) values ('新的字') on conflict do nothing;
+```
+
+App 裡也有一份同樣的清單（`domain/Moderation.kt` 的 `NameFilter`），讓玩家改島名時馬上知道不能用；兩邊不一致時以伺服器為準，單元測試會檢查伺服器的字 App 也擋得到。
+
+## 13. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

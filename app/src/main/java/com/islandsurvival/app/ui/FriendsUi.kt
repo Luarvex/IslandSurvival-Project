@@ -46,7 +46,10 @@ import com.islandsurvival.app.domain.Friend
 /** Settings → 好友: add friends, answer requests, visit, send gifts, invite to build. */
 @Composable
 fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
-    LaunchedEffect(vm.cloudSignedIn) { vm.loadFriends() }
+    LaunchedEffect(vm.cloudSignedIn) {
+        vm.loadFriends()
+        vm.loadBlocked()
+    }
     if (!vm.cloudSignedIn) {
         AppCard(Modifier.testTag("friends")) {
             SectionTitle("好友")
@@ -78,6 +81,8 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         vm.friendsError?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
     }
 
+    // 檢舉／封鎖 one player (a friend or someone asking to be one).
+    var acting by remember { mutableStateOf<Friend?>(null) }
     val incoming = vm.friends.filter { it.incoming }
     if (incoming.isNotEmpty()) {
         AppCard(Modifier.testTag("friend-requests")) {
@@ -91,6 +96,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             TextButton(onClick = { vm.answerFriend(f, false) }) { Text("拒絕") }
+                            if (f.username != null) TextButton(onClick = { acting = f }, modifier = Modifier.testTag("request-report")) { Text("檢舉") }
                             Button(onClick = { vm.answerFriend(f, true) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("friend-accept")) { Text("接受") }
                         }
                     },
@@ -108,7 +114,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         if (accepted.isEmpty()) HelpText("還沒有好友")
         accepted.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            FriendRow(vm, f, onGift = { vm.openGift(f) }, onRemove = { removing = f })
+            FriendRow(vm, f, onGift = { vm.openGift(f) }, onRemove = { removing = f }, onReport = { acting = f })
         }
         val outgoing = vm.friends.filter { !it.accepted && !it.incoming }
         if (outgoing.isNotEmpty()) {
@@ -125,6 +131,11 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         }
     }
 
+    acting?.let { f ->
+        PlayerActionsDialog(vm, f.username ?: return@let, f.name) { acting = null }
+    }
+    BlockedCard(vm)
+
     removing?.let { f ->
         AlertDialog(
             modifier = Modifier.buttonSounds(),
@@ -137,7 +148,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
 }
 
 @Composable
-private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove: () -> Unit) {
+private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove: () -> Unit, onReport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("friend-${f.username ?: f.userId}"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -145,6 +156,9 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
                 HelpText(
                     listOfNotNull(f.islandName?.let { "「$it」" }, "Lv ${f.level}").joinToString("・"),
                 )
+            }
+            if (f.username != null) {
+                TextButton(onClick = onReport, modifier = Modifier.testTag("friend-report")) { Text("檢舉") }
             }
             TextButton(onClick = onRemove) { Text("解除") }
         }

@@ -149,6 +149,7 @@ fun AdminCard(vm: GameViewModel) {
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+    ReportsCard(vm)
     AppCard(Modifier.testTag("admin-settings")) {
         SectionTitle("發布公告")
         HelpText("所有玩家登入或打開 App 時會跳出，按確認後放進信箱。內容用 Markdown 寫：上傳 .md 檔，或直接在下面輸入。")

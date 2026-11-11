@@ -43,7 +43,8 @@ object AutoSaveRules {
         !errorCode.contains("save_conflict") && !errorCode.contains("not_signed_in")
 }
 
-enum class UploadResult { UPLOADED, UNCHANGED, OFFLINE, CONFLICT, SIGNED_OUT, FAILED }
+/** [FOREIGN_ISLAND]: this phone's island belongs to another account; it is not uploaded. */
+enum class UploadResult { UPLOADED, UNCHANGED, OFFLINE, CONFLICT, SIGNED_OUT, FAILED, FOREIGN_ISLAND }
 
 /**
  * Autosave (競賽版): the island is written to a local save file every [AutoSaveRules.INTERVAL_MS]
@@ -90,6 +91,9 @@ class AutoSave(context: Context) {
      */
     suspend fun upload(expectedRevision: Long = store.syncedRevision, force: Boolean = false, retryJob: Boolean = true): UploadResult {
         if (!CloudConfig.configured || !store.signedIn) return UploadResult.SIGNED_OUT
+        // Another account's island stays out of this one until the player chooses (GameViewModel
+        // sets the owner first when they do). This also stops the background job.
+        if (com.islandsurvival.app.domain.SyncRules.foreign(store.islandOwner, store.userId)) return UploadResult.FOREIGN_ISLAND
         val json = saveLocal()
         val fp = AutoSaveRules.fingerprint(json)
         return uploadLock.withLock {
@@ -103,6 +107,7 @@ class AutoSave(context: Context) {
                 )
                 store.syncedRevision = rev
                 store.lastSyncMs = System.currentTimeMillis()
+                store.islandOwner = store.userId
                 prefs.edit().putString("uploaded_fp", fp).putBoolean("conflict", false).apply()
                 UploadResult.UPLOADED
             } catch (e: CloudException) {
@@ -120,6 +125,7 @@ class AutoSave(context: Context) {
 
     /** The cloud save was just loaded onto this phone: it is what the cloud has, nothing to upload. */
     suspend fun markSynced() {
+        store.islandOwner = store.userId
         val json = saveLocal()
         prefs.edit().putString("uploaded_fp", AutoSaveRules.fingerprint(json)).putBoolean("conflict", false).apply()
     }

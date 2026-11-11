@@ -57,4 +57,28 @@ class AutoSaveTest {
         assertFalse(save.pending)
         assertEquals(UploadResult.SIGNED_OUT, save.upload())
     }
+
+    @Test
+    fun `another account's island is never uploaded, even by the background job`() = runBlocking {
+        GameRepository(GameDatabase.get(ctx)).ensureInitialized(System.currentTimeMillis())
+        val store = CloudStore(ctx)
+        // Signed in as B on a phone whose island belongs to A. The check comes before any network
+        // call, so no server is needed.
+        store.refreshToken = "r"
+        store.userId = "B"
+        store.islandOwner = "A"
+        assertEquals(UploadResult.FOREIGN_ISLAND, AutoSave(ctx).upload())
+        assertEquals(UploadResult.FOREIGN_ISLAND, AutoSave(ctx).upload(force = true))
+    }
+
+    @Test
+    fun `signing out keeps whose island this is`() {
+        val store = CloudStore(ctx)
+        store.refreshToken = "r"
+        store.userId = "A"
+        store.islandOwner = "A"
+        store.clear()
+        assertFalse(store.signedIn)
+        assertEquals("A", store.islandOwner)
+    }
 }

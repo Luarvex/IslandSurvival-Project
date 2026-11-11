@@ -225,6 +225,7 @@ private fun AppRoot(vm: GameViewModel) {
         Box(Modifier.fillMaxSize()) {
             com.islandsurvival.app.ui.LoginScreen(vm)
             com.islandsurvival.app.ui.CloudChoiceDialog(vm)
+            com.islandsurvival.app.ui.ForeignIslandDialog(vm)
             Toast(vm)
         }
         return
@@ -238,6 +239,7 @@ private fun AppRoot(vm: GameViewModel) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) { ReadableWidth { OnboardingScreen(vm) } }
         }
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
+        com.islandsurvival.app.ui.ForeignIslandDialog(vm)
         return
     }
 
@@ -265,6 +267,7 @@ private fun AppRoot(vm: GameViewModel) {
             else -> TabsScaffold(vm)
         }
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
+        com.islandsurvival.app.ui.ForeignIslandDialog(vm)
         vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
         if (vm.playUpdateDownloaded) com.islandsurvival.app.ui.UpdateReadyBar(vm, Modifier.align(Alignment.BottomCenter))
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }

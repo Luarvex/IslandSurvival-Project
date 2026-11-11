@@ -81,6 +81,15 @@ class CloudStore(context: Context) {
         get() = prefs.getBoolean("plays_offline", false)
         set(v) = prefs.edit().putBoolean("plays_offline", v).apply()
 
+    /**
+     * The account this phone's island belongs to (null: never signed in with it). Kept when
+     * signing out, so another account signing in on this phone doesn't take the island over
+     * (SyncRules.foreign); the island only joins another account when the player chooses so.
+     */
+    var islandOwner: String?
+        get() = prefs.getString("island_owner", null)
+        set(v) = prefs.edit().putString("island_owner", v).apply()
+
     /** The account's role (身份組) as last read from the server; kept so it works offline. */
     var role: String?
         get() = prefs.getString("role", null)
@@ -95,10 +104,13 @@ class CloudStore(context: Context) {
     /** What to call the account on screen: the username, or the Google address. */
     val label: String? get() = AccountRules.usernameOf(email) ?: email
 
+    /** Signs out here: everything goes but this phone's id and whose island this is. */
     fun clear() {
         val device = prefs.getString("device_id", null)
+        val owner = islandOwner
         prefs.edit().clear().apply {
             if (device != null) putString("device_id", device)
+            if (owner != null) putString("island_owner", owner)
         }.apply()
     }
 }

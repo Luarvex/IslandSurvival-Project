@@ -47,4 +47,24 @@ class AccountTest {
         assertEquals(FirstSync.ASK, SyncRules.afterSignIn(0, cloud = cloud)) // even a brand-new island here
         assertEquals(FirstSync.ASK, SyncRules.afterSignIn(2, cloud = cloud))
     }
+
+    @Test
+    fun `an island another account owns is never copied into a new account without asking`() {
+        val cloud = CloudSave(revision = 4, level = 7, islandName = "海角島", updatedAt = "", data = "{}")
+        // Signed out of A, signed in as B, B has no island yet: ask (new island, or bring it in).
+        assertEquals(FirstSync.ASK_FOREIGN, SyncRules.afterSignIn(0, cloud = null, islandOwner = "A", me = "B"))
+        // B already has an island: the usual choice (the dialog says this phone's is someone else's).
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(0, cloud = cloud, islandOwner = "A", me = "B"))
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(4, cloud = cloud, islandOwner = "A", me = "B"))
+        // A signs back in: its own island, as before.
+        assertEquals(FirstSync.UPLOAD, SyncRules.afterSignIn(0, cloud = null, islandOwner = "A", me = "A"))
+        assertEquals(FirstSync.NOTHING, SyncRules.afterSignIn(4, cloud = cloud, islandOwner = "A", me = "A"))
+        // An island nobody signed in with (played offline from the start) goes into the account.
+        assertEquals(FirstSync.UPLOAD, SyncRules.afterSignIn(0, cloud = null, islandOwner = null, me = "B"))
+
+        assertTrue(SyncRules.foreign(islandOwner = "A", me = "B"))
+        assertFalse(SyncRules.foreign(islandOwner = "A", me = "A"))
+        assertFalse(SyncRules.foreign(islandOwner = null, me = "B"))
+        assertFalse(SyncRules.foreign(islandOwner = "A", me = null)) // signed out: nothing to protect from
+    }
 }

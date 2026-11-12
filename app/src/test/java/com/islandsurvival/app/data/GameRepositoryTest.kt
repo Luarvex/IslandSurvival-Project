@@ -345,6 +345,34 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `on vacation the island doesn't get hungry, and after it hunger carries on from the end`() = runBlocking {
+        val hour = 3_600_000L
+        repo.applyHunger(t0.wallMs + 24 * hour) // a day: half way to the Lv1 cap
+        assertEquals(50, repo.player.first().hunger.hunger)
+        assertTrue(repo.startVacation(t0.wallMs + 24 * hour))
+        assertTrue(com.islandsurvival.app.domain.VacationRules.on(repo.player.first().restUntilMs))
+        // Ten days away: no hunger, no HP lost.
+        val away = repo.applyHunger(t0.wallMs + 11 * 24 * hour)
+        assertEquals(0, away.hpLoss)
+        assertEquals(50, repo.player.first().hunger.hunger)
+        assertEquals(50, repo.player.first().hp)
+        // Back: a day later it is full (the other half), not starving for ten days.
+        repo.endVacation(t0.wallMs + 11 * 24 * hour)
+        assertFalse(com.islandsurvival.app.domain.VacationRules.on(repo.player.first().restUntilMs))
+        repo.applyHunger(t0.wallMs + 12 * 24 * hour)
+        assertEquals(100, repo.player.first().hunger.hunger)
+        assertEquals(50, repo.player.first().hp)
+    }
+
+    @Test
+    fun `no vacation in the middle of a focus session`() = runBlocking {
+        val id = repo.insertSession(com.islandsurvival.app.domain.FocusEngine.start(25, t0), null)
+        assertTrue(id > 0)
+        assertFalse(repo.startVacation(t0.wallMs + 60_000L))
+        assertFalse(com.islandsurvival.app.domain.VacationRules.on(repo.player.first().restUntilMs))
+    }
+
+    @Test
     fun `a rest ticket stops hunger for the rest of the day`() = runBlocking {
         val zone = java.time.ZoneOffset.UTC
         assertEquals(ItemCheck.NONE_OWNED, repo.useItem(ShopItem.REST_TICKET, t0.wallMs, zone)) // none at the start
@@ -364,14 +392,14 @@ class GameRepositoryTest {
         val dao = db.dao()
         val lv5 = com.islandsurvival.app.domain.Progression.xpForLevel(5) + 50
         dao.updatePlayer(dao.player()!!.copy(xp = lv5))
-        val r = repo.applyHunger(t0.wallMs + 34 * 3_600_000L) // Lv5: full after 20.4 h, then starving to HP 0
+        val r = repo.applyHunger(t0.wallMs + 52 * 3_600_000L) // Lv5: full after 49.2 h, then starving to HP 0
         assertEquals(com.islandsurvival.app.domain.GameOver(5, 4, lv5 - com.islandsurvival.app.domain.Progression.xpForLevel(4)), r.gameOver)
         val p = repo.player.first()
         assertEquals(0, p.hp)
         assertEquals(com.islandsurvival.app.domain.Progression.xpForLevel(4), p.xp)
         assertTrue(r.burned.isNotEmpty())
         // Still at 0 later: no second Game Over until HP has come back up.
-        assertNull(repo.applyHunger(t0.wallMs + 40 * 3_600_000L).gameOver)
+        assertNull(repo.applyHunger(t0.wallMs + 58 * 3_600_000L).gameOver)
         assertEquals(com.islandsurvival.app.domain.Progression.xpForLevel(4), repo.player.first().xp)
     }
 
@@ -380,7 +408,7 @@ class GameRepositoryTest {
         val dao = db.dao()
         dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 1_000)) // Lv5
         assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.FIRE_CHARM, t0.wallMs))
-        val r = repo.applyHunger(t0.wallMs + 34 * 3_600_000L) // Lv5: full after 20.4 h, then starving to HP 0
+        val r = repo.applyHunger(t0.wallMs + 52 * 3_600_000L) // Lv5: full after 49.2 h, then starving to HP 0
         assertTrue(r.burned.isEmpty())
         assertEquals(1, repo.player.first().hp)
         assertEquals(0, repo.items.first()[ShopItem.FIRE_CHARM] ?: 0)
@@ -527,17 +555,17 @@ class GameRepositoryTest {
     @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
-        // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
-        val r1 = repo.applyHunger(t0.wallMs + 20 * hour + 20 * 60_000L)
+        // 48 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
+        val r1 = repo.applyHunger(t0.wallMs + 48 * hour + 20 * 60_000L)
         assertEquals(20, r1.hpLoss)
         assertEquals(30, repo.player.first().hp)
         assertTrue(r1.burned.isEmpty())
-        val r2 = repo.applyHunger(t0.wallMs + 21 * hour)
+        val r2 = repo.applyHunger(t0.wallMs + 49 * hour)
         assertEquals(30, r2.hpLoss)
         assertEquals(0, repo.player.first().hp)
         assertEquals(25, r2.burned.size)
         assertEquals(25, repo.damagedTiles.first().size)
-        assertEquals(0, repo.applyHunger(t0.wallMs + 21 * hour).hpLoss) // nothing new
+        assertEquals(0, repo.applyHunger(t0.wallMs + 49 * hour).hpLoss) // nothing new
     }
 
     @Test

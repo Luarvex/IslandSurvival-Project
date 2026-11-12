@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandsurvival.app.platform.FocusNotifications
 import com.islandsurvival.app.platform.Sounds
 import com.islandsurvival.app.ui.BagTab
@@ -185,12 +186,15 @@ private fun AppRoot(vm: GameViewModel) {
             value = vm.dayPhase()
         }
     }
+    val me by vm.player.collectAsStateWithLifecycle()
+    val onVacation = me?.let { com.islandsurvival.app.domain.VacationRules.on(it.restUntilMs) } == true
     val track = com.islandsurvival.app.ui.MusicChoice.track(
         signIn = vm.ready && (vm.showLogin || !vm.onboarded || vm.story != null),
         gameOver = vm.gameOver != null,
         focusing = vm.active != null,
         tab = vm.tab,
         phase = phase,
+        vacation = onVacation,
     )
     androidx.compose.runtime.LaunchedEffect(track) { com.islandsurvival.app.platform.Music.want(track) }
 
@@ -243,6 +247,16 @@ private fun AppRoot(vm: GameViewModel) {
         return
     }
 
+    // 度假模式: the vacation page is the whole app until the vacation ends.
+    if (onVacation && vm.active == null) {
+        Box(Modifier.fillMaxSize()) {
+            com.islandsurvival.app.ui.VacationScreen(vm)
+            vm.gameOver?.let { com.islandsurvival.app.ui.GameOverOverlay(it, onDismiss = vm::dismissGameOver) }
+            Toast(vm)
+        }
+        return
+    }
+
     val active = vm.active
     // Predictable back: page → tab, mode → map, tab → island, island → leave.
     BackHandler(enabled = active == null && vm.canHandleBack()) { vm.back() }
@@ -267,6 +281,7 @@ private fun AppRoot(vm: GameViewModel) {
             else -> TabsScaffold(vm)
         }
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
+        if (vm.vacationAsk) com.islandsurvival.app.ui.VacationConfirmDialog(vm)
         vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
         if (vm.playUpdateDownloaded) com.islandsurvival.app.ui.UpdateReadyBar(vm, Modifier.align(Alignment.BottomCenter))
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }

@@ -595,6 +595,25 @@ class GameRepository(private val db: GameDatabase) {
         }
     }
 
+    /**
+     * 度假模式 on ([com.islandsurvival.app.domain.VacationRules]): hunger is brought up to now
+     * first (a Game Over included), then it stops. False while a focus session runs.
+     */
+    suspend fun startVacation(nowMs: Long): Boolean = db.withTransaction {
+        if (dao.activeSession() != null) return@withTransaction false
+        applyHunger(nowMs).gameOver?.let { pendingGameOver = it }
+        val p = player().toDomain()
+        dao.updatePlayer(p.copy(restUntilMs = com.islandsurvival.app.domain.VacationRules.ON).toEntity())
+        true
+    }
+
+    /** 度假模式 off: hunger carries on from now; the time away isn't counted. */
+    suspend fun endVacation(nowMs: Long) = db.withTransaction {
+        val p = player().toDomain()
+        if (!com.islandsurvival.app.domain.VacationRules.on(p.restUntilMs)) return@withTransaction
+        dao.updatePlayer(com.islandsurvival.app.domain.VacationRules.end(p, nowMs).toEntity())
+    }
+
     suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction HungerResult(0, emptyList())
         val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.hungerCapBonus)

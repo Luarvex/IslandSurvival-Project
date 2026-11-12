@@ -343,7 +343,7 @@ class SettlementTest {
     @Test
     fun `hunger pauses during focus and the session feeds the island`() {
         val start = now - 25 * min
-        val p = oldPlayer.copy(hp = 40, hunger = HungerState(60, start - 2 * 3_600_000)) // +10 before the session
+        val p = oldPlayer.copy(hp = 40, hunger = HungerState(60, start - 288 * min)) // +10 before the session (28.8 min a point)
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
         assertEquals(70 - 50, r.newPlayer.hunger.hunger)
         assertTrue(r.notes.any { "餵飽" in it })

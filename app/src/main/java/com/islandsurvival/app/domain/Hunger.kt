@@ -31,10 +31,15 @@ object HungerRules {
     fun max(level: Int): Int = 100 + 10 * (level.coerceIn(1, Progression.MAX_LEVEL) - 1)
 
     /**
-     * Hours from empty to starving without focus: 20 at Lv1, a little longer with each level
-     * (Lv50 24.9, Lv100 29.9). The cap grows much faster, so hunger rises faster at high levels.
+     * Hours from empty to starving without focus, before the level-up gifts' extra cap: 48 at
+     * Lv1 up to 78 at Lv100 (0.71.1; was 20 to 30). With the extra cap a player who levelled up
+     * normally lasts about 2 days at Lv1, 3 at Lv50 and 4 at Lv100 ([HUNGER_DAYS_NOTE]). The cap
+     * grows much faster than this, so each point comes sooner at high levels.
      */
-    fun hoursToFull(level: Int): Double = 20.0 + (level.coerceIn(1, Progression.MAX_LEVEL) - 1) / 10.0
+    fun hoursToFull(level: Int): Double = 48.0 + 30.0 * (level.coerceIn(1, Progression.MAX_LEVEL) - 1) / (Progression.MAX_LEVEL - 1)
+
+    /** For docs and tests: roughly how long a full stomach lasts, with the level-up gifts' cap. */
+    const val HUNGER_DAYS_NOTE = "Lv1 ≈ 2 days, Lv50 ≈ 3 days, Lv100 ≈ 4 days"
 
     /** Wall time per hunger point (12 minutes at Lv1). */
     fun msPerPoint(level: Int): Long = Math.round(hoursToFull(level) * 3_600_000.0 / max(level))

@@ -1147,6 +1147,33 @@ class SoundFlowTest : FlowTestBase("sound_") {
     }
 }
 
+/** 度假模式: from 我的, the whole app becomes the vacation page until it is ended. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class VacationFlowTest : FlowTestBase("vacation_") {
+
+    @Test
+    fun vacationLocksTheAppUntilItEnds() {
+        waitTag("island-map")
+        tab("settings")
+        rule.onNodeWithTag("me-list").performScrollToNode(hasTestTag("open-vacation"))
+        rule.onNodeWithTag("open-vacation").performClick()
+        waitTag("vacation-ask")
+        rule.onNodeWithTag("vacation-start").performClick()
+        waitTag("vacation")
+        // Nothing else: no tabs, no island, no focus.
+        assertTrue(rule.onAllNodesWithTag("tab-island").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("island-map").fetchSemanticsNodes().isEmpty())
+        val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        assertTrue(com.islandsurvival.app.domain.VacationRules.on(kotlinx.coroutines.runBlocking { dao.player()!!.restUntilMs }))
+        shot("19_vacation")
+        rule.onNodeWithTag("vacation-end").performClick()
+        waitTag("island-map")
+        org.junit.Assert.assertFalse(com.islandsurvival.app.domain.VacationRules.on(kotlinx.coroutines.runBlocking { dao.player()!!.restUntilMs }))
+    }
+}
+
 /** HP 0: the Game Over screen plays, shows the level going down, and closes with 重新出發. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

@@ -81,6 +81,7 @@ object Reminders {
         val dao = GameDatabase.get(context).dao()
         if (dao.activeSession() != null) return@withContext null // hunger is paused while focusing
         val p = dao.player()?.toDomain() ?: return@withContext null
+        if (com.islandsurvival.app.domain.VacationRules.on(p.restUntilMs)) return@withContext null // 度假模式: no hunger
         val level = Progression.levelFor(p.xp)
         HungerRules.outlook(p.hunger, p.hp, nowMs, level, p.restUntilMs, p.hungerCapBonus) to p.hp
     }
@@ -117,6 +118,7 @@ object Reminders {
             val dao = GameDatabase.get(context).dao()
             if (dao.activeSession() != null) return@withContext null
             val p = dao.player()?.toDomain()?.rolledTo(today) ?: return@withContext null
+            if (com.islandsurvival.app.domain.VacationRules.on(p.restUntilMs)) return@withContext null // on vacation: no nagging
             EveningReminder.message(p.focusMinutesToday, p.dailyGoalMinutes, dao.ledgerKeyCount(StreakRules.vacationKey(today)) > 0)
         }
         if (text != null) show(context, tr("今天的目標", "Today’s goal"), text, NOTIFICATION_EVENING)

@@ -321,6 +321,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()
 
+    /** When 度假模式 was turned on here (0 = off, or turned on on another phone). */
+    var vacationSinceMs: Long
+        get() = prefs.getLong("vacation_since", 0L)
+        set(v) = prefs.edit().putLong("vacation_since", v).apply()
+
     /** The 8-bit background music ([Music]). */
     var music: Boolean
         get() = prefs.getBoolean("music", true)

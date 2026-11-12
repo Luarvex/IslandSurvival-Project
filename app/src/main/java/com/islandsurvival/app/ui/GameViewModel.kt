@@ -1178,6 +1178,46 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** HP just fell to 0: the Game Over screen ([com.islandsurvival.app.domain.GameOverRules]). */
     var gameOver by mutableStateOf<com.islandsurvival.app.domain.GameOver?>(null); private set
 
+    // ---- 度假模式 (domain/Vacation.kt) -------------------------------------------------------
+
+    /** The 開始度假 confirmation is showing. */
+    var vacationAsk by mutableStateOf(false)
+
+    /** Turns 度假模式 on: hunger stops and the app shows only the vacation page. */
+    fun startVacation() = viewModelScope.launch {
+        vacationAsk = false
+        if (active != null) {
+            message = tr("專注進行中，結束後才能開始度假", "Finish the focus session before going on vacation")
+            return@launch
+        }
+        val now = System.currentTimeMillis()
+        if (!repo.startVacation(now)) {
+            message = tr("專注進行中，結束後才能開始度假", "Finish the focus session before going on vacation")
+            return@launch
+        }
+        uiPrefs.vacationSinceMs = now
+        repo.takeGameOver()?.let { gameOver = it; Sounds.play(Sfx.GAME_OVER) }
+        exitBuildMode()
+        route = Route.Tabs
+        tab = Tab.ISLAND
+        Reminders.rescheduleHunger(getApplication())
+        saveAndUpload()
+    }
+
+    /** Back from vacation: hunger carries on from now. */
+    fun endVacation() = viewModelScope.launch {
+        repo.endVacation(System.currentTimeMillis())
+        uiPrefs.vacationSinceMs = 0L
+        message = tr("歡迎回來！島嶼又開始需要你的專注了", "Welcome back! Your island needs your focus again")
+        Sounds.play(Sfx.EXPAND)
+        refresh()
+        Reminders.rescheduleHunger(getApplication())
+        saveAndUpload()
+    }
+
+    /** When this vacation started on this phone (0 = unknown, e.g. it came from another phone). */
+    val vacationSinceMs: Long get() = uiPrefs.vacationSinceMs
+
     fun dismissGameOver() {
         gameOver = null
     }

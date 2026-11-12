@@ -103,6 +103,19 @@ fun MeTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+        item(key = "vacation") {
+            ExpressiveListGroup(null, Modifier.testTag("me-vacation")) {
+                Item(
+                    title = tr("度假模式", "Vacation mode"),
+                    supporting = tr("要離開幾天？開啟後島嶼不會飢餓", "Away for a few days? Your island won’t get hungry"),
+                    glyph = Glyph.CALENDAR,
+                    first = true,
+                    last = true,
+                    modifier = Modifier.testTag("open-vacation"),
+                    onClick = { vm.vacationAsk = true },
+                )
+            }
+        }
         item(key = "me-sections") {
             PrimaryTabRow(selectedTabIndex = vm.meSection.ordinal, modifier = Modifier.bleed(Spacing.lg).testTag("me-sections")) {
                 MeSection.entries.forEach { sec ->

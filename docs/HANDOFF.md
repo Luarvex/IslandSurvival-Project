@@ -6,11 +6,11 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.71.0` 競賽版（versionCode 7100，由 versionName 算出；中間那位數變了，Play 安裝的玩家會被要求強制更新）。最近幾版：0.71.0 專注即時通知（`platform/FocusLive.kt`；Robolectric 4.14 跑不了 API 36，所以 Android 16 的狀態列膠囊只驗了通知內容、沒在真機看過）、島嶼頁沉浸式狀態列（`TabPages` 給島嶼頁不含上方的 padding，`IslandTab(statusBar = …)`；`StatusBarIcons` 切狀態列圖示顏色）、頂欄數字自動縮小、飢餓條改顯示飽足度；0.70.4 閃退詢問卡片拿掉清單、說明手動斷行；0.70.3 閃退詢問改成 `CrashConsentDialog`（`Dialog` + `usePlatformDefaultWidth = false`，自己留邊）；0.70.2 封印守護只剩兩個權限（拿掉電池和背景執行兩項「建議」，`RomFamily` 只剩名稱），設定頁步驟 3 只問顯示在上層；測試多了 `shotDialog()` 可以拍對話框；0.70.1 第一次設定頁詢問是否傳送閃退紀錄（`UiPrefs.crashUpload` 沒設定過時的預設值是 `onboarded`：新安裝關、舊玩家開），設定 → 關於拿掉簽章 SHA-1（使用者的決定；要查簽章改看 Play Console → 應用程式完整性，測試金鑰的 SHA-1 在 `build-aab.yml`）；0.70.0 release 版開啟 R8 混淆（見第 4 節表格「R8」；先以 0.60.26 推過一次，內容相同，使用者要求改號。中間那位數變了，所以 Play 安裝的玩家會被要求強制更新）；0.60.22 修花田閃退（4.10）；0.60.23～0.60.25 帳號與島的歸屬（4.9）。更早的見第 4.6～4.8 節和 `releases/competition-0.60.*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
+| 版本 | `0.71.0` 競賽版（versionCode 7100，由 versionName 算出）。最近幾版：0.70.0～0.71.0 這個 session 做的 Play 最佳化、閃退詢問、權限精簡、專注即時通知和頂欄，見 **4.11**；0.60.23～0.60.25 帳號與島的歸屬（4.9）；0.60.22 修花田閃退（4.10）。更早的見 4.6～4.8 和 `releases/competition-*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
 | 發布 | **GitHub**：CI 發到 [`competition-v0.71.0`](https://github.com/fyi100630/game/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
-| 測試 | 2026-11-12 在 0.60.25 本機實測：76 個測試類別、354 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease` 成功。以前：2026-11-11 在 0.60.21 實測 73 個類別全過；2026-11-06 在 0.51.0 實測 272 個測試全過 |
+| 測試 | 2026-11-12 在 0.71.0 本機實測：357 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease`（含 R8）成功。`SignOutFlowTest` 和 `AppFlowTest` 偶爾在整套一起跑時逾時（開頭等島嶼畫面時還在轉圈），單獨重跑會過，CI 在 0.60.25 也遇過一次；還沒追原因。以前：0.60.25 實測 354 個；0.51.0 實測 272 個 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
-| 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.60.25 的修正**都還沒在真機上驗**，見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
+| 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.71.0 的修正**都還沒在真機上驗**（使用者裝過 0.70.0，在 設定 → 關於 看到版本號，其他沒回報），見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
 開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0～0.33.1（App 內更新）由 0.28.1～0.30.2 那個 session 接著做；原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
 
@@ -86,9 +86,10 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | --- | --- |
 | Material 3 Expressive | 使用 `material3:1.5.0-alpha18`。從 alpha19 起要求 compileSdk 37 和 AGP 9.1，alpha18 是最後一個支援目前 compileSdk 35 / AGP 8.7.3 的版本，它會把 Compose 拉到 1.11.0-beta02。Expressive API 在 `app/build.gradle.kts` 用 `-opt-in` 全域開啟。等 1.5.0 正式版出來，再一起升 AGP 9 / compileSdk 37。 |
 | R8（0.70.0 起） | Play Console 警告「DEX 程式碼最佳化程度低於門檻：模糊化 0%」（期限 2027 年 2 月），所以 release 版開了 `isMinifyEnabled` 和 `isShrinkResources`，規則在 `app/proguard-rules.pro`。App 自己的類別沒有用反射，只多留一條 Credential Manager（Google 登入）的規則；Room、Compose 等函式庫自帶規則。APK 從沒混淆時縮到約 4.6 MB。**debug 版和單元測試不經過 R8**，混淆造成的問題只有 CI 的模擬器冒煙測試和真機測得到；新增會用類別名稱找東西的函式庫（反射、JSON 對應物件）時要補 keep 規則。閃退堆疊會是改過的名字，對照表 `mapping.txt` 在 AAB 裡，Play 會自己還原；GitHub 的 APK 要用 `app/build/outputs/mapping/release/mapping.txt` 配 `retrace`。Google 登入在混淆後還沒有真機驗過 |
+| Robolectric 只到 API 35 | 用的是 Robolectric 4.14.1，`@Config(sdk = [36])` 會失敗（"API level 36 is not available"）。所以 Android 16 才有的行為（例如即時更新的 `hasPromotableCharacteristics`，compat 版在 36 以下一律回 false）只能驗通知內容，見 `FocusLiveTest`。要驗 36 就升 Robolectric（4.16 起支援），升級可能動到整套 UI 測試 |
 | Lint 關掉一條規則 | `NullSafeMutableLiveData` 的偵測器（跟著新版 lifecycle 進來）在 AGP 8.7 的 lint 會直接崩潰，導致 `assembleRelease` 失敗。App 沒有用 LiveData，所以只關這一條。升 AGP 之後可以試著拿掉。 |
 | Robolectric 測試間資料殘留 | 已修好（0.12.0）。`ViewModelProvider.AndroidViewModelFactory` 有一個靜態單例，會一直抓著同一個 JVM 裡第一個測試的 `Application`。`FlowTestBase` 在每個測試開始前用反射把 `_instance` 清成 null（`AppFlowTest.kt`）。 |
-| Robolectric 拍不到對話框和動畫過程 | `AlertDialog` 是另一個視窗，整頁截圖拍不到，`captureToImage()` 也會逾時。波紋進度圈的波動、升級畫面的火花和彈簧效果，Robolectric 也只拍得到某一格靜止畫面。這些都要在真機上看。 |
+| Robolectric 拍不到動畫過程；對話框要用 `shotDialog()` | 對話框是另一個視窗，`shot()` 拍不到，`captureToImage()` 也會逾時。0.70.2 起 `FlowTestBase.shotDialog()` 用 `ShadowDialog.getLatestDialog()` 把對話框畫在畫面上（加半透明遮罩、置中），例如 `0b_crash_consent`。Robolectric 的對話框視窗沒有平台的左右邊距，所以 `AlertDialog` 在截圖裡會頂到邊，真機上不會。波紋進度圈的波動、升級畫面的火花和彈簧效果，Robolectric 也只拍得到某一格靜止畫面。這些都要在真機上看。 |
 | 每影格的迴圈要用 infinite 版 | 在 Compose 裡用 `withFrameMillis` 寫無限迴圈，會讓測試的 `waitForIdle` 永遠等不到閒置。要用 `withInfiniteAnimationFrameMillis`（計時圈就是這樣做的）。 |
 | `clickable` 會合併子節點 | 整個畫面可點的遮罩（例如升級畫面）會把子節點的 testTag 合併掉，測試要用 `onNodeWithTag(..., useUnmergedTree = true)` 才找得到。 |
 | 測試要找空地 | 起始島上本來就有建築。要點地圖放東西的測試，請從「有領土、沒焦土、沒建築」的格子挑（參考 `BuildUndoRedoTest.freeTiles()`），不要寫死座標。 |
@@ -102,6 +103,8 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | 前景偵測的讀取範圍 | `ForegroundTracker` 以「最新一筆 resumed 事件的時間 − 5 秒」當查詢起點，最多回看 10 分鐘，不跟著時鐘走。以前用「現在 − 2 秒」，ColorOS 晚寫入的事件會被永遠跳過，導致快速回主畫面再打開就能繞過封印（0.29.0 修正；0.28.1 只在分支上，沒有單獨發版）。事件來源抽成 `EventSource`，`ForegroundTrackerTest` 用假資料模擬延遲寫入。 |
 | 防止滑掉 App | 封印生效期間（專注中或睡眠時段，待命不算），`RecentsGuard` 用 `AppTask.setExcludeFromRecents(true)` 把 App 從最近任務藏起來，每 10 次輪詢重新套用一次。限制：App 正在前景時，Android 仍會在最近任務顯示它自己的卡片。 |
 | 守護被殺後復活 | `onTaskRemoved` 和 `onDestroy` 時如果 `FocusGuard.wanted()` 還是 true，就用 `setAndAllowWhileIdle` 排一個約 1 秒後的鬧鐘，交給 `GuardBootReceiver` 呼叫 `FocusGuard.sync()`。這不是精確鬧鐘，可能被延後。如果系統把滑掉當成強制停止，鬧鐘也會被清掉，這時只能靠上一條。 |
+| 只剩兩個權限（0.70.2） | `BlockerStep` 只剩 `USAGE_ACCESS` 和 `OVERLAY`。原本還有「不限制背景耗電」（`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` 的清單頁很多手機選不到 App）和「允許背景執行」（各廠牌自己的頁面，App 讀不到狀態，永遠顯示沒開），使用者說「開不起來就刪掉」。`RomFamily` 只剩名稱，各廠牌的背景頁面 intent 也刪了。風險：ColorOS、小米這類系統可能在背景關掉守護，App 不再提醒玩家去設定；有人回報「封印突然沒作用」先查這個 |
+| 專注時的通知（0.71.0） | 守護在 FOCUS 狀態時，前景通知就是 `FocusLive.build(...)` 的倒數（沿用守護自己的頻道），每 60 秒重發一次讓進度條前進。守護沒在跑時（沒開封印權限、或沒封印任何 App），由 `FocusSync.apply` 呼叫 `FocusLive.update` 自己發一則（ID 1003），`setTimeoutAfter` 到結束時自動消失；這時進度條只在狀態改變時更新。`FocusGuard.wanted()` 為 true 時 `update` 會取消自己那則，所以不會同時出現兩則 |
 | 為什麼不改成獨立行程 | `BlockStateStore` 用 SharedPreferences 跨元件傳狀態，跨行程會讀到快取的舊值，Room 也要另外處理。風險比效益大，所以沒做。 |
 
 ### 4.3 介面
@@ -244,6 +247,23 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 
 另一個從這次學到的：閃退紀錄是「下次開 App 時」才上傳，排在啟動流程後段。這次因為閃退發生在畫面出來之後，紀錄有收到；如果是啟動當下就閃退，可能永遠傳不上來。Play Console 的 Android Vitals 是另一個來源。
 
+### 4.11 0.70.0～0.71.0（2026-11-12，這個 session）
+
+| 版本 | 做了什麼 | 位置／要注意的 |
+| --- | --- | --- |
+| 0.70.0 | release 版開 R8 和資源縮減（Play Console：「DEX 程式碼最佳化程度低於門檻，模糊化 0%」，期限 2027 年 2 月）。先以 0.60.26 推過一次，使用者要求改號 | `app/proguard-rules.pro`，見 4.1「R8」。使用者原本要 0.7.0，但 versionCode 會變 700，比 Play 上的 6022 小，Play 會拒收，所以改用 0.70.0 |
+| 0.70.1 | 第一次設定頁按完成時問「要自動傳送閃退紀錄嗎？」，同意前不傳；設定 → 關於拿掉 App 簽章 SHA-1 | `UiPrefs.crashUpload` 沒設定過時的預設值是 `onboarded`：新安裝是關，已經設定過的舊玩家維持開、**不會被問**。登入失敗訊息裡「SHA-1 在 我的 → 設定 → 關於」那句也刪了；`AppSignature.kt` 刪除。隱私權政策（`docs/play/privacy-policy.md`）改成「同意才傳」，**公開的那一頁要使用者自己改** |
+| 0.70.2 | 封印守護只剩兩個權限；第一次設定的步驟 3 只問「顯示在其他應用程式上層」（以前會再列一次步驟 2 的使用情況存取） | 見 4.2「只剩兩個權限」 |
+| 0.70.3、0.70.4 | 閃退詢問從 `AlertDialog` 改成自己的卡片 `CrashConsentDialog`（`OnboardingScreen.kt`）：`Dialog` + `usePlatformDefaultWidth = false`，左右留 `Spacing.lg`、最寬 420dp；使用者嫌醜後又拿掉「會傳／不會傳」清單 | 中文說明用 `\n` 手動斷成兩行（使用者嫌「問題。」單獨一行難看）；字很大或螢幕很窄時第一行可能再折一次 |
+| 0.71.0 | 專注即時通知；島嶼頁沉浸式狀態列；頂欄拿掉「HP」「飢餓」字樣、數字自動縮小；飢餓條改顯示飽足度 | 見下 |
+
+0.71.0 的細節：
+
+- **即時通知**（`platform/FocusLive.kt`）：一律是倒數到結束時間（暫停的剩餘時間也算進去，所以暫停自己結束時通知不會錯），系統的 chronometer 自己會跳。Android 16 以上用 `NotificationCompat.ProgressStyle` 並 `setRequestPromotedOngoing(true)`，以下用一般的 `setProgress`。為此 `androidx.core` 1.15 → 1.17、Manifest 加 `POST_PROMOTED_NOTIFICATIONS`（一般權限，不問玩家）。即時更新的條件：ongoing、有標題、不 colorized、沒有自訂 view、頻道不是 MIN；`FocusLiveTest` 手動檢查這些。**狀態列膠囊沒在真機上看過**，部分廠牌可能不顯示。
+- **沉浸式狀態列**（`MainActivity.kt`）：`TabPages` 改成每頁自己套 padding；島嶼頁拿不含上方的 padding，並把狀態列高度傳給 `IslandTab(statusBar = …)`，HUD 和右側地圖按鈕往下讓。`StatusBarIcons` 在島嶼頁固定白色圖示（每個時段的海頂端都夠暗），其他頁跟著主題，離開分頁時還原。Robolectric 沒有狀態列，截圖看不出效果。
+- **頂欄**（`IslandTab.kt` 的 `HudNumber`）：`BasicText` 的 `TextAutoSize.StepBased`，最小 9sp。圖示的 `contentDescription` 補上「HP」「飽足」給讀螢幕用。測試原本等 `"HP 50/50"`，改成等 `"50/50"`。
+- **飽足度**：顯示 `hungerMax - hunger`，只改畫面；規則、存檔、道具文字（「飢餓減少了」）、飢餓提醒都還是「飢餓」。
+
 ## 5. 使用者的決定
 
 | 事項 | 決定 |
@@ -275,6 +295,11 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | 換帳號 | 島**絕不能**複製到別的帳號，**也不給選項**（使用者否決了「新島／帶進來」的選擇視窗）。新帳號拿到自己的島或新島（0.60.23） |
 | 登出 | 登出後回到登入頁（0.60.24）；登出會把島從手機清掉，另外在登出上面加一顆「改用訪客模式（保留這座島）」給想留著島離線玩的人（0.60.25） |
 | 閃退修正 | 先看清楚原因再修（使用者說「不要急著修復」），確認後才修（0.60.22） |
+| 版本號 | 0.60.26 改號成 0.7.0 → 因 versionCode 太小改用 0.70.0；之後 0.71.0（中間那位數變了，Play 玩家會被強制更新，使用者同意） |
+| 閃退紀錄 | 第一次設定時問，同意才傳；只問新安裝的玩家（0.70.1）。詢問卡片要乾淨：不要清單、不要難看的換行（0.70.3、0.70.4） |
+| 簽章 SHA-1 | 不要顯示在 設定 → 關於（0.70.1） |
+| 權限 | 開不起來的刪掉（電池、背景執行）；步驟 3 不要重複步驟 2（0.70.2） |
+| 專注通知、沉浸、頂欄 | 全部照 Agent 的提案做（0.71.0）：Android 16 即時更新、只有島嶼頁沉浸、拿掉「HP」「飢餓」字樣、飢餓條改成滿的往下掉 |
 | Play Console 表單 | 交易商身分：否（沒有營利）；健康功能：沒有；金融功能：沒有；廣告 ID：否；目標年齡 13 歲以上；類別「工具」；資料安全性**勾「已安裝的應用程式」**（封印的 App 清單會跟雲端存檔上傳），見 `docs/play/data-safety.md`（最後送出的每一格沒有逐項確認過） |
 
 ## 6. 還沒在真機上驗證的東西
@@ -294,6 +319,13 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
    - A 登入 → 改用訪客模式：還在 A 的島；這時登入 B，拿不到 A 的島。
    - 沒網路時按登出：要提示「登出前要先把島上傳」，不能登出。
 
+8. **0.70.0～0.71.0**（使用者有 Android 16 的手機最好）：
+   - R8 混淆後：Google 登入、雲端同步、好友、排行榜都能用（CI 的模擬器冒煙測試只點過五個分頁）。
+   - 清除資料後第一次設定：步驟 3 只問顯示在上層；按完成跳出閃退詢問卡片，兩側有留白。
+   - 專注時：通知有倒數和進度條；Android 16 狀態列有倒數膠囊；開著封印守護時只有一則通知；暫停時文字正確；結束後通知消失。
+   - 島嶼頁：海畫到狀態列底下、時間和電量是白色；切到其他分頁狀態列圖示顏色正常。
+   - 頂欄：HP 和飽足數字不會消失；飽足條吃飽時是滿的。
+
 ## 7. 文件裡已知過時的地方
 
 - PLAN 第 2 節「目前進度」還停在 0.6.0、97 個測試的描述，表格裡也還有「無障礙封鎖」。0.22.0 已經移除無障礙服務，改成封印守護（前景服務 + 使用情況存取 + 懸浮窗）。
@@ -305,12 +337,12 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 
 ## 8. 建議的下一步
 
-1. **真機驗收 0.60.22～0.71.0**：照第 6 節第 6、7 點。0.70.0 開了 R8，要特別再測一次 Google 登入和雲端同步。這些都碰伺服器，容器裡測不到。
+1. **真機驗收 0.60.22～0.71.0**：照第 6 節第 6、7、8 點。這些大多碰伺服器或系統介面，容器裡測不到。
 2. **上 Play**：用 Android Studio 包 7100（0.71.0）上傳到封閉測試 Alpha（見 3a）。
 3. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
-4. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳），使用者要同步改 Google 協作平台那一頁。
+4. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳）；0.70.1 起第 2 節閃退紀錄改成「同意才傳」（repo 裡已改）。兩處使用者都要同步改 Google 協作平台那一頁。
 5. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。Google 群組那邊外人打開群組網址看到「無法顯示內容」，最可能是群組沒設成公開可見，還沒確認。
-6. **可以考慮**：伺服器端記錄島的主人（4.9 已知的縫 ②）；閃退紀錄提早上傳（4.10）；整理 PLAN（第 7 節）；等 `material3` 1.5.0 正式版再升 AGP 9 / compileSdk 37。
+6. **可以考慮**：沒開封印守護時讓專注通知的進度條也每分鐘更新（要加背景排程）；升 Robolectric 到 4.16 以上才能在 API 36 上測即時更新；追 `SignOutFlowTest` 偶爾逾時；伺服器端記錄島的主人（4.9 已知的縫 ②）；閃退紀錄提早上傳（4.10）；整理 PLAN（第 7 節）；等 `material3` 1.5.0 正式版再升 AGP 9 / compileSdk 37。
 
 ## 0.34.0：帳號與雲端存檔（另一個 session 加上）
 

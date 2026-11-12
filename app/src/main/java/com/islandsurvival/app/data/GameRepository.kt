@@ -134,13 +134,14 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun unsettledSessions(): List<FocusSession> = dao.unsettledSessions().map { it.toDomain() }
 
-    suspend fun insertSession(s: FocusSession, tag: FocusTag? = null): Long = dao.insertSession(s.toEntity().copy(tag = tag?.name))
+    suspend fun insertSession(s: FocusSession, label: com.islandsurvival.app.domain.FocusLabel? = null): Long = dao.insertSession(s.toEntity().copy(tag = label?.key))
 
     /** Every settled session for the statistics page; minutes only count for completed ones. */
     val sessionRecords: Flow<List<SessionRecord>> = dao.observeStatsRows().map { rows ->
         rows.map { r ->
             val completed = r.status == FocusStatus.COMPLETED.name || r.status == FocusStatus.UNVERIFIED.name
-            SessionRecord(r.wallStartMs, if (completed) r.effectiveMinutes ?: 0 else 0, completed, FocusTag.from(r.tag))
+            val label = com.islandsurvival.app.domain.FocusLabel.parse(r.tag)
+            SessionRecord(r.wallStartMs, if (completed) r.effectiveMinutes ?: 0 else 0, completed, label?.tag, label?.sub)
         }
     }
 
@@ -519,6 +520,18 @@ class GameRepository(private val db: GameDatabase) {
         val p = player().toDomain()
         dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
         return true
+    }
+
+    // ---- 競賽版 0.80.3: thank-you gifts for feedback marked 已處理 -------------------------------
+
+    /** Pays thank-you [messageId] once (the server hands each out once too). True if paid now. */
+    suspend fun grantFeedbackThanks(messageId: Long, coins: Int, diamonds: Int, nowMs: Long): Boolean = db.withTransaction {
+        val key = "fbthanks:$messageId"
+        val first = dao.insertLedger(LedgerEntity(currency = "FEEDBACK", delta = 0, reason = "FEEDBACK_THANKS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        if (coins > 0) addCoins(coins, "FEEDBACK_THANKS", "$key:c", nowMs)
+        if (diamonds > 0) addDiamonds(diamonds, "FEEDBACK_THANKS", "$key:d", nowMs)
+        true
     }
 
     // ---- 競賽版 0.80.2: the daily login wheel ------------------------------------------------

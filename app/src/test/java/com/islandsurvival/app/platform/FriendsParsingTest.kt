@@ -232,4 +232,33 @@ class FriendsParsingTest {
         assertEquals(null, stats[4L]!!.ratePercent)
         assertTrue(CloudClient.parseAnnouncementStats("oops").isEmpty())
     }
+
+    @Test
+    fun `feedback replies and thank-yous parse for players and admins`() {
+        val mine = CloudClient.parseFeedbackMessages(
+            """[{"id":4,"kind":"thanks","body":"謝謝","coins":100,"diamonds":10,"created_at":"2026-11-12T10:00:00+00:00","retracted":false,"feedback_kind":"idea","feedback_body":"可以自訂類別"},
+                {"id":2,"kind":"reply","body":"已修好","coins":0,"diamonds":0,"created_at":"2026-11-12T09:00:00+00:00","retracted":true,"feedback_kind":null,"feedback_body":null},
+                {"id":9,"kind":"weird","body":"x"}]""",
+        )
+        assertEquals(2, mine.size)
+        assertEquals(com.islandsurvival.app.domain.FeedbackMessageKind.THANKS, mine[0].kind)
+        assertEquals(com.islandsurvival.app.domain.FeedbackKind.IDEA, mine[0].feedbackKind)
+        assertTrue(mine[1].retracted)
+        assertEquals(null, mine[1].feedbackBody)
+        val admin = CloudClient.parseFeedbackReplies(
+            """[{"id":1,"feedback_id":7,"kind":"reply","body":"好","coins":0,"diamonds":0,"created_at":"2026-11-12T09:00:00+00:00","retracted_at":null,"claimed_at":null},
+                {"id":3,"feedback_id":7,"kind":"thanks","body":"謝","coins":100,"diamonds":10,"created_at":"2026-11-12T09:00:00+00:00","retracted_at":null,"claimed_at":"2026-11-12T10:00:00+00:00"}]""",
+        )
+        assertFalse(admin[0].retracted)
+        assertTrue(admin[1].claimed)
+        assertEquals(7L, admin[1].feedbackId)
+    }
+
+    @Test
+    fun `focus subcategories survive the trip through the prefs`() {
+        val subs = mapOf(com.islandsurvival.app.domain.FocusTag.STUDY to listOf("數學", "英文"), com.islandsurvival.app.domain.FocusTag.WORK to listOf("專案A"))
+        assertEquals(subs, com.islandsurvival.app.domain.FocusSubs.decode(com.islandsurvival.app.domain.FocusSubs.encode(subs)))
+        assertTrue(com.islandsurvival.app.domain.FocusSubs.decode("broken").isEmpty())
+        assertTrue(com.islandsurvival.app.domain.FocusSubs.decode("").isEmpty())
+    }
 }

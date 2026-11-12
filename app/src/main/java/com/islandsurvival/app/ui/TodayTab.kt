@@ -114,7 +114,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.recordItems(
             ) {
                 ListRow(
                     title = tr("${statusLabel(status)}・${s.effectiveMinutes ?: 0}/${s.targetMinutes} 分", "${statusLabel(status)}・${s.effectiveMinutes ?: 0}/${s.targetMinutes} min") +
-                        (com.islandsurvival.app.domain.FocusTag.from(s.tag)?.let { "・${it.label}" } ?: ""),
+                        (com.islandsurvival.app.domain.FocusLabel.parse(s.tag)?.let { "・${it.label}" } ?: ""),
                     supporting = recordTime.format(Date(s.wallStartMs)) +
                         tr("　XP ${signed(s.xpGained ?: 0)}　金幣 ${signed(s.coinsGained ?: 0)}　HP ${signed(s.hpDelta ?: 0)}", "  XP ${signed(s.xpGained ?: 0)}  Coins ${signed(s.coinsGained ?: 0)}  HP ${signed(s.hpDelta ?: 0)}"),
                     glyph = if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) Glyph.CHECK else Glyph.HOURGLASS,

@@ -282,13 +282,42 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sessionRecords: StateFlow<List<SessionRecord>> = repo.sessionRecords.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** What the next focus session is for (remembered between sessions). */
-    var focusTag by mutableStateOf(FocusTag.from(uiPrefs.focusTag)); private set
+    /** What the next focus session is for (remembered between sessions): a category or one of its subcategories. */
+    var focusLabel by mutableStateOf(com.islandsurvival.app.domain.FocusLabel.parse(uiPrefs.focusTag)); private set
     var statsRange by mutableStateOf(com.islandsurvival.app.domain.StatsRange.WEEK)
 
-    fun selectFocusTag(t: FocusTag?) {
-        uiPrefs.focusTag = t?.name ?: ""
-        focusTag = t
+    fun selectFocusTag(t: FocusTag?) = selectFocusLabel(t?.let { com.islandsurvival.app.domain.FocusLabel(it) })
+
+    fun selectFocusLabel(l: com.islandsurvival.app.domain.FocusLabel?) {
+        uiPrefs.focusTag = l?.key ?: ""
+        focusLabel = l
+    }
+
+    /** The player's own subcategories under each category (0.80.3). */
+    var focusSubs by mutableStateOf(com.islandsurvival.app.domain.FocusSubs.decode(uiPrefs.focusSubs)); private set
+
+    private fun saveFocusSubs(subs: Map<FocusTag, List<String>>) {
+        uiPrefs.focusSubs = com.islandsurvival.app.domain.FocusSubs.encode(subs)
+        focusSubs = subs
+    }
+
+    /** Adds [name] under [tag] and picks it. False (with a message) when it can't. */
+    fun addFocusSub(tag: FocusTag, name: String): Boolean {
+        val list = focusSubs[tag].orEmpty()
+        com.islandsurvival.app.domain.FocusSubs.problem(name, list)?.let {
+            message = it
+            return false
+        }
+        val n = name.trim()
+        saveFocusSubs(focusSubs + (tag to list + n))
+        selectFocusLabel(com.islandsurvival.app.domain.FocusLabel(tag, n))
+        return true
+    }
+
+    /** Takes [name] off [tag]'s list (past sessions keep it in the statistics). */
+    fun removeFocusSub(tag: FocusTag, name: String) {
+        saveFocusSubs(focusSubs + (tag to focusSubs[tag].orEmpty().filterNot { it == name }))
+        if (focusLabel == com.islandsurvival.app.domain.FocusLabel(tag, name)) selectFocusLabel(com.islandsurvival.app.domain.FocusLabel(tag))
     }
 
     fun openStats() {
@@ -590,7 +619,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val now = time.now()
             val span = minutes * 60_000L
             val started = FocusEngine.start(minutes, TimeReading(now.wallMs - span, now.elapsedMs - span, now.bootCount))
-            val id = repo.insertSession(started, focusTag)
+            val id = repo.insertSession(started, focusLabel)
             val done = FocusEngine.normalize(started.copy(id = id), now)
             repo.saveSession(done)
             settleLocked(done, showResult = true, checkUsage = false)
@@ -1157,7 +1186,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val now = time.now()
             val span = minutes.coerceIn(1, com.islandsurvival.app.domain.FocusRules.MAX_MINUTES) * 60_000L
             val started = FocusEngine.start(minutes.coerceIn(1, com.islandsurvival.app.domain.FocusRules.MAX_MINUTES), TimeReading(now.wallMs - span, now.elapsedMs - span, now.bootCount))
-            val id = repo.insertSession(started, focusTag)
+            val id = repo.insertSession(started, focusLabel)
             val done = FocusEngine.normalize(started.copy(id = id), now)
             repo.saveSession(done)
             settleLocked(done, showResult = true, checkUsage = false)
@@ -2465,8 +2494,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         adminLoad = viewModelScope.launch {
             runCatching {
                 when (tab) {
-                    com.islandsurvival.app.domain.AdminFeedbackTab.BUG -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.BUG, withDone)
-                    com.islandsurvival.app.domain.AdminFeedbackTab.IDEA -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.IDEA, withDone)
+                    com.islandsurvival.app.domain.AdminFeedbackTab.BUG -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.BUG, withDone).also { loadAdminReplies() }
+                    com.islandsurvival.app.domain.AdminFeedbackTab.IDEA -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.IDEA, withDone).also { loadAdminReplies() }
                     com.islandsurvival.app.domain.AdminFeedbackTab.CRASH -> adminCrashes = cloud.adminCrashes()
                 }
             }.onFailure { e ->
@@ -2479,11 +2508,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 標記已處理 (or back): the row updates in place; without 顯示已處理 it leaves the list. */
     fun setFeedbackDone(item: com.islandsurvival.app.domain.FeedbackItem, done: Boolean) = cloudTask {
+        val firstThanks = done && adminReplies != null && !feedbackRewarded(item)
         cloud.adminSetFeedbackDone(item.id, done)
+        loadAdminReplies()
         adminFeedback = adminFeedback?.let { list ->
             if (done && !adminShowDone) list.filter { it.id != item.id } else list.map { if (it.id == item.id) it.copy(done = done) else it }
         }
-        message = if (done) tr("已標記為已處理", "Marked as handled") else tr("已改回未處理", "Marked as not handled")
+        message = when {
+            firstThanks -> tr(
+                "已標記為已處理，送出謝禮 ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} 金幣＋${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} 鑽石",
+                "Marked as handled; sent a thank-you of ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} coins + ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} diamonds",
+            )
+            done -> tr("已標記為已處理", "Marked as handled")
+            else -> tr("已改回未處理", "Marked as not handled")
+        }
     }
 
     /** Tests: the admin page as if read from the server. */
@@ -2498,6 +2536,119 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         adminFeedbackError = null
         route = Route.AdminFeedback
     }
+
+    // ---- 0.80.3: replies, 撤回, thank-yous (feedback_replies.sql) --------------------------
+
+    /** Admins: replies and thank-yous under each feedback of the open tab (null: the server lacks the SQL). */
+    var adminReplies by mutableStateOf<Map<Long, List<com.islandsurvival.app.domain.FeedbackReply>>?>(emptyMap()); private set
+
+    private fun loadAdminReplies() {
+        val kind = when (adminFeedbackTab) {
+            com.islandsurvival.app.domain.AdminFeedbackTab.BUG -> com.islandsurvival.app.domain.FeedbackKind.BUG
+            com.islandsurvival.app.domain.AdminFeedbackTab.IDEA -> com.islandsurvival.app.domain.FeedbackKind.IDEA
+            else -> return
+        }
+        viewModelScope.launch {
+            adminReplies = runCatching { cloud.adminFeedbackMessages(kind) }.getOrNull()
+        }
+    }
+
+    private fun needsRepliesSql(e: Throwable): Boolean =
+        (e as? com.islandsurvival.app.platform.CloudException)?.code?.let { c ->
+            listOf("admin_reply_feedback", "admin_retract_feedback_reply", "admin_delete_feedback", "PGRST202", "Could not find the function").any { it in c }
+        } == true
+
+    private val repliesSqlMessage: String get() = tr("伺服器還不能回覆：請先執行 feedback_replies.sql", "The server can’t reply yet: run feedback_replies.sql first")
+
+    /** Admins: a reply to [item]; it lands in the player's 信箱 the next time they open the app. */
+    fun replyFeedback(item: com.islandsurvival.app.domain.FeedbackItem, body: String, done: () -> Unit) {
+        com.islandsurvival.app.domain.FeedbackReplies.problem(body)?.let {
+            message = it
+            return
+        }
+        cloudTask {
+            try {
+                cloud.adminReplyFeedback(item.id, body.trim())
+            } catch (e: com.islandsurvival.app.platform.CloudException) {
+                if (needsRepliesSql(e)) { message = repliesSqlMessage; return@cloudTask }
+                throw e
+            }
+            message = tr("已回覆，玩家下次打開 App 會在信箱看到", "Replied. The player sees it in their mailbox next time they open the app")
+            done()
+            loadAdminReplies()
+        }
+    }
+
+    /** Admins: 撤回 a reply; it leaves the player's 信箱 at their next sync. */
+    fun retractFeedbackReply(r: com.islandsurvival.app.domain.FeedbackReply) = cloudTask {
+        try {
+            cloud.adminRetractFeedbackReply(r.id)
+        } catch (e: com.islandsurvival.app.platform.CloudException) {
+            if (needsRepliesSql(e)) { message = repliesSqlMessage; return@cloudTask }
+            throw e
+        }
+        message = tr("回覆已撤回", "Reply taken back")
+        loadAdminReplies()
+    }
+
+    /** Admins: 撤回 (delete) the whole report or suggestion. */
+    fun deleteFeedback(item: com.islandsurvival.app.domain.FeedbackItem) = cloudTask {
+        try {
+            cloud.adminDeleteFeedback(item.id)
+        } catch (e: com.islandsurvival.app.platform.CloudException) {
+            if (needsRepliesSql(e)) { message = repliesSqlMessage; return@cloudTask }
+            throw e
+        }
+        adminFeedback = adminFeedback?.filter { it.id != item.id }
+        message = tr("已撤回這則${item.kind.label}", "This ${item.kind.label} was removed")
+    }
+
+    /** Admins: [item] has already been sent its thank-you gift. */
+    fun feedbackRewarded(item: com.islandsurvival.app.domain.FeedbackItem): Boolean =
+        adminReplies?.get(item.id).orEmpty().any { it.kind == com.islandsurvival.app.domain.FeedbackMessageKind.THANKS }
+
+    /** Tests: replies as if read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun adminRepliesForTest(r: Map<Long, List<com.islandsurvival.app.domain.FeedbackReply>>) { adminReplies = r }
+
+    /**
+     * Players: admins' replies go into the 信箱 (taken back ones come out), and thank-you gifts
+     * for feedback marked 已處理 are collected and paid. Nothing happens on a server without
+     * feedback_replies.sql.
+     */
+    private suspend fun syncFeedbackMessages() {
+        if (!cloudConfigured) return
+        val msgs = runCatching { cloud.myFeedbackMessages() }.getOrNull() ?: return
+        applyFeedbackMessages(msgs)
+        val paid = runCatching { cloud.claimFeedbackRewards() }.getOrDefault(emptyList())
+        var coins = 0
+        var diamonds = 0
+        for ((id, c, d) in paid) {
+            if (repo.grantFeedbackThanks(id, c, d, System.currentTimeMillis())) { coins += c; diamonds += d }
+        }
+        if (coins > 0 || diamonds > 0) {
+            Sounds.play(Sfx.CHEST)
+            message = tr("收到回饋謝禮：", "Thanks for your feedback: ") + com.islandsurvival.app.domain.FeedbackReplies.rewardText(coins, diamonds)
+            refresh()
+        }
+    }
+
+    private fun applyFeedbackMessages(msgs: List<com.islandsurvival.app.domain.FeedbackMessage>) {
+        val now = System.currentTimeMillis()
+        val deleted = uiPrefs.inboxDeleted
+        val gone = msgs.filter { it.retracted }.map { com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) }.toSet()
+        var list = inbox.filterNot { it.id in gone }
+        val fresh = msgs.filter { !it.retracted && com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) !in deleted && list.none { m -> m.id == com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) } }
+        fresh.forEach { list = com.islandsurvival.app.domain.Inbox.add(list, com.islandsurvival.app.domain.FeedbackReplies.inbox(it, now)) }
+        if (list != inbox) saveInbox(list)
+        if (fresh.any { it.kind == com.islandsurvival.app.domain.FeedbackMessageKind.REPLY }) {
+            message = tr("管理員回覆了你的回饋，到 我的 → 信箱 看看", "An admin replied to your feedback. See Me → Mailbox")
+        }
+    }
+
+    /** Tests: the player's replies as if just read. */
+    @androidx.annotation.VisibleForTesting
+    internal fun feedbackMessagesForTest(msgs: List<com.islandsurvival.app.domain.FeedbackMessage>) = applyFeedbackMessages(msgs)
 
     /** Tests: switch tabs without reading the server. */
     @androidx.annotation.VisibleForTesting
@@ -2730,6 +2881,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         syncAnnouncements()
         sendConfirms()
+        syncFeedbackMessages()
         refreshReferral()
         if (cloudStore.signedIn) {
             runCatching { cloud.myProfile() }.onSuccess { (name, key) ->
@@ -3216,7 +3368,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         eveningReminder = uiPrefs.eveningReminder
         eveningMinute = uiPrefs.eveningMinute
         Reminders.rescheduleEvening(getApplication())
-        focusTag = FocusTag.from(uiPrefs.focusTag)
+        focusLabel = com.islandsurvival.app.domain.FocusLabel.parse(uiPrefs.focusTag)
+        focusSubs = com.islandsurvival.app.domain.FocusSubs.decode(uiPrefs.focusSubs)
         sleepEnabled = sleepStore.enabled
         sleepStart = sleepStore.startMin
         sleepEnd = sleepStore.endMin
@@ -3255,7 +3408,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (repo.activeSession() != null) return@withLock
             val now = time.now()
             val s = FocusEngine.start(minutes, now)
-            val id = repo.insertSession(s, focusTag)
+            val id = repo.insertSession(s, focusLabel)
             publish(s.copy(id = id))
             Reminders.cancelHunger(getApplication())
             Sounds.play(Sfx.FOCUS_START)

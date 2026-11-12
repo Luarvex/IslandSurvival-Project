@@ -294,6 +294,20 @@ private fun TagsCard(s: StatsSummary) {
                             .background(MaterialTheme.colorScheme.primary),
                     )
                 }
+                // Its subcategories (0.80.3), indented under it.
+                t.subs.filter { it.minutes > 0 }.forEach { sub ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = Spacing.md).testTag("stats-sub-${t.tag?.name}-${sub.name}"),
+                    ) {
+                        Text("・${sub.name}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(
+                            "${FocusStats.formatMinutes(sub.minutes)}・${sub.minutes * 100 / t.minutes.coerceAtLeast(1)}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

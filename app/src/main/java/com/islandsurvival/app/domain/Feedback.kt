@@ -82,3 +82,83 @@ object FeedbackRules {
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm"))
         }.getOrDefault(createdAt.take(16))
 }
+
+// ---- 競賽版 0.80.3: admins reply, take replies back, and thank the player (feedback_replies.sql)
+
+/** What an admin sent about a piece of feedback: a written reply, or the 已處理 thank-you gift. */
+enum class FeedbackMessageKind(val wire: String) {
+    REPLY("reply"), THANKS("thanks");
+
+    companion object {
+        fun of(wire: String): FeedbackMessageKind? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+/** A reply or thank-you as the player gets it (my_feedback_messages). */
+data class FeedbackMessage(
+    val id: Long,
+    val kind: FeedbackMessageKind,
+    val body: String,
+    val coins: Int,
+    val diamonds: Int,
+    val createdAt: String,
+    val retracted: Boolean,
+    /** What the player sent (null once an admin deleted it). */
+    val feedbackKind: FeedbackKind?,
+    val feedbackBody: String?,
+)
+
+/** A reply or thank-you as admins see it under the feedback (admin_feedback_messages). */
+data class FeedbackReply(
+    val id: Long,
+    val feedbackId: Long,
+    val kind: FeedbackMessageKind,
+    val body: String,
+    val coins: Int,
+    val diamonds: Int,
+    val createdAt: String,
+    val retracted: Boolean,
+    /** The player has collected the thank-you gift. */
+    val claimed: Boolean,
+)
+
+object FeedbackReplies {
+    const val MAX = 1000
+    /** The thank-you for feedback marked 已處理 (the server's numbers; shown to admins before they mark it). */
+    const val THANKS_COINS = 100
+    const val THANKS_DIAMONDS = 10
+
+    fun problem(body: String): String? = when {
+        body.isBlank() -> tr("請先寫下回覆", "Write a reply first")
+        body.trim().length > MAX -> tr("回覆最多 $MAX 字", "Replies are at most $MAX characters")
+        else -> null
+    }
+
+    fun inboxId(id: Long) = "fb:$id"
+
+    /** The 信箱 message for [m]. */
+    fun inbox(m: FeedbackMessage, nowMs: Long): InboxMessage {
+        val what = m.feedbackKind?.label ?: tr("回饋", "feedback")
+        val quote = m.feedbackBody?.let { "\n\n" + tr("你的$what：", "Your $what: ") + "「" + it.take(200) + (if (it.length > 200) "…" else "") + "」" } ?: ""
+        return when (m.kind) {
+            FeedbackMessageKind.REPLY -> InboxMessage(
+                inboxId(m.id), InboxKind.REPLY,
+                tr("管理員回覆了你的$what", "An admin replied to your $what"),
+                m.body + quote,
+                Inbox.timeOf(m.createdAt, nowMs),
+            )
+            FeedbackMessageKind.THANKS -> InboxMessage(
+                inboxId(m.id), InboxKind.GIFT,
+                tr("感謝你的$what 🎁", "Thanks for your $what 🎁"),
+                m.body + "\n\n" + rewardText(m.coins, m.diamonds) + quote,
+                Inbox.timeOf(m.createdAt, nowMs),
+            )
+        }
+    }
+
+    fun rewardText(coins: Int, diamonds: Int): String =
+        listOfNotNull(
+            tr("金幣 +$coins", "Coins +$coins").takeIf { coins > 0 },
+            tr("鑽石 +$diamonds", "Diamonds +$diamonds").takeIf { diamonds > 0 },
+        ).joinToString(tr("、", ", "))
+}

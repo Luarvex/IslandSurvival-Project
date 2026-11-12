@@ -102,25 +102,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
 
-            item(key = "tag") {
-                AppCard(Modifier.testTag("focus-tags")) {
-                    SectionTitle(tr("這次專注在做什麼", "What is this session for"))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        ToggleButton(
-                            checked = vm.focusTag == null,
-                            onCheckedChange = { vm.selectFocusTag(null) },
-                            modifier = Modifier.heightIn(min = TouchTarget).testTag("tag-none"),
-                        ) { Text(tr("不分類", "No tag")) }
-                        FocusTag.entries.forEach { t ->
-                            ToggleButton(
-                                checked = vm.focusTag == t,
-                                onCheckedChange = { vm.selectFocusTag(t) },
-                                modifier = Modifier.heightIn(min = TouchTarget).testTag("tag-${t.name}"),
-                            ) { Text(t.label) }
-                        }
-                    }
-                }
-            }
+            item(key = "tag") { FocusLabelPicker(vm) }
 
             item(key = "apps") {
                 AppCard {

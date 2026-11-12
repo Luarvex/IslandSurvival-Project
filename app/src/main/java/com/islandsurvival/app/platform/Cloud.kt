@@ -517,6 +517,38 @@ class CloudClient(private val store: CloudStore) {
         rpc("admin_set_feedback_done", JSONObject().put("p_id", id).put("p_done", done), auth = true)
     }
 
+    // ---- 0.80.3: replies, thank-yous (feedback_replies.sql) ------------------------------
+
+    suspend fun adminReplyFeedback(id: Long, body: String) {
+        rpc("admin_reply_feedback", JSONObject().put("p_id", id).put("p_body", body), auth = true)
+    }
+
+    suspend fun adminRetractFeedbackReply(messageId: Long) {
+        rpc("admin_retract_feedback_reply", JSONObject().put("p_message_id", messageId), auth = true)
+    }
+
+    suspend fun adminDeleteFeedback(id: Long) {
+        rpc("admin_delete_feedback", JSONObject().put("p_id", id), auth = true)
+    }
+
+    /** Replies and thank-yous under a tab's feedback, by feedback id. */
+    suspend fun adminFeedbackMessages(kind: com.islandsurvival.app.domain.FeedbackKind): Map<Long, List<com.islandsurvival.app.domain.FeedbackReply>> =
+        parseFeedbackReplies(rpc("admin_feedback_messages", JSONObject().put("p_kind", kind.wire), auth = true)).groupBy { it.feedbackId }
+
+    /** The player's replies and thank-yous (this account, or this phone for feedback sent without signing in). */
+    suspend fun myFeedbackMessages(): List<com.islandsurvival.app.domain.FeedbackMessage> =
+        parseFeedbackMessages(rpc("my_feedback_messages", JSONObject().put("p_install_id", store.deviceId), auth = store.signedIn))
+
+    /** Takes the thank-you gifts not collected yet: (message id, coins, diamonds). */
+    suspend fun claimFeedbackRewards(): List<Triple<Long, Int, Int>> {
+        val rows = runCatching { JSONArray(rpc("claim_feedback_rewards", JSONObject().put("p_install_id", store.deviceId), auth = store.signedIn)) }.getOrNull()
+            ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { i ->
+            val r = rows.optJSONObject(i) ?: return@mapNotNull null
+            Triple(r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null, r.optInt("coins").coerceIn(0, 100_000), r.optInt("diamonds").coerceIn(0, 10_000))
+        }
+    }
+
     suspend fun adminCrashes(): List<com.islandsurvival.app.domain.CrashGroup> =
         parseCrashes(rpc("admin_crashes", JSONObject(), auth = true))
 
@@ -762,6 +794,42 @@ class CloudClient(private val store: CloudStore) {
                     crash = r.str("crash"),
                     done = r.optBoolean("done"),
                     createdAt = r.optString("created_at"),
+                )
+            }
+        }
+
+        fun parseFeedbackMessages(json: String): List<com.islandsurvival.app.domain.FeedbackMessage> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.FeedbackMessage(
+                    id = r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null,
+                    kind = com.islandsurvival.app.domain.FeedbackMessageKind.of(r.optString("kind")) ?: return@mapNotNull null,
+                    body = r.optString("body"),
+                    coins = r.optInt("coins"),
+                    diamonds = r.optInt("diamonds"),
+                    createdAt = r.optString("created_at"),
+                    retracted = r.optBoolean("retracted"),
+                    feedbackKind = r.str("feedback_kind")?.let { com.islandsurvival.app.domain.FeedbackKind.of(it) },
+                    feedbackBody = r.str("feedback_body"),
+                )
+            }
+        }
+
+        fun parseFeedbackReplies(json: String): List<com.islandsurvival.app.domain.FeedbackReply> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.FeedbackReply(
+                    id = r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null,
+                    feedbackId = r.optLong("feedback_id"),
+                    kind = com.islandsurvival.app.domain.FeedbackMessageKind.of(r.optString("kind")) ?: return@mapNotNull null,
+                    body = r.optString("body"),
+                    coins = r.optInt("coins"),
+                    diamonds = r.optInt("diamonds"),
+                    createdAt = r.optString("created_at"),
+                    retracted = r.str("retracted_at") != null,
+                    claimed = r.str("claimed_at") != null,
                 )
             }
         }

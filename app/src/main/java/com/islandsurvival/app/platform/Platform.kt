@@ -393,6 +393,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("avatar", "") ?: ""
         set(v) = prefs.edit().putString("avatar", v).apply()
 
+    /** The player's own focus subcategories, JSON {"STUDY":["數學","英文"]} (0.80.3). */
+    var focusSubs: String
+        get() = prefs.getString("focus_subs", "") ?: ""
+        set(v) = prefs.edit().putString("focus_subs", v).apply()
+
     /** The tag picked for the next focus session ([com.islandsurvival.app.domain.FocusTag] name); "" = none. */
     var focusTag: String
         get() = prefs.getString("focus_tag", "") ?: ""

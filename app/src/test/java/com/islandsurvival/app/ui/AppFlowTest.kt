@@ -210,6 +210,8 @@ class AppFlowTest : FlowTestBase("") {
         tab("focus")
         waitTag("btn-start")
         rule.onNodeWithText("1 分（測試）").performClick()
+        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("tag-picker"))
+        rule.onNodeWithTag("tag-picker").performClick()
         rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("tag-STUDY"))
         rule.onNodeWithTag("tag-STUDY").performClick()
         shot("2_focus")
@@ -1423,6 +1425,115 @@ class DailyWheelFlowTest : FlowTestBase("wheel_") {
             Thread.sleep(50)
         }
         org.junit.Assert.assertTrue("condition not met: wheel=${androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java].wheel}", done())
+    }
+}
+
+/** 0.80.3: the folding focus-label picker with the player's own subcategories. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class FocusSubFlowTest : FlowTestBase("focussub_") {
+
+    @Test
+    fun subcategoriesFoldUnderTheirCategory() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        tab("focus")
+        waitTag("btn-start")
+        // Folded: only the pick shows.
+        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("tag-picker"))
+        waitText("不分類")
+        assertTrue(rule.onAllNodesWithTag("tag-STUDY").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag("tag-picker").performClick()
+        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("tag-STUDY-expand"))
+        rule.onNodeWithTag("tag-STUDY-expand").performClick()
+        waitTag("sub-add-STUDY")
+        // Added (the dialog's text field is skipped here): it's picked and shows under 讀書.
+        rule.runOnUiThread {
+            vm.addFocusSub(com.islandsurvival.app.domain.FocusTag.STUDY, "數學")
+            vm.addFocusSub(com.islandsurvival.app.domain.FocusTag.STUDY, "英文")
+            assertFalse(vm.addFocusSub(com.islandsurvival.app.domain.FocusTag.STUDY, "英文")) // not twice
+        }
+        assertEquals(com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.STUDY, "英文"), vm.focusLabel)
+        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("sub-STUDY-數學"))
+        waitTag("sub-STUDY-英文")
+        shot("36_focus_subs")
+        // Picking a subcategory folds the picker and shows it.
+        rule.onNodeWithTag("sub-STUDY-數學").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("sub-STUDY-數學").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("tag-picker"))
+        waitText("讀書・數學")
+        // Removing the picked one falls back to the category.
+        rule.runOnUiThread { vm.removeFocusSub(com.islandsurvival.app.domain.FocusTag.STUDY, "數學") }
+        waitText("讀書")
+        assertEquals(com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.STUDY), vm.focusLabel)
+        assertEquals(listOf("英文"), vm.focusSubs[com.islandsurvival.app.domain.FocusTag.STUDY])
+    }
+}
+
+/** 0.80.3: admins reply to feedback, take replies back, and the thank-you gift; players get replies in the 信箱. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class FeedbackReplyFlowTest : FlowTestBase("fbreply_") {
+
+    @Test
+    fun adminsReplyAndPlayersGetIt() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        // The player's side: a reply and a thank-you land in the 信箱; a taken-back reply leaves it.
+        val reply = com.islandsurvival.app.domain.FeedbackMessage(
+            2, com.islandsurvival.app.domain.FeedbackMessageKind.REPLY, "好建議，下一版就做！", 0, 0, "2026-11-12T10:00:00+00:00", false,
+            com.islandsurvival.app.domain.FeedbackKind.IDEA, "可以新增專注時的類別自訂",
+        )
+        val thanks = reply.copy(id = 3, kind = com.islandsurvival.app.domain.FeedbackMessageKind.THANKS, body = "謝謝你的建議！", coins = 100, diamonds = 10)
+        rule.runOnUiThread { vm.feedbackMessagesForTest(listOf(reply, thanks)) }
+        rule.waitForIdle()
+        assertEquals(com.islandsurvival.app.domain.InboxKind.REPLY, vm.inbox.single { it.id == "fb:2" }.kind)
+        assertTrue(vm.inbox.single { it.id == "fb:3" }.body.contains("金幣 +100"))
+        tab("settings")
+        openSettings("INBOX")
+        waitText("管理員回覆了你的建議回饋")
+        shot("37_inbox_reply")
+        rule.runOnUiThread { vm.feedbackMessagesForTest(listOf(reply.copy(retracted = true), thanks)) }
+        rule.waitForIdle()
+        assertTrue(vm.inbox.none { it.id == "fb:2" })
+
+        // The admin's side: the sent reply with 撤回回覆, the thank-you already sent, 回覆 and 撤回.
+        rule.runOnUiThread { vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN) }
+        val item = com.islandsurvival.app.domain.FeedbackItem(
+            7, com.islandsurvival.app.domain.FeedbackKind.IDEA, "可以新增專注時的類別自訂 像是讀書的話就有很多科目需要做分類",
+            "mark", "曾毅恩", "0.71.4", 35, "samsung SM-M146B", null, false, "2026-11-12T15:08:00+00:00",
+        )
+        val other = item.copy(id = 8, body = "希望有更多動物")
+        rule.runOnUiThread {
+            vm.openAdminFeedbackForTest(listOf(item, other), emptyList())
+            vm.showAdminFeedbackTabForTest(com.islandsurvival.app.domain.AdminFeedbackTab.IDEA)
+            vm.adminRepliesForTest(mapOf(7L to listOf(
+                com.islandsurvival.app.domain.FeedbackReply(2, 7, com.islandsurvival.app.domain.FeedbackMessageKind.REPLY, "好建議，下一版就做！", 0, 0, "2026-11-12T16:00:00+00:00", false, false),
+            )))
+        }
+        waitTag("feedback-7")
+        waitTag("feedback-retract-2")
+        // Not thanked yet: the button says what marking it sends.
+        waitText("標記已處理・送 100 金幣＋10 鑽石")
+        rule.onAllNodesWithTag("feedback-reply")[0].performClick()
+        waitTag("feedback-reply-field")
+        shot("38_admin_reply")
+        rule.onAllNodesWithTag("feedback-delete")[1].performClick()
+        waitText("撤回這則建議回饋？")
+        rule.onNodeWithTag("feedback-delete-cancel").performClick()
+        // Thanked: the gift shows, and the button no longer promises another.
+        rule.runOnUiThread {
+            vm.adminRepliesForTest(mapOf(7L to listOf(
+                com.islandsurvival.app.domain.FeedbackReply(2, 7, com.islandsurvival.app.domain.FeedbackMessageKind.REPLY, "好建議，下一版就做！", 0, 0, "2026-11-12T16:00:00+00:00", true, false),
+                com.islandsurvival.app.domain.FeedbackReply(3, 7, com.islandsurvival.app.domain.FeedbackMessageKind.THANKS, "謝謝", 100, 10, "2026-11-12T16:00:00+00:00", false, true),
+            )))
+        }
+        waitText("你的回覆（已撤回）")
+        waitText("已送謝禮：金幣 +100、鑽石 +10")
+        assertTrue(vm.feedbackRewarded(item))
+        assertTrue(rule.onAllNodesWithTag("feedback-retract-2").fetchSemanticsNodes().isEmpty())
     }
 }
 

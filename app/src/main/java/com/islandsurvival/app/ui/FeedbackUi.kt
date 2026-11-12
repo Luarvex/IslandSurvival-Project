@@ -49,6 +49,9 @@ import com.islandsurvival.app.domain.CrashGroup
 import com.islandsurvival.app.domain.FeedbackItem
 import com.islandsurvival.app.domain.FeedbackKind
 import com.islandsurvival.app.domain.FeedbackRules
+import com.islandsurvival.app.domain.FeedbackReplies
+import com.islandsurvival.app.domain.FeedbackReply
+import com.islandsurvival.app.domain.FeedbackMessageKind
 
 /**
  * 設定 → 關於 → 問題回報／建議回饋: written on its own page (room for the keyboard) and sent to
@@ -68,6 +71,13 @@ fun FeedbackScreen(vm: GameViewModel, kind: FeedbackKind) {
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
+            HelpText(
+                tr(
+                    "我們會回覆到 我的 → 信箱。處理完成後，送你 ${FeedbackReplies.THANKS_COINS} 金幣＋${FeedbackReplies.THANKS_DIAMONDS} 鑽石當謝禮！",
+                    "We reply in Me → Mailbox. Once it’s handled, you get ${FeedbackReplies.THANKS_COINS} coins + ${FeedbackReplies.THANKS_DIAMONDS} diamonds as thanks!",
+                ),
+                modifier = Modifier.testTag("feedback-thanks-hint"),
+            )
             OutlinedTextField(
                 value = body,
                 onValueChange = { body = it.take(FeedbackRules.MAX) },
@@ -213,11 +223,104 @@ private fun FeedbackCard(vm: GameViewModel, f: FeedbackItem) {
             }
             if (showCrash) CrashText(f.crash)
         }
-        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+        // What we've sent about it: replies (each can be taken back) and the thank-you gift.
+        val replies = vm.adminReplies?.get(f.id).orEmpty()
+        replies.forEach { r -> SentReply(vm, r) }
+        var replying by rememberSaveable(f.id) { mutableStateOf(false) }
+        var reply by rememberSaveable(f.id) { mutableStateOf("") }
+        var askDelete by remember { mutableStateOf(false) }
+        if (replying) {
+            OutlinedTextField(
+                value = reply,
+                onValueChange = { if (it.length <= FeedbackReplies.MAX + 20) reply = it },
+                label = { Text(tr("回覆內容（會送到玩家的信箱）", "Reply (goes to the player’s mailbox)")) },
+                minLines = 2,
+                maxLines = 8,
+                modifier = Modifier.fillMaxWidth().testTag("feedback-reply-field"),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { replying = false }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) }
+                Button(
+                    onClick = { vm.replyFeedback(f, reply) { reply = ""; replying = false } },
+                    enabled = !vm.cloudBusy && reply.isNotBlank(),
+                    modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("feedback-reply-send"),
+                ) { Text(tr("送出回覆", "Send reply")) }
+            }
+        }
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            TextButton(onClick = { askDelete = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-delete")) {
+                Text(tr("撤回", "Remove"), color = MaterialTheme.colorScheme.error)
+            }
+            if (!replying) {
+                TextButton(onClick = { replying = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-reply")) { Text(tr("回覆", "Reply")) }
+            }
             if (f.done) {
-                TextButton(onClick = { vm.setFeedbackDone(f, false) }, modifier = Modifier.testTag("feedback-reopen")) { Text(tr("改回未處理", "Mark as open")) }
+                TextButton(onClick = { vm.setFeedbackDone(f, false) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-reopen")) { Text(tr("改回未處理", "Mark as open")) }
             } else {
-                FilledTonalButton(onClick = { vm.setFeedbackDone(f, true) }, modifier = Modifier.testTag("feedback-done")) { Text(tr("標記已處理", "Mark handled")) }
+                FilledTonalButton(onClick = { vm.setFeedbackDone(f, true) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-done")) {
+                    Text(
+                        if (vm.adminReplies != null && !vm.feedbackRewarded(f)) {
+                            tr("標記已處理・送 ${FeedbackReplies.THANKS_COINS} 金幣＋${FeedbackReplies.THANKS_DIAMONDS} 鑽石", "Mark handled · send ${FeedbackReplies.THANKS_COINS} coins + ${FeedbackReplies.THANKS_DIAMONDS} diamonds")
+                        } else {
+                            tr("標記已處理", "Mark handled")
+                        },
+                    )
+                }
+            }
+        }
+        if (askDelete) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { askDelete = false },
+                title = { Text(tr("撤回這則${f.kind.label}？", "Remove this ${f.kind.label}?")) },
+                text = { Text(tr("會從列表刪除，無法復原。已經送出的回覆和謝禮不受影響（要收回回覆，請在回覆旁按「撤回回覆」）。", "It’s deleted for good. Replies and gifts already sent stay (take a reply back with “Take back” next to it).")) },
+                confirmButton = {
+                    TextButton(onClick = { askDelete = false; vm.deleteFeedback(f) }, modifier = Modifier.testTag("feedback-delete-ok")) {
+                        Text(tr("撤回", "Remove"), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { askDelete = false }, modifier = Modifier.testTag("feedback-delete-cancel")) { Text(tr("取消", "Cancel")) } },
+            )
+        }
+    }
+}
+
+/** A reply or thank-you already sent, under the feedback card. */
+@Composable
+private fun SentReply(vm: GameViewModel, r: FeedbackReply) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (r.kind == FeedbackMessageKind.THANKS) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().testTag("feedback-sent-${r.id}"),
+    ) {
+        Column(Modifier.padding(Spacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                when {
+                    r.kind == FeedbackMessageKind.THANKS ->
+                        tr("已送謝禮：", "Thank-you sent: ") + FeedbackReplies.rewardText(r.coins, r.diamonds) +
+                            if (r.claimed) tr("（玩家已領取）", " (collected)") else tr("（玩家還沒打開 App 領取）", " (not collected yet)")
+                    r.retracted -> tr("你的回覆（已撤回）", "Your reply (taken back)")
+                    else -> tr("你的回覆", "Your reply")
+                } + "・" + FeedbackRules.time(r.createdAt),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            if (r.kind == FeedbackMessageKind.REPLY) {
+                Text(
+                    r.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (r.retracted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (r.retracted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                )
+                if (!r.retracted) {
+                    TextButton(
+                        onClick = { vm.retractFeedbackReply(r) },
+                        enabled = !vm.cloudBusy,
+                        modifier = Modifier.align(Alignment.End).heightIn(min = TouchTarget).testTag("feedback-retract-${r.id}"),
+                    ) { Text(tr("撤回回覆", "Take back"), color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     }

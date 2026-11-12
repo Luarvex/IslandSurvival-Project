@@ -5,6 +5,8 @@ enum class InboxKind(private val labelText: Txt) {
     ANNOUNCEMENT(Txt("公告", "Announcement")),
     GIFT(Txt("禮物", "Gift")),
     REMINDER(Txt("提醒", "Reminder")),
+    /** 0.80.3: an admin's reply to the player's 問題回報 or 建議回饋. */
+    REPLY(Txt("回覆", "Reply")),
     ;
 
     val label: String get() = labelText.toString()

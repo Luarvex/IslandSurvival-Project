@@ -937,6 +937,21 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a feedback thank-you pays once`() = runBlocking {
+        val before = repo.player.first()
+        assertTrue(repo.grantFeedbackThanks(4, 100, 10, t0.wallMs))
+        assertFalse(repo.grantFeedbackThanks(4, 100, 10, t0.wallMs))
+        assertEquals(before.coins + 100, repo.player.first().coins)
+        assertEquals(before.diamonds + 10, repo.player.first().diamonds)
+    }
+
+    @Test
+    fun `a session keeps its subcategory`() = runBlocking {
+        val id = repo.insertSession(com.islandsurvival.app.domain.FocusEngine.start(25, t0), com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.STUDY, "數學"))
+        assertEquals("STUDY/數學", db.dao().session(id)?.tag)
+    }
+
+    @Test
     fun `a diamond crab pays diamonds too`() = runBlocking {
         repo.finishCast(LocalDate.now(), 0, com.islandsurvival.app.domain.Fish.DIAMOND_CRAB, t0.wallMs)
         assertEquals(com.islandsurvival.app.domain.Fish.DIAMOND_CRAB.diamonds, repo.player.first().diamonds)

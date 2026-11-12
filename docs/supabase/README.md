@@ -297,6 +297,22 @@ select p.username, t.generation, t.reissued_at from public.tutorial_reissues t
   join public.profiles p on p.id = t.user_id order by t.reissued_at desc;
 ```
 
+## 10a-4. 回覆回報／建議、撤回、處理謝禮（競賽版 0.80.3）
+
+SQL Editor 執行 [`feedback_replies.sql`](feedback_replies.sql)（要先跑過 `roles.sql`、`feedback.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **回覆**：「設定 → 管理員 → 回報與閃退紀錄」每則回報／建議多了「回覆」。回覆會出現在送出那則的玩家的 **信箱**（登入的話跟著帳號，沒登入就跟著那支手機），玩家下次打開 App 時收到。
+- **撤回回覆**：送出的回覆列在那則下面，按「撤回回覆」，玩家信箱裡的那封會被移除。
+- **撤回整則**：「撤回」把整則回報／建議刪掉（已送出的回覆和謝禮不受影響）。
+- **謝禮**：第一次「標記已處理」時，自動送那位玩家 **100 金幣＋10 鑽石**，同一則只送一次（改回未處理再標記也不會再送）。玩家下次打開 App 時入帳，信箱也有一封感謝信；管理員看得到玩家領了沒。
+- 還沒執行這份 SQL 時：標記已處理照常（但不送謝禮），回覆和撤回會提示要先執行。
+
+```sql
+-- 送出的回覆和謝禮
+select m.id, f.kind, m.kind, left(m.body, 40), m.coins, m.diamonds, m.retracted_at, m.claimed_at
+  from public.feedback_messages m left join public.feedback f on f.id = m.feedback_id order by m.id desc;
+```
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

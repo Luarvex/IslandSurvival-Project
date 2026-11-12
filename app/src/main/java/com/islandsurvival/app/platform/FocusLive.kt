@@ -21,6 +21,7 @@ import com.islandsurvival.app.domain.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * A running focus session as an ongoing notification (0.71.0). On Android 16 it asks to be a
@@ -37,6 +38,9 @@ object FocusLive {
     private const val NOTIFICATION_ID = 1003
 
     /** What the notification needs, from either the session or the guard's snapshot. */
+    const val ACTION_PAUSE = "com.islandsurvival.app.action.FOCUS_PAUSE"
+    const val ACTION_RESUME = "com.islandsurvival.app.action.FOCUS_RESUME"
+
     data class Snapshot(
         val targetMs: Long,
         /** Focus time still to go (pauses not counted). */
@@ -45,6 +49,8 @@ object FocusLive {
         val endWallMs: Long,
         /** Wall time a pause runs out and focus goes on; 0 while running. */
         val pausedUntilWallMs: Long,
+        /** A pause is still allowed (shows the 暫停 button). */
+        val canPause: Boolean = false,
     ) {
         val paused: Boolean get() = pausedUntilWallMs > 0
         val percent: Int get() = if (targetMs <= 0) 0 else (100 * (targetMs - focusLeftMs) / targetMs).toInt().coerceIn(0, 100)
@@ -60,6 +66,7 @@ object FocusLive {
                     focusLeftMs = left,
                     endWallMs = now.wallMs + pauseLeft + left,
                     pausedUntilWallMs = if (pauseLeft > 0) now.wallMs + pauseLeft else 0,
+                    canPause = FocusEngine.canPause(FocusEngine.normalize(s, now)),
                 )
             }
 
@@ -71,6 +78,7 @@ object FocusLive {
                     focusLeftMs = BlockPolicy.focusRemainingMs(state, now),
                     endWallMs = now.wallMs + BlockPolicy.remainingMs(state, now),
                     pausedUntilWallMs = if (pauseLeft > 0) now.wallMs + pauseLeft else 0,
+                    canPause = pauseLeft == 0L && state.canPause,
                 )
             }
         }
@@ -110,7 +118,12 @@ object FocusLive {
             .setColor(AMBER)
             // The island as it looks now (the widgets' picture), else just the app icon.
             .setLargeIcon(runCatching { WidgetSnapshot.badge(context) }.getOrNull())
-            .addAction(0, tr("回到島上", "Back to the island"), open)
+        // 暫停 while a pause is left, 繼續專注 during one, and always 回到島上.
+        when {
+            snap.paused -> b.addAction(0, tr("繼續專注", "Resume focus"), action(context, ACTION_RESUME))
+            snap.canPause -> b.addAction(0, tr("暫停", "Pause"), action(context, ACTION_PAUSE))
+        }
+        b.addAction(0, tr("回到島上", "Back to the island"), open)
         if (timeoutMs > 0) b.setTimeoutAfter(timeoutMs)
         // Always a countdown to the end (a pause's rest included), so it stays right even when
         // a pause runs out on its own while nothing redraws the notification.
@@ -166,6 +179,38 @@ object FocusLive {
             nm.notify(NOTIFICATION_ID, build(context, snap, timeoutMs = (snap.endWallMs - now.wallMs).coerceAtLeast(1)))
         } catch (_: SecurityException) {
             // Notifications turned off between the check and the call.
+        }
+    }
+
+    private fun action(context: Context, what: String): PendingIntent = PendingIntent.getBroadcast(
+        context, what.hashCode(),
+        Intent(context, FocusActionReceiver::class.java).setAction(what),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+}
+
+/** 暫停 and 繼續專注 on the focus notification ([FocusLive]). */
+class FocusActionReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val app = context.applicationContext
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            try {
+                when (intent?.action) {
+                    FocusLive.ACTION_PAUSE -> {
+                        val ok = FocusSync.pauseFromShield(app)
+                        android.widget.Toast.makeText(
+                            app,
+                            if (ok) tr("已暫停專注，時間到會自動繼續", "Focus paused. It goes on by itself when the pause ends.")
+                            else tr("這場專注的暫停次數用完了", "No pauses left in this session"),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    FocusLive.ACTION_RESUME -> FocusSync.resumeFromNotification(app)
+                }
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

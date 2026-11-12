@@ -53,9 +53,19 @@ class FocusLiveTest {
         assertEquals(20, n.extras.getInt(Notification.EXTRA_PROGRESS))
         assertEquals(60_000L, n.timeoutAfter)
         assertEquals("專注中", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
-        assertEquals(1, n.actions.size) // 回到島上
+        assertEquals(listOf("暫停", "回到島上"), n.actions.map { it.title.toString() })
         // Redrawn every minute by the guard: the title says the minutes left (20 of 25).
         val g = FocusLive.build(ctx, FocusLive.Snapshot.of(running(25), later(5 * 60_000L))!!, refreshed = true)
         assertEquals("專注中・還剩 20 分鐘", g.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    }
+
+    @Test
+    fun `no pause button once the pauses are used up, and resume during a pause`() {
+        val used = running(25).copy(pauseCount = com.islandsurvival.app.domain.FocusRules.MAX_PAUSES)
+        val a = FocusLive.build(ctx, FocusLive.Snapshot.of(used, later(60_000L))!!)
+        assertEquals(listOf("回到島上"), a.actions.map { it.title.toString() })
+        val paused = com.islandsurvival.app.domain.FocusEngine.pause(running(25), later(60_000L))
+        val b = FocusLive.build(ctx, FocusLive.Snapshot.of(paused, later(2 * 60_000L))!!)
+        assertEquals(listOf("繼續專注", "回到島上"), b.actions.map { it.title.toString() })
     }
 }

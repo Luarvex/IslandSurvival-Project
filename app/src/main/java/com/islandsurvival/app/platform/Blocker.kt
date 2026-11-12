@@ -65,6 +65,7 @@ class BlockStateStore(context: Context) {
                 .putLong("target", state.targetMs)
                 .putLong("pausedUntilElapsed", state.pausedUntilElapsedMs)
                 .putLong("pausedUntilWall", state.pausedUntilWallMs)
+                .putBoolean("canPause", state.canPause)
         }
         e.apply()
     }
@@ -80,6 +81,7 @@ class BlockStateStore(context: Context) {
             targetMs = prefs.getLong("target", 0),
             pausedUntilElapsedMs = prefs.getLong("pausedUntilElapsed", 0),
             pausedUntilWallMs = prefs.getLong("pausedUntilWall", 0),
+            canPause = prefs.getBoolean("canPause", false),
         )
     }
 }
@@ -105,6 +107,18 @@ object FocusSync {
         val now = AndroidTimeSource(context).now()
         val n = FocusEngine.pause(s, now)
         if (n.status != FocusStatus.PAUSED) return@withContext false
+        repo.saveSession(n)
+        apply(context, n, repo.blockedPackages(), now)
+        true
+    }
+
+    /** 繼續專注 from the focus notification. Returns false when there was no pause to end. */
+    suspend fun resumeFromNotification(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val repo = GameRepository(GameDatabase.get(context))
+        val s = repo.activeSession() ?: return@withContext false
+        val now = AndroidTimeSource(context).now()
+        if (s.status != FocusStatus.PAUSED) return@withContext false
+        val n = FocusEngine.resume(s, now)
         repo.saveSession(n)
         apply(context, n, repo.blockedPackages(), now)
         true

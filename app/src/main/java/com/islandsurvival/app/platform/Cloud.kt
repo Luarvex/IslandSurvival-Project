@@ -6,6 +6,7 @@ import com.islandsurvival.app.BuildConfig
 import com.islandsurvival.app.domain.AccountRules
 import com.islandsurvival.app.domain.CloudSave
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -85,10 +86,18 @@ class CloudStore(context: Context) {
      * The account this phone's island belongs to (null: never signed in with it). Kept when
      * signing out (and deleting the account), so another account signing in on this phone never
      * takes the island over (SyncRules.foreign): that account gets its own island instead.
+     *
+     * It lives in its own file, "island.xml", which Android's backup and phone-to-phone transfer
+     * carry along with the island's database (res/xml backup rules): an island restored by
+     * reinstalling the app still knows whose it is. 0.60.23 kept it in "cloud.xml".
      */
+    private val island = context.applicationContext.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE)
     var islandOwner: String?
-        get() = prefs.getString("island_owner", null)
-        set(v) = prefs.edit().putString("island_owner", v).apply()
+        get() = island.getString("owner", null) ?: prefs.getString("island_owner", null)
+        set(v) {
+            island.edit().putString("owner", v).apply()
+            prefs.edit().remove("island_owner").apply()
+        }
 
     /** The account's role (身份組) as last read from the server; kept so it works offline. */
     var role: String?
@@ -104,14 +113,19 @@ class CloudStore(context: Context) {
     /** What to call the account on screen: the username, or the Google address. */
     val label: String? get() = AccountRules.usernameOf(email) ?: email
 
-    /** Signs out here: everything goes but this phone's id and whose island this is. */
+    /** Signs out here: everything goes but this phone's id (whose island this is lives apart). */
     fun clear() {
         val device = prefs.getString("device_id", null)
-        val owner = islandOwner
+        val owner = islandOwner // moves a 0.60.23 owner out of cloud.xml before it's cleared
+        if (owner != null) islandOwner = owner
         prefs.edit().clear().apply {
             if (device != null) putString("device_id", device)
-            if (owner != null) putString("island_owner", owner)
         }.apply()
+    }
+
+    companion object {
+        /** The island's owner (backed up with the island; see res/xml/backup_rules.xml). */
+        const val ISLAND_PREFS = "island"
     }
 }
 
@@ -210,9 +224,14 @@ class CloudClient(private val store: CloudStore) {
         store.clear()
     }
 
-    suspend fun signOut() {
-        runCatching { call("POST", "/auth/v1/logout", "{}", auth = true) }
+    /**
+     * Signs out on this phone at once; telling the server to end the session (it was always
+     * best-effort) happens in the background, so a slow network never keeps the player waiting.
+     */
+    fun signOut() {
+        val bearer = store.accessToken
         store.clear()
+        if (bearer != null) background.launch { runCatching { call("POST", "/auth/v1/logout", "{}", auth = true, bearer = bearer) } }
     }
 
     private fun keepSession(json: JSONObject, provider: String) {
@@ -435,11 +454,12 @@ class CloudClient(private val store: CloudStore) {
     private suspend fun rpc(name: String, body: JSONObject, auth: Boolean): String =
         call("POST", "/rest/v1/rpc/$name", body.toString(), auth)
 
-    private suspend fun call(method: String, path: String, body: String?, auth: Boolean): String = withContext(Dispatchers.IO) {
+    /** [bearer]: a token to send instead of the signed-in one (the sign-out, after it's forgotten here). */
+    private suspend fun call(method: String, path: String, body: String?, auth: Boolean, bearer: String? = null): String = withContext(Dispatchers.IO) {
         if (!CloudConfig.configured) throw CloudException("not_configured")
         // Signed-in calls carry the user's token; the rest only the project key (new
         // sb_publishable_ keys are not JWTs and must not go in Authorization).
-        val bearer = if (auth) token() else null
+        val bearer = bearer ?: if (auth) token() else null
         val conn = (URL(CloudConfig.url + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
@@ -467,6 +487,9 @@ class CloudClient(private val store: CloudStore) {
     }
 
     companion object {
+        /** Calls that outlive the screen that started them (the server side of signing out). */
+        private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
         /** Announcements out of [fetchAnnouncements]' JSON. */
         fun parseAnnouncements(json: String?): List<com.islandsurvival.app.domain.Announcement> {
             val rows = runCatching { JSONArray(json ?: return emptyList()) }.getOrNull() ?: return emptyList()

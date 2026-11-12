@@ -82,7 +82,10 @@ enum class FirstSync {
      * on a new island. Another account's island never goes into this one.
      */
     NEW_ISLAND,
-    /** This phone's island belongs to another account: load this account's own island. */
+    /**
+     * Load this account's own island: the one here belongs to another account, or is brand new
+     * with nothing to lose.
+     */
     LOAD_CLOUD,
     /** This phone already follows the cloud save. */
     NOTHING,
@@ -93,14 +96,17 @@ object SyncRules {
      * [localRevision]: the cloud revision this phone last synced (0 = never), [cloud]: the cloud
      * save or null. The player always chooses when the account already has a different island.
      * [islandOwner]: the account this phone's island belongs to (null: never signed in with it);
-     * [me]: the account now signed in.
+     * [me]: the account now signed in. [localFresh]: the island here is brand new (no XP yet, e.g.
+     * right after signing out cleared the phone), so there is nothing to choose: the account's
+     * island is loaded rather than offering to overwrite it with an empty one.
      */
-    fun afterSignIn(localRevision: Long, cloud: CloudSave?, islandOwner: String? = null, me: String? = null): FirstSync {
+    fun afterSignIn(localRevision: Long, cloud: CloudSave?, islandOwner: String? = null, me: String? = null, localFresh: Boolean = false): FirstSync {
         val foreign = foreign(islandOwner, me)
         return when {
             foreign -> if (cloud == null) FirstSync.NEW_ISLAND else FirstSync.LOAD_CLOUD
             cloud == null -> FirstSync.UPLOAD
             localRevision == cloud.revision -> FirstSync.NOTHING
+            localFresh -> FirstSync.LOAD_CLOUD
             else -> FirstSync.ASK
         }
     }

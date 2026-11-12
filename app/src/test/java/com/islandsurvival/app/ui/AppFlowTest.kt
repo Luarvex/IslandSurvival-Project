@@ -63,6 +63,7 @@ abstract class FlowTestBase(
             ctx.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().clear().putBoolean("short_sessions", true).putBoolean("tools_visible", true)
                 .putBoolean("skip_login", skipLogin).commit()
             ctx.getSharedPreferences("cloud", Context.MODE_PRIVATE).edit().clear().commit() // signed out
+            ctx.getSharedPreferences(com.islandsurvival.app.platform.CloudStore.ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit() // nobody's island
             // Most flows start on the island; OnboardingFlowTest covers the first-launch setup.
             ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).putBoolean("tutorial_done", onboarded).commit()
             org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
@@ -733,36 +734,71 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
     }
 }
 
-/** Signing out goes back to the sign-in page; 先不登入 keeps playing the same island here. */
+/**
+ * 登出 clears this phone and shows the sign-in page (先不登入 then starts a new island);
+ * 改用訪客模式 keeps playing the same island here without an account, still the account's.
+ */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class SignOutFlowTest : FlowTestBase("signout_") {
 
-    @Test
-    fun signingOutShowsTheSignInPage() {
-        if (!com.islandsurvival.app.platform.CloudConfig.configured) return // no Supabase project: no accounts
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val store get() = com.islandsurvival.app.platform.CloudStore(app)
+    private val vm get() = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+
+    /** Signed in as A on its own island "A的島". */
+    private fun signedInAsA() {
         waitTag("island-map")
-        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-        // Signed in as A on its own island, and the cloud already has this island (nothing to
-        // upload before signing out, so no server is needed).
-        val store = com.islandsurvival.app.platform.CloudStore(app)
+        com.islandsurvival.app.platform.UiPrefs(app).islandName = "A的島"
         store.refreshToken = "r"
         store.userId = "A"
         store.islandOwner = "A"
+    }
+
+    /**
+     * Notes the island as already in the cloud (nothing to upload, so no server is needed) and
+     * runs [action] right away, both on the main thread, so the game can't change the island in
+     * between (it would then try to upload, and this test has no server).
+     */
+    private fun cloudHasItThen(action: () -> Unit) = rule.runOnUiThread {
         kotlinx.coroutines.runBlocking { com.islandsurvival.app.platform.AutoSave(app).saveLocal() }
         val autosave = app.getSharedPreferences("autosave", Context.MODE_PRIVATE)
         autosave.edit().putString("uploaded_fp", autosave.getString("local_fp", null)).commit()
+        action()
+    }
 
-        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
-        rule.runOnUiThread { vm.signOut() }
+    @Test
+    fun signingOutClearsThePhoneAndShowsTheSignInPage() {
+        if (!com.islandsurvival.app.platform.CloudConfig.configured) return // no Supabase project: no accounts
+        signedInAsA()
+        cloudHasItThen { vm.signOut() }
         waitTag("login", timeoutMs = 30_000)
         waitText("先不登入，直接玩")
         assertFalse(store.signedIn)
-        assertEquals("A", store.islandOwner) // still A's island: another account won't get it
+        // A's island left this phone: what's here now is a new island, nobody's.
+        assertEquals("", com.islandsurvival.app.platform.UiPrefs(app).islandName)
+        assertEquals(null, store.islandOwner)
 
+        // 先不登入: the new island opens with the story.
         rule.onNodeWithTag("login-skip").performScrollTo().performClick()
+        waitTag("story")
+    }
+
+    @Test
+    fun guestModeKeepsTheIslandButNotTheAccount() {
+        if (!com.islandsurvival.app.platform.CloudConfig.configured) return
+        signedInAsA()
+        cloudHasItThen { vm.switchToGuest() }
+        waitText("已改用訪客模式", timeoutMs = 30_000)
+        assertFalse(store.signedIn)
+        rule.waitForIdle()
+        // Still on the same island, no sign-in page, and it is still A's (B can't take it).
+        assertTrue(rule.onAllNodesWithTag("login").fetchSemanticsNodes().isEmpty())
         waitTag("island-map")
+        assertTrue(store.playsOffline)
+        assertEquals("A的島", com.islandsurvival.app.platform.UiPrefs(app).islandName)
+        assertEquals("A", store.islandOwner)
     }
 }
 

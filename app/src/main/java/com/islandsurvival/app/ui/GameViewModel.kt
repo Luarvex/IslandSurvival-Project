@@ -1239,10 +1239,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun afterLogin() = viewModelScope.launch {
         val p = repo.currentPlayer()
         val fresh = p == null || p.xp == 0
-        if (!uiPrefs.onboarded && fresh && com.islandsurvival.app.domain.StoryChapter.INTRO.name !in uiPrefs.storySeen && story == null) {
+        // First launch, or the new island signing out just made (先不登入, or an account with no island yet).
+        val newIsland = !uiPrefs.onboarded || islandFromSignOut
+        islandFromSignOut = false
+        if (newIsland && fresh && com.islandsurvival.app.domain.StoryChapter.INTRO.name !in uiPrefs.storySeen && story == null) {
             story = com.islandsurvival.app.domain.StoryChapter.INTRO
         }
     }
+
+    /** Signing out just cleared the phone: the next island here is new and opens with the story. */
+    private var islandFromSignOut = false
 
     /** A successful sign-in from the sign-in page moves on. */
     private fun leaveLoginPage() {
@@ -2149,37 +2155,57 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Signs out, after making sure the cloud has this island (the next account to sign in on this
-     * phone gets its own island and this one leaves the phone, so its progress must be uploaded),
-     * then shows the sign-in page.
+     * 登出: uploads the island first (it is about to leave this phone), then clears the phone and
+     * shows the sign-in page, as on a first start. From there an account gets its own island, and
+     * 先不登入 starts a new island. Offline (or with a conflict to settle) nothing happens yet.
      */
     fun signOut() = cloudTask {
-        if (!islandIsForeign) {
-            when (autoSave.upload()) {
-                com.islandsurvival.app.platform.UploadResult.OFFLINE, com.islandsurvival.app.platform.UploadResult.FAILED -> {
-                    message = tr("登出前要先把島上傳到雲端，請連上網路再試一次", "Your island needs to be uploaded before signing out. Connect to the internet and try again")
-                    return@cloudTask
-                }
-                com.islandsurvival.app.platform.UploadResult.CONFLICT -> {
-                    cloudConflict = cloud.fetchSave()
-                    message = tr("另一支手機也存過這座島，先選要保留哪一份再登出", "Another phone saved this island too. Choose which one to keep, then sign out")
-                    return@cloudTask
-                }
-                else -> Unit
+        if (!uploadBeforeSignOut()) return@cloudTask
+        endSession()
+        freshIsland()
+        islandFromSignOut = true
+        message = tr("已登出", "Signed out")
+        route = Route.Tabs
+        tab = Tab.ISLAND
+        showLogin = true
+    }
+
+    /**
+     * 改用訪客模式: signs out but keeps playing this island on this phone, without an account. It
+     * stays the account's island (CloudStore.islandOwner), so another account can't take it.
+     */
+    fun switchToGuest() = cloudTask {
+        if (!uploadBeforeSignOut()) return@cloudTask
+        endSession()
+        cloudStore.playsOffline = true
+        message = tr("已改用訪客模式，這座島留在這支手機上；登入原本的帳號就能繼續同步", "Now playing as a guest; the island stays on this phone. Sign in to its account to sync again")
+    }
+
+    /** The cloud must have this island before it can leave the account; false: not signed out. */
+    private suspend fun uploadBeforeSignOut(): Boolean {
+        if (islandIsForeign) return true // another account's island: never uploaded here
+        return when (autoSave.upload()) {
+            com.islandsurvival.app.platform.UploadResult.OFFLINE, com.islandsurvival.app.platform.UploadResult.FAILED -> {
+                message = tr("登出前要先把島上傳到雲端，請連上網路再試一次", "Your island needs to be uploaded before signing out. Connect to the internet and try again")
+                false
             }
+            com.islandsurvival.app.platform.UploadResult.CONFLICT -> {
+                cloudConflict = cloud.fetchSave()
+                message = tr("另一支手機也存過這座島，先選要保留哪一份再登出", "Another phone saved this island too. Choose which one to keep, then sign out")
+                false
+            }
+            else -> true
         }
+    }
+
+    /** Forgets the account on this phone (the island, and whose it is, stay). */
+    private suspend fun endSession() {
         cloud.signOut()
         autoSave.forgetUploads()
         cloudConflict = null
         role = com.islandsurvival.app.domain.Role.DEFAULT
         referral = null
         myUsername = null
-        message = tr("已登出", "Signed out")
-        // Back to the sign-in page, as on a first start: sign in (another account gets its own
-        // island) or 先不登入 to keep playing this island on this phone.
-        route = Route.Tabs
-        tab = Tab.ISLAND
-        showLogin = true
     }
 
     /** Right after signing in: upload, download, or ask, depending on both islands. */
@@ -2187,7 +2213,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         refreshCloudState()
         refreshRoleAndNews()
         val save = cloud.fetchSave()
-        when (com.islandsurvival.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save, cloudStore.islandOwner, cloudStore.userId)) {
+        val localFresh = (repo.currentPlayer()?.xp ?: 0) == 0
+        when (com.islandsurvival.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save, cloudStore.islandOwner, cloudStore.userId, localFresh)) {
             com.islandsurvival.app.domain.FirstSync.UPLOAD -> upload(expected = save?.revision ?: 0)
             com.islandsurvival.app.domain.FirstSync.ASK -> cloudConflict = save
             com.islandsurvival.app.domain.FirstSync.NEW_ISLAND -> freshIslandForThisAccount()
@@ -2253,20 +2280,28 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * This account has no island yet and the one here is another account's: start a new island
-     * (the name, story progress and inbox belong to the island too), then the opening story.
+     * This account has no island yet and the one here is another account's: start a new island,
+     * then the opening story.
      */
     private suspend fun freshIslandForThisAccount() {
-        clearAllData().join() // also makes the signed-in account the island's owner
+        freshIsland()
+        upload(expected = 0, quiet = true)
+        message = tr("這個帳號還沒有島，已經幫你建立一座新的島", "This account didn’t have an island yet, so a new one was made for it")
+        story = com.islandsurvival.app.domain.StoryChapter.INTRO
+    }
+
+    /**
+     * A brand-new island on this phone (owned by whoever is signed in, nobody when signed out).
+     * The name, story progress and inbox belong to the island too, so they start over.
+     */
+    private suspend fun freshIsland() {
+        clearAllData().join()
         uiPrefs.islandName = ""
         uiPrefs.storySeen = emptySet()
         uiPrefs.inbox = emptyList()
         inbox = emptyList()
         reloadPrefs()
         autoSave.forgetUploads()
-        upload(expected = 0, quiet = true)
-        message = tr("這個帳號還沒有島，已經幫你建立一座新的島", "This account didn’t have an island yet, so a new one was made for it")
-        story = com.islandsurvival.app.domain.StoryChapter.INTRO
     }
 
     /** Back in the app with another account's island still here (e.g. offline at sign-in): fix it now. */

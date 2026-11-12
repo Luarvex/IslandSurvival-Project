@@ -9,6 +9,7 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.60.25 | 競賽版（使用者的決定）：**登出**先上傳，再清掉手機上的島、回到登入頁（先不登入＝新島＋開場故事；登入帳號＝載入它的島，手機上是全新島時不再問要用哪一份，`SyncRules` 的 `localFresh`）。**改用訪客模式（保留這座島）**：先上傳、登出，繼續離線玩這座島，島主不變。島主從 `cloud.xml` 搬到 `island.xml`，列入 `backup_rules.xml`／`data_extraction_rules.xml`，重裝 App 還原的島也知道是誰的（`AutoSaveTest` 檢查兩個檔案）。伺服器的登出改在背景送，不讓玩家等網路。`SignOutFlowTest` |
 | App 0.60.24 | 競賽版：登出後回到登入頁（和第一次打開 App 一樣：登入，或先不登入、繼續玩這座島），使用者的決定；`SignOutFlowTest` |
 | App 0.60.23 | 競賽版：換帳號不再接手別人的島。`CloudStore.islandOwner` 記住島屬於哪個帳號（登出也保留）；另一個帳號登入時，`SyncRules.afterSignIn` 回 `NEW_ISLAND`（它沒有島：自動建新島、播開場故事）或 `LOAD_CLOUD`（載入它自己的島），**不提供把別人的島帶進來的選項**（使用者的決定）；`AutoSave.upload` 不上傳別人的島（`FOREIGN_ISLAND`，連背景工作也擋）；登出前先上傳，沒網路不能登出。0.60.23 以前已登入的玩家，開 App 時把島記成目前帳號的 |
 | App 0.60.22 | 競賽版：修正擁有 x 座標為負的「花田」時，島嶼畫面每一幀都閃退（`IsoIsland.kt` 用 `Math.floorMod` 選花瓣顏色；`IsoTerrainDetailTest`）。Google Play 的 AAB 可由 GitHub Actions「Build AAB」用上傳金鑰建置（`.github/workflows/build-aab.yml`） |

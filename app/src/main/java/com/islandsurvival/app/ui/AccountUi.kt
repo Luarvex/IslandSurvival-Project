@@ -93,6 +93,12 @@ fun AccountCard(vm: GameViewModel) {
                     enabled = !vm.cloudBusy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("reset-account-data"),
                 ) { Text(tr("重設遊戲資料", "Reset game data"), color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(
+                    onClick = vm::switchToGuest,
+                    enabled = !vm.cloudBusy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("switch-to-guest"),
+                ) { Text(tr("改用訪客模式（保留這座島）", "Play as a guest (keep this island)")) }
+                HelpText(tr("訪客模式：不登入，繼續在這支手機上玩這座島。登出：島從這支手機移除，回到登入頁。兩種都會先上傳到雲端，登入這個帳號就能拿回島。", "Guest: keep playing this island on this phone without an account. Sign out: the island leaves this phone and the sign-in page opens. Both upload first; signing in to this account brings the island back."))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = vm::signOut,

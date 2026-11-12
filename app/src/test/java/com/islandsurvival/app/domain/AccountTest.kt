@@ -49,6 +49,17 @@ class AccountTest {
     }
 
     @Test
+    fun `a brand-new island here just takes the account's island, without asking`() {
+        val cloud = CloudSave(revision = 4, level = 7, islandName = "海角島", updatedAt = "", data = "{}")
+        // Signed out (the phone was cleared), then signed in again: nothing here to keep.
+        assertEquals(FirstSync.LOAD_CLOUD, SyncRules.afterSignIn(0, cloud = cloud, islandOwner = null, me = "A", localFresh = true))
+        // Played as a guest first (XP earned): that island is worth asking about.
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(0, cloud = cloud, islandOwner = null, me = "A", localFresh = false))
+        // Nothing in the cloud: the new island goes up as before.
+        assertEquals(FirstSync.UPLOAD, SyncRules.afterSignIn(0, cloud = null, islandOwner = null, me = "A", localFresh = true))
+    }
+
+    @Test
     fun `an island another account owns is never copied into a new account`() {
         val cloud = CloudSave(revision = 4, level = 7, islandName = "海角島", updatedAt = "", data = "{}")
         // Signed out of A, signed in as B: B gets its own island, never A's. No choice is offered.

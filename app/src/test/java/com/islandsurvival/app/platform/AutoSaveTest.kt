@@ -44,6 +44,7 @@ class AutoSaveTest {
         GameDatabase.resetForTests()
         ctx.deleteDatabase("island.db")
         CloudStore(ctx).clear()
+        ctx.getSharedPreferences(CloudStore.ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -69,6 +70,35 @@ class AutoSaveTest {
         store.islandOwner = "A"
         assertEquals(UploadResult.FOREIGN_ISLAND, AutoSave(ctx).upload())
         assertEquals(UploadResult.FOREIGN_ISLAND, AutoSave(ctx).upload(force = true))
+    }
+
+    @Test
+    fun `whose island it is lives in island xml, and 0_60_23's place in cloud xml still counts`() {
+        ctx.getSharedPreferences(CloudStore.ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        // 0.60.23 kept the owner in cloud.xml.
+        ctx.getSharedPreferences("cloud", Context.MODE_PRIVATE).edit().putString("island_owner", "A").commit()
+        val store = CloudStore(ctx)
+        assertEquals("A", store.islandOwner)
+        store.clear() // signing out moves it out of cloud.xml instead of losing it
+        assertEquals("A", store.islandOwner)
+        assertEquals("A", ctx.getSharedPreferences(CloudStore.ISLAND_PREFS, Context.MODE_PRIVATE).getString("owner", null))
+        assertEquals(null, ctx.getSharedPreferences("cloud", Context.MODE_PRIVATE).getString("island_owner", null))
+    }
+
+    @Test
+    fun `android backup carries whose island it is together with the island`() {
+        // Without island.xml a restored island (reinstalling the app) would look like nobody's,
+        // and any account signing in could take it. Both rule files, every section.
+        for (name in listOf("backup_rules.xml", "data_extraction_rules.xml")) {
+            val xml = java.io.File("src/main/res/xml/$name").readText()
+            val sections = Regex("<(full-backup-content|cloud-backup|device-transfer)>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL).findAll(xml).toList()
+            assertTrue(name, sections.isNotEmpty())
+            for (sec in sections) {
+                val body = sec.groupValues[2]
+                assertTrue("$name ${sec.groupValues[1]}", "domain=\"database\"" in body)
+                assertTrue("$name ${sec.groupValues[1]} must include island.xml", "path=\"${CloudStore.ISLAND_PREFS}.xml\"" in body)
+            }
+        }
     }
 
     @Test

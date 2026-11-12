@@ -162,40 +162,157 @@ class FishFight(val fish: Fish, private val random: Random) {
 
 // ---- The island's event of the day -----------------------------------------------------------
 
-/** Something new on the island each day: tap it once for a small reward. */
-enum class IslandEvent(private val titleText: Txt, private val textText: Txt, val coins: Int = 0, val diamonds: Int = 0, val flags: Int = 0) {
+/** How a day's island event is played (0.80.5). */
+enum class EventPlay {
+    /** Tap the thing a few times (shake the palm, pull the cork…). */
+    TAP,
+    /** One of three, face down: each hides a different prize. */
+    PICK,
+    /** Catch what pops up for [IslandEvent.COLLECT_MS]: more caught, more coins. */
+    COLLECT,
+}
+
+/** What an island event gives; coins are the Lv1 amount ([scaled] grows them with the level). */
+data class EventReward(
+    val coins: Int = 0,
+    val diamonds: Int = 0,
+    val flags: Int = 0,
+    val item: ShopItem? = null,
+    val itemCount: Int = 0,
+) {
+    fun scaled(level: Int): EventReward = copy(coins = LevelScale.coins(coins, level))
+
+    /** "金幣 ×30、鑽石 ×2". */
+    fun label(): String = listOfNotNull(
+        tr("金幣 ×$coins", "$coins coins").takeIf { coins > 0 },
+        tr("鑽石 ×$diamonds", "$diamonds diamonds").takeIf { diamonds > 0 },
+        tr("開拓旗 ×$flags", "$flags flags").takeIf { flags > 0 },
+        item?.let { tr("${it.label} ×$itemCount", "${it.label} ×$itemCount") },
+    ).joinToString(tr("、", ", "))
+}
+
+/**
+ * Something new on the island each day (reworked in 0.80.5): a short scene with something to
+ * do — tap, pick one of three, or catch what pops up — and a reward that depends on it.
+ */
+enum class IslandEvent(
+    private val titleText: Txt,
+    private val shortText: Txt,
+    private val textText: Txt,
+    private val actionText: Txt,
+    val play: EventPlay,
+    /** The picture: a sprite from the game. */
+    val art: BuildingType,
+    /** TAP: taps needed; COLLECT: what pops up. */
+    val taps: Int = 0,
+    /** TAP: the reward. COLLECT: the least it gives. PICK: unused. */
+    val base: EventReward = EventReward(),
+    /** PICK: the three prizes (the order on screen changes every day). */
+    val prizes: List<EventReward> = emptyList(),
+    /** COLLECT: coins for each one caught, and a bonus for catching [bonusAt] or more. */
+    val perCatch: Int = 0,
+    val bonusAt: Int = 0,
+    val bonus: EventReward = EventReward(),
+) {
     BOTTLE(
-        Txt("漂流瓶被沖上岸了", "A bottle washed ashore"),
-        Txt("瓶子裡有一張紙條和幾枚金幣。", "Inside: a note and a few coins."),
-        coins = 30,
+        Txt("漂流瓶被沖上岸了", "A bottle washed ashore"), Txt("漂流瓶", "Bottle"),
+        Txt("瓶塞卡得好緊，裡面好像有紙條，還有金幣在叮噹響。", "The cork is stuck fast. There’s a note inside, and coins rattling."),
+        Txt("點瓶子，把瓶塞拔出來", "Tap the bottle to pull the cork"),
+        EventPlay.TAP, BuildingType.BOTTLE, taps = 4, base = EventReward(coins = 40),
     ),
     TURTLE(
-        Txt("海龜上岸休息", "A sea turtle came ashore to rest"),
-        Txt("牠離開前，在沙灘上留下了閃閃發亮的東西。", "Before leaving, it left something shiny on the sand."),
-        diamonds = 2,
+        Txt("海龜擱淺在沙灘上", "A sea turtle is stuck on the beach"), Txt("海龜", "Turtle"),
+        Txt("退潮後牠回不去了，幫牠一把！牠游走前會留下一點謝禮。", "The tide went out and left it behind. Give it a push! It leaves a thank-you."),
+        Txt("點海龜，把牠推回海裡", "Tap the turtle to push it back to sea"),
+        EventPlay.TAP, BuildingType.TURTLE, taps = 6, base = EventReward(coins = 15, diamonds = 2),
     ),
-    SHELLS(
-        Txt("退潮的貝殼灘", "Shells at low tide"),
-        Txt("退潮後沙灘上滿是貝殼，撿一撿能換點零錢。", "The low tide left the beach full of shells, worth a little change."),
-        coins = 40,
+    COCONUT(
+        Txt("椰子成熟了", "The coconuts are ripe"), Txt("椰子樹", "Coconuts"),
+        Txt("椰子樹上掛滿了椰子，搖一搖就會掉下來，拿去市場賣吧。", "The palm is heavy with coconuts. Shake it and sell them at the market."),
+        Txt("點椰子樹，用力搖", "Tap the palm to shake it"),
+        EventPlay.TAP, BuildingType.PALM, taps = 8, base = EventReward(coins = 45, item = ShopItem.RICEBALL, itemCount = 1),
     ),
-    RAINBOW(
-        Txt("海上出現彩虹", "A rainbow over the sea"),
-        Txt("彩虹的盡頭落在島邊的空地上，插一面旗子吧。", "The rainbow ends on the land by the island. Plant a flag there."),
-        flags = 1,
+    TREASURE(
+        Txt("撿到一張藏寶圖", "You found a treasure map"), Txt("藏寶圖", "Treasure"),
+        Txt("地圖上畫了三個叉叉，只能挖一個。寶藏會在哪裡呢？", "Three X marks, time to dig just one. Where’s the treasure?"),
+        Txt("選一個地方挖", "Pick a spot to dig"),
+        EventPlay.PICK, BuildingType.TREASURE_CHEST,
+        prizes = listOf(EventReward(coins = 120), EventReward(coins = 30), EventReward(diamonds = 5)),
     ),
     MERCHANT(
-        Txt("流浪商人經過", "A travelling merchant stopped by"),
-        Txt("商人說你的島很漂亮，送你一點旅費當見面禮。", "The merchant liked your island and left you a little something."),
-        coins = 50,
+        Txt("流浪商人來訪", "A travelling merchant stops by"), Txt("流浪商人", "Merchant"),
+        Txt("商人說你的島很漂亮，要送你一個箱子當見面禮，你挑一個吧。", "The merchant likes your island and offers you a crate. Pick one."),
+        Txt("選一個箱子", "Pick a crate"),
+        EventPlay.PICK, BuildingType.TENT,
+        prizes = listOf(EventReward(coins = 80), EventReward(diamonds = 3), EventReward(item = ShopItem.POTION_SMALL, itemCount = 2)),
+    ),
+    RAINBOW(
+        Txt("海上出現彩虹", "A rainbow over the sea"), Txt("彩虹", "Rainbow"),
+        Txt("彩虹的盡頭落在島邊，聽說那裡埋著好東西。是哪一端呢？", "The rainbow ends by the island, and something good is buried there. Which end?"),
+        Txt("選一個彩虹盡頭", "Pick where it ends"),
+        EventPlay.PICK, BuildingType.RAINBOW_GATE,
+        prizes = listOf(EventReward(flags = 2), EventReward(flags = 1), EventReward(coins = 50)),
+    ),
+    STARFISH(
+        Txt("海星想搬家", "A starfish wants a new home"), Txt("海星", "Starfish"),
+        Txt("小海星想找個新家，幫牠挑一個，牠會把撿到的寶貝送你。", "A little starfish needs a new home. Pick one and it shares its treasures."),
+        Txt("幫海星挑新家", "Pick its new home"),
+        EventPlay.PICK, BuildingType.STARFISH,
+        prizes = listOf(EventReward(coins = 60), EventReward(diamonds = 2), EventReward(flags = 1)),
+    ),
+    SHELLS(
+        Txt("退潮的貝殼灘", "Shells at low tide"), Txt("貝殼灘", "Shells"),
+        Txt("退潮後沙灘上冒出好多貝殼，趁海水回來前撿越多越好！", "The low tide left shells everywhere. Grab as many as you can before it comes back!"),
+        Txt("貝殼冒出來就點它", "Tap the shells as they appear"),
+        EventPlay.COLLECT, BuildingType.SHELL, base = EventReward(coins = 10), perCatch = 6, bonusAt = 12, bonus = EventReward(flags = 1),
+    ),
+    METEOR(
+        Txt("今晚有流星雨", "A meteor shower tonight"), Txt("流星雨", "Meteors"),
+        Txt("流星一顆顆劃過天空，接住越多，願望越容易實現！", "Shooting stars streak by. Catch enough and your wish comes true!"),
+        Txt("流星出現就點它", "Tap the shooting stars"),
+        EventPlay.COLLECT, BuildingType.STAR_POOL, base = EventReward(coins = 10), perCatch = 5, bonusAt = 12, bonus = EventReward(diamonds = 3),
+    ),
+    FESTIVAL(
+        Txt("島上的燈籠祭", "Lantern night on the island"), Txt("燈籠祭", "Lanterns"),
+        Txt("島民放起了燈籠，幫忙接住飄走的燈籠，大家會請你吃東西。", "The islanders are flying lanterns. Catch the strays and they’ll treat you."),
+        Txt("燈籠飄過來就點它", "Tap the lanterns as they drift by"),
+        EventPlay.COLLECT, BuildingType.PAPER_LANTERN, base = EventReward(coins = 10), perCatch = 5, bonusAt = 12, bonus = EventReward(item = ShopItem.RICEBALL, itemCount = 2),
     ),
     ;
 
     val title: String get() = titleText.toString()
+    /** A word or two, for the chip on the map. */
+    val short: String get() = shortText.toString()
     val text: String get() = textText.toString()
+    val action: String get() = actionText.toString()
+
+    /** PICK: the prizes in today's order on screen (the same all day). */
+    fun prizesOn(date: LocalDate): List<EventReward> = prizes.shuffled(Random(date.toEpochDay() * 31 + ordinal))
+
+    /**
+     * The (Lv1) reward for [score]: TAP gives [base] once the taps are done; PICK the prize
+     * behind card [score]; COLLECT [base] plus [perCatch] for each caught (at most
+     * [COLLECT_MAX]) and [bonus] from [bonusAt].
+     */
+    fun reward(date: LocalDate, score: Int): EventReward = when (play) {
+        EventPlay.TAP -> base
+        EventPlay.PICK -> prizesOn(date)[score.coerceIn(0, prizes.size - 1)]
+        EventPlay.COLLECT -> {
+            val n = score.coerceIn(0, COLLECT_MAX)
+            val b = if (n >= bonusAt) bonus else EventReward()
+            EventReward(
+                coins = base.coins + perCatch * n + b.coins,
+                diamonds = b.diamonds, flags = b.flags, item = b.item, itemCount = b.itemCount,
+            )
+        }
+    }
 
     companion object {
-        /** Today's event: the same for everyone on [date]. */
+        /** How long a COLLECT round lasts, and the most that count. */
+        const val COLLECT_MS = 8_000L
+        const val COLLECT_MAX = 15
+
+        /** Today's event: the same for everyone on [date], and never the same two days running. */
         fun on(date: LocalDate): IslandEvent = entries[Math.floorMod(date.toEpochDay() * 7 + 3, entries.size.toLong()).toInt()]
 
         fun key(date: LocalDate) = "event:$date"

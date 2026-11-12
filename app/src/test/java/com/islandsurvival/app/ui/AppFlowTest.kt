@@ -449,6 +449,16 @@ class AppFlowTest : FlowTestBase("") {
             )
             id
         }
+        // The stall and session went straight into the database: read the village again and
+        // wait for it (otherwise it may still show what was read before them).
+        val vm0 = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        repeat(100) {
+            if (vm0.village.stalls.any { it.id == stallId && it.ready }) return@repeat
+            rule.runOnUiThread { vm0.refreshDaily() }
+            rule.waitForIdle()
+            Thread.sleep(100)
+        }
+        assertTrue("stall not ready: ${vm0.village.stalls}", vm0.village.stalls.any { it.id == stallId && it.ready })
         // No coins on the island's HUD; 今日 → 島上生活 has each stall's bar.
         assertTrue(rule.onAllNodesWithTag("pill-harvest").fetchSemanticsNodes().isEmpty())
         tab("today")
@@ -664,9 +674,19 @@ class AppFlowTest : FlowTestBase("") {
         rule.runOnUiThread { vm.guideOpen = false }
         waitTag("island-event-chip")
         rule.onNodeWithTag("island-event-chip").performClick()
-        waitTag("claim-event")
-        rule.onNodeWithTag("claim-event").performClick()
-        settle { vm.islandEventClaimed }
+        waitTag("island-event")
+        shotDialog("34b_event")
+        // Played (whichever way today's is played): it pays once and shows what it gave.
+        val coinsBefore = vm.player.value!!.coins
+        rule.runOnUiThread { vm.claimIslandEvent(2) }
+        settle { vm.islandEventReward != null }
+        waitTag("event-reward")
+        shotDialog("34c_event_reward")
+        val got = vm.islandEventReward!!
+        if (got.coins > 0) settle { vm.player.value!!.coins == coinsBefore + got.coins }
+        rule.onNodeWithTag("event-ok").performClick()
+        settle { !vm.islandEventOpen }
+        assertTrue(rule.onAllNodesWithTag("island-event-chip").fetchSemanticsNodes().isEmpty())
     }
 
     /** Waits for [done], letting the main looper run between checks (database work resumes there). */
@@ -1432,6 +1452,36 @@ class DailyWheelFlowTest : FlowTestBase("wheel_") {
             Thread.sleep(50)
         }
         org.junit.Assert.assertTrue("condition not met: wheel=${androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java].wheel}", done())
+    }
+}
+
+/** 0.80.5: the three ways to play an island event (TAP, COLLECT shown here; PICK in the neighbour test). */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class IslandEventFlowTest : FlowTestBase("event_") {
+
+    @Test
+    fun tapAndCollectEventsPlay() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        // TAP: the coconut palm bounces with each tap and the dots fill.
+        rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.COCONUT; vm.openIslandEvent() }
+        waitTag("event-tap")
+        repeat(3) { rule.onNodeWithTag("event-tap").performClick() }
+        waitText("再 5 下！")
+        shotDialog("39_event_tap")
+        rule.runOnUiThread { vm.closeIslandEvent() }
+        // COLLECT: meteors pop up across the sky after 開始.
+        rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.METEOR; vm.openIslandEvent() }
+        waitTag("event-start")
+        shotDialog("40_event_collect")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("event-start").performClick()
+        repeat(90) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        waitText("已接住 0")
+        shotDialog("40b_event_collect_running")
+        rule.mainClock.autoAdvance = true
     }
 }
 

@@ -564,17 +564,25 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun islandEventClaimed(today: LocalDate): Boolean = dao.countLedgerKey(com.islandsurvival.app.domain.IslandEvent.key(today)) > 0
 
-    /** Today's island event, once a day. Returns it (with coins scaled to the level), or null. */
-    suspend fun claimIslandEvent(today: LocalDate, nowMs: Long): Pair<com.islandsurvival.app.domain.IslandEvent, Int>? = db.withTransaction {
+    /**
+     * Today's island event, once a day, for [score] (taps done, card picked, or how many were
+     * caught; see [com.islandsurvival.app.domain.IslandEvent.reward]). Returns the event and what
+     * it gave (coins scaled to the level), or null if already done today.
+     */
+    suspend fun claimIslandEvent(today: LocalDate, nowMs: Long, score: Int = 0): Pair<com.islandsurvival.app.domain.IslandEvent, com.islandsurvival.app.domain.EventReward>? = db.withTransaction {
         val e = com.islandsurvival.app.domain.IslandEvent.on(today)
         val key = com.islandsurvival.app.domain.IslandEvent.key(today)
-        val coins = LevelScale.coins(e.coins, Progression.levelFor(player().xp))
-        val first = dao.insertLedger(LedgerEntity(currency = "EVENT", delta = 0, reason = "EVENT_${e.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        val r = e.reward(today, score).scaled(Progression.levelFor(player().xp))
+        val first = dao.insertLedger(LedgerEntity(currency = "EVENT", delta = score, reason = "EVENT_${e.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
         if (first == -1L) return@withTransaction null
-        if (coins > 0) addCoins(coins, "EVENT_${e.name}", "$key:c", nowMs)
-        if (e.diamonds > 0) addDiamonds(e.diamonds, "EVENT_${e.name}", "$key:d", nowMs)
-        if (e.flags > 0) addFlags(e.flags, "EVENT_${e.name}", "$key:f", nowMs)
-        e to coins
+        if (r.coins > 0) addCoins(r.coins, "EVENT_${e.name}", "$key:c", nowMs)
+        if (r.diamonds > 0) addDiamonds(r.diamonds, "EVENT_${e.name}", "$key:d", nowMs)
+        if (r.flags > 0) addFlags(r.flags, "EVENT_${e.name}", "$key:f", nowMs)
+        r.item?.let { item ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = r.itemCount, reason = "EVENT_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
+            giveItem(item, r.itemCount)
+        }
+        e to r
     }
 
     /** Requests [who] has thanked the player for, ever. */

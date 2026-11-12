@@ -54,8 +54,41 @@ class LeisureTest {
         assertEquals(IslandEvent.on(day), IslandEvent.on(day))
         val week = (0 until 14).map { IslandEvent.on(day.plusDays(it.toLong())) }.toSet()
         assertEquals(IslandEvent.entries.toSet(), week)
-        assertTrue(IslandEvent.entries.all { it.coins > 0 || it.diamonds > 0 || it.flags > 0 })
         assertEquals("event:$day", IslandEvent.key(day))
+        // Never the same event two days running.
+        (0 until 60).forEach { d -> assertTrue(IslandEvent.on(day.plusDays(d.toLong())) != IslandEvent.on(day.plusDays(d + 1L))) }
+    }
+
+    @Test
+    fun `every event gives something, and playing better gives more`() {
+        for (e in IslandEvent.entries) {
+            when (e.play) {
+                EventPlay.TAP -> {
+                    assertTrue(e.taps in 3..10)
+                    assertTrue(e.base.label().isNotEmpty())
+                }
+                EventPlay.PICK -> {
+                    assertEquals(3, e.prizes.size)
+                    // The same three prizes every day, in a different order now and then.
+                    assertEquals(e.prizes.toSet(), e.prizesOn(day).toSet())
+                    assertEquals(e.prizesOn(day), e.prizesOn(day))
+                    assertTrue((0 until 30).map { e.prizesOn(day.plusDays(it.toLong())) }.toSet().size > 1)
+                    assertEquals(e.prizesOn(day)[2], e.reward(day, 2))
+                }
+                EventPlay.COLLECT -> {
+                    val none = e.reward(day, 0)
+                    val some = e.reward(day, 5)
+                    val lots = e.reward(day, e.bonusAt)
+                    assertTrue(none.coins > 0) // something even for a slow round
+                    assertTrue(some.coins > none.coins)
+                    assertTrue(lots.label().length > some.label().length || lots.coins > some.coins) // the bonus
+                    assertEquals(e.reward(day, IslandEvent.COLLECT_MAX), e.reward(day, 999)) // capped
+                }
+            }
+        }
+        assertEquals(setOf(EventPlay.TAP, EventPlay.PICK, EventPlay.COLLECT), IslandEvent.entries.map { it.play }.toSet())
+        assertEquals("金幣 ×30、鑽石 ×2", EventReward(coins = 30, diamonds = 2).label())
+        assertEquals(EventReward(coins = LevelScale.coins(40, 30)), EventReward(coins = 40).scaled(30))
     }
 
     @Test

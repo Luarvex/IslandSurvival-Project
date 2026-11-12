@@ -365,31 +365,6 @@ private fun HoldButton(label: String, color: androidx.compose.ui.graphics.Color,
 private fun Modifier.buttonRole(label: String): Modifier =
     this.then(Modifier.semantics { role = Role.Button; contentDescription = label })
 
-/** Today's island event: what happened, and 收下. */
-@Composable
-fun IslandEventDialog(vm: GameViewModel) {
-    val today = LocalDate.now()
-    val e = IslandEvent.on(today)
-    AlertDialog(
-        modifier = Modifier.buttonSounds().testTag("island-event"),
-        onDismissRequest = { vm.islandEventOpen = false },
-        title = { Text(e.title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(e.text)
-                if (e == IslandEvent.BOTTLE) Text(IslandEvent.note(today), style = MaterialTheme.typography.titleMedium)
-                HelpText(tr("每天島上都會發生一件新鮮事，明天再來看看。", "Something new happens on the island every day. Come back tomorrow."))
-            }
-        },
-        confirmButton = {
-            Button(onClick = { vm.claimIslandEvent() }, enabled = !vm.islandEventClaimed, modifier = Modifier.testTag("claim-event")) {
-                Text(if (vm.islandEventClaimed) tr("今天收過了", "Collected today") else tr("收下", "Take it"))
-            }
-        },
-        dismissButton = { TextButton(onClick = { vm.islandEventOpen = false }) { Text(tr("關閉", "Close")) } },
-    )
-}
-
 /** An islander up close: what they say today, their request, and their hearts. */
 @Composable
 fun IslanderSheet(vm: GameViewModel, who: Islander) {

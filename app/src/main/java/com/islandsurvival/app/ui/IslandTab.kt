@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.launch
@@ -420,18 +421,30 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                 }
             }
             if (!vm.islandEventClaimed && !vm.buildMode && !vm.expandMode) {
+                // Today's event: its picture and a word or two, never wider than the chip.
+                val e = com.islandsurvival.app.domain.IslandEvent.on(java.time.LocalDate.now())
                 Surface(
-                    onClick = { vm.islandEventOpen = true },
+                    onClick = vm::openIslandEvent,
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("island-event-chip"),
+                    modifier = Modifier.heightIn(min = TouchTarget).widthIn(max = 240.dp).testTag("island-event-chip"),
                 ) {
-                    Text(
-                        tr("今天：${com.islandsurvival.app.domain.IslandEvent.on(java.time.LocalDate.now()).title} ›", "Today: ${com.islandsurvival.app.domain.IslandEvent.on(java.time.LocalDate.now()).title} ›"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = Spacing.sm, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xs),
+                    ) {
+                        SpriteIcon(e.art, Modifier.size(28.dp))
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text(
+                            tr("今日事件・${e.short}", "Today・${e.short}"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Text(" ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    }
                 }
             }
             when {

@@ -2299,18 +2299,39 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var islandEventClaimed by mutableStateOf(true); private set
     var islandEventOpen by mutableStateOf(false)
 
-    fun claimIslandEvent() = viewModelScope.launch {
-        val r = repo.claimIslandEvent(LocalDate.now(), System.currentTimeMillis())
+    /** What today's event gave (shown on its card once played); null until then. */
+    var islandEventReward by mutableStateOf<com.islandsurvival.app.domain.EventReward?>(null); private set
+    /** PICK: the card the player turned over. */
+    var islandEventPick by mutableStateOf<Int?>(null); private set
+
+    /** Tests: show this event's card instead of today's. */
+    @androidx.annotation.VisibleForTesting
+    internal var eventPreview by mutableStateOf<com.islandsurvival.app.domain.IslandEvent?>(null)
+
+    /** Today's event (or the one a test is previewing). */
+    fun todayEvent(): com.islandsurvival.app.domain.IslandEvent = eventPreview ?: com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now())
+
+    fun openIslandEvent() {
+        islandEventOpen = true
+    }
+
+    /** Played today's event with [score] (taps, the card picked, or how many were caught): pays once. */
+    fun claimIslandEvent(score: Int = 0) {
+        if (islandEventClaimed) return
+        val e = com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now())
+        if (e.play == com.islandsurvival.app.domain.EventPlay.PICK) islandEventPick = score
         islandEventClaimed = true
-        if (r != null) {
-            val (e, coins) = r
-            Sounds.play(Sfx.CHEST)
-            message = listOfNotNull(
-                tr("金幣 +$coins", "coins +$coins").takeIf { coins > 0 },
-                tr("鑽石 +${e.diamonds}", "diamonds +${e.diamonds}").takeIf { e.diamonds > 0 },
-                tr("開拓旗 +${e.flags}", "flags +${e.flags}").takeIf { e.flags > 0 },
-            ).joinToString(tr("、", ", "), prefix = "${e.title}：")
+        viewModelScope.launch {
+            val r = repo.claimIslandEvent(LocalDate.now(), System.currentTimeMillis(), score)
+            if (r != null) {
+                islandEventReward = r.second
+                Sounds.play(Sfx.CHEST)
+                refresh()
+            }
         }
+    }
+
+    fun closeIslandEvent() {
         islandEventOpen = false
     }
 
@@ -2333,7 +2354,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun guideTips(): List<Pair<String, () -> Unit>> = buildList {
         val d = daily
         if (d != null && d.minutes == 0) add(tr("今天還沒專注：先來一場 25 分鐘吧", "No focus yet today: start with 25 minutes") to { guideOpen = false; closeNeighbor(); selectTab(Tab.FOCUS) })
-        if (!islandEventClaimed) add(tr("島上有新鮮事：${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}", "Something’s up on the island: ${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}") to { guideOpen = false; islandEventOpen = true })
+        if (!islandEventClaimed) add(tr("島上有新鮮事：${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}", "Something’s up on the island: ${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}") to { guideOpen = false; openIslandEvent() })
         if (village.stalls.any { it.ready && it.open }) add(tr("有攤位可以營業了", "A stall is ready to open") to { guideOpen = false; closeNeighbor(); selectTab(Tab.TODAY) })
         village.islanders.firstOrNull { it.request.done && !it.claimed }?.let { i ->
             add(tr("${i.who.label}的請求完成了，去收謝禮", "${i.who.label}’s request is done: collect the thanks") to { guideOpen = false; islanderOpen = i.who })
@@ -3906,6 +3927,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         val vacation = repo.onVacation(today)
         islandEventClaimed = repo.islandEventClaimed(today)
+        if (!islandEventClaimed) { islandEventReward = null; islandEventPick = null }
         newbie = repo.newbieProgress()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true

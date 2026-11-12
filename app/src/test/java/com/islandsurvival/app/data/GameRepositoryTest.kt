@@ -962,13 +962,14 @@ class GameRepositoryTest {
         val e = com.islandsurvival.app.domain.IslandEvent.on(today)
         val before = repo.player.first()
         assertFalse(repo.islandEventClaimed(today))
-        assertNotNull(repo.claimIslandEvent(today, t0.wallMs))
-        assertNull(repo.claimIslandEvent(today, t0.wallMs))
+        val (_, got) = repo.claimIslandEvent(today, t0.wallMs, score = 1)!!
+        assertEquals(e.reward(today, 1), got) // Lv1: no scaling
+        assertNull(repo.claimIslandEvent(today, t0.wallMs, score = 2))
         assertTrue(repo.islandEventClaimed(today))
         val after = repo.player.first()
-        assertEquals(before.coins + e.coins, after.coins)
-        assertEquals(before.diamonds + e.diamonds, after.diamonds)
-        assertEquals(before.flags + e.flags, after.flags)
+        assertEquals(before.coins + got.coins, after.coins)
+        assertEquals(before.diamonds + got.diamonds, after.diamonds)
+        assertEquals(before.flags + got.flags, after.flags)
         assertNotNull(repo.claimIslandEvent(today.plusDays(1), t0.wallMs))
     }
 

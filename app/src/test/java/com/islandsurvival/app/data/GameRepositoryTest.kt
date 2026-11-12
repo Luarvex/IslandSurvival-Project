@@ -438,6 +438,10 @@ class GameRepositoryTest {
         repo.claimTile(1, 4, t0.wallMs)
         repo.setBlocked("com.instagram.android", "Instagram", true)
         repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs)
+        // 0.80.0: and fishing once, and a visit next door.
+        assertFalse(repo.newbieProgress().allDone)
+        repo.finishCast(LocalDate.now(), 0, null, t0.wallMs)
+        repo.noteNeighborVisit(t0.wallMs)
         assertTrue(repo.newbieProgress().allDone)
         val before = repo.player.first()
         val potions = repo.items.first()[ShopItem.POTION_SMALL] ?: 0
@@ -875,5 +879,86 @@ class GameRepositoryTest {
         // Once each on this save.
         assertFalse(repo.grantCodeReward(r, t0.wallMs))
         assertEquals(600, repo.player.first().coins)
+    }
+
+    // ---- 競賽版 0.80.0: fishing, the day's event, hearts, helping a neighbour build ----------
+
+    @Test
+    fun `fishing pays once per cast and stops when the casts run out`() = runBlocking {
+        val day = LocalDate.now()
+        val coins = repo.player.first().coins
+        val paid = repo.finishCast(day, 0, com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs)
+        assertEquals(com.islandsurvival.app.domain.FishingRules.coins(com.islandsurvival.app.domain.Fish.SARDINE, 1), paid)
+        assertEquals(coins + paid!!, repo.player.first().coins)
+        assertNull(repo.finishCast(day, 0, com.islandsurvival.app.domain.Fish.TUNA, t0.wallMs)) // the same cast again
+        assertEquals(0, repo.finishCast(day, 1, null, t0.wallMs)) // a miss uses the cast
+        assertEquals(2, repo.fishCastsUsed(day))
+        // No focus today: only the free casts.
+        assertNull(repo.finishCast(day, 2, com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs))
+        assertEquals(mapOf(com.islandsurvival.app.domain.Fish.SARDINE to 1), repo.fishLog())
+        assertTrue(com.islandsurvival.app.domain.NewbieTask.FIRST_FISH in repo.newbieProgress().done)
+    }
+
+    @Test
+    fun `a diamond crab pays diamonds too`() = runBlocking {
+        repo.finishCast(LocalDate.now(), 0, com.islandsurvival.app.domain.Fish.DIAMOND_CRAB, t0.wallMs)
+        assertEquals(com.islandsurvival.app.domain.Fish.DIAMOND_CRAB.diamonds, repo.player.first().diamonds)
+    }
+
+    @Test
+    fun `the island event pays once a day`() = runBlocking {
+        val e = com.islandsurvival.app.domain.IslandEvent.on(today)
+        val before = repo.player.first()
+        assertFalse(repo.islandEventClaimed(today))
+        assertNotNull(repo.claimIslandEvent(today, t0.wallMs))
+        assertNull(repo.claimIslandEvent(today, t0.wallMs))
+        assertTrue(repo.islandEventClaimed(today))
+        val after = repo.player.first()
+        assertEquals(before.coins + e.coins, after.coins)
+        assertEquals(before.diamonds + e.diamonds, after.diamonds)
+        assertEquals(before.flags + e.flags, after.flags)
+        assertNotNull(repo.claimIslandEvent(today.plusDays(1), t0.wallMs))
+    }
+
+    @Test
+    fun `hearts come from requests done and pay once each`() = runBlocking {
+        val who = com.islandsurvival.app.domain.Islander.FISHER
+        assertNull(repo.claimAffection(who, 1, t0.wallMs))
+        repeat(3) { d ->
+            db.dao().insertLedger(LedgerEntity(currency = "COINS", delta = 0, reason = "TEST", sessionId = null,
+                idempotencyKey = com.islandsurvival.app.domain.Islander.key(who, today.plusDays(d.toLong())), createdAtMs = t0.wallMs))
+        }
+        // The flag key of a request isn't another request.
+        db.dao().insertLedger(LedgerEntity(currency = "FLAG", delta = 0, reason = "TEST", sessionId = null,
+            idempotencyKey = com.islandsurvival.app.domain.Islander.key(who, today) + ":flag", createdAtMs = t0.wallMs))
+        assertEquals(3, repo.islanderRequestsDone()[who])
+        assertEquals(0, repo.islanderRequestsDone()[com.islandsurvival.app.domain.Islander.BAKER])
+        val coins = repo.player.first().coins
+        assertEquals(com.islandsurvival.app.domain.Affection.coins(1), repo.claimAffection(who, 1, t0.wallMs))
+        assertNull(repo.claimAffection(who, 1, t0.wallMs))
+        assertNull(repo.claimAffection(who, 2, t0.wallMs))
+        assertEquals(coins + com.islandsurvival.app.domain.Affection.coins(1), repo.player.first().coins)
+    }
+
+    @Test
+    fun `helping a neighbour takes from the bag, can be put back, and thanks three times a day`() = runBlocking {
+        giveCoins(1_000)
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs, quantity = 5))
+        assertTrue(repo.takeFromBag(BuildingType.PALM, t0.wallMs))
+        assertEquals(4, repo.inventory.first()[BuildingType.PALM])
+        repo.returnToBag(BuildingType.PALM)
+        assertEquals(5, repo.inventory.first()[BuildingType.PALM])
+        assertFalse(repo.takeFromBag(BuildingType.ROCK, t0.wallMs))
+        val coins = repo.player.first().coins
+        val thanks = (0 until 4).map { repo.helpReward(today, BuildingType.PALM, t0.wallMs) }
+        assertEquals(listOf(10, 10, 10, 0), thanks)
+        assertEquals(coins + 30, repo.player.first().coins)
+        // 阿潮 takes three a day too.
+        repeat(3) { assertTrue(repo.useNpcHelp(today, t0.wallMs)) }
+        assertFalse(repo.useNpcHelp(today, t0.wallMs))
+        assertEquals(3, repo.npcHelpsToday(today))
+        repo.noteNeighborVisit(t0.wallMs)
+        repo.noteNeighborVisit(t0.wallMs)
+        assertTrue(com.islandsurvival.app.domain.NewbieTask.MEET_NEIGHBOR in repo.newbieProgress().done)
     }
 }

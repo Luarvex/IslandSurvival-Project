@@ -191,6 +191,9 @@ enum class NewbieTask(private val labelText: Txt) {
     FIRST_CLAIM(Txt("用開拓旗開拓一塊土地", "Claim a tile with a flag")),
     BLOCK_APP(Txt("選一個要封印的 App", "Pick an app to seal")),
     FIRST_ITEM(Txt("在商店買一個道具", "Buy an item in the shop")),
+    // 競賽版 0.80.0: things to try once the tutorial is over.
+    FIRST_FISH(Txt("去海邊釣一次魚", "Go fishing once")),
+    MEET_NEIGHBOR(Txt("到鄰居的島看看", "Visit a neighbour’s island")),
     ;
 
     val label: String get() = labelText.toString()

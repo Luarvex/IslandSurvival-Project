@@ -319,6 +319,20 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 
 使用者朋友那邊的 session 做的，細節見 `releases/competition-0.71.6.md`、`competition-0.71.7.md` 和 `supabase/README.md` 第 10a-2、10a-3 節。伺服器要依序跑 `announcements_schedule.sql`、`announcements_admin.sql`。那個 session 也把測試改成不會連到正式的 Supabase（之前 GitHub 上的測試會讀到正式伺服器的公告而失敗，也可能寫入測試資料）。
 
+### 4.16 0.80.0：互動式教學、摯友與鄰居島、留言板、釣魚（2026-11-12）
+
+| 主題 | 位置／要注意的 |
+| --- | --- |
+| 教學 | `ui/Tutorial.kt`：`TutorialStep` 有 `goal`（`TutorialGoal.BOUGHT/PLACED/FOCUSED/VISITED`）的步驟由 `GameViewModel.tutorialDid()` 推進，掛在 `buyBuilding`、`onTileTap` 的放置、`settleLocked`、`openNeighbor`。練習專注是 `tutorialPracticeFocus()`（跟測試工具的跳過專注同一套，5 分鐘，正常結算），每個教學版本只給一次（`UiPrefs.tutorialFocusGeneration`）。卡片在島嶼頁放上面、其他頁放下面 |
+| 重新下發 | `checkTutorialReissue()` 在 `refreshRoleAndNews()` 裡呼叫 `my_tutorial_generation()`，比 `UiPrefs.tutorialGeneration` 大就重播；`startTutorial` 對已經玩過的島只在 generation > 0 時才不跳過 |
+| 鄰居 | `BestFriendRules.neighbors()`：有接受的摯友就是摯友，否則是 `Neighbor.Npc`。`IslandTab` 用 `AnimatedContent` 在 `HomeIsland` 和 `NeighborIslandPage` 之間滑動；右／左邊緣的 `EdgeSwipe`（16dp 寬、200dp 高，用 `systemGestureExclusion` 避開系統返回手勢；Android 每邊最多讓 200dp）。摯友的島走 `visit_island()`，看的是對方最後一次雲端存檔 |
+| 幫忙蓋 | 先 `takeFromBag` 扣背包，伺服器失敗再 `returnToBag`（跟送禮同一套）。謝禮 `helpReward` 每天前 3 次（`help:<日期>:n`）。阿潮的島：`useNpcHelp` 每天 3 次，蓋的建築存 `UiPrefs.npcHelped` |
+| 阿潮的島 | `NpcNeighbor.island(level, land, buildings, helped)`：固定種子從起始 5×5 長出玩家同樣多的土地，建築數跟玩家的建築數，只用等級內的一般建築，所以跟著玩家一起長 |
+| 留言板 | `BoardRules.check` 和伺服器 `post_island_message` 擋一樣的東西（字詞表沿用 `NameFilter`／`banned_words`）。阿潮的留言板存在 `UiPrefs.npcBoard`，回覆是 `NpcNeighbor.reply` |
+| 釣魚、事件、好感 | `domain/Leisure.kt`。都用帳本鍵記錄（`fish:<日期>:n`、`event:<日期>`、`affection:<島民>:<心>`），不用改資料庫；好感度＝帳本裡 `islander:*:<島民>` 的數量。釣魚次數由今天專注分鐘算出 |
+| 測試 | `NeighborsTest`、`NpcBoardTest`、`LeisureTest`、`GameRepositoryTest` 最後五個、`AppFlowTest.neighbourIslandBoardFishingAndIslanders`、`OnboardingFlowTest` 的教學流程。Robolectric 裡 ViewModel 的資料庫工作要用 `waitForIdle()`＋`sleep` 的迴圈等（`settle {}`），`waitUntil` 只看 Compose 狀態時常常等不到 |
+| 沒在真機上驗 | 邊緣滑動在手勢導航下的手感；釣魚的時機（`withFrameNanos` 計時）；摯友和留言板要使用者先跑 `neighbors.sql` 後才能用兩支手機實測 |
+
 ## 5. 使用者的決定
 
 | 事項 | 決定 |
@@ -394,6 +408,7 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 ## 8. 建議的下一步
 
 1. **Supabase**（使用者在 SQL Editor 跑；都可以重複跑）：
+   - `neighbors.sql`、`tutorial.sql`（0.80.0 的摯友、幫忙蓋、留言板、重新下發教學）。
    - `announcements_schedule.sql`、`announcements_admin.sql`（0.71.6～0.71.7 的管理員公告功能；`announcements_admin.sql` 也包含刪帳號時刪除公告確認紀錄）。
    - `feedback.sql`、`crash_reports.sql`（補線上缺的欄位，見 4.14）。
    - `security_fixes.sql` 整份（第 4～8 點是安全檢查第二輪，見 4.12），並到後台關掉 Email 和 Anonymous 登入。

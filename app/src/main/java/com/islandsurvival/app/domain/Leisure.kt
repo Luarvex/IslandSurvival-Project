@@ -1,0 +1,206 @@
+package com.islandsurvival.app.domain
+
+import java.time.LocalDate
+import kotlin.random.Random
+
+// 競賽版 0.80.0: short things to do on the island between focus sessions — fishing, a daily
+// island event, getting to know the islanders, and the guide 小燈. Each is a minute or less and
+// capped per day; more casts come from focusing, so they never replace it.
+
+// ---- Fishing --------------------------------------------------------------------------------
+
+/** What can bite. [weight]: how often; [windowMs]: how long the bite lasts (shorter is harder). */
+enum class Fish(private val labelText: Txt, val weight: Int, val windowMs: Long, val coins: Int, val diamonds: Int = 0) {
+    OLD_BOOT(Txt("舊靴子", "Old boot"), 8, 1_400, 2),
+    SARDINE(Txt("沙丁魚", "Sardine"), 26, 1_200, 8),
+    MACKEREL(Txt("鯖魚", "Mackerel"), 20, 1_050, 12),
+    CLOWNFISH(Txt("小丑魚", "Clownfish"), 14, 950, 16),
+    SQUID(Txt("魷魚", "Squid"), 12, 850, 20),
+    PUFFER(Txt("河豚", "Pufferfish"), 9, 750, 28),
+    TUNA(Txt("鮪魚", "Tuna"), 6, 620, 45),
+    GOLDEN_BREAM(Txt("黃金鯛", "Golden bream"), 3, 520, 80),
+    DIAMOND_CRAB(Txt("鑽石蟹", "Diamond crab"), 2, 450, 10, diamonds = 3),
+    ;
+
+    val label: String get() = labelText.toString()
+
+    /** Rare enough to make a fuss about. */
+    val rare: Boolean get() = weight <= 3
+}
+
+enum class CatchResult { CAUGHT, TOO_EARLY, TOO_LATE }
+
+object FishingRules {
+    /** Casts a day without focusing. */
+    const val FREE_CASTS = 2
+    /** One more cast for every this many focused minutes today. */
+    const val MINUTES_PER_CAST = 15
+    const val MAX_CASTS = 10
+    /** How long until a bite: between these. */
+    const val WAIT_MIN_MS = 1_500L
+    const val WAIT_MAX_MS = 4_500L
+
+    /** Casts the player has today, from [focusMinutes] focused today. */
+    fun casts(focusMinutes: Int): Int = (FREE_CASTS + focusMinutes.coerceAtLeast(0) / MINUTES_PER_CAST).coerceAtMost(MAX_CASTS)
+
+    /** Focus minutes until one more cast (null at the cap). */
+    fun minutesToNext(focusMinutes: Int): Int? =
+        if (casts(focusMinutes) >= MAX_CASTS) null else MINUTES_PER_CAST - focusMinutes.coerceAtLeast(0) % MINUTES_PER_CAST
+
+    /** What bites on cast [n] today: the same for the same day and cast. */
+    fun bite(date: LocalDate, n: Int, salt: Long = 0): Fish {
+        val r = Random(date.toEpochDay() * 977 + n * 31 + salt)
+        var roll = r.nextInt(Fish.entries.sumOf { it.weight })
+        for (f in Fish.entries) {
+            if (roll < f.weight) return f
+            roll -= f.weight
+        }
+        return Fish.SARDINE
+    }
+
+    /** Milliseconds from the cast to the bite. */
+    fun waitMs(date: LocalDate, n: Int, salt: Long = 0): Long {
+        val r = Random(date.toEpochDay() * 131 + n * 7 + salt)
+        return WAIT_MIN_MS + r.nextLong(WAIT_MAX_MS - WAIT_MIN_MS)
+    }
+
+    /** A pull at [pullMs] after the cast, for a bite at [biteMs] lasting [Fish.windowMs]. */
+    fun judge(fish: Fish, biteMs: Long, pullMs: Long): CatchResult = when {
+        pullMs < biteMs -> CatchResult.TOO_EARLY
+        pullMs > biteMs + fish.windowMs -> CatchResult.TOO_LATE
+        else -> CatchResult.CAUGHT
+    }
+
+    /** Coins for [fish] at [level]. */
+    fun coins(fish: Fish, level: Int): Int = LevelScale.coins(fish.coins, level)
+
+    fun key(date: LocalDate, n: Int) = "fish:$date:$n"
+}
+
+// ---- The island's event of the day -----------------------------------------------------------
+
+/** Something new on the island each day: tap it once for a small reward. */
+enum class IslandEvent(private val titleText: Txt, private val textText: Txt, val coins: Int = 0, val diamonds: Int = 0, val flags: Int = 0) {
+    BOTTLE(
+        Txt("漂流瓶被沖上岸了", "A bottle washed ashore"),
+        Txt("瓶子裡有一張紙條和幾枚金幣。", "Inside: a note and a few coins."),
+        coins = 30,
+    ),
+    TURTLE(
+        Txt("海龜上岸休息", "A sea turtle came ashore to rest"),
+        Txt("牠離開前，在沙灘上留下了閃閃發亮的東西。", "Before leaving, it left something shiny on the sand."),
+        diamonds = 2,
+    ),
+    SHELLS(
+        Txt("退潮的貝殼灘", "Shells at low tide"),
+        Txt("退潮後沙灘上滿是貝殼，撿一撿能換點零錢。", "The low tide left the beach full of shells, worth a little change."),
+        coins = 40,
+    ),
+    RAINBOW(
+        Txt("海上出現彩虹", "A rainbow over the sea"),
+        Txt("彩虹的盡頭落在島邊的空地上，插一面旗子吧。", "The rainbow ends on the land by the island. Plant a flag there."),
+        flags = 1,
+    ),
+    MERCHANT(
+        Txt("流浪商人經過", "A travelling merchant stopped by"),
+        Txt("商人說你的島很漂亮，送你一點旅費當見面禮。", "The merchant liked your island and left you a little something."),
+        coins = 50,
+    ),
+    ;
+
+    val title: String get() = titleText.toString()
+    val text: String get() = textText.toString()
+
+    companion object {
+        /** Today's event: the same for everyone on [date]. */
+        fun on(date: LocalDate): IslandEvent = entries[Math.floorMod(date.toEpochDay() * 7 + 3, entries.size.toLong()).toInt()]
+
+        fun key(date: LocalDate) = "event:$date"
+
+        /** The note in the bottle on [date]. */
+        fun note(date: LocalDate): String {
+            val notes = listOf(
+                tr("「手機放遠一點，海就近一點。」", "“Put the phone further away and the sea comes closer.”"),
+                tr("「今天專心做完一件事就很棒了。」", "“Finishing one thing with focus today is plenty.”"),
+                tr("「分心不可怕，回來就好。」", "“Getting distracted is fine. Just come back.”"),
+                tr("「二十五分鐘，夠蓋好一棵椰子樹。」", "“Twenty-five minutes is enough for a palm tree.”"),
+                tr("「休息也是專注的一部分。」", "“Rest is part of focus too.”"),
+            )
+            return notes[Math.floorMod(date.toEpochDay(), notes.size.toLong()).toInt()]
+        }
+    }
+}
+
+// ---- Getting to know the islanders ----------------------------------------------------------
+
+/** How well the player knows an islander: one heart for every [REQUESTS_PER_HEART] requests done. */
+object Affection {
+    const val REQUESTS_PER_HEART = 3
+    const val MAX_HEARTS = 5
+
+    fun hearts(requestsDone: Int): Int = (requestsDone / REQUESTS_PER_HEART).coerceIn(0, MAX_HEARTS)
+
+    /** Requests until the next heart (null at the top). */
+    fun toNext(requestsDone: Int): Int? =
+        if (hearts(requestsDone) >= MAX_HEARTS) null else REQUESTS_PER_HEART - requestsDone % REQUESTS_PER_HEART
+
+    /** Reaching [heart] pays this many coins (scaled by level) and, at the top, diamonds. */
+    fun coins(heart: Int): Int = 40 * heart
+    fun diamonds(heart: Int): Int = if (heart >= MAX_HEARTS) 10 else 0
+
+    fun key(who: Islander, heart: Int) = "affection:${who.name}:$heart"
+
+    /** What [who] says, by how well the player knows them. */
+    fun line(who: Islander, hearts: Int, date: LocalDate): String {
+        val byHearts = when {
+            hearts >= 4 -> listOf(
+                tr("有你在這座島真好。今天也一起加油吧！", "I’m glad you’re on this island. Let’s do our best today!"),
+                tr("我跟大家說，島主是最認真的人。", "I keep telling everyone you’re the hardest worker here."),
+            )
+            hearts >= 2 -> listOf(
+                tr("最近島上越來越熱鬧了呢。", "The island’s getting livelier lately."),
+                tr("你專注的時候，島上特別安靜，我很喜歡。", "It gets so quiet when you focus. I like it."),
+            )
+            else -> listOf(
+                tr("你好，島主。有空幫我一個忙嗎？", "Hello there. Could you help me with something?"),
+                tr("我剛搬來，還在習慣這裡的海風。", "I’ve just moved in. Still getting used to the sea breeze."),
+            )
+        }
+        val own = when (who) {
+            Islander.FISHER -> tr("今天的魚好像特別多，要不要去釣釣看？", "Lots of fish about today. Fancy a cast?")
+            Islander.BAKER -> tr("麵包剛出爐，專注完來吃一塊吧。", "Fresh bread’s out. Have some after you focus.")
+            Islander.CARPENTER -> tr("房子蓋越多，搬來的人就越多。", "The more houses, the more people move in.")
+            Islander.FLORIST -> tr("花田要每天照顧，跟專注一樣。", "A flower field needs care every day, just like focus.")
+            Islander.CAPTAIN -> tr("年輕時我航過很多海，最難的是專心掌舵。", "I’ve sailed many seas. Holding the wheel steady was the hardest part.")
+            Islander.PAINTER -> tr("我想把這座島畫下來，等它再大一點。", "I want to paint this island once it’s a little bigger.")
+        }
+        val all = byHearts + own
+        return all[Math.floorMod(date.toEpochDay() + who.ordinal, all.size.toLong()).toInt()]
+    }
+}
+
+// ---- 小燈, the guide ---------------------------------------------------------------------------
+
+/** The lighthouse keeper who walks new players through the island and stays around after. */
+object Guide {
+    val name: String get() = tr("小燈", "Lumi")
+    val role: String get() = tr("燈塔守護者", "lighthouse keeper")
+
+    /** 12×12 portrait, sprite palette: a red cap, a yellow raincoat. */
+    val art = listOf(
+        "...RRRRRR...", "..RRRRRRRR..", ".RRRRRRRRRR.", "..oooooooo..",
+        "..okkookko..", "..oooooooo..", "..roorroor..", "...oooooo...",
+        "..YYYYYYYY..", ".YYyYYYYyYY.", ".YYYYkkYYYY.", ".YYYYYYYYYY.",
+    )
+
+    /** Today's greeting. */
+    fun greeting(date: LocalDate): String {
+        val lines = listOf(
+            tr("早安！燈塔今天也亮著，你專注的時候我會幫你看著島。", "Morning! The lighthouse is on. I’ll watch the island while you focus."),
+            tr("一次專注不用很長，25 分鐘就能讓島吃飽。", "A session needn’t be long. 25 minutes keeps the island fed."),
+            tr("累了就去釣個魚、看看鄰居，再回來專注。", "Tired? Go fishing, visit the neighbours, then come back to focus."),
+            tr("每天回來看看，島上總會有新鮮事。", "Come back every day. Something new always turns up."),
+        )
+        return lines[Math.floorMod(date.toEpochDay(), lines.size.toLong()).toInt()]
+    }
+}

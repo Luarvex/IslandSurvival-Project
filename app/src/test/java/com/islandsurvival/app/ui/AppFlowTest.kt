@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import com.islandsurvival.app.MainActivity
 import org.junit.Rule
@@ -564,6 +565,98 @@ class AppFlowTest : FlowTestBase("") {
         // The whole 5×5 start island burned.
         org.junit.Assert.assertEquals(25, kotlinx.coroutines.runBlocking { dao.tiles().count { it.damaged } })
     }
+
+    /** 競賽版 0.80.0: next door (阿潮, with no 摯友), his board, fishing and an islander up close. */
+    @Test
+    fun neighbourIslandBoardFishingAndIslanders() {
+        waitTag("island-map", 30_000)
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 200)) }
+        rule.runOnUiThread { vm.buyBuilding(com.islandsurvival.app.domain.BuildingType.PALM, 2) }
+        settle { (kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count } ?: 0) == 2 }
+        org.junit.Assert.assertEquals(vm.message, 2, kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count })
+
+        // The handle on the island's right edge slides over to 阿潮's island, at the player's level.
+        waitTag("neighbor-handle")
+        rule.onNodeWithTag("neighbor-handle").performClick()
+        waitTag("neighbor-map")
+        waitText("潮汐島")
+        shot("30_neighbor")
+        // Help build: pick from the bag, tap free land; it leaves the bag and pays a thank-you.
+        val coins = vm.player.value!!.coins
+        rule.onNodeWithTag("help-build").performClick()
+        waitTag("help-pick-PALM")
+        rule.onNodeWithTag("help-pick-PALM").performClick()
+        val island = vm.neighborIsland!!
+        val free = island.tiles.map { it.tile }.first { t -> island.buildings.none { it.covers(t.x, t.y) } }
+        rule.runOnUiThread { vm.neighborTap(free.x, free.y) }
+        // Several database steps, each resuming on the main thread: let the looper run (as the stall test does).
+        settle { vm.neighborHelpLeft == 2 }
+        org.junit.Assert.assertEquals(1, kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count })
+        settle { vm.player.value!!.coins == coins + com.islandsurvival.app.domain.BestFriendRules.helperCoins(com.islandsurvival.app.domain.BuildingType.PALM) }
+        org.junit.Assert.assertTrue(vm.neighborIsland!!.buildings.any { it.x == free.x && it.y == free.y && it.type == com.islandsurvival.app.domain.BuildingType.PALM })
+        shot("31_neighbor_help")
+        rule.onNodeWithTag("help-build-done").performClick()
+
+        // His board: a bad word is stopped before sending; a plain message gets a reply.
+        rule.onNodeWithTag("neighbor-board").performClick()
+        waitTag("board-sheet")
+        rule.onNodeWithTag("board-input").performTextInput("你這個智障")
+        rule.onNodeWithTag("board-post").performClick()
+        rule.waitUntil(5_000) { vm.message?.contains("不適合") == true }
+        rule.onNodeWithTag("board-input").performTextReplacement("今天一起專注吧！")
+        rule.onNodeWithTag("board-post").performClick()
+        rule.waitUntil(5_000) { vm.board?.messages?.count { it.mine } == 1 }
+        org.junit.Assert.assertEquals(3, vm.board!!.messages.size) // greeting, mine, his reply
+        waitText("今天一起專注吧！")
+        shotDialog("32_neighbor_board")
+        rule.runOnUiThread { vm.closeBoard() }
+
+        // Back home by swiping from the left edge of his island.
+        rule.onNodeWithTag("edge-swipe-left").performTouchInput { swipe(centerLeft, androidx.compose.ui.geometry.Offset(centerLeft.x + 400f, centerLeft.y)) }
+        settle { vm.neighborIndex == null }
+        waitTag("island-map")
+
+        // Fishing: two free casts; a pull far too early scares the fish off but uses the cast.
+        rule.onNodeWithTag("btn-fish").performClick()
+        waitTag("fishing-sheet")
+        waitText("今天還能拋 2 次")
+        rule.onNodeWithTag("fishing-cast").performClick()
+        rule.runOnUiThread { vm.pullLine(0) }
+        settle { vm.fishing?.result == com.islandsurvival.app.domain.CatchResult.TOO_EARLY }
+        waitText("今天還能拋 1 次")
+        // On time: caught, paid, and in the fish log.
+        rule.onNodeWithTag("fishing-cast").performClick()
+        val f = vm.fishing!!
+        rule.runOnUiThread { vm.pullLine(f.biteMs + 10) }
+        settle { vm.fishing?.caught != null }
+        waitText("釣魚圖鑑 1 /")
+        shotDialog("33_fishing")
+        rule.runOnUiThread { vm.closeFishing() }
+
+        // 小燈 at the lighthouse has suggestions; today's island event pays once.
+        rule.onNodeWithTag("open-guide").performClick()
+        waitTag("guide-sheet")
+        waitTag("guide-tip-0")
+        shotDialog("34_guide")
+        rule.runOnUiThread { vm.guideOpen = false }
+        waitTag("island-event-chip")
+        rule.onNodeWithTag("island-event-chip").performClick()
+        waitTag("claim-event")
+        rule.onNodeWithTag("claim-event").performClick()
+        settle { vm.islandEventClaimed }
+    }
+
+    /** Waits for [done], letting the main looper run between checks (database work resumes there). */
+    private fun settle(done: () -> Boolean) {
+        repeat(200) {
+            if (done()) return
+            rule.waitForIdle()
+            Thread.sleep(50)
+        }
+        org.junit.Assert.assertTrue("condition not met", done())
+    }
 }
 
 /** Same screens in dark theme, checked separately (never inferred from light). */
@@ -676,17 +769,52 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))
         org.junit.Assert.assertTrue(prefs.getBoolean("crash_upload", false))
 
-        // ... then the first-time tour walks through the pages.
+        // ... then the first-time tour: the player does each thing once (競賽版 0.80.0).
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         waitTag("tutorial")
-        waitText("這是你的島")
+        waitText("我是小燈")
         shot("0b_tutorial")
         rule.onNodeWithTag("tutorial-next").performClick()
-        waitText("選好時間和要封印的 App")
-        waitTag("btn-start")
-        repeat(3) { rule.onNodeWithTag("tutorial-next").performClick() }
-        waitText("開始玩")
+        // 1. Buy: 帶我去 opens the palm's page in the shop; buying it moves on by itself.
+        waitText("買第一個建築")
+        rule.onNodeWithTag("tutorial-skip").assertExists()
+        rule.onNodeWithTag("tutorial-go").performClick()
+        waitTag("building-detail")
+        rule.onNodeWithTag("buy-building").performSemanticsAction(SemanticsActions.OnClick)
+        // 2. Place it: 帶我去 opens build mode with it picked; a tap on free land places it.
+        waitText("蓋到島上")
+        shot("0b_tutorial_place")
+        rule.onNodeWithTag("tutorial-go").performClick()
+        rule.waitUntil(5_000) { vm.buildMode && vm.selectedType == com.islandsurvival.app.domain.BuildingType.PALM }
+        rule.runOnUiThread { vm.onTileTap(2, 2) }
+        // 3. The practice focus says plainly it doesn't wait, and settles at once with real rewards.
+        waitText("練習一次專注")
+        rule.onNodeWithTag("tutorial-go").performClick()
+        waitTag("tutorial-practice-note")
+        waitText("不會真的要你等 5 分鐘")
+        shot("0b_tutorial_practice")
+        val xpBefore = vm.player.value?.xp ?: 0
+        rule.onNodeWithTag("tutorial-practice").performClick()
+        waitText("專注完成")
+        waitTag("btn-back-island")
+        org.junit.Assert.assertTrue((vm.player.value?.xp ?: 0) > xpBefore)
+        rule.onNodeWithTag("btn-back-island").performClick()
+        waitText("島吃飽了")
+        rule.onNodeWithTag("tutorial-next").performClick()
+        waitText("每天回來看看")
+        rule.onNodeWithTag("tutorial-next").performClick()
+        // 4. Next door: with no 摯友 it is the NPC 阿潮, at the player's level.
+        waitText("去鄰居家")
+        rule.onNodeWithTag("tutorial-go").performClick()
+        waitTag("neighbor-page")
+        waitTag("neighbor-map")
+        shot("0b_tutorial_neighbor")
+        waitText("接下來交給你了")
         rule.onNodeWithTag("tutorial-next").performClick()
         rule.waitUntil(5_000) { prefs.getBoolean("tutorial_done", false) }
+        // The practice is paid once per tutorial: replaying it from settings offers 下一步 instead.
+        org.junit.Assert.assertTrue(vm.tutorialPracticeUsed)
+        rule.runOnUiThread { vm.closeNeighbor() }
         waitTag("island-map")
     }
 

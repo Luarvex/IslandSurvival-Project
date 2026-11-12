@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.height
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 
 import androidx.compose.material3.OutlinedButton
 
@@ -98,11 +99,11 @@ fun VillageCard(vm: GameViewModel) {
             HelpText(tr("蓋房屋，島民就會搬來", "Build houses and islanders will move in"))
         }
         v.islanders.forEach { i ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("islander-${i.who.name}")) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { vm.islanderOpen = i.who }.testTag("islander-${i.who.name}")) {
                 PixelArt(i.who.art, Modifier.size(40.dp).semantics { contentDescription = i.who.label })
                 Spacer(Modifier.width(Spacing.md))
                 Column(Modifier.weight(1f)) {
-                    Text("${i.who.role}・${i.who.label}", style = MaterialTheme.typography.titleSmall)
+                    Text("${i.who.role}・${i.who.label}" + if (i.hearts > 0) " " + "♥".repeat(i.hearts) else "", style = MaterialTheme.typography.titleSmall)
                     Text(
                         tr("「${i.request.type.title}」", "“${i.request.type.title}”") + if (!i.request.done) tr("（${i.request.shown}/${i.request.type.target}）", " (${i.request.shown}/${i.request.type.target})") else "",
                         style = MaterialTheme.typography.bodyMedium,

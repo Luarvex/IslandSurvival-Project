@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -84,10 +85,35 @@ import com.islandsurvival.app.domain.IslandRules
 import com.islandsurvival.app.domain.Progression
 import com.islandsurvival.app.domain.Territory
 
-/** Island tab: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Island tab: the player's island, and one swipe to the right of it the neighbours' (摯友, or
+ * the NPC 阿潮),競賽版 0.80.0.
+ */
 @Composable
 fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: androidx.compose.ui.unit.Dp = 0.dp) {
+    val reduced = LocalReducedMotion.current
+    androidx.compose.animation.AnimatedContent(
+        targetState = vm.neighborIndex != null,
+        transitionSpec = {
+            if (reduced) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else if (targetState) {
+                androidx.compose.animation.slideInHorizontally { it } togetherWith androidx.compose.animation.slideOutHorizontally { -it }
+            } else {
+                androidx.compose.animation.slideInHorizontally { -it } togetherWith androidx.compose.animation.slideOutHorizontally { it }
+            }
+        },
+        label = "neighbor",
+        modifier = modifier.fillMaxSize(),
+    ) { next ->
+        if (next) NeighborIslandPage(vm, statusBar) else HomeIsland(vm, Modifier.fillMaxSize(), statusBar)
+    }
+}
+
+/** The player's island: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: androidx.compose.ui.unit.Dp = 0.dp) {
     val player by vm.player.collectAsStateWithLifecycle()
     val buildings by vm.buildings.collectAsStateWithLifecycle()
     val world by vm.world.collectAsStateWithLifecycle()
@@ -195,6 +221,13 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: andro
             Modifier.align(Alignment.TopEnd).padding(top = statusBar + 152.dp, end = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
+            // 小燈 the guide, and the island's message board.
+            FilledIconButton(
+                onClick = { vm.guideOpen = true },
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = game.mapScrim),
+                modifier = Modifier.size(TouchTarget).testTag("open-guide"),
+            ) { PixelArt(com.islandsurvival.app.domain.Guide.art, Modifier.size(32.dp).semantics { contentDescription = com.islandsurvival.app.domain.Guide.name }) }
+            if (vm.cloudSignedIn) MapButton(Glyph.CHAT, tr("我的留言板", "My message board")) { vm.openBoard(GameViewModel.BoardOwner.Mine) }
             MapButton(Glyph.PLUS, tr("放大地圖", "Zoom in"), enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
             MapButton(Glyph.MINUS, tr("縮小地圖", "Zoom out"), enabled = camera.canZoomOut) { camera.zoomBy(1 / 1.4f) }
             MapButton(Glyph.TARGET, tr("回到島中央", "Back to the island’s centre")) { camera.reset() }
@@ -298,6 +331,21 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: andro
                     )
                 }
             }
+            if (!vm.islandEventClaimed && !vm.buildMode && !vm.expandMode) {
+                Surface(
+                    onClick = { vm.islandEventOpen = true },
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("island-event-chip"),
+                ) {
+                    Text(
+                        tr("今天：${com.islandsurvival.app.domain.IslandEvent.on(java.time.LocalDate.now()).title} ›", "Today: ${com.islandsurvival.app.domain.IslandEvent.on(java.time.LocalDate.now()).title} ›"),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                    )
+                }
+            }
             when {
                 p.hp == 0 && damaged.isNotEmpty() -> MapNotice(tr("大火燒過全島：專注回復 HP，再修復焦土", "A fire swept the island: focus to restore HP, then repair the burnt land"))
                 damaged.isNotEmpty() -> MapNotice(tr("${damaged.size} 塊焦土：專注或用營養劑修復", "${damaged.size} burnt tiles: focus or use fertiliser to repair"))
@@ -306,6 +354,12 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: andro
                 HpRules.smoking(p.hp, maxHp) -> MapNotice(tr("小屋冒煙了：專注一下", "The hut is smoking: focus for a bit"))
                 p.hunger.hunger * 10 >= hungerMax * 8 -> MapNotice(tr("島嶼快餓壞了：去專注", "The island is getting very hungry: go focus"))
             }
+        }
+
+        // The neighbours are one swipe to the right: a handle on the edge, and a swipe from it.
+        if (!vm.buildMode && !vm.expandMode && vm.fertilizing == null) {
+            EdgeSwipe(fromRight = true, onSwipe = { vm.openNeighbor(0) }, modifier = Modifier.align(Alignment.CenterEnd))
+            NeighborHandle(vm, Modifier.align(Alignment.BottomEnd).padding(bottom = 132.dp))
         }
 
         // Bottom: mode buttons, or the build / expand panel. They share one spot (a Box, not a
@@ -326,6 +380,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: andro
                     ) {
                         ToolbarAction(tr("建造", "Build"), { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
                         ToolbarAction(tr("專注", "Focus"), { GlyphIcon(Glyph.HOURGLASS, contentDescription = null) }, "btn-focus") { vm.selectTab(Tab.FOCUS) }
+                        ToolbarAction(tr("釣魚", "Fish"), { GlyphIcon(Glyph.FISH, contentDescription = null) }, "btn-fish") { vm.openFishing() }
                     }
                 }
             }

@@ -419,6 +419,26 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean("tutorial_done", false)
         set(v) = prefs.edit().putBoolean("tutorial_done", v).apply()
 
+    /** The server's tutorial generation last played here (docs/supabase/tutorial.sql). */
+    var tutorialGeneration: Int
+        get() = prefs.getInt("tutorial_generation", 0)
+        set(v) = prefs.edit().putInt("tutorial_generation", v).apply()
+
+    /** The tutorial generation whose practice focus has been paid (−1: none yet). */
+    var tutorialFocusGeneration: Int
+        get() = prefs.getInt("tutorial_focus_generation", -1)
+        set(v) = prefs.edit().putInt("tutorial_focus_generation", v).apply()
+
+    /** The player's messages on 阿潮's board and his replies (JSON, [com.islandsurvival.app.domain.NpcBoard]). */
+    var npcBoard: String
+        get() = prefs.getString("npc_board", "[]") ?: "[]"
+        set(v) = prefs.edit().putString("npc_board", v).apply()
+
+    /** Buildings the player put on 阿潮's island. */
+    var npcHelped: String
+        get() = prefs.getString("npc_helped", "") ?: ""
+        set(v) = prefs.edit().putString("npc_helped", v).apply()
+
     /** False until the first-launch permission setup has been finished or skipped. */
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", false)

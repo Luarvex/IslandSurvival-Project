@@ -267,6 +267,36 @@ select a.title, count(r.*) from public.announcements a
   left join public.announcement_reads r on r.announcement_id = a.id group by a.id order by a.id desc;
 ```
 
+## 10a-4. 摯友、幫忙蓋、島嶼留言板（競賽版 0.80.0）
+
+SQL Editor 執行 [`neighbors.sql`](neighbors.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。還沒執行時，App 的摯友按鈕和留言板會顯示「這個功能還沒開放（伺服器還沒更新）」，NPC 阿潮的島照常可以玩。
+
+| 名稱 | 用途 |
+| --- | --- |
+| `best_friends` | 摯友關係，一對一筆；`pending` 等對方答應。每人最多 3 筆（含還沒回覆的）。解除好友時一起刪掉（`friendships_end_best` 觸發器） |
+| `request_best_friend(friend)`、`respond_best_friend(from, accept)`、`remove_best_friend(friend)`、`list_best_friends()` | 邀請、回覆、取消、列出。只能邀請好友，封鎖的人不行 |
+| `help_build(owner, building, x, y)`、`help_build_left(owner)` | 在摯友的島上放一個建築：每人每天每座島 3 次（台灣日期），對方還沒處理的最多 30 個。寫進 `build_contributions`，對方的 App 用 `claim_contributions()`（`friends.sql`）領取 |
+| `island_messages` | 島嶼留言板，只能透過函式讀寫 |
+| `post_island_message(owner, body)` | 自己或好友留言：1～80 字，`name_ok()` 的字詞表擋髒話（`bad_words`），`message_has_contact()` 擋連結、8 位以上數字、LINE ID（`has_link`），每人每天 20 則 |
+| `island_messages(owner)` | 最新 50 則；只有島主和好友能讀，封鎖的人的留言不顯示 |
+| `delete_island_message(id)` | 作者或島主可以刪 |
+
+## 10a-5. 重新下發新手教學（競賽版 0.80.0）
+
+SQL Editor 執行 [`tutorial.sql`](tutorial.sql)。每個玩家有一個「教學版本」（預設 0），App 記得上次播過的版本；伺服器的數字比較大時，玩家下次登入打開 App 就會重新走一次新手教學（練習專注也會再給一次正常獎勵）。
+
+```sql
+select public.reissue_tutorial('玩家ID');                          -- 一位，回傳新版本；找不到回傳 null
+select public.reissue_tutorial_many(array['id_a', 'id_b', 'id_c']); -- 多位，回傳成功幾位
+```
+
+這兩支函式**只能在 SQL Editor 執行**（App 呼叫不到）。沒登入的玩家收不到。查詢誰被下發過：
+
+```sql
+select p.username, t.generation, t.reissued_at from public.tutorial_reissues t
+  join public.profiles p on p.id = t.user_id order by t.reissued_at desc;
+```
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

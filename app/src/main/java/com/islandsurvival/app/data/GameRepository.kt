@@ -482,6 +482,120 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
+    private val NEIGHBOR_MET = "neighbor:met"
+
+    // ---- Island life (競賽版 0.80.0): fishing, the day's event, islanders' hearts ---------
+
+    /** Casts used today and what was caught on each, by cast number. */
+    suspend fun fishCastsUsed(today: LocalDate): Int = dao.ledgerKeysWithPrefix("fish:$today:").size
+
+    /** Fish caught so far, by kind (the 釣魚圖鑑). */
+    suspend fun fishLog(): Map<com.islandsurvival.app.domain.Fish, Int> =
+        com.islandsurvival.app.domain.Fish.entries.associateWith { dao.countLedgerReason("FISH_${it.name}") }.filterValues { it > 0 }
+
+    /**
+     * Cast number [n] today ended: [fish] caught pays its coins (and diamonds), a miss is noted
+     * so the cast is used. Once per cast; returns the coins paid (0 for a miss), null if the cast
+     * was already used or there are no casts left.
+     */
+    suspend fun finishCast(today: LocalDate, n: Int, fish: com.islandsurvival.app.domain.Fish?, nowMs: Long): Int? = db.withTransaction {
+        val rules = com.islandsurvival.app.domain.FishingRules
+        if (fishCastsUsed(today) >= rules.casts(dayDigest(today).focusMinutes)) return@withTransaction null
+        val key = rules.key(today, n)
+        if (fish == null) {
+            val id = dao.insertLedger(LedgerEntity(currency = "COINS", delta = 0, reason = "FISH_MISS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+            return@withTransaction if (id == -1L) null else 0
+        }
+        val level = Progression.levelFor(player().xp)
+        val coins = rules.coins(fish, level)
+        if (!addCoins(coins, "FISH_${fish.name}", key, nowMs)) return@withTransaction null
+        if (fish.diamonds > 0) addDiamonds(fish.diamonds, "FISH_DIAMONDS", "$key:d", nowMs)
+        coins
+    }
+
+    private suspend fun addDiamonds(amount: Int, reason: String, key: String, nowMs: Long): Boolean {
+        val id = dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (id == -1L) return false
+        val p = player().toDomain()
+        dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
+        return true
+    }
+
+    suspend fun islandEventClaimed(today: LocalDate): Boolean = dao.countLedgerKey(com.islandsurvival.app.domain.IslandEvent.key(today)) > 0
+
+    /** Today's island event, once a day. Returns it (with coins scaled to the level), or null. */
+    suspend fun claimIslandEvent(today: LocalDate, nowMs: Long): Pair<com.islandsurvival.app.domain.IslandEvent, Int>? = db.withTransaction {
+        val e = com.islandsurvival.app.domain.IslandEvent.on(today)
+        val key = com.islandsurvival.app.domain.IslandEvent.key(today)
+        val coins = LevelScale.coins(e.coins, Progression.levelFor(player().xp))
+        val first = dao.insertLedger(LedgerEntity(currency = "EVENT", delta = 0, reason = "EVENT_${e.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        if (coins > 0) addCoins(coins, "EVENT_${e.name}", "$key:c", nowMs)
+        if (e.diamonds > 0) addDiamonds(e.diamonds, "EVENT_${e.name}", "$key:d", nowMs)
+        if (e.flags > 0) addFlags(e.flags, "EVENT_${e.name}", "$key:f", nowMs)
+        e to coins
+    }
+
+    /** Requests [who] has thanked the player for, ever. */
+    suspend fun islanderRequestsDone(): Map<Islander, Int> {
+        val keys = dao.ledgerKeysWithPrefix("islander:")
+        return Islander.entries.associateWith { who -> keys.count { it.endsWith(":${who.name}") } }
+    }
+
+    suspend fun affectionClaimed(): Set<String> = dao.ledgerKeysWithPrefix("affection:").toSet()
+
+    /** The reward for reaching [heart] with [who], once. Returns the coins paid, or null. */
+    suspend fun claimAffection(who: Islander, heart: Int, nowMs: Long): Int? = db.withTransaction {
+        val done = islanderRequestsDone()[who] ?: 0
+        if (heart < 1 || com.islandsurvival.app.domain.Affection.hearts(done) < heart) return@withTransaction null
+        val key = com.islandsurvival.app.domain.Affection.key(who, heart)
+        val coins = LevelScale.coins(com.islandsurvival.app.domain.Affection.coins(heart), Progression.levelFor(player().xp))
+        if (!addCoins(coins, "AFFECTION_${who.name}", key, nowMs)) return@withTransaction null
+        val d = com.islandsurvival.app.domain.Affection.diamonds(heart)
+        if (d > 0) addDiamonds(d, "AFFECTION_${who.name}", "$key:d", nowMs)
+        coins
+    }
+
+    // ---- Helping a neighbour build (競賽版 0.80.0) ----------------------------------------
+
+    /** One [type] out of the bag to build on a neighbour's island. False when there is none. */
+    suspend fun takeFromBag(type: BuildingType, nowMs: Long): Boolean = db.withTransaction {
+        if ((dao.inventory(type.name)?.count ?: 0) <= 0) return@withTransaction false
+        dao.insertLedger(LedgerEntity(currency = "ITEM", delta = -1, reason = "HELP_OUT_${type.name}", sessionId = null, idempotencyKey = "helpout:${UUID.randomUUID()}", createdAtMs = nowMs))
+        addInventory(type, -1, countAsObtained = false)
+        true
+    }
+
+    /** Puts back what [takeFromBag] took when the server said no. */
+    suspend fun returnToBag(type: BuildingType) = db.withTransaction { addInventory(type, +1, countAsObtained = false) }
+
+    /**
+     * The helper's thanks for building on a neighbour's island: the first
+     * [HELP_PER_DAY][com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY] a day pay
+     * coins. Returns the coins (0 once today's are used).
+     */
+    suspend fun helpReward(today: LocalDate, type: BuildingType, nowMs: Long): Int = db.withTransaction {
+        val rules = com.islandsurvival.app.domain.BestFriendRules
+        val n = (0 until rules.HELP_PER_DAY).firstOrNull { dao.countLedgerKey(rules.key(today, it)) == 0 } ?: return@withTransaction 0
+        val coins = rules.helperCoins(type)
+        if (addCoins(coins, "HELP_BUILD", rules.key(today, n), nowMs)) coins else 0
+    }
+
+    /** The player has been to a neighbour's island (a starter quest). */
+    suspend fun noteNeighborVisit(nowMs: Long) {
+        dao.insertLedger(LedgerEntity(currency = "HELP", delta = 0, reason = "NEIGHBOR_VISIT", sessionId = null, idempotencyKey = NEIGHBOR_MET, createdAtMs = nowMs))
+    }
+
+    /** Buildings put on 阿潮's island today (he takes as many a day as a 摯友's island). */
+    suspend fun npcHelpsToday(today: LocalDate): Int = dao.ledgerKeysWithPrefix("npchelp:$today:").size
+
+    /** Notes one more building on 阿潮's island today; false at the daily limit. */
+    suspend fun useNpcHelp(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
+        val n = npcHelpsToday(today)
+        if (n >= com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY) return@withTransaction false
+        dao.insertLedger(LedgerEntity(currency = "HELP", delta = 0, reason = "NPC_HELP", sessionId = null, idempotencyKey = "npchelp:$today:$n", createdAtMs = nowMs)) != -1L
+    }
+
     // ---- Friends (0.47.0) ------------------------------------------------------------
 
     /**
@@ -1111,6 +1225,8 @@ class GameRepository(private val db: GameDatabase) {
             if (dao.countLedgerReason("CLAIM_%") > 0) add(NewbieTask.FIRST_CLAIM)
             if (dao.enabledBlockedApps().isNotEmpty()) add(NewbieTask.BLOCK_APP)
             if (dao.countLedgerReason("ITEM_BUY_%") > 0) add(NewbieTask.FIRST_ITEM)
+            if (dao.ledgerKeysWithPrefix("fish:").isNotEmpty()) add(NewbieTask.FIRST_FISH)
+            if (dao.countLedgerKey(NEIGHBOR_MET) > 0) add(NewbieTask.MEET_NEIGHBOR)
         }
         return NewbieProgress(done, dao.countLedgerKey(NewbieRewards.LEDGER_KEY) > 0)
     }

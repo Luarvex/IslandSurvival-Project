@@ -206,7 +206,19 @@ enum class BuildTool(private val labelText: Txt) { PLACE(Txt("放置", "Place"))
 data class QuestUi(val progress: QuestProgress, val claimed: Boolean)
 
 /** An islander and today's request. */
-data class IslanderUi(val who: com.islandsurvival.app.domain.Islander, val request: QuestProgress, val claimed: Boolean)
+data class IslanderUi(
+    val who: com.islandsurvival.app.domain.Islander,
+    val request: QuestProgress,
+    val claimed: Boolean,
+    /** Requests done for them, ever (their hearts, [com.islandsurvival.app.domain.Affection]). */
+    val requestsDone: Int = 0,
+    /** Hearts whose reward has been collected. */
+    val heartsClaimed: Set<Int> = emptySet(),
+) {
+    val hearts: Int get() = com.islandsurvival.app.domain.Affection.hearts(requestsDone)
+    /** The lowest heart reached whose reward is still waiting. */
+    val heartToClaim: Int? get() = (1..hearts).firstOrNull { it !in heartsClaimed }
+}
 
 /** Stalls and their bars, islanders, achievements and the collection, for 今日 and their pages. */
 data class VillageUi(
@@ -316,6 +328,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val houses = repo.houseCount()
         val digest = repo.dayDigest(today)
         val claimed = repo.islanderClaimed(today)
+        val done = repo.islanderRequestsDone()
+        val hearts = repo.affectionClaimed()
         village = VillageUi(
             stalls = repo.stalls(),
             stallSlots = com.islandsurvival.app.domain.StallRules.slots(land),
@@ -326,6 +340,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     who,
                     DailyQuests.progress(com.islandsurvival.app.domain.Islander.requestFor(who, today), digest),
                     com.islandsurvival.app.domain.Islander.key(who, today) in claimed,
+                    requestsDone = done[who] ?: 0,
+                    heartsClaimed = (1..com.islandsurvival.app.domain.Affection.MAX_HEARTS).filter { com.islandsurvival.app.domain.Affection.key(who, it) in hearts }.toSet(),
                 )
             },
             next = com.islandsurvival.app.domain.Islander.next(houses),
@@ -476,22 +492,35 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---- First-time tour ------------------------------------------------------------------
 
     var tutorialStep by mutableStateOf<TutorialStep?>(null); private set
+    /** The tour card folded down to one line (so it doesn't cover what the step asks for). */
+    var tutorialCollapsed by mutableStateOf(false)
 
-    /** Starts the tour for a brand-new island (or on request from settings). */
+    /**
+     * Starts the tour for a brand-new island (or on request from settings, or when the server
+     * re-issues it). The player does each thing once — buy, place, a practice focus — and can
+     * skip at any point.
+     */
     fun startTutorial(force: Boolean = false) {
-        if (!force && (uiPrefs.tutorialDone || (player.value?.xp ?: 0) > 0)) {
+        // An island already played skips it, unless the server re-issued it.
+        if (!force && (uiPrefs.tutorialDone || ((player.value?.xp ?: 0) > 0 && uiPrefs.tutorialGeneration == 0))) {
             uiPrefs.tutorialDone = true
             return
         }
         buildMode = false
         expandMode = false
+        closeNeighbor()
         route = Route.Tabs
-        showTutorialStep(TutorialStep.ISLAND)
+        showTutorialStep(TutorialStep.WELCOME)
     }
 
     private fun showTutorialStep(step: TutorialStep) {
         tutorialStep = step
-        tab = step.tab
+        tutorialCollapsed = false
+        // Steps the player does themselves open on their page once they press 帶我去.
+        if (step.goal == null) {
+            if (step.tab != Tab.ISLAND) closeNeighbor()
+            selectTab(step.tab)
+        }
     }
 
     fun nextTutorialStep() {
@@ -500,10 +529,90 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (next == null) finishTutorial() else showTutorialStep(next)
     }
 
+    /** Something the tour waits for just happened: on its step, move on. */
+    private fun tutorialDid(goal: TutorialGoal) {
+        if (tutorialStep?.goal == goal) {
+            Sounds.play(Sfx.CHEST)
+            nextTutorialStep()
+        }
+    }
+
+    /** 帶我去: opens where the current step's task is done. */
+    fun tutorialGo() {
+        tutorialCollapsed = false
+        when (tutorialStep) {
+            TutorialStep.BUY -> {
+                closeNeighbor()
+                openShop()
+                detailBuilding = BuildingType.PALM
+            }
+            TutorialStep.PLACE -> {
+                closeNeighbor()
+                val bag = inventory.value.filter { (t, n) -> n > 0 && !t.isAnimal }.keys
+                val type = if (BuildingType.PALM in bag) BuildingType.PALM else bag.firstOrNull()
+                if (type != null) placeFromBag(type) else {
+                    selectTab(Tab.ISLAND)
+                    enterBuildMode()
+                }
+            }
+            TutorialStep.FOCUS -> {
+                closeNeighbor()
+                selectTab(Tab.FOCUS)
+            }
+            TutorialStep.NEIGHBOR -> {
+                selectTab(Tab.ISLAND)
+                openNeighbor(0)
+            }
+            else -> Unit
+        }
+    }
+
+    /** The practice focus has been paid for this tutorial (each re-issue gives one more). */
+    val tutorialPracticeUsed: Boolean get() = uiPrefs.tutorialFocusGeneration >= uiPrefs.tutorialGeneration
+
+    /**
+     * The tour's practice focus: a [TutorialRules.PRACTICE_MINUTES]-minute session that is
+     * skipped and settled at once, with the normal rewards. Once per tutorial.
+     */
+    fun tutorialPracticeFocus() = viewModelScope.launch {
+        if (tutorialStep != TutorialStep.FOCUS) return@launch
+        if (tutorialPracticeUsed) {
+            nextTutorialStep()
+            return@launch
+        }
+        sessionLock.withLock {
+            if (repo.activeSession() != null) {
+                message = tr("專注進行中，先結束才能練習", "A focus session is running; end it before practising")
+                return@withLock
+            }
+            uiPrefs.tutorialFocusGeneration = uiPrefs.tutorialGeneration
+            val minutes = TutorialRules.PRACTICE_MINUTES
+            val now = time.now()
+            val span = minutes * 60_000L
+            val started = FocusEngine.start(minutes, TimeReading(now.wallMs - span, now.elapsedMs - span, now.bootCount))
+            val id = repo.insertSession(started, focusTag)
+            val done = FocusEngine.normalize(started.copy(id = id), now)
+            repo.saveSession(done)
+            settleLocked(done, showResult = true, checkUsage = false)
+        }
+    }
+
     fun finishTutorial() {
         uiPrefs.tutorialDone = true
         tutorialStep = null
-        tab = Tab.ISLAND
+        tutorialCollapsed = false
+        selectTab(Tab.ISLAND)
+    }
+
+    /** The server re-issued the tutorial to this player (docs/supabase/tutorial.sql): play it again. */
+    private suspend fun checkTutorialReissue() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        val gen = runCatching { cloud.tutorialGeneration() }.getOrNull() ?: return
+        if (gen <= uiPrefs.tutorialGeneration) return
+        uiPrefs.tutorialGeneration = gen
+        uiPrefs.tutorialDone = false
+        if (!onboarded) return // the first-launch setup starts it
+        if (story != null) tutorialAfterStory = true else startTutorial(force = true)
     }
 
     // ---- Island name -------------------------------------------------------------------
@@ -550,7 +659,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun canHandleBack(): Boolean =
-        route != Route.Tabs || buildMode || expandMode || fertilizing != null || tab != Tab.ISLAND
+        route != Route.Tabs || buildMode || expandMode || fertilizing != null || tab != Tab.ISLAND || neighborIndex != null
 
     /** System back: full-screen page → its tab; any tab → the island; island → leave the app. */
     fun back(): Boolean = when {
@@ -565,6 +674,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         fertilizing != null -> { fertilizing = null; true }
         buildMode -> { exitBuildMode(); true }
         expandMode -> { exitExpandMode(); true }
+        helpBuilding -> { stopHelpBuild(); true }
+        neighborIndex != null && tab == Tab.ISLAND -> { closeNeighbor(); true }
         tab != Tab.ISLAND -> { tab = Tab.ISLAND; true }
         else -> false
     }
@@ -786,6 +897,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 Sounds.play(if (r.check == PlaceCheck.OK) Sfx.PLACE else Sfx.ERROR)
                 if (r.check == PlaceCheck.OK) {
                     detailBuilding = null
+                    tutorialDid(TutorialGoal.BOUGHT)
                     message = "${type.label}" + (if (quantity > 1) " ×$quantity" else "") + tr(" 已經在島上走來走去了", " is now wandering the island") +
                         if (r.toBag > 0) tr("（島上沒有空地，${r.toBag} 隻先放在背包）", " (no free space on the island, so ${r.toBag} went to your bag)") else ""
                 } else {
@@ -803,6 +915,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (c == PlaceCheck.OK) {
                 // Bought: close its page so the next one is one tap away, and say so.
                 detailBuilding = null
+                tutorialDid(TutorialGoal.BOUGHT)
                 message = tr("買好了：${type.label}", "Bought: ${type.label}") + (if (quantity > 1) " ×$quantity" else "") + tr("，已放進背包。到島嶼的建造模式放置", ", now in your bag. Place it in the island’s build mode")
             } else {
                 message = c.message
@@ -1327,8 +1440,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var visitError by mutableStateOf<String?>(null); private set
     private var friendsBusy = false
 
-    private fun friendError(e: Throwable): String =
-        com.islandsurvival.app.domain.FriendErrors.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: (e.message ?: "error"))
+    private fun friendError(e: Throwable): String {
+        val code = (e as? com.islandsurvival.app.platform.CloudException)?.code ?: (e.message ?: "error")
+        return com.islandsurvival.app.domain.BoardRules.error(code) ?: com.islandsurvival.app.domain.FriendErrors.message(code)
+    }
 
     /** Runs one friends call with the loading flag and a readable error. */
     private fun friendTask(block: suspend () -> Unit) {
@@ -1608,6 +1723,466 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         visitIsland = null
         route = Route.Tabs
         if (home) selectTab(Tab.ISLAND)
+    }
+
+    // ---- 摯友 and neighbours (競賽版 0.80.0) ---------------------------------------------
+
+    /** 摯友 ties and requests, both ways (empty when signed out or the server lacks neighbors.sql). */
+    var bestLinks by mutableStateOf<List<com.islandsurvival.app.domain.BestFriendLink>>(emptyList()); private set
+
+    /** The islands one swipe from the player's: their 摯友, or the NPC 阿潮 when they have none. */
+    val neighbors: List<com.islandsurvival.app.domain.Neighbor>
+        get() = com.islandsurvival.app.domain.BestFriendRules.neighbors(friends, bestLinks)
+
+    fun bestLink(f: com.islandsurvival.app.domain.Friend): com.islandsurvival.app.domain.BestFriendLink? = bestLinks.firstOrNull { it.userId == f.userId }
+
+    /** Friends and 摯友, quietly (no error toast): for the neighbour islands. */
+    fun loadNeighbors() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            runCatching { cloud.listFriends() }.onSuccess { friends = it }
+            runCatching { cloud.listBestFriends() }.onSuccess { bestLinks = it }
+        }
+    }
+
+    private fun neighborError(e: Throwable): String = friendError(e)
+
+    /** Asks [f] to be 摯友, or accepts their request. */
+    fun requestBestFriend(f: com.islandsurvival.app.domain.Friend) = friendTask {
+        val r = cloud.requestBestFriend(f.userId)
+        bestLinks = cloud.listBestFriends()
+        Sounds.play(Sfx.COIN)
+        message = when (r) {
+            "accepted" -> tr("你和 ${f.name} 成為摯友了！在島嶼頁往左滑就能到對方的島", "You and ${f.name} are best friends! Swipe left on your island to visit theirs")
+            "requested" -> tr("已邀請 ${f.name} 當摯友，等對方答應", "Asked ${f.name} to be best friends. Waiting for them")
+            else -> tr("你們已經是摯友了", "You’re already best friends")
+        }
+    }
+
+    fun answerBestFriend(f: com.islandsurvival.app.domain.Friend, accept: Boolean) = friendTask {
+        cloud.respondBestFriend(f.userId, accept)
+        bestLinks = cloud.listBestFriends()
+        if (accept) message = tr("你和 ${f.name} 成為摯友了！", "You and ${f.name} are best friends!")
+    }
+
+    fun removeBestFriend(f: com.islandsurvival.app.domain.Friend) = friendTask {
+        cloud.removeBestFriend(f.userId)
+        bestLinks = cloud.listBestFriends()
+        message = tr("已取消和 ${f.name} 的摯友關係", "No longer best friends with ${f.name}")
+    }
+
+    /** Which neighbour island is showing over the player's own (null: their own). */
+    var neighborIndex by mutableStateOf<Int?>(null); private set
+    var neighborIsland by mutableStateOf<com.islandsurvival.app.domain.VisitedIsland?>(null); private set
+    var neighborError by mutableStateOf<String?>(null); private set
+    /** Buildings the player can still place there today (null: not known yet). */
+    var neighborHelpLeft by mutableStateOf<Int?>(null); private set
+    /** Help-build mode on the neighbour's island, and what from the bag is picked. */
+    var helpBuilding by mutableStateOf(false); private set
+    var helpType by mutableStateOf<BuildingType?>(null)
+    private var helpBusy = false
+
+    val currentNeighbor: com.islandsurvival.app.domain.Neighbor? get() = neighborIndex?.let { neighbors.getOrNull(it) }
+
+    /** Slides to neighbour [i] (wrapping), from the player's island or another neighbour's. */
+    fun openNeighbor(i: Int) {
+        val list = neighbors
+        if (list.isEmpty()) return
+        val index = Math.floorMod(i, list.size)
+        buildMode = false
+        expandMode = false
+        neighborIndex = index
+        neighborIsland = null
+        neighborError = null
+        neighborHelpLeft = null
+        helpBuilding = false
+        helpType = null
+        tutorialDid(TutorialGoal.VISITED)
+        loadNeighborIsland(list[index])
+        viewModelScope.launch {
+            repo.noteNeighborVisit(System.currentTimeMillis())
+            newbie = repo.newbieProgress()
+        }
+    }
+
+    fun closeNeighbor() {
+        neighborIndex = null
+        neighborIsland = null
+        helpBuilding = false
+        helpType = null
+    }
+
+    private fun loadNeighborIsland(n: com.islandsurvival.app.domain.Neighbor) {
+        when (n) {
+            is com.islandsurvival.app.domain.Neighbor.Npc -> viewModelScope.launch {
+                neighborIsland = npcIsland()
+                neighborHelpLeft = com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY - repo.npcHelpsToday(LocalDate.now())
+            }
+            is com.islandsurvival.app.domain.Neighbor.BestFriend -> viewModelScope.launch {
+                runCatching { cloud.visitIsland(n.friend.userId) }
+                    .onSuccess { if (currentNeighbor?.key == n.key) neighborIsland = it }
+                    .onFailure { if (currentNeighbor?.key == n.key) neighborError = neighborError(it) }
+                runCatching { cloud.helpBuildLeft(n.friend.userId) }
+                    .onSuccess { if (currentNeighbor?.key == n.key) neighborHelpLeft = it }
+            }
+        }
+    }
+
+    /** 阿潮's island, at the player's level and about their size, with what they built there. */
+    private suspend fun npcIsland(): com.islandsurvival.app.domain.VisitedIsland {
+        val p = repo.currentPlayer()
+        val stats = repo.achievementStats()
+        return com.islandsurvival.app.domain.NpcNeighbor.island(
+            level = Progression.levelFor(p?.xp ?: 0),
+            land = world.value.count { it.owned }.takeIf { it > 0 } ?: stats.land,
+            buildings = stats.buildings,
+            helped = com.islandsurvival.app.domain.NpcBoard.decodeHelped(uiPrefs.npcHelped),
+        )
+    }
+
+    fun startHelpBuild() {
+        if ((neighborHelpLeft ?: 1) <= 0) {
+            message = tr("今天在這座島已經幫忙蓋 ${com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY} 次了，明天再來", "You’ve built ${com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY} times here today. Come back tomorrow")
+            return
+        }
+        helpBuilding = true
+    }
+
+    fun stopHelpBuild() {
+        helpBuilding = false
+        helpType = null
+    }
+
+    /** A tap on the neighbour's island: in help-build mode, places [helpType] there. */
+    fun neighborTap(x: Int, y: Int) {
+        val island = neighborIsland ?: return
+        if (!helpBuilding) {
+            island.buildings.filter { it.covers(x, y) }.minByOrNull { if (it.type.isFloor) 1 else 0 }?.let {
+                message = tr("「${it.type.label}」", "${it.type.label}")
+            }
+            return
+        }
+        val type = helpType ?: run {
+            message = tr("先從下面選一個背包裡的建築", "Pick a building from your bag below first")
+            return
+        }
+        val land = island.tiles.filter { it.owned }.map { it.tile }.toSet()
+        if (!IslandRules.fits(type, x, y, land) || IslandRules.occupied(x, y, island.buildings, null, type)) {
+            Sounds.play(Sfx.ERROR)
+            message = tr("這格不能蓋，換一塊空地", "Can’t build there. Pick an empty tile")
+            return
+        }
+        val n = currentNeighbor ?: return
+        if (helpBusy) return
+        helpBusy = true
+        viewModelScope.launch {
+            try {
+                val today = LocalDate.now()
+                val now = System.currentTimeMillis()
+                if (n is com.islandsurvival.app.domain.Neighbor.Npc && !repo.useNpcHelp(today, now)) {
+                    neighborHelpLeft = 0
+                    message = tr("阿潮說今天夠了，明天再來幫忙吧", "Chao says that’s plenty for today. Come back tomorrow")
+                    return@launch
+                }
+                if (!repo.takeFromBag(type, now)) {
+                    message = tr("背包裡沒有${type.label}了", "No ${type.label} left in your bag")
+                    helpType = null
+                    return@launch
+                }
+                if (n is com.islandsurvival.app.domain.Neighbor.BestFriend) {
+                    val sent = runCatching { cloud.helpBuild(n.friend.userId, type, x, y) }
+                    if (sent.isFailure) {
+                        repo.returnToBag(type)
+                        Sounds.play(Sfx.ERROR)
+                        message = neighborError(sent.exceptionOrNull()!!)
+                        return@launch
+                    }
+                } else {
+                    val helped = com.islandsurvival.app.domain.NpcBoard.decodeHelped(uiPrefs.npcHelped) + PlacedBuilding(0, type, x, y)
+                    uiPrefs.npcHelped = com.islandsurvival.app.domain.NpcBoard.encodeHelped(helped.takeLast(200))
+                }
+                neighborIsland = island.copy(buildings = island.buildings + PlacedBuilding(-5000L - island.buildings.size, type, x, y))
+                neighborHelpLeft = (neighborHelpLeft ?: com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY) - 1
+                val coins = repo.helpReward(today, type, now)
+                Sounds.play(Sfx.PLACE)
+                message = tr("幫 ${n.name} 蓋好了${type.label}！", "Built a ${type.label} for ${n.name}!") +
+                    (if (coins > 0) tr("謝禮：金幣 +$coins", " Thanks: coins +$coins") else "") +
+                    if (n is com.islandsurvival.app.domain.Neighbor.BestFriend) tr("（對方下次打開 App 就會看到）", " (they’ll see it next time they open the app)") else ""
+                if ((inventory.value[type] ?: 0) <= 1) helpType = null
+                if ((neighborHelpLeft ?: 0) <= 0) helpBuilding = false
+            } finally {
+                helpBusy = false
+            }
+        }
+    }
+
+    /** 我的 → 好友. */
+    fun openFriends() {
+        closeNeighbor()
+        selectTab(Tab.SETTINGS)
+        settingsSection = SettingsSection.FRIENDS
+    }
+
+    // ---- Island message boards (競賽版 0.80.0) -----------------------------------------
+
+    /** Whose board is open. */
+    sealed interface BoardOwner {
+        data object Mine : BoardOwner
+        data class OfFriend(val friend: com.islandsurvival.app.domain.Friend) : BoardOwner
+        data object Npc : BoardOwner
+    }
+
+    data class BoardUi(
+        val owner: BoardOwner,
+        val title: String,
+        val messages: List<com.islandsurvival.app.domain.BoardMessage> = emptyList(),
+        val loading: Boolean = true,
+        val error: String? = null,
+        val sending: Boolean = false,
+    )
+
+    var board by mutableStateOf<BoardUi?>(null); private set
+
+    fun openBoard(owner: BoardOwner) {
+        val title = when (owner) {
+            BoardOwner.Mine -> tr("「$shownIslandName」的留言板", "“$shownIslandName” message board")
+            is BoardOwner.OfFriend -> tr("${owner.friend.name} 的留言板", "${owner.friend.name}’s message board")
+            BoardOwner.Npc -> tr("${com.islandsurvival.app.domain.NpcNeighbor.name} 的留言板", "${com.islandsurvival.app.domain.NpcNeighbor.name}’s message board")
+        }
+        board = BoardUi(owner, title)
+        loadBoard()
+    }
+
+    /** The board of the neighbour island showing now. */
+    fun openNeighborBoard() {
+        when (val n = currentNeighbor) {
+            is com.islandsurvival.app.domain.Neighbor.BestFriend -> openBoard(BoardOwner.OfFriend(n.friend))
+            com.islandsurvival.app.domain.Neighbor.Npc -> openBoard(BoardOwner.Npc)
+            null -> Unit
+        }
+    }
+
+    fun closeBoard() {
+        board = null
+    }
+
+    private fun loadBoard() {
+        val b = board ?: return
+        if (b.owner == BoardOwner.Npc) {
+            board = b.copy(loading = false, messages = npcMessages())
+            return
+        }
+        if (!cloudConfigured || !cloudStore.signedIn) {
+            board = b.copy(loading = false, error = tr("登入後才能和好友互相留言", "Sign in to leave messages for friends"))
+            return
+        }
+        val ownerId = boardOwnerId(b.owner) ?: return
+        viewModelScope.launch {
+            runCatching { cloud.islandMessages(ownerId) }
+                .onSuccess { list -> board = board?.takeIf { it.owner == b.owner }?.copy(messages = list, loading = false, error = null) }
+                .onFailure { e -> board = board?.takeIf { it.owner == b.owner }?.copy(loading = false, error = neighborError(e)) }
+        }
+    }
+
+    private fun boardOwnerId(o: BoardOwner): String? = when (o) {
+        BoardOwner.Mine -> cloudStore.userId
+        is BoardOwner.OfFriend -> o.friend.userId
+        BoardOwner.Npc -> null
+    }
+
+    private fun npcMessages(): List<com.islandsurvival.app.domain.BoardMessage> =
+        (com.islandsurvival.app.domain.NpcBoard.decode(uiPrefs.npcBoard) + com.islandsurvival.app.domain.NpcNeighbor.greetings(System.currentTimeMillis()))
+            .sortedByDescending { it.atMs }
+
+    /** Posts [text] on the open board; [done] clears the field once it is up. */
+    fun postBoard(text: String, done: () -> Unit) {
+        val b = board ?: return
+        if (b.sending) return
+        val check = com.islandsurvival.app.domain.BoardRules.check(text)
+        if (check != com.islandsurvival.app.domain.BoardCheck.OK) {
+            Sounds.play(Sfx.ERROR)
+            message = check.message
+            return
+        }
+        val body = com.islandsurvival.app.domain.BoardRules.clean(text)
+        if (b.owner == BoardOwner.Npc) {
+            val now = System.currentTimeMillis()
+            val mine = com.islandsurvival.app.domain.BoardMessage(now, myName(), null, body, now, mine = true)
+            val reply = com.islandsurvival.app.domain.BoardMessage(now + 1, com.islandsurvival.app.domain.NpcNeighbor.name, null, com.islandsurvival.app.domain.NpcNeighbor.reply(body), now + 1, mine = false)
+            val list = (com.islandsurvival.app.domain.NpcBoard.decode(uiPrefs.npcBoard) + mine + reply).takeLast(com.islandsurvival.app.domain.NpcBoard.KEEP)
+            uiPrefs.npcBoard = com.islandsurvival.app.domain.NpcBoard.encode(list)
+            board = b.copy(messages = npcMessages())
+            Sounds.play(Sfx.TAP)
+            done()
+            return
+        }
+        val ownerId = boardOwnerId(b.owner) ?: return
+        board = b.copy(sending = true)
+        viewModelScope.launch {
+            val r = runCatching { cloud.postIslandMessage(ownerId, body) }
+            board = board?.copy(sending = false)
+            r.onSuccess {
+                Sounds.play(Sfx.TAP)
+                done()
+                loadBoard()
+            }.onFailure {
+                Sounds.play(Sfx.ERROR)
+                message = neighborError(it)
+            }
+        }
+    }
+
+    /** Removes a message: the player's own, or anyone's on their own board. */
+    fun deleteBoardMessage(m: com.islandsurvival.app.domain.BoardMessage) {
+        val b = board ?: return
+        if (b.owner == BoardOwner.Npc) {
+            uiPrefs.npcBoard = com.islandsurvival.app.domain.NpcBoard.encode(com.islandsurvival.app.domain.NpcBoard.decode(uiPrefs.npcBoard).filter { it.id != m.id })
+            board = b.copy(messages = npcMessages())
+            return
+        }
+        viewModelScope.launch {
+            runCatching { cloud.deleteIslandMessage(m.id) }
+                .onSuccess { loadBoard() }
+                .onFailure { message = neighborError(it) }
+        }
+    }
+
+    private fun myName(): String = myUsername ?: tr("我", "Me")
+
+    // ---- Fishing (競賽版 0.80.0) -------------------------------------------------------
+
+    /** The fishing sheet: casts left today, the cast in the water, the last catch. */
+    data class FishingUi(
+        val casts: Int,
+        val used: Int,
+        val minutesToNext: Int?,
+        val log: Map<com.islandsurvival.app.domain.Fish, Int>,
+        /** The cast in the water: its number today, what will bite and when (ms after casting). */
+        val cast: Int? = null,
+        val fish: com.islandsurvival.app.domain.Fish? = null,
+        val biteMs: Long = 0,
+        val result: com.islandsurvival.app.domain.CatchResult? = null,
+        val caught: com.islandsurvival.app.domain.Fish? = null,
+        val coins: Int = 0,
+    ) {
+        val left: Int get() = (casts - used).coerceAtLeast(0)
+        val inWater: Boolean get() = cast != null
+    }
+
+    var fishing by mutableStateOf<FishingUi?>(null); private set
+
+    fun openFishing() = viewModelScope.launch {
+        fishing = fishingState()
+    }
+
+    private suspend fun fishingState(): FishingUi {
+        val today = LocalDate.now()
+        val minutes = repo.dayDigest(today).focusMinutes
+        return FishingUi(
+            casts = com.islandsurvival.app.domain.FishingRules.casts(minutes),
+            used = repo.fishCastsUsed(today),
+            minutesToNext = com.islandsurvival.app.domain.FishingRules.minutesToNext(minutes),
+            log = repo.fishLog(),
+        )
+    }
+
+    /** 拋竿: something will bite after a moment. */
+    fun castLine() {
+        val f = fishing ?: return
+        if (f.inWater) return
+        if (f.left <= 0) {
+            message = f.minutesToNext?.let { tr("今天的魚餌用完了：再專注 $it 分鐘多一次", "Out of bait today: focus $it more minutes for another cast") }
+                ?: tr("今天的魚餌用完了，明天再來", "Out of bait today. Come back tomorrow")
+            return
+        }
+        val today = LocalDate.now()
+        val n = f.used
+        // The salt keeps a re-opened sheet from replaying the same bite (it is still one cast).
+        val salt = System.nanoTime() % 997
+        fishing = f.copy(
+            cast = n,
+            fish = com.islandsurvival.app.domain.FishingRules.bite(today, n, salt),
+            biteMs = com.islandsurvival.app.domain.FishingRules.waitMs(today, n, salt),
+            result = null, caught = null, coins = 0,
+        )
+        Sounds.play(Sfx.TAP)
+    }
+
+    /** 收竿 [elapsedMs] after casting. */
+    fun pullLine(elapsedMs: Long) {
+        val f = fishing ?: return
+        val n = f.cast ?: return
+        val fish = f.fish ?: return
+        val result = com.islandsurvival.app.domain.FishingRules.judge(fish, f.biteMs, elapsedMs)
+        fishing = f.copy(cast = null)
+        viewModelScope.launch {
+            val coins = repo.finishCast(LocalDate.now(), n, fish.takeIf { result == com.islandsurvival.app.domain.CatchResult.CAUGHT }, System.currentTimeMillis())
+            Sounds.play(if (result == com.islandsurvival.app.domain.CatchResult.CAUGHT) (if (fish.rare) Sfx.CHEST else Sfx.COIN) else Sfx.ERROR)
+            newbie = repo.newbieProgress()
+            fishing = fishingState().copy(
+                result = result,
+                caught = fish.takeIf { result == com.islandsurvival.app.domain.CatchResult.CAUGHT && coins != null },
+                coins = coins ?: 0,
+            )
+        }
+    }
+
+    fun closeFishing() {
+        val f = fishing
+        fishing = null
+        // A line left in the water counts as a miss.
+        if (f?.cast != null) viewModelScope.launch { repo.finishCast(LocalDate.now(), f.cast, null, System.currentTimeMillis()) }
+    }
+
+    // ---- The island's event of the day (競賽版 0.80.0) ---------------------------------
+
+    var islandEventClaimed by mutableStateOf(true); private set
+    var islandEventOpen by mutableStateOf(false)
+
+    fun claimIslandEvent() = viewModelScope.launch {
+        val r = repo.claimIslandEvent(LocalDate.now(), System.currentTimeMillis())
+        islandEventClaimed = true
+        if (r != null) {
+            val (e, coins) = r
+            Sounds.play(Sfx.CHEST)
+            message = listOfNotNull(
+                tr("金幣 +$coins", "coins +$coins").takeIf { coins > 0 },
+                tr("鑽石 +${e.diamonds}", "diamonds +${e.diamonds}").takeIf { e.diamonds > 0 },
+                tr("開拓旗 +${e.flags}", "flags +${e.flags}").takeIf { e.flags > 0 },
+            ).joinToString(tr("、", ", "), prefix = "${e.title}：")
+        }
+        islandEventOpen = false
+    }
+
+    // ---- Islanders up close, and 小燈 (競賽版 0.80.0) -----------------------------------
+
+    /** The islander whose card is open (tap their house, or their row on 今日). */
+    var islanderOpen by mutableStateOf<com.islandsurvival.app.domain.Islander?>(null)
+    /** The guide's card. */
+    var guideOpen by mutableStateOf(false)
+
+    fun claimAffection(who: com.islandsurvival.app.domain.Islander, heart: Int) = viewModelScope.launch {
+        val coins = repo.claimAffection(who, heart, System.currentTimeMillis()) ?: return@launch
+        Sounds.play(Sfx.CHEST)
+        val d = com.islandsurvival.app.domain.Affection.diamonds(heart)
+        message = tr("${who.label}送你一份心意：金幣 +$coins", "${who.label} gave you a token of thanks: coins +$coins") + if (d > 0) tr("、鑽石 +$d", ", diamonds +$d") else ""
+        loadDaily()
+    }
+
+    /** What 小燈 suggests doing next, most useful first. */
+    fun guideTips(): List<Pair<String, () -> Unit>> = buildList {
+        val d = daily
+        if (d != null && d.minutes == 0) add(tr("今天還沒專注：先來一場 25 分鐘吧", "No focus yet today: start with 25 minutes") to { guideOpen = false; closeNeighbor(); selectTab(Tab.FOCUS) })
+        if (!islandEventClaimed) add(tr("島上有新鮮事：${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}", "Something’s up on the island: ${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}") to { guideOpen = false; islandEventOpen = true })
+        if (village.stalls.any { it.ready && it.open }) add(tr("有攤位可以營業了", "A stall is ready to open") to { guideOpen = false; closeNeighbor(); selectTab(Tab.TODAY) })
+        village.islanders.firstOrNull { it.request.done && !it.claimed }?.let { i ->
+            add(tr("${i.who.label}的請求完成了，去收謝禮", "${i.who.label}’s request is done: collect the thanks") to { guideOpen = false; islanderOpen = i.who })
+        }
+        add(tr("去釣魚放鬆一下（專注越多魚餌越多）", "Go fishing for a bit (more focus, more bait)") to { guideOpen = false; openFishing() })
+        if (cloudSignedIn && bestLinks.none { it.accepted }) {
+            add(tr("找個好友當摯友，就能互相幫忙蓋島", "Make a friend your best friend to build on each other’s islands") to { guideOpen = false; openFriends() })
+        }
+        add(tr("去隔壁${neighbors.firstOrNull()?.name ?: ""}的島看看", "Visit ${neighbors.firstOrNull()?.name ?: "the neighbours"}") to { guideOpen = false; selectTab(Tab.ISLAND); openNeighbor(0) })
     }
 
     /** Gifts and friends' buildings waiting on the server: taken in when the app comes up. */
@@ -2041,6 +2616,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 role = com.islandsurvival.app.domain.Role.from(key)
             }
             if (role == com.islandsurvival.app.domain.Role.ADMIN) refreshAnnouncementStats()
+            checkTutorialReissue()
+            loadNeighbors()
         } else {
             myUsername = null
         }
@@ -2634,6 +3211,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         IslandWidget.updateAll(getApplication())
         loadDaily() // before showing the result, so "today's progress" is already up to date
         if (showResult) route = Route.Result(s.id)
+        if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) tutorialDid(TutorialGoal.FOCUSED)
     }
 
     fun observeSession(id: Long) = repo.observeSession(id)
@@ -2859,7 +3437,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         report(r.check)
                     }
-                    if (r.check == PlaceCheck.OK) refreshDaily()
+                    if (r.check == PlaceCheck.OK) {
+                        refreshDaily()
+                        if (tutorialStep?.goal == TutorialGoal.PLACED) {
+                            exitBuildMode()
+                            tutorialDid(TutorialGoal.PLACED)
+                        }
+                    }
                 }
                 BuildTool.MOVE -> {
                     val moving = movingId
@@ -2912,6 +3496,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (com.islandsurvival.app.domain.BuildingCategory.of(here.type) == com.islandsurvival.app.domain.BuildingCategory.STALL) {
             openStall(here.id)
             return
+        }
+        // Tapping a house opens the card of the islander who lives there (the i-th islander in the i-th house).
+        if (com.islandsurvival.app.domain.BuildingCategory.of(here.type) == com.islandsurvival.app.domain.BuildingCategory.HOUSE) {
+            val houses = buildings.value.filter { com.islandsurvival.app.domain.BuildingCategory.of(it.type) == com.islandsurvival.app.domain.BuildingCategory.HOUSE }.sortedBy { it.id }
+            village.islanders.getOrNull(houses.indexOfFirst { it.id == here.id })?.let {
+                islanderOpen = it.who
+                return
+            }
         }
         message = tr("「${here.type.label}」・${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}", "${here.type.label} · ${com.islandsurvival.app.domain.BuildingCategory.of(here.type).label}")
     }
@@ -3029,6 +3621,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 (StreakRules.MILESTONES[count]?.let { tr("獲得連續里程碑：${it.label}", "Streak milestone reached: ${it.label}") } ?: "")
         }
         val vacation = repo.onVacation(today)
+        islandEventClaimed = repo.islandEventClaimed(today)
         newbie = repo.newbieProgress()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true

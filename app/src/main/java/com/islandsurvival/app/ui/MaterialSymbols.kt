@@ -160,6 +160,23 @@ object MaterialSymbols {
             "M16,13c-0.29,0 -0.62,0.02 -0.97,0.05 1.16,0.84 1.97,1.97 1.97,3.45L17,19h6v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5z",
     )
 
+    /** A speech bubble: the island message board. */
+    val Chat = icon(
+        "Chat",
+        "M20,2H4c-1.1,0 -1.99,0.9 -1.99,2L2,22l4,-4h14c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zM6,9h12v2H6V9zM14,14H6v-2h8v2zM18,8H6V6h12v2z",
+    )
+
+    /** A hook: fishing. */
+    val Phishing = icon(
+        "Phishing",
+        "M19,9c0,-1.3 -0.84,-2.4 -2,-2.82V2h-2v4.18C13.84,6.6 13,7.7 13,9s0.84,2.4 2,2.82V15c0,2.21 -1.79,4 -4,4s-4,-1.79 -4,-4v-1h3L5,9v6c0,3.31 2.69,6 6,6s6,-2.69 6,-6v-3.18C18.16,11.4 19,10.3 19,9zM16,10c-0.55,0 -1,-0.45 -1,-1s0.45,-1 1,-1 1,0.45 1,1 -0.45,1 -1,1z",
+    )
+
+    val Favorite = icon(
+        "Favorite",
+        "M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z",
+    )
+
     private fun icon(name: String, path: String, autoMirror: Boolean = false): ImageVector =
         ImageVector.Builder(
             name = name,
@@ -208,6 +225,9 @@ enum class Glyph(val symbol: ImageVector) {
     PEOPLE(MaterialSymbols.People),
     PERSON(MaterialSymbols.Person),
     VERIFIED(MaterialSymbols.VerifiedUser),
+    CHAT(MaterialSymbols.Chat),
+    FISH(MaterialSymbols.Phishing),
+    HEART(MaterialSymbols.Favorite),
 }
 
 /** A Material icon. Pass [contentDescription] only when the icon carries meaning on its own. */

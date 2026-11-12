@@ -405,6 +405,47 @@ class CloudClient(private val store: CloudStore) {
         rpc("send_gift", body, auth = true)
     }
 
+    // ---- 摯友, helping build and island boards (docs/supabase/neighbors.sql) -------------
+
+    /** "requested", "accepted" or "already". */
+    suspend fun requestBestFriend(friend: String): String =
+        rpc("request_best_friend", JSONObject().put("p_friend", friend), auth = true).trim().trim('"')
+
+    suspend fun respondBestFriend(from: String, accept: Boolean) {
+        rpc("respond_best_friend", JSONObject().put("p_from", from).put("p_accept", accept), auth = true)
+    }
+
+    suspend fun removeBestFriend(friend: String) {
+        rpc("remove_best_friend", JSONObject().put("p_friend", friend), auth = true)
+    }
+
+    suspend fun listBestFriends(): List<com.islandsurvival.app.domain.BestFriendLink> =
+        parseBestFriends(rpc("list_best_friends", JSONObject(), auth = true))
+
+    suspend fun helpBuild(owner: String, type: com.islandsurvival.app.domain.BuildingType, x: Int, y: Int) {
+        rpc("help_build", JSONObject().put("p_owner", owner).put("p_building", type.name).put("p_x", x).put("p_y", y), auth = true)
+    }
+
+    suspend fun helpBuildLeft(owner: String): Int =
+        rpc("help_build_left", JSONObject().put("p_owner", owner), auth = true).trim().toIntOrNull() ?: 0
+
+    suspend fun postIslandMessage(owner: String, body: String) {
+        rpc("post_island_message", JSONObject().put("p_owner", owner).put("p_body", body), auth = true)
+    }
+
+    suspend fun islandMessages(owner: String): List<com.islandsurvival.app.domain.BoardMessage> =
+        parseMessages(rpc("island_messages", JSONObject().put("p_owner", owner), auth = true))
+
+    suspend fun deleteIslandMessage(id: Long) {
+        rpc("delete_island_message", JSONObject().put("p_id", id), auth = true)
+    }
+
+    // ---- Tutorial re-issue (docs/supabase/tutorial.sql) --------------------------------
+
+    /** The tutorial generation the server has for this player (0 when never re-issued). */
+    suspend fun tutorialGeneration(): Int =
+        rpc("my_tutorial_generation", JSONObject(), auth = true).trim().toIntOrNull() ?: 0
+
     /** Whether today's free gift is still unsent. */
     suspend fun freeGiftLeft(): Boolean = rpc("free_gift_left", JSONObject(), auth = true).trim() != "false"
 
@@ -820,6 +861,31 @@ class CloudClient(private val store: CloudStore) {
                 val type = runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(r.optString("building")) }.getOrNull()
                     ?: return@mapNotNull null
                 com.islandsurvival.app.domain.Contribution(r.optLong("id"), r.str("builder_name") ?: tr("好友", "Friend"), type, r.optInt("x"), r.optInt("y"))
+            }
+        }
+
+        fun parseBestFriends(json: String): List<com.islandsurvival.app.domain.BestFriendLink> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = r.str("user_id") ?: return@mapNotNull null
+                com.islandsurvival.app.domain.BestFriendLink(id, r.optString("status", "pending"), r.optBoolean("incoming"))
+            }
+        }
+
+        fun parseMessages(json: String): List<com.islandsurvival.app.domain.BoardMessage> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val at = r.str("created_at")?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L
+                com.islandsurvival.app.domain.BoardMessage(
+                    id = r.optLong("id"),
+                    author = r.str("author_name") ?: tr("島主", "Islander"),
+                    authorUsername = r.str("author_username"),
+                    body = r.optString("body"),
+                    atMs = at,
+                    mine = r.optBoolean("mine"),
+                )
             }
         }
 

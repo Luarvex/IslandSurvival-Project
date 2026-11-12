@@ -283,6 +283,11 @@ private fun AppRoot(vm: GameViewModel) {
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
         if (vm.vacationAsk) com.islandsurvival.app.ui.VacationConfirmDialog(vm)
         vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
+        vm.fishing?.let { com.islandsurvival.app.ui.FishingSheet(vm, it) }
+        vm.board?.let { com.islandsurvival.app.ui.BoardSheet(vm, it) }
+        vm.islanderOpen?.let { com.islandsurvival.app.ui.IslanderSheet(vm, it) }
+        if (vm.guideOpen) com.islandsurvival.app.ui.GuideSheet(vm)
+        if (vm.islandEventOpen) com.islandsurvival.app.ui.IslandEventDialog(vm)
         if (vm.playUpdateDownloaded) com.islandsurvival.app.ui.UpdateReadyBar(vm, Modifier.align(Alignment.BottomCenter))
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
         vm.gameOver?.let { com.islandsurvival.app.ui.GameOverOverlay(it, onDismiss = vm::dismissGameOver) }

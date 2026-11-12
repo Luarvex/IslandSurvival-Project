@@ -85,6 +85,25 @@ class NeighborsTest {
         assertEquals(10, BestFriendRules.helperCoins(BuildingType.PALM))
         assertEquals(300, BestFriendRules.helperCoins(BuildingType.DATE_PALM))
     }
+
+    @Test
+    fun `neighbour islands sit to the right on screen with sea between, never touching home`() {
+        val home = NpcNeighbor.land(60).map { it.tile }.toSet()
+        val a = NpcNeighbor.island(10, 40, 5)
+        val b = NpcNeighbor.island(10, 90, 5)
+        val offs = NeighborMap.offsets(home, listOf(a, b))
+        val la = NeighborMap.shiftTiles(a, offs[0]).map { it.tile }.toSet()
+        val lb = NeighborMap.shiftTiles(b, offs[1]).map { it.tile }.toSet()
+        fun u(t: Tile) = t.x - t.y
+        // To the right on screen, in order, with at least the gap of sea between.
+        assertTrue(la.minOf(::u) - home.maxOf(::u) > 2 * NeighborMap.GAP)
+        assertTrue(lb.minOf(::u) - la.maxOf(::u) > 2 * NeighborMap.GAP)
+        // No tile of one touches another island (so fences, walkers and claims stay apart).
+        val all = listOf(home, la, lb)
+        all.forEachIndexed { i, x -> all.forEachIndexed { j, y -> if (i != j) assertTrue(x.none { t -> t in y || Territory.neighbors(t).any { it in y } }) } }
+        // Ids can't clash with the player's buildings.
+        assertTrue(NeighborMap.shiftBuildings(a, offs[0], 0).all { it.id < 0 })
+    }
 }
 
 /** NpcBoard uses org.json, which needs Android (Robolectric). */

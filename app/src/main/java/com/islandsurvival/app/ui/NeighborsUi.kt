@@ -59,38 +59,6 @@ import com.islandsurvival.app.domain.Neighbor
 import com.islandsurvival.app.domain.NpcNeighbor
 import com.islandsurvival.app.domain.isAnimal
 
-/**
- * A strip along one edge of the map: a horizontal swipe away from the edge calls [onSwipe]
- * (the map itself keeps every other drag for panning). It is kept out of the system back
- * gesture, so with gesture navigation the swipe reaches the app.
- */
-@Composable
-fun EdgeSwipe(fromRight: Boolean, onSwipe: () -> Unit, modifier: Modifier = Modifier) {
-    val threshold = with(LocalDensity.current) { 48.dp.toPx() }
-    var dragged by remember { mutableFloatStateOf(0f) }
-    Box(
-        modifier
-            .width(16.dp)
-            // Android lets an app keep at most 200dp of each edge from the system back gesture.
-            .height(200.dp)
-            .systemGestureExclusion()
-            .pointerInput(fromRight) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragged = 0f },
-                    onDragEnd = {
-                        if ((fromRight && dragged < -threshold) || (!fromRight && dragged > threshold)) onSwipe()
-                        dragged = 0f
-                    },
-                    onDragCancel = { dragged = 0f },
-                ) { change, amount ->
-                    change.consume()
-                    dragged += amount
-                }
-            }
-            .testTag(if (fromRight) "edge-swipe-right" else "edge-swipe-left"),
-    )
-}
-
 /** The tab on the right edge of the player's island that slides over to the neighbours. */
 @Composable
 fun NeighborHandle(vm: GameViewModel, modifier: Modifier = Modifier) {
@@ -103,8 +71,7 @@ fun NeighborHandle(vm: GameViewModel, modifier: Modifier = Modifier) {
     ) {
         Column(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
             NeighborFace(first, Modifier.size(28.dp))
-            Text(tr("鄰居", "Next door"), style = MaterialTheme.typography.labelSmall, color = Color.White)
-            Text("‹", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text(tr("鄰居 ›", "Next door ›"), style = MaterialTheme.typography.labelSmall, color = Color.White)
         }
     }
 }
@@ -123,148 +90,110 @@ private fun NeighborFace(n: Neighbor, modifier: Modifier = Modifier) {
 }
 
 /**
- * A neighbour's island, one swipe from the player's own: look around, help build from your bag
- * (a few a day) and open its message board. Swipe from the left edge, or 我的島, to go back.
+ * The bar under a neighbour's island while the camera is on it (0.80.0: the islands share one
+ * map): who lives there, ‹ › between several, help build from your bag, the board, and back home.
  */
 @Composable
-fun NeighborIslandPage(vm: GameViewModel, statusBar: androidx.compose.ui.unit.Dp) {
+fun NeighborBar(vm: GameViewModel) {
     val n = vm.currentNeighbor ?: return
     val island = vm.neighborIsland
     val inventory by vm.inventory.collectAsStateWithLifecycle()
     val count = vm.neighbors.size
-    var phase by remember { mutableStateOf(vm.dayPhase()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            phase = vm.dayPhase()
-            kotlinx.coroutines.delay(60_000)
-        }
-    }
-    val game = LocalGameTokens.current
-    Box(Modifier.fillMaxSize().background(IslandColors.OceanDeep).testTag("neighbor-page")) {
-        when {
-            vm.neighborError != null -> HelpText(vm.neighborError!!, color = Color.White, modifier = Modifier.align(Alignment.Center).padding(Spacing.lg).testTag("neighbor-error"))
-            island == null -> androidx.compose.material3.LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp))
-            else -> IsoIslandView(
-                world = island.tiles,
-                buildings = island.buildings,
-                hp = 1,
-                maxHp = 1,
-                mode = if (vm.helpBuilding) IsoMode.BUILD else IsoMode.VIEW,
-                frontier = emptySet(),
-                onTileTap = vm::neighborTap,
-                phase = phase,
-                walkers = remember(n.key) { listOf(villagerWalker(n.key.hashCode() and 7)) },
-                modifier = Modifier.fillMaxSize().testTag("neighbor-map"),
-            )
-        }
-
-        // Header: who lives here, and ‹ › between several 摯友.
-        Surface(
-            color = game.mapScrim,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = statusBar).padding(Spacing.md),
-        ) {
-            Row(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = vm::closeNeighbor, modifier = Modifier.heightIn(min = TouchTarget).testTag("neighbor-home")) {
-                    Text(tr("‹ 我的島", "‹ My island"), color = Color.White)
-                }
-                NeighborFace(n, Modifier.size(32.dp))
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier = Modifier.fillMaxWidth().testTag("neighbor-bar"),
+    ) {
+        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NeighborFace(n, Modifier.size(36.dp))
                 Spacer(Modifier.width(Spacing.sm))
                 Column(Modifier.weight(1f)) {
                     Text(
                         island?.islandName?.let { tr("「$it」", "“$it”") } ?: tr("${n.name} 的島", "${n.name}’s island"),
                         style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("neighbor-name"),
                     )
                     Text(
                         (if (n is Neighbor.Npc) tr("NPC 鄰居・", "NPC neighbour・") else tr("摯友・", "Best friend・")) +
-                            "${n.name}" + (island?.let { "・Lv ${it.level}" } ?: ""),
+                            n.name + (island?.let { "・Lv ${it.level}" } ?: ""),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (count > 1) {
-                    IconButton(onClick = { vm.openNeighbor((vm.neighborIndex ?: 0) - 1) }) { Text("‹", color = Color.White, style = MaterialTheme.typography.titleLarge) }
-                    Text("${(vm.neighborIndex ?: 0) + 1}/$count", color = Color.White, style = MaterialTheme.typography.labelMedium)
-                    IconButton(onClick = { vm.openNeighbor((vm.neighborIndex ?: 0) + 1) }) { Text("›", color = Color.White, style = MaterialTheme.typography.titleLarge) }
+                    IconButton(onClick = { vm.openNeighbor((vm.neighborIndex ?: 0) - 1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
+                    Text("${(vm.neighborIndex ?: 0) + 1}/$count", style = MaterialTheme.typography.labelMedium)
+                    IconButton(onClick = { vm.openNeighbor((vm.neighborIndex ?: 0) + 1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
+                }
+                TextButton(onClick = vm::closeNeighbor, modifier = Modifier.heightIn(min = TouchTarget).testTag("neighbor-home")) {
+                    Text(tr("‹ 我的島", "‹ My island"))
                 }
             }
-        }
-
-        EdgeSwipe(fromRight = false, onSwipe = vm::closeNeighbor, modifier = Modifier.align(Alignment.CenterStart))
-        if (count > 1) EdgeSwipe(fromRight = true, onSwipe = { vm.openNeighbor((vm.neighborIndex ?: 0) + 1) }, modifier = Modifier.align(Alignment.CenterEnd))
-
-        // Bottom: help build / the board, or the bag to build from.
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                if (!vm.helpBuilding) {
-                    HelpText(
-                        when (n) {
-                            Neighbor.Npc -> tr(
-                                "阿潮跟你同等級，島跟著你一起長大。找個好友互設摯友，對方的島就會取代這裡。",
-                                "Chao is your level and his island grows with yours. Make a friend your best friend and their island takes this spot.",
-                            )
-                            is Neighbor.BestFriend -> tr("你蓋的建築，對方下次打開 App 就會出現在島上。", "What you build shows up on their island next time they open the app.")
-                        },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        Button(
-                            onClick = vm::startHelpBuild,
-                            enabled = island != null && (vm.neighborHelpLeft ?: 1) > 0,
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("help-build"),
-                        ) {
-                            GlyphIcon(Glyph.HAMMER, contentDescription = null, size = IconSize.sm)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text(tr("幫忙蓋", "Help build") + (vm.neighborHelpLeft?.let { tr("（剩 $it）", " ($it left)") } ?: ""))
-                        }
-                        FilledTonalButton(
-                            onClick = vm::openNeighborBoard,
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("neighbor-board"),
-                        ) {
-                            GlyphIcon(Glyph.CHAT, contentDescription = null, size = IconSize.sm)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text(tr("留言板", "Board"))
-                        }
-                    }
-                } else {
-                    val bag = inventory.filter { (t, c) -> c > 0 && !t.isAnimal }.keys.sortedBy { it.cost }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (vm.helpType == null) tr("從背包選一個送給 ${n.name}", "Pick something from your bag for ${n.name}") else tr("點空地放下「${vm.helpType!!.label}」", "Tap an empty tile to place the ${vm.helpType!!.label}"),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f),
+            vm.neighborError?.let { HelpText(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("neighbor-error")) }
+            if (!vm.helpBuilding) {
+                HelpText(
+                    when (n) {
+                        Neighbor.Npc -> tr(
+                            "阿潮跟你同等級，島跟著你一起長大。找個好友互設摯友，對方的島就會出現在這裡。",
+                            "Chao is your level and his island grows with yours. Make a friend your best friend and their island appears here.",
                         )
-                        TextButton(onClick = vm::stopHelpBuild, modifier = Modifier.heightIn(min = TouchTarget).testTag("help-build-done")) { Text(tr("完成", "Done")) }
+                        is Neighbor.BestFriend -> tr("你蓋的建築，對方下次打開 App 就會出現在島上。", "What you build shows up on their island next time they open the app.")
+                    },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Button(
+                        onClick = vm::startHelpBuild,
+                        enabled = island != null && (vm.neighborHelpLeft ?: 1) > 0,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("help-build"),
+                    ) {
+                        GlyphIcon(Glyph.HAMMER, contentDescription = null, size = IconSize.sm)
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text(tr("幫忙蓋", "Help build") + (vm.neighborHelpLeft?.let { tr("（剩 $it）", " ($it left)") } ?: ""))
                     }
-                    if (bag.isEmpty()) {
-                        HelpText(tr("背包是空的：先到商店買建築", "Your bag is empty: buy something in the shop first"))
-                    } else {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), contentPadding = PaddingValues(vertical = Spacing.xs)) {
-                            items(bag, key = { it.name }) { t ->
-                                FilterChip(
-                                    selected = vm.helpType == t,
-                                    onClick = { vm.helpType = t },
-                                    label = { Text("${t.label} ×${inventory[t] ?: 0}") },
-                                    leadingIcon = { SpriteIcon(t, Modifier.size(24.dp)) },
-                                    modifier = Modifier.testTag("help-pick-${t.name}"),
-                                )
-                            }
+                    FilledTonalButton(
+                        onClick = vm::openNeighborBoard,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("neighbor-board"),
+                    ) {
+                        GlyphIcon(Glyph.CHAT, contentDescription = null, size = IconSize.sm)
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text(tr("留言板", "Board"))
+                    }
+                }
+            } else {
+                val bag = inventory.filter { (t, c) -> c > 0 && !t.isAnimal }.keys.sortedBy { it.cost }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (vm.helpType == null) tr("從背包選一個送給 ${n.name}", "Pick something from your bag for ${n.name}") else tr("點對方島上的空地放下「${vm.helpType!!.label}」", "Tap an empty tile on their island to place the ${vm.helpType!!.label}"),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = vm::stopHelpBuild, modifier = Modifier.heightIn(min = TouchTarget).testTag("help-build-done")) { Text(tr("完成", "Done")) }
+                }
+                if (bag.isEmpty()) {
+                    HelpText(tr("背包是空的：先到商店買建築", "Your bag is empty: buy something in the shop first"))
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), contentPadding = PaddingValues(vertical = Spacing.xs)) {
+                        items(bag, key = { it.name }) { t ->
+                            FilterChip(
+                                selected = vm.helpType == t,
+                                onClick = { vm.helpType = t },
+                                label = { Text("${t.label} ×${inventory[t] ?: 0}") },
+                                leadingIcon = { SpriteIcon(t, Modifier.size(24.dp)) },
+                                modifier = Modifier.testTag("help-pick-${t.name}"),
+                            )
                         }
                     }
-                    HelpText(
-                        tr("每座島每天 ${BestFriendRules.HELP_PER_DAY} 次；送出的建築從你的背包扣掉，每天前 ${BestFriendRules.HELP_PER_DAY} 次有金幣謝禮。", "${BestFriendRules.HELP_PER_DAY} a day per island; it comes out of your bag, and your first ${BestFriendRules.HELP_PER_DAY} a day earn a coin thank-you."),
-                    )
                 }
+                HelpText(
+                    tr("每座島每天 ${BestFriendRules.HELP_PER_DAY} 次；送出的建築從你的背包扣掉，每天前 ${BestFriendRules.HELP_PER_DAY} 次有金幣謝禮。", "${BestFriendRules.HELP_PER_DAY} a day per island; it comes out of your bag, and your first ${BestFriendRules.HELP_PER_DAY} a day earn a coin thank-you."),
+                )
             }
         }
     }

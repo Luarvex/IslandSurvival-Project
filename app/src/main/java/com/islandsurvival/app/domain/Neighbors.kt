@@ -225,3 +225,36 @@ object NpcBoard {
 
     const val KEEP = 50
 }
+
+/**
+ * Neighbours' islands on the player's own map (0.80.0): in a row to the right on screen, with
+ * sea between, each centred on the player's island. Screen x follows x − y and screen y x + y,
+ * so each island is shifted in those terms and turned back into tiles.
+ */
+object NeighborMap {
+    /** Sea between two islands, in tiles across the screen. */
+    const val GAP = 4
+
+    /** The shift (dx, dy) for each island in [islands], after [home] and each other in turn. */
+    fun offsets(home: Set<Tile>, islands: List<VisitedIsland>): List<Tile> {
+        val start = home.ifEmpty { setOf(Tile(IslandRules.START_MIN, IslandRules.START_MIN)) }
+        var edge = start.maxOf { it.x - it.y }
+        val vMid = (start.minOf { it.x + it.y } + start.maxOf { it.x + it.y }) / 2
+        return islands.map { isl ->
+            val land = isl.tiles.filter { it.owned }.map { it.tile }.ifEmpty { listOf(Tile(0, 0)) }
+            var du = edge + 2 * GAP + 1 - land.minOf { it.x - it.y }
+            val dv = vMid - (land.minOf { it.x + it.y } + land.maxOf { it.x + it.y }) / 2
+            if (Math.floorMod(du + dv, 2) != 0) du++
+            val off = Tile((du + dv) / 2, (dv - du) / 2)
+            edge = land.maxOf { it.x - it.y } + du
+            off
+        }
+    }
+
+    fun shiftTiles(isl: VisitedIsland, off: Tile): List<WorldTile> =
+        isl.tiles.map { it.copy(x = it.x + off.x, y = it.y + off.y) }
+
+    /** The island's buildings moved by [off], with ids that can't clash with the player's (negative, per [index]). */
+    fun shiftBuildings(isl: VisitedIsland, off: Tile, index: Int): List<PlacedBuilding> =
+        isl.buildings.mapIndexed { i, b -> b.copy(id = -1_000_000L * (index + 1) - i, x = b.x + off.x, y = b.y + off.y) }
+}

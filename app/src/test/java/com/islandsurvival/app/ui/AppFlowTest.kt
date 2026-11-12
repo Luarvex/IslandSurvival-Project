@@ -22,7 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
@@ -31,7 +30,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.islandsurvival.app.MainActivity
 import org.junit.Rule
@@ -577,10 +576,11 @@ class AppFlowTest : FlowTestBase("") {
         settle { (kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count } ?: 0) == 2 }
         org.junit.Assert.assertEquals(vm.message, 2, kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count })
 
-        // The handle on the island's right edge slides over to 阿潮's island, at the player's level.
+        // 阿潮's island is on the same map, to the right; the handle glides the camera there.
+        settle { vm.neighborIslands.isNotEmpty() }
         waitTag("neighbor-handle")
         rule.onNodeWithTag("neighbor-handle").performClick()
-        waitTag("neighbor-map")
+        waitTag("neighbor-bar")
         waitText("潮汐島")
         shot("30_neighbor")
         // Help build: pick from the bag, tap free land; it leaves the bag and pays a thank-you.
@@ -613,9 +613,10 @@ class AppFlowTest : FlowTestBase("") {
         shotDialog("32_neighbor_board")
         rule.runOnUiThread { vm.closeBoard() }
 
-        // Back home by swiping from the left edge of his island.
-        rule.onNodeWithTag("edge-swipe-left").performTouchInput { swipe(centerLeft, androidx.compose.ui.geometry.Offset(centerLeft.x + 400f, centerLeft.y)) }
+        // Back home: the camera glides back and the island toolbar returns.
+        rule.onNodeWithTag("neighbor-home").performClick()
         settle { vm.neighborIndex == null }
+        waitTag("btn-fish")
         waitTag("island-map")
 
         // Fishing: two free casts; a pull far too early scares the fish off but uses the cast.
@@ -806,8 +807,8 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         // 4. Next door: with no 摯友 it is the NPC 阿潮, at the player's level.
         waitText("去鄰居家")
         rule.onNodeWithTag("tutorial-go").performClick()
-        waitTag("neighbor-page")
-        waitTag("neighbor-map")
+        waitTag("neighbor-bar")
+        waitText("潮汐島")
         shot("0b_tutorial_neighbor")
         waitText("接下來交給你了")
         rule.onNodeWithTag("tutorial-next").performClick()

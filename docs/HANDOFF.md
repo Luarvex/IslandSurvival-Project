@@ -325,7 +325,7 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | --- | --- |
 | 教學 | `ui/Tutorial.kt`：`TutorialStep` 有 `goal`（`TutorialGoal.BOUGHT/PLACED/FOCUSED/VISITED`）的步驟由 `GameViewModel.tutorialDid()` 推進，掛在 `buyBuilding`、`onTileTap` 的放置、`settleLocked`、`openNeighbor`。練習專注是 `tutorialPracticeFocus()`（跟測試工具的跳過專注同一套，5 分鐘，正常結算），每個教學版本只給一次（`UiPrefs.tutorialFocusGeneration`）。卡片在島嶼頁放上面、其他頁放下面 |
 | 重新下發 | `checkTutorialReissue()` 在 `refreshRoleAndNews()` 裡呼叫 `my_tutorial_generation()`，比 `UiPrefs.tutorialGeneration` 大就重播；`startTutorial` 對已經玩過的島只在 generation > 0 時才不跳過 |
-| 鄰居 | `BestFriendRules.neighbors()`：有接受的摯友就是摯友，否則是 `Neighbor.Npc`。`IslandTab` 用 `AnimatedContent` 在 `HomeIsland` 和 `NeighborIslandPage` 之間滑動；右／左邊緣的 `EdgeSwipe`（16dp 寬、200dp 高，用 `systemGestureExclusion` 避開系統返回手勢；Android 每邊最多讓 200dp）。摯友的島走 `visit_island()`，看的是對方最後一次雲端存檔 |
+| 鄰居 | `BestFriendRules.neighbors()`：有接受的摯友就是摯友，否則是 `Neighbor.Npc`。鄰居的島畫在玩家的地圖上：`NeighborMap.offsets` 依螢幕座標（x−y 往右）把每座島排在右邊、隔 `GAP` 格海；`IslandTab` 把位移過的地塊和建築（負的 id）併進 `IsoIslandView`，`walkArea` 讓島民只在自己的島走，點擊依座標分給 `neighborTap` 或自己的島。`neighborIndex` 改變時鏡頭用 `IsoCameraState.panFor` 滑過去，下方換成 `NeighborBar`。海浪改成固定在螢幕上（使用者要求拖曳時背景不動）。摯友的島走 `visit_island()`，看的是對方最後一次雲端存檔 |
 | 幫忙蓋 | 先 `takeFromBag` 扣背包，伺服器失敗再 `returnToBag`（跟送禮同一套）。謝禮 `helpReward` 每天前 3 次（`help:<日期>:n`）。阿潮的島：`useNpcHelp` 每天 3 次，蓋的建築存 `UiPrefs.npcHelped` |
 | 阿潮的島 | `NpcNeighbor.island(level, land, buildings, helped)`：固定種子從起始 5×5 長出玩家同樣多的土地，建築數跟玩家的建築數，只用等級內的一般建築，所以跟著玩家一起長 |
 | 留言板 | `BoardRules.check` 和伺服器 `post_island_message` 擋一樣的東西（字詞表沿用 `NameFilter`／`banned_words`）。阿潮的留言板存在 `UiPrefs.npcBoard`，回覆是 `NpcNeighbor.reply` |

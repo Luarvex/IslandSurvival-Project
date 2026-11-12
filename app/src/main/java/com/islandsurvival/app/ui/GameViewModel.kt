@@ -806,6 +806,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refreshRoleAndNews()
             refresh()
             refreshDaily()
+            refreshNeighborIslands()
             uploadCrashes()
             // Autosave every 5 minutes while the app is open.
             launch {
@@ -1742,6 +1743,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { cloud.listFriends() }.onSuccess { friends = it }
             runCatching { cloud.listBestFriends() }.onSuccess { bestLinks = it }
+            refreshNeighborIslands()
         }
     }
 
@@ -1771,9 +1773,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         message = tr("已取消和 ${f.name} 的摯友關係", "No longer best friends with ${f.name}")
     }
 
-    /** Which neighbour island is showing over the player's own (null: their own). */
+    /**
+     * The neighbours' islands, by [com.islandsurvival.app.domain.Neighbor.key]: they sit on the
+     * player's own map (0.80.0), so all of them are loaded, not only the one in focus.
+     */
+    var neighborIslands by mutableStateOf<Map<String, com.islandsurvival.app.domain.VisitedIsland>>(emptyMap()); private set
+    /** The neighbour the camera is on, with its bar of actions (null: the player's own island). */
     var neighborIndex by mutableStateOf<Int?>(null); private set
-    var neighborIsland by mutableStateOf<com.islandsurvival.app.domain.VisitedIsland?>(null); private set
+    val neighborIsland: com.islandsurvival.app.domain.VisitedIsland? get() = currentNeighbor?.let { neighborIslands[it.key] }
     var neighborError by mutableStateOf<String?>(null); private set
     /** Buildings the player can still place there today (null: not known yet). */
     var neighborHelpLeft by mutableStateOf<Int?>(null); private set
@@ -1784,7 +1791,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     val currentNeighbor: com.islandsurvival.app.domain.Neighbor? get() = neighborIndex?.let { neighbors.getOrNull(it) }
 
-    /** Slides to neighbour [i] (wrapping), from the player's island or another neighbour's. */
+    /** Loads every neighbour's island that isn't on the map yet (阿潮's is always rebuilt: it follows the player). */
+    fun refreshNeighborIslands() = viewModelScope.launch {
+        val list = neighbors
+        val keep = neighborIslands.filterKeys { k -> list.any { it.key == k } }.toMutableMap()
+        list.forEach { n ->
+            when (n) {
+                com.islandsurvival.app.domain.Neighbor.Npc -> keep[n.key] = npcIsland()
+                is com.islandsurvival.app.domain.Neighbor.BestFriend -> runCatching { cloud.visitIsland(n.friend.userId) }
+                    .onSuccess { keep[n.key] = it }
+                    .onFailure { if (currentNeighbor?.key == n.key) neighborError = neighborError(it) }
+            }
+        }
+        neighborIslands = keep
+    }
+
+    /** 阿潮's island again (it keeps pace with the player's level, land and buildings). */
+    fun refreshNpcIsland() = viewModelScope.launch {
+        if (neighbors.any { it == com.islandsurvival.app.domain.Neighbor.Npc }) {
+            neighborIslands = neighborIslands + (com.islandsurvival.app.domain.Neighbor.Npc.key to npcIsland())
+        }
+    }
+
+    /** Moves the camera to neighbour [i] (wrapping) and opens its bar. */
     fun openNeighbor(i: Int) {
         val list = neighbors
         if (list.isEmpty()) return
@@ -1792,40 +1821,28 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         buildMode = false
         expandMode = false
         neighborIndex = index
-        neighborIsland = null
         neighborError = null
         neighborHelpLeft = null
         helpBuilding = false
         helpType = null
         tutorialDid(TutorialGoal.VISITED)
-        loadNeighborIsland(list[index])
+        val n = list[index]
+        if (n.key !in neighborIslands || n == com.islandsurvival.app.domain.Neighbor.Npc) refreshNeighborIslands()
         viewModelScope.launch {
+            neighborHelpLeft = when (n) {
+                com.islandsurvival.app.domain.Neighbor.Npc -> com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY - repo.npcHelpsToday(LocalDate.now())
+                is com.islandsurvival.app.domain.Neighbor.BestFriend -> runCatching { cloud.helpBuildLeft(n.friend.userId) }.getOrNull()
+            }
             repo.noteNeighborVisit(System.currentTimeMillis())
             newbie = repo.newbieProgress()
         }
     }
 
+    /** Back to the player's own island (the camera goes home). */
     fun closeNeighbor() {
         neighborIndex = null
-        neighborIsland = null
         helpBuilding = false
         helpType = null
-    }
-
-    private fun loadNeighborIsland(n: com.islandsurvival.app.domain.Neighbor) {
-        when (n) {
-            is com.islandsurvival.app.domain.Neighbor.Npc -> viewModelScope.launch {
-                neighborIsland = npcIsland()
-                neighborHelpLeft = com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY - repo.npcHelpsToday(LocalDate.now())
-            }
-            is com.islandsurvival.app.domain.Neighbor.BestFriend -> viewModelScope.launch {
-                runCatching { cloud.visitIsland(n.friend.userId) }
-                    .onSuccess { if (currentNeighbor?.key == n.key) neighborIsland = it }
-                    .onFailure { if (currentNeighbor?.key == n.key) neighborError = neighborError(it) }
-                runCatching { cloud.helpBuildLeft(n.friend.userId) }
-                    .onSuccess { if (currentNeighbor?.key == n.key) neighborHelpLeft = it }
-            }
-        }
     }
 
     /** 阿潮's island, at the player's level and about their size, with what they built there. */
@@ -1901,7 +1918,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     val helped = com.islandsurvival.app.domain.NpcBoard.decodeHelped(uiPrefs.npcHelped) + PlacedBuilding(0, type, x, y)
                     uiPrefs.npcHelped = com.islandsurvival.app.domain.NpcBoard.encodeHelped(helped.takeLast(200))
                 }
-                neighborIsland = island.copy(buildings = island.buildings + PlacedBuilding(-5000L - island.buildings.size, type, x, y))
+                neighborIslands = neighborIslands + (n.key to island.copy(buildings = island.buildings + PlacedBuilding(-5000L - island.buildings.size, type, x, y)))
                 neighborHelpLeft = (neighborHelpLeft ?: com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY) - 1
                 val coins = repo.helpReward(today, type, now)
                 Sounds.play(Sfx.PLACE)

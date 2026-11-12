@@ -73,6 +73,14 @@ class IsoCameraState {
         pan = Offset(viewport.width / 2f, viewport.height / 2f) - focus * scale
     }
 
+    /** Where the camera would be to put tile ([x], [y]) (tile units) in the middle of the screen at today's zoom. */
+    fun panFor(x: Float, y: Float): Offset {
+        val w = viewport.width / VIEW_TILES
+        val s = if (scale == 0f) DEFAULT_SCALE else scale
+        val focus = Offset((x - y) * w / 2f, (x + y) * w / 4f - w * 0.22f)
+        return Offset(viewport.width / 2f, viewport.height / 2f) - focus * s
+    }
+
     /** When the zoom last changed (System.nanoTime); not state, so it never recomposes. */
     var lastZoomNanos = 0L
         private set
@@ -176,6 +184,8 @@ fun IsoIslandView(
     onFireDone: () -> Unit = {},
     /** Islanders and animals walking around (a big enough island has them). */
     walkers: List<WalkerSprite> = emptyList(),
+    /** Land the walkers keep to (the player's island when a neighbour's is on the same map); null: all of it. */
+    walkArea: Set<Tile>? = null,
     /** Build mode: long-press and drag places this bag building where the finger is let go. */
     dragPlaceType: BuildingType? = null,
     onDragPlace: ((Int, Int) -> Unit)? = null,
@@ -257,7 +267,7 @@ fun IsoIslandView(
     // Animals walk instead of standing on their tile, except in build mode (to move or remove them).
     val showAnimals = mode == IsoMode.BUILD
     val standing = remember(byTile) { byTile.filterValues { !it.type.isAnimal } }
-    val freeTiles = remember(world, standing) { world.filter { it.owned && !it.damaged }.map { it.tile }.toSet() - standing.keys }
+    val freeTiles = remember(world, standing, walkArea) { world.filter { it.owned && !it.damaged && (walkArea == null || it.tile in walkArea) }.map { it.tile }.toSet() - standing.keys }
     val routes = remember(freeTiles, walkers) {
         // Seeded by who it is, not where in the list, so nobody jumps when someone goes home.
         // An islander's walk starts at their front door.
@@ -438,13 +448,8 @@ fun IsoIslandView(
         val pan = camera.pan
         drawSeaColour(phase)
         if (scale == 0f) return@Canvas
-        // The swells and foam belong to the world: they pan and zoom with the island.
-        withTransform({
-            translate(pan.x, pan.y)
-            scale(scale, scale, pivot = Offset.Zero)
-        }) {
-            drawSeaPattern(sea, phase, Offset(-pan.x / scale, -pan.y / scale), androidx.compose.ui.geometry.Size(this@Canvas.size.width / scale, this@Canvas.size.height / scale), this@Canvas.size)
-        }
+        // The swells and foam stay put on screen (0.80.0): dragging moves the islands, not the sea.
+        drawSeaPattern(sea, phase, Offset.Zero, this@Canvas.size, this@Canvas.size)
         // Sun, moon, clouds, birds and stars are far away: drawn under the island, so zooming in
         // makes the land cover them instead of the sky lying on the ground.
         drawPhaseScenery(phase, t, drift, sky = true)

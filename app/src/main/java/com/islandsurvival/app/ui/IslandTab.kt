@@ -86,29 +86,30 @@ import com.islandsurvival.app.domain.Progression
 import com.islandsurvival.app.domain.Territory
 
 /**
- * Island tab: the player's island, and one swipe to the right of it the neighbours' (摯友, or
- * the NPC 阿潮),競賽版 0.80.0.
+ * Island tab: the player's island, and on the same map to its right the neighbours' (摯友, or
+ * the NPC 阿潮; 競賽版 0.80.0). Drag over or tap 鄰居 to go there.
  */
 @Composable
-fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: androidx.compose.ui.unit.Dp = 0.dp) {
-    val reduced = LocalReducedMotion.current
-    androidx.compose.animation.AnimatedContent(
-        targetState = vm.neighborIndex != null,
-        transitionSpec = {
-            if (reduced) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else if (targetState) {
-                androidx.compose.animation.slideInHorizontally { it } togetherWith androidx.compose.animation.slideOutHorizontally { -it }
-            } else {
-                androidx.compose.animation.slideInHorizontally { -it } togetherWith androidx.compose.animation.slideOutHorizontally { it }
-            }
-        },
-        label = "neighbor",
-        modifier = modifier.fillMaxSize(),
-    ) { next ->
-        if (next) NeighborIslandPage(vm, statusBar) else HomeIsland(vm, Modifier.fillMaxSize(), statusBar)
-    }
+fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: androidx.compose.ui.unit.Dp = 0.dp) =
+    HomeIsland(vm, modifier.fillMaxSize(), statusBar)
+
+/** A neighbour's island where it sits on the player's map: [index] in [GameViewModel.neighbors], shifted by [off]. */
+private data class NeighborOnMap(
+    val index: Int,
+    val island: com.islandsurvival.app.domain.VisitedIsland,
+    val off: com.islandsurvival.app.domain.Tile,
+) {
+    val tiles: Set<com.islandsurvival.app.domain.Tile> = island.tiles.map { com.islandsurvival.app.domain.Tile(it.x + off.x, it.y + off.y) }.toSet()
 }
+
+/** The middle of [tiles], in tile units. */
+private fun middle(tiles: Collection<com.islandsurvival.app.domain.Tile>): Pair<Float, Float> =
+    if (tiles.isEmpty()) {
+        val c = (IslandRules.START_MIN + IslandRules.START_MAX) / 2f
+        c to c
+    } else {
+        (tiles.minOf { it.x } + tiles.maxOf { it.x }) / 2f to (tiles.minOf { it.y } + tiles.maxOf { it.y }) / 2f
+    }
 
 /** The player's island: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -166,20 +167,63 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
         val (islandersOut, villagersOut) = remember(owned.size, vm.village.islanders.size, minute) {
             com.islandsurvival.app.domain.WalkerRules.walking(owned.size, vm.village.islanders.size, minute)
         }
+        // The neighbours' islands on the same map, to the right of the player's.
+        val neighborList = vm.neighbors
+        val onMap = remember(owned, vm.neighborIslands, neighborList) {
+            val shown = neighborList.withIndex().mapNotNull { (i, n) -> vm.neighborIslands[n.key]?.let { i to it } }
+            val offs = com.islandsurvival.app.domain.NeighborMap.offsets(owned, shown.map { it.second })
+            shown.mapIndexed { k, (i, isl) -> NeighborOnMap(i, isl, offs[k]) }
+        }
+        val mapWorld = remember(world, onMap) { world + onMap.flatMap { com.islandsurvival.app.domain.NeighborMap.shiftTiles(it.island, it.off) } }
+        val mapBuildings = remember(buildings, onMap) {
+            buildings + onMap.flatMapIndexed { k, m -> com.islandsurvival.app.domain.NeighborMap.shiftBuildings(m.island, m.off, k) }
+        }
+        // 阿潮 keeps pace with the player.
+        LaunchedEffect(owned.size, buildings.size, level) { vm.refreshNpcIsland() }
+        // The camera glides to the neighbour in focus, or back home.
+        var cameraMoved by remember { mutableStateOf(false) }
+        LaunchedEffect(vm.neighborIndex, onMap.isNotEmpty()) {
+            val idx = vm.neighborIndex
+            if (idx == null && !cameraMoved) return@LaunchedEffect
+            val target = onMap.firstOrNull { it.index == idx }?.tiles ?: if (idx != null) return@LaunchedEffect else owned
+            cameraMoved = true
+            val (cx, cy) = middle(target)
+            val to = camera.panFor(cx, cy)
+            if (reduced) {
+                camera.pan = to
+            } else {
+                val from = camera.pan
+                androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(600)) { v, _ ->
+                    camera.pan = from + (to - from) * v
+                }
+            }
+        }
+        val mapTap: (Int, Int) -> Unit = { x, y ->
+            val hit = if (vm.buildMode || vm.expandMode || vm.fertilizing != null) null else onMap.firstOrNull { com.islandsurvival.app.domain.Tile(x, y) in it.tiles }
+            when {
+                hit != null -> {
+                    if (vm.neighborIndex != hit.index) vm.openNeighbor(hit.index)
+                    vm.neighborTap(x - hit.off.x, y - hit.off.y)
+                }
+                vm.buildMode || vm.expandMode || vm.fertilizing != null -> vm.onTileTap(x, y)
+                else -> vm.inspectTile(x, y)
+            }
+        }
         IsoIslandView(
-            world = world,
-            buildings = buildings,
+            world = mapWorld,
+            buildings = mapBuildings,
+            walkArea = owned,
             hp = p.hp,
             maxHp = maxHp,
             highlightTile = vm.repairTarget,
             mode = when {
                 vm.expandMode -> IsoMode.EXPAND
-                vm.buildMode || vm.fertilizing != null -> IsoMode.BUILD
+                vm.buildMode || vm.fertilizing != null || vm.helpBuilding -> IsoMode.BUILD
                 else -> IsoMode.VIEW
             },
             frontier = frontier,
             highlightId = vm.movingId,
-            onTileTap = if (vm.buildMode || vm.expandMode || vm.fertilizing != null) vm::onTileTap else vm::inspectTile,
+            onTileTap = mapTap,
             dragPlaceType = vm.dragPlaceType(),
             onDragPlace = if (vm.buildMode) vm::onTileTap else null,
             onDragMove = if (vm.buildMode) vm::dragMove else null,
@@ -356,9 +400,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             }
         }
 
-        // The neighbours are one swipe to the right: a handle on the edge, and a swipe from it.
-        if (!vm.buildMode && !vm.expandMode && vm.fertilizing == null) {
-            EdgeSwipe(fromRight = true, onSwipe = { vm.openNeighbor(0) }, modifier = Modifier.align(Alignment.CenterEnd))
+        // The neighbours are to the right on the same map: a handle glides the camera there.
+        if (!vm.buildMode && !vm.expandMode && vm.fertilizing == null && vm.neighborIndex == null) {
             NeighborHandle(vm, Modifier.align(Alignment.BottomEnd).padding(bottom = 132.dp))
         }
 
@@ -366,8 +409,11 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
         // Column), so the toolbar fading back in doesn't sit on top of the sheet sliding away
         // and then drop down once it has gone.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            AnimatedVisibility(visible = vm.neighborIndex != null && !vm.buildMode, enter = sheetIn, exit = sheetOut) {
+                NeighborBar(vm)
+            }
             AnimatedVisibility(
-                visible = !vm.buildMode && !vm.expandMode && vm.fertilizing == null,
+                visible = !vm.buildMode && !vm.expandMode && vm.fertilizing == null && vm.neighborIndex == null,
                 enter = if (reduced) EnterTransition.None else fadeIn(),
                 exit = if (reduced) ExitTransition.None else fadeOut(),
             ) {

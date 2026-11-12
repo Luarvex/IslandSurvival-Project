@@ -1290,7 +1290,7 @@ class AnnouncementAdminFlowTest : FlowTestBase("annadmin_") {
         tab("settings")
         openSettings("ADMIN")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-stats-33"))
-        waitText("已確認 12 人（登入帳號 10）・確認率 10/16 = 62%")
+        waitText("已確認 12 人（登入帳號 10）・確認率 62.50%")
         rule.onNodeWithTag("announce-edited-33").assertExists()
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-restore-32"))
         rule.onNodeWithTag("announce-retracted-32").assertExists()

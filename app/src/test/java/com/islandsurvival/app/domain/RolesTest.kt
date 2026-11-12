@@ -58,8 +58,11 @@ class RolesTest {
 
     @Test
     fun `the confirmation rate counts signed-in players`() {
-        assertEquals(50, AnnouncementStats(confirmed = 7, confirmedSignedIn = 5, activeSince = 10).rate)
-        assertNull(AnnouncementStats(confirmed = 2, confirmedSignedIn = 0, activeSince = 0).rate)
-        assertEquals(100, AnnouncementStats(confirmed = 3, confirmedSignedIn = 3, activeSince = 2).rate) // never over 100%
+        assertEquals("50.00%", AnnouncementStats(confirmed = 7, confirmedSignedIn = 5, activeSince = 10).ratePercent)
+        assertEquals("66.67%", AnnouncementStats(confirmed = 2, confirmedSignedIn = 2, activeSince = 3).ratePercent)
+        assertEquals("67.67%", AnnouncementStats(confirmed = 203, confirmedSignedIn = 203, activeSince = 300).ratePercent)
+        assertEquals("0.00%", AnnouncementStats(confirmed = 4, confirmedSignedIn = 0, activeSince = 9).ratePercent)
+        assertNull(AnnouncementStats(confirmed = 2, confirmedSignedIn = 0, activeSince = 0).ratePercent)
+        assertEquals("100.00%", AnnouncementStats(confirmed = 3, confirmedSignedIn = 3, activeSince = 2).ratePercent) // never over 100%
     }
 }

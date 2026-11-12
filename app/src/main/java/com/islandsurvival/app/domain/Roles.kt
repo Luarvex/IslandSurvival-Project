@@ -61,8 +61,12 @@ data class AnnouncementStats(
     /** Signed-in players who have been on since it went out (their cloud save was updated after it). */
     val activeSince: Int,
 ) {
-    /** Signed-in confirmations over signed-in players on since; null when nobody has been on yet. */
-    val rate: Int? get() = if (activeSince <= 0) null else (100 * minOf(confirmedSignedIn, activeSince) / activeSince)
+    /** Signed-in confirmations over signed-in players on since, in percent; null when nobody has been on yet. */
+    val rate: Double? get() = if (activeSince <= 0) null else 100.0 * minOf(confirmedSignedIn, activeSince) / activeSince
+
+    /** "67.67%": two decimal places, rounded half up; null when nobody has been on yet. */
+    val ratePercent: String?
+        get() = rate?.let { java.math.BigDecimal(it).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + "%" }
 }
 
 object AnnouncementRules {

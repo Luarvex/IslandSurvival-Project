@@ -228,8 +228,8 @@ class FriendsParsingTest {
         assertFalse(list[1].retracted)
         val stats = CloudClient.parseAnnouncementStats("""[{"id":5,"confirmed":12,"confirmed_signed_in":10,"active_since":16},{"id":4,"confirmed":0,"confirmed_signed_in":0,"active_since":0}]""")
         assertEquals(com.islandsurvival.app.domain.AnnouncementStats(12, 10, 16), stats[5L])
-        assertEquals(62, stats[5L]!!.rate)
-        assertEquals(null, stats[4L]!!.rate)
+        assertEquals("62.50%", stats[5L]!!.ratePercent)
+        assertEquals(null, stats[4L]!!.ratePercent)
         assertTrue(CloudClient.parseAnnouncementStats("oops").isEmpty())
     }
 }

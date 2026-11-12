@@ -16,7 +16,16 @@ import java.net.URL
 
 /** Where the Supabase project is (build settings; empty until it is configured). */
 object CloudConfig {
-    val url: String get() = BuildConfig.SUPABASE_URL.trimEnd('/')
+    /**
+     * The project's address. Unit tests (Robolectric) get one that never answers, so a CI
+     * machine that can reach the internet doesn't read or write the real players' data (it
+     * read live announcements, which popped up over the screens under test).
+     */
+    val url: String
+        get() {
+            val real = BuildConfig.SUPABASE_URL.trimEnd('/')
+            return if (real.isNotBlank() && android.os.Build.FINGERPRINT == "robolectric") "https://offline.invalid" else real
+        }
     val anonKey: String get() = BuildConfig.SUPABASE_ANON_KEY
     val googleClientId: String get() = BuildConfig.GOOGLE_WEB_CLIENT_ID
 

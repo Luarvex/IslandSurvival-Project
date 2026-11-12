@@ -240,16 +240,15 @@ private fun AnnouncementTag(text: String, tag: String, color: androidx.compose.u
     }
 }
 
-/** "已確認 12 人（登入帳號 10）・確認率 10/16 = 62%". */
+/** "已確認 12 人（登入帳號 10）・確認率 62.50%". */
 internal fun announcementStatsText(s: com.islandsurvival.app.domain.AnnouncementStats): String {
     val who = if (s.confirmed > s.confirmedSignedIn) {
         tr("已確認 ${s.confirmed} 人（登入帳號 ${s.confirmedSignedIn}）", "${s.confirmed} confirmed (${s.confirmedSignedIn} signed in)")
     } else {
         tr("已確認 ${s.confirmed} 人", "${s.confirmed} confirmed")
     }
-    val rate = s.rate?.let {
-        tr("確認率 ${minOf(s.confirmedSignedIn, s.activeSince)}/${s.activeSince} = $it%", "rate ${minOf(s.confirmedSignedIn, s.activeSince)}/${s.activeSince} = $it%")
-    } ?: tr("發布後還沒有登入的玩家上線", "no signed-in player on since")
+    val rate = s.ratePercent?.let { tr("確認率 $it", "rate $it") }
+        ?: tr("發布後還沒有登入的玩家上線", "no signed-in player on since")
     return "$who・$rate"
 }
 

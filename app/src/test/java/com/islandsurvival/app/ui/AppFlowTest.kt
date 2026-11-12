@@ -813,7 +813,7 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         // ... then the first-time tour: the player does each thing once (競賽版 0.80.0).
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         waitTag("tutorial")
-        waitText("我是小燈")
+        waitText("我是露米")
         shot("0b_tutorial")
         rule.onNodeWithTag("tutorial-next").performClick()
         // 1. Buy: 帶我去 opens the palm's page in the shop; buying it moves on by itself.

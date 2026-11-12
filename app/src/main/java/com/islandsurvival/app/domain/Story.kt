@@ -28,7 +28,7 @@ data class StoryPage(val scene: StoryScene, private val textTxt: Txt) {
 /**
  * The island's story: an opening for new players, a chapter every five levels on the way, and
  * an ending at the top level. The same people come back from chapter to chapter: the spirit,
- * 阿海 the sailor, 栗子 the fox, 陳伯 the tea merchant and 小麥, 阿海's niece. Enum names are stored as "seen", so existing ones never change. Each is shown once, after the level-up celebration; all of them can be
+ * 海翔 the sailor, 栗子 the fox, 陳伯 the tea merchant and 麥穗, 海翔's niece. Enum names are stored as "seen", so existing ones never change. Each is shown once, after the level-up celebration; all of them can be
  * watched again from settings once reached.
  */
 enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: List<StoryPage>) {
@@ -57,10 +57,10 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
         10, Txt("第二章：遠方的船", "Chapter 2: A Ship from Afar"),
         listOf(
             StoryPage(StoryScene.SHIP, Txt("某個清晨，海平線上出現一面白帆。被島上的燈火吸引，一艘小船慢慢靠了岸。", "One morning a white sail appeared on the horizon. Drawn by the island’s lights, a small boat came slowly ashore.")),
-            StoryPage(StoryScene.SHIP, Txt("船長是個曬得黝黑的年輕人。他說他叫阿海，在這片海上跑了好多年。", "The skipper was a sun-browned young man. He said his name was Hai, and he had sailed these waters for years.")),
-            StoryPage(StoryScene.SHIP, Txt("「好久沒看到有人住的島了。」阿海卸下一箱米和幾袋種子，「先給你，當作見面禮。」", "“Haven’t seen anyone living on an island in ages.” Hai unloaded a crate of rice and a few bags of seeds. “For you. Call it a hello.”")),
+            StoryPage(StoryScene.SHIP, Txt("船長是個曬得黝黑的年輕人。他說他叫海翔，在這片海上跑了好多年。", "The skipper was a sun-browned young man. He said his name was Kai, and he had sailed these waters for years.")),
+            StoryPage(StoryScene.SHIP, Txt("「好久沒看到有人住的島了。」海翔卸下一箱米和幾袋種子，「先給你，當作見面禮。」", "“Haven’t seen anyone living on an island in ages.” Kai unloaded a crate of rice and a few bags of seeds. “For you. Call it a hello.”")),
             StoryPage(StoryScene.SPIRIT, Txt("船走後，守護靈說：「有燈火的地方，就會有人來。你點亮的，不只是你自己的島。」", "When the boat had gone, the spirit said: “Where there are lights, people will come. What you light up isn’t only your own island.”")),
-            StoryPage(StoryScene.SHORE, Txt("你在沙灘上插了一面旗子，好讓阿海下次回來時，一眼就能找到。", "You planted a flag on the beach so Hai would find the island at a glance next time.")),
+            StoryPage(StoryScene.SHORE, Txt("你在沙灘上插了一面旗子，好讓海翔下次回來時，一眼就能找到。", "You planted a flag on the beach so Kai would find the island at a glance next time.")),
         ),
     ),
     FOREST(
@@ -76,7 +76,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
     MARKET(
         20, Txt("第四章：第一個市集", "Chapter 4: The First Market"),
         listOf(
-            StoryPage(StoryScene.SHIP, Txt("阿海真的回來了，身後還跟著三艘船，坐滿了商人。", "Hai really did come back, with three more ships full of traders behind him.")),
+            StoryPage(StoryScene.SHIP, Txt("海翔真的回來了，身後還跟著三艘船，坐滿了商人。", "Kai really did come back, with three more ships full of traders behind him.")),
             StoryPage(StoryScene.MARKET, Txt("沙灘上搭起攤位，香料、布匹和糖果的味道飄滿港口。栗子在攤位之間鑽來鑽去。", "Stalls went up on the beach, and the smell of spices, cloth and sweets filled the harbour. Chestnut darted between the stalls.")),
             StoryPage(StoryScene.MARKET, Txt("賣茶的陳伯對你眨眨眼：「做生意要看人。這座島的主人很專心，我信得過。」", "Uncle Chen, who sold tea, winked at you: “In business you judge people. This island’s owner knows how to focus. I trust that.”")),
             StoryPage(StoryScene.MARKET, Txt("「我走過很多島。主人一分心，島就跟著荒掉。你的島不一樣，它在長大。」", "“I’ve seen many islands. When the owner gets distracted, the island goes to ruin. Yours is different. It’s growing.”")),
@@ -86,9 +86,9 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
     FESTIVAL(
         25, Txt("第五章：燈籠節", "Chapter 5: The Lantern Festival"),
         listOf(
-            StoryPage(StoryScene.SHIP, Txt("這次阿海帶來一個綁辮子的小女孩。「我姪女小麥，她吵著要看你的島。」", "This time Hai brought a little girl with braids. “My niece Mai. She begged to see your island.”")),
-            StoryPage(StoryScene.FESTIVAL, Txt("小麥一上岸就提議：「我們來辦燈籠節吧！」大家在沙灘上點起一盞又一盞燈籠。", "The moment Mai landed she said, “Let’s have a lantern festival!” and everyone lit lantern after lantern on the beach.")),
-            StoryPage(StoryScene.FESTIVAL, Txt("小麥問你：「每天專注那麼久，不會無聊嗎？」你想了想：「一開始會。現在，就像吃飯一樣自然。」", "Mai asked you: “Isn’t focusing that long every day boring?” You thought about it. “At first. Now it’s as natural as eating.”")),
+            StoryPage(StoryScene.SHIP, Txt("這次海翔帶來一個綁辮子的小女孩。「我姪女麥穗，她吵著要看你的島。」", "This time Kai brought a little girl with braids. “My niece Maisie. She begged to see your island.”")),
+            StoryPage(StoryScene.FESTIVAL, Txt("麥穗一上岸就提議：「我們來辦燈籠節吧！」大家在沙灘上點起一盞又一盞燈籠。", "The moment Maisie landed she said, “Let’s have a lantern festival!” and everyone lit lantern after lantern on the beach.")),
+            StoryPage(StoryScene.FESTIVAL, Txt("麥穗問你：「每天專注那麼久，不會無聊嗎？」你想了想：「一開始會。現在，就像吃飯一樣自然。」", "Maisie asked you: “Isn’t focusing that long every day boring?” You thought about it. “At first. Now it’s as natural as eating.”")),
             StoryPage(StoryScene.FESTIVAL, Txt("燈籠飄上夜空，倒映在海面上，像兩片星空。", "The lanterns floated into the night sky and shone back from the sea, like two skies full of stars.")),
             StoryPage(StoryScene.SPIRIT, Txt("守護靈在火光裡笑了：「你看，你的專注，已經變成大家的家了。」", "The spirit smiled in the firelight: “Look. Your focus has become everyone’s home.”")),
         ),
@@ -98,7 +98,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
         listOf(
             StoryPage(StoryScene.STORM, Txt("又是一個暴風雨的夜晚，和你漂流來的那天一模一樣。燈籠一盞一盞被吹熄。", "Another stormy night, just like the night you washed ashore. One by one the lanterns blew out.")),
             StoryPage(StoryScene.STORM, Txt("你有點發抖。那一夜的記憶又回來了：冰冷的海水，怎麼也抓不住的木板。", "You shivered a little. That night came back to you: the icy water, the plank you couldn’t hold on to.")),
-            StoryPage(StoryScene.EMBERS, Txt("但這一次，你不是一個人。阿海和島民搬沙包、綁屋頂，小麥抱著栗子守在小屋裡。", "But this time you weren’t alone. Hai and the islanders hauled sandbags and tied down roofs; Mai held Chestnut tight in the hut.")),
+            StoryPage(StoryScene.EMBERS, Txt("但這一次，你不是一個人。海翔和島民搬沙包、綁屋頂，麥穗抱著栗子守在小屋裡。", "But this time you weren’t alone. Kai and the islanders hauled sandbags and tied down roofs; Maisie held Chestnut tight in the hut.")),
             StoryPage(StoryScene.STORM, Txt("有人大喊：「碼頭的繩子斷了！」你衝出去，和大家一起把船拉回岸邊。", "Someone shouted, “The dock rope’s snapped!” You ran out and helped pull the boats back to shore.")),
             StoryPage(StoryScene.SUNRISE, Txt("天亮了，島還在。守護靈說：「島變強了，因為守著它的人變多了。」", "Day broke, and the island was still there. The spirit said: “The island is stronger, because more people are watching over it.”")),
         ),
@@ -127,8 +127,8 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
         45, Txt("第九章：流星雨", "Chapter 9: Meteor Shower"),
         listOf(
             StoryPage(StoryScene.METEOR, Txt("夏天的夜裡，滿天流星劃過海面。島民都爬上屋頂，一個接一個許願。", "On a summer night, shooting stars streaked across the sea. The islanders climbed onto their roofs and made wishes one after another.")),
-            StoryPage(StoryScene.METEOR, Txt("阿海希望海上永遠風平浪靜，陳伯希望茶葉賣得好。栗子在屋頂上睡著了。", "Hai wished for calm seas forever; Uncle Chen wished his tea would sell well. Chestnut fell asleep on a roof.")),
-            StoryPage(StoryScene.METEOR, Txt("小麥問你許了什麼願。你說：「希望明天也能好好專注。」大家都笑了，但你是認真的。", "Mai asked what you wished for. You said, “To focus well tomorrow too.” Everyone laughed, but you meant it.")),
+            StoryPage(StoryScene.METEOR, Txt("海翔希望海上永遠風平浪靜，陳伯希望茶葉賣得好。栗子在屋頂上睡著了。", "Kai wished for calm seas forever; Uncle Chen wished his tea would sell well. Chestnut fell asleep on a roof.")),
+            StoryPage(StoryScene.METEOR, Txt("麥穗問你許了什麼願。你說：「希望明天也能好好專注。」大家都笑了，但你是認真的。", "Maisie asked what you wished for. You said, “To focus well tomorrow too.” Everyone laughed, but you meant it.")),
             StoryPage(StoryScene.SPIRIT, Txt("守護靈小聲說：「這是我聽過最好的願望。因為它每天都能實現。」", "The spirit said softly: “That’s the best wish I’ve ever heard. It can come true every day.”")),
         ),
     ),
@@ -145,7 +145,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
     LOST_SHIP(
         55, Txt("第十一章：迷航的船", "Chapter 11: The Lost Ship"),
         listOf(
-            StoryPage(StoryScene.STORM, Txt("濃霧籠罩海面。半夜，守燈塔的小麥跑來敲門：「外面有船在礁石之間打轉！」", "Thick fog lay over the sea. At midnight Mai, keeping the lighthouse, knocked at your door: “There’s a ship going round in circles among the rocks!”")),
+            StoryPage(StoryScene.STORM, Txt("濃霧籠罩海面。半夜，守燈塔的麥穗跑來敲門：「外面有船在礁石之間打轉！」", "Thick fog lay over the sea. At midnight Maisie, keeping the lighthouse, knocked at your door: “There’s a ship going round in circles among the rocks!”")),
             StoryPage(StoryScene.LIGHTHOUSE, Txt("你們把燈塔的光轉向那艘船，一次又一次。船跟著光，慢慢繞開礁石。", "You turned the lighthouse beam onto the ship, again and again. Following the light, it slowly found its way around the rocks.")),
             StoryPage(StoryScene.SHIP, Txt("船靠岸了，上面是一家四口。爸爸說：「我們以為這片海上已經沒有人了。」", "When it landed, a family of four stepped off. The father said, “We thought nobody lived out here any more.”")),
             StoryPage(StoryScene.SHORE, Txt("他們累壞了，在小屋裡睡了整整一天。醒來時，桌上擺著陳伯泡的熱茶。", "Worn out, they slept in the hut for a whole day. When they woke, there was hot tea from Uncle Chen on the table.")),
@@ -159,7 +159,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
             StoryPage(StoryScene.FOREST, Txt("栗子每天都繞著它轉，好像在等什麼。", "Chestnut circled it every day, as if waiting for something.")),
             StoryPage(StoryScene.RAINBOW, Txt("今天早上，它開滿了白色的花。花瓣被風吹到整座島上，連海面都是香的。", "This morning it was covered in white blossoms. The wind carried the petals over the whole island; even the sea smelled sweet.")),
             StoryPage(StoryScene.SPIRIT, Txt("一片花瓣穿過守護靈的手心。「上一次它開花，是我還是島主的時候。」", "A petal drifted through the spirit’s palm. “The last time it bloomed, I was still the island’s owner.”")),
-            StoryPage(StoryScene.FESTIVAL, Txt("大家在樹下野餐，小麥用花瓣編了一頂花冠，戴在你頭上。", "Everyone picnicked under the tree, and Mai wove a crown of petals and put it on your head.")),
+            StoryPage(StoryScene.FESTIVAL, Txt("大家在樹下野餐，麥穗用花瓣編了一頂花冠，戴在你頭上。", "Everyone picnicked under the tree, and Maisie wove a crown of petals and put it on your head.")),
         ),
     ),
     OLD_FIRE(
@@ -167,7 +167,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
         listOf(
             StoryPage(StoryScene.EMBERS, Txt("乾季來了。一個悶熱的午後，森林邊冒出了煙。你想起守護靈說過的那場大火。", "The dry season came. One sultry afternoon, smoke rose at the forest’s edge. You remembered the great fire the spirit had told you about.")),
             StoryPage(StoryScene.SPIRIT, Txt("守護靈的光開始發抖：「又來了……又來了……」", "The spirit’s light began to tremble: “Not again… not again…”")),
-            StoryPage(StoryScene.EMBERS, Txt("但這一次，大家知道該怎麼做：挖溝、提水、守著風向。阿海指揮，小麥帶著孩子們傳水桶。", "But this time everyone knew what to do: dig trenches, carry water, watch the wind. Hai gave orders, and Mai led the children passing buckets.")),
+            StoryPage(StoryScene.EMBERS, Txt("但這一次，大家知道該怎麼做：挖溝、提水、守著風向。海翔指揮，麥穗帶著孩子們傳水桶。", "But this time everyone knew what to do: dig trenches, carry water, watch the wind. Kai gave orders, and Maisie led the children passing buckets.")),
             StoryPage(StoryScene.EMBERS, Txt("火在天黑前熄了，只燒掉一小片草地。", "The fire was out before dark, with only a small patch of grass burnt.")),
             StoryPage(StoryScene.SUNRISE, Txt("守護靈看著被保住的森林，輕聲說：「原來我當年缺的，不只是專注，還有一起守著的人。」", "Looking at the forest they had saved, the spirit said quietly: “So it wasn’t only focus I lacked back then. It was people to keep watch with me.”")),
         ),
@@ -176,7 +176,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
         70, Txt("第十四章：港口", "Chapter 14: The Harbour"),
         listOf(
             StoryPage(StoryScene.MARKET, Txt("碼頭蓋好了。來自不同島嶼的船在這裡停靠，交換貨物，也交換故事。", "The dock was finished. Ships from other islands moored there to trade goods, and stories.")),
-            StoryPage(StoryScene.SHIP, Txt("阿海當上了港口的領航員。「跑了這麼多年的海，還是第一次想在一個地方停下來。」", "Hai became the harbour pilot. “All these years at sea, and this is the first place I’ve wanted to stop.”")),
+            StoryPage(StoryScene.SHIP, Txt("海翔當上了港口的領航員。「跑了這麼多年的海，還是第一次想在一個地方停下來。」", "Kai became the harbour pilot. “All these years at sea, and this is the first place I’ve wanted to stop.”")),
             StoryPage(StoryScene.MARKET, Txt("陳伯的茶攤變成一間小茶館，牆上貼滿各島寄來的明信片。", "Uncle Chen’s tea stall became a little teahouse, its walls covered in postcards from other islands.")),
             StoryPage(StoryScene.SHIP, Txt("海上的人都在傳：有一座島，主人每天專注，島就一天比一天熱鬧。", "Word spread across the sea: there was an island whose owner focused every day, and it grew livelier by the day.")),
             StoryPage(StoryScene.SHORE, Txt("你站在碼頭邊看著船進港，想起自己是抱著一塊木板上岸的。", "Standing on the dock watching the ships come in, you remembered washing ashore clinging to a plank.")),
@@ -189,7 +189,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
             StoryPage(StoryScene.WHALE, Txt("一頭巨大的鯨魚游到岸邊，噴出一道銀色水柱。水珠落在大家身上，暖暖的。", "A huge whale swam up to the shore and blew a silver spout. The drops fell on everyone, warm.")),
             StoryPage(StoryScene.SPIRIT, Txt("守護靈說：「牠是這片海最老的居民。島睡著之後，牠就再也沒來過。」", "The spirit said: “She is the oldest resident of these waters. After the island fell asleep, she never came again.”")),
             StoryPage(StoryScene.WHALE, Txt("「牠來，是因為這座島終於又醒過來了。」", "“She’s here because the island has finally woken up.”")),
-            StoryPage(StoryScene.WHALE, Txt("從那天起，每到滿月，鯨魚都會在外海唱一首歌。小麥說，那是在說晚安。", "From that day, at every full moon the whale sang a song out at sea. Mai said it was her way of saying good night.")),
+            StoryPage(StoryScene.WHALE, Txt("從那天起，每到滿月，鯨魚都會在外海唱一首歌。麥穗說，那是在說晚安。", "From that day, at every full moon the whale sang a song out at sea. Maisie said it was her way of saying good night.")),
         ),
     ),
     RUINS(
@@ -207,7 +207,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
         listOf(
             StoryPage(StoryScene.FESTIVAL, Txt("稻子熟了，果樹壓彎了枝。全島辦了一場三天三夜的豐收祭。", "The rice ripened and the fruit trees bent under their load. The whole island held a harvest festival for three days and nights.")),
             StoryPage(StoryScene.MARKET, Txt("攤位一路排到碼頭，陳伯的茶館擠滿了人，連鯨魚都在外海跟著歌聲換氣。", "Stalls stretched all the way to the dock, Uncle Chen’s teahouse was packed, and even the whale breathed in time with the singing out at sea.")),
-            StoryPage(StoryScene.FESTIVAL, Txt("小麥長高了，現在是燈塔的守夜人。她說：「我以後也要有一座自己的島。」", "Mai had grown tall; now she kept the lighthouse at night. She said, “Someday I’ll have an island of my own.”")),
+            StoryPage(StoryScene.FESTIVAL, Txt("麥穗長高了，現在是燈塔的守夜人。她說：「我以後也要有一座自己的島。」", "Maisie had grown tall; now she kept the lighthouse at night. She said, “Someday I’ll have an island of my own.”")),
             StoryPage(StoryScene.SHORE, Txt("你忽然發現，已經想不起剛漂流來時，這裡有多安靜了。", "You suddenly realised you could no longer remember how quiet it had been when you washed ashore.")),
             StoryPage(StoryScene.SPIRIT, Txt("守護靈坐在你旁邊看煙火，難得地沒有說話。", "The spirit sat beside you watching the fireworks, quiet for once.")),
         ),
@@ -239,7 +239,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
             StoryPage(StoryScene.CAVE, Txt("島的心裡，最後一粒沙落下了。", "In the island’s heart, the last grain of sand fell.")),
             StoryPage(StoryScene.SPIRIT, Txt("守護靈的光變得好亮好亮，亮到你幾乎看不清它的樣子。", "The spirit’s light grew brighter and brighter, so bright you could hardly make it out.")),
             StoryPage(StoryScene.SUNRISE, Txt("「謝謝你。這座島，因為你的每一分鐘專注，完全重生了。」", "“Thank you. Because of every minute you focused, this island has been completely reborn.”")),
-            StoryPage(StoryScene.SUNRISE, Txt("光散開來，落在每一片葉子、每一朵浪花上。栗子跳進你懷裡，小麥握住你的手。", "The light scattered, settling on every leaf and every crest of every wave. Chestnut leapt into your arms, and Mai took your hand.")),
+            StoryPage(StoryScene.SUNRISE, Txt("光散開來，落在每一片葉子、每一朵浪花上。栗子跳進你懷裡，麥穗握住你的手。", "The light scattered, settling on every leaf and every crest of every wave. Chestnut leapt into your arms, and Maisie took your hand.")),
             StoryPage(StoryScene.FAREWELL, Txt("這不是結束。只要你還在專注，島就會一直陪著你。\n\n孤島求生 · 完", "This isn’t the end. As long as you keep focusing, the island will always be with you.\n\nIsland Survival · The End")),
         ),
     ),

@@ -312,7 +312,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                             Spacer(Modifier.width(Spacing.xs))
                             Text(tr("連續 ${d.streak.count} 天", "${d.streak.count}-day streak"), style = MaterialTheme.typography.bodyMedium)
                         }
-                        if (d.goalReached && !d.chestOpened) HelpText(tr("今日目標達成！到「今日」打開寶箱", "Daily goal reached! Open the chest in “Today”"), color = MaterialTheme.colorScheme.onSurface)
+                        if (d.goalReached && !d.chestOpened) HelpText(tr("今日目標達成！到「任務」打開寶箱", "Daily goal reached! Open the chest in “Quests”"), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }

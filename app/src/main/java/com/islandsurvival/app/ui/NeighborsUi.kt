@@ -139,8 +139,8 @@ fun NeighborBar(vm: GameViewModel) {
                 HelpText(
                     when (n) {
                         Neighbor.Npc -> tr(
-                            "阿潮跟你同等級，島跟著你一起長大。找個好友互設摯友，對方的島就會出現在這裡。",
-                            "Chao is your level and his island grows with yours. Make a friend your best friend and their island appears here.",
+                            "汐川跟你同等級，島跟著你一起長大。找個好友互設摯友，對方的島就會出現在這裡。",
+                            "Shio is your level and his island grows with yours. Make a friend your best friend and their island appears here.",
                         )
                         is Neighbor.BestFriend -> tr("你蓋的建築，對方下次打開 App 就會出現在島上。", "What you build shows up on their island next time they open the app.")
                     },

@@ -144,7 +144,7 @@ object StallGame {
 /** Someone who moves to the island once there are enough houses. [art] is a 12×12 portrait. */
 enum class Islander(private val labelText: Txt, private val roleText: Txt, val houses: Int, val coins: Int, val flags: Int, val art: List<String>) {
     FISHER(
-        Txt("阿海", "Hai"), Txt("漁夫", "fisher"), 1, 30, 0,
+        Txt("海翔", "Kai"), Txt("漁夫", "fisher"), 1, 30, 0,
         listOf(
             "...BBBBBB...", "..BBBBBBBB..", ".bbbbbbbbbb.", "..oooooooo..",
             "..okkookko..", "..oooooooo..", "..oWWooWWo..", "...WWWWWW...",
@@ -152,7 +152,7 @@ enum class Islander(private val labelText: Txt, private val roleText: Txt, val h
         ),
     ),
     BAKER(
-        Txt("小麥", "Mai"), Txt("麵包師", "baker"), 2, 35, 0,
+        Txt("麥穗", "Maisie"), Txt("麵包師", "baker"), 2, 35, 0,
         listOf(
             "..VVV..VVV..", ".VVVVVVVVVV.", ".VVVVVVVVVV.", "..vvvvvvvv..",
             "..oooooooo..", "..okoooook..", "..roooooor..", "...oorroo...",
@@ -160,7 +160,7 @@ enum class Islander(private val labelText: Txt, private val roleText: Txt, val h
         ),
     ),
     CARPENTER(
-        Txt("阿杉", "Shan"), Txt("木匠", "carpenter"), 4, 40, 1,
+        Txt("森野", "Rowan"), Txt("木匠", "carpenter"), 4, 40, 1,
         listOf(
             "..GGGGGGGG..", ".GGgGGGGgGGG", ".DDDDDDDDDD.", "..oooooooo..",
             "..okkookko..", "..oooooooo..", "...oossoo...", "....oooo....",
@@ -168,7 +168,7 @@ enum class Islander(private val labelText: Txt, private val roleText: Txt, val h
         ),
     ),
     FLORIST(
-        Txt("小葵", "Kwai"), Txt("花農", "florist"), 6, 45, 0,
+        Txt("向晴", "Sunny"), Txt("花農", "florist"), 6, 45, 0,
         listOf(
             "..hhhhhhYY..", ".hhhhhhhYyY.", ".hhhhhhhhYh.", ".hoooooooohh",
             ".hokooookoh.", ".hoooooooohh", ".hrooRRoorh.", "..hoooooo...",
@@ -176,7 +176,7 @@ enum class Islander(private val labelText: Txt, private val roleText: Txt, val h
         ),
     ),
     CAPTAIN(
-        Txt("老船長", "Old Captain"), Txt("船長", "captain"), 9, 55, 1,
+        Txt("遠帆", "Captain Sail"), Txt("船長", "captain"), 9, 55, 1,
         listOf(
             "...NNNNNN...", "..NNNAANNN..", ".kkkkkkkkkk.", "..oooooooo..",
             "..okooooko..", "..oooooooo..", ".VVoVVVVoVV.", ".VVVVVVVVVV.",
@@ -184,7 +184,7 @@ enum class Islander(private val labelText: Txt, private val roleText: Txt, val h
         ),
     ),
     PAINTER(
-        Txt("小彩", "Choi"), Txt("畫家", "painter"), 12, 60, 1,
+        Txt("虹音", "Iris"), Txt("畫家", "painter"), 12, 60, 1,
         listOf(
             "....MMMM....", "..MMMMMMMm..", ".MMMMMMMMMM.", "..DDoooooD..",
             "..DkkooookD.", "..DooooooD..", "..DooRRooD..", "...oooooo...",

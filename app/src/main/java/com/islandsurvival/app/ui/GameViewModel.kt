@@ -92,7 +92,7 @@ import java.time.LocalDate
  */
 enum class Tab(private val labelText: Txt, val glyph: Glyph, val inBar: Boolean = true) {
     ISLAND(Txt("島嶼", "Island"), Glyph.ISLAND),
-    TODAY(Txt("今日", "Today"), Glyph.CALENDAR),
+    TODAY(Txt("任務", "Quests"), Glyph.TARGET),
     BAG(Txt("背包", "Bag"), Glyph.BACKPACK),
     SHOP(Txt("商店", "Shop"), Glyph.BAG),
     /** 我的 (競賽版): the player, achievements and records; 設定 is a button on it. */
@@ -140,7 +140,7 @@ enum class MeSection(private val labelText: Txt) {
 
 /** The bookmark tabs on the 今日 page. */
 enum class TodaySection(private val labelText: Txt) {
-    OVERVIEW(Txt("今日", "Today")), QUESTS(Txt("任務", "Quests")), PASS(Txt("通行證", "Pass")),
+    OVERVIEW(Txt("總覽", "Overview")), QUESTS(Txt("每日任務", "Daily quests")), PASS(Txt("通行證", "Pass")),
     ;
 
     val label: String get() = labelText.toString()
@@ -1938,7 +1938,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 val now = System.currentTimeMillis()
                 if (n is com.islandsurvival.app.domain.Neighbor.Npc && !repo.useNpcHelp(today, now)) {
                     neighborHelpLeft = 0
-                    message = tr("阿潮說今天夠了，明天再來幫忙吧", "Chao says that’s plenty for today. Come back tomorrow")
+                    message = tr("${com.islandsurvival.app.domain.NpcNeighbor.name}說今天夠了，明天再來幫忙吧", "${com.islandsurvival.app.domain.NpcNeighbor.name} says that’s plenty for today. Come back tomorrow")
                     return@launch
                 }
                 if (!repo.takeFromBag(type, now)) {

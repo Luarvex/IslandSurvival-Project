@@ -59,7 +59,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     val d = vm.daily
 
     Column(modifier.fillMaxSize()) {
-    ScreenHeader(tr("今日", "Today"), d?.today?.format(dayTitle))
+    ScreenHeader(tr("任務", "Quests"), d?.today?.format(dayTitle))
     // Bookmark-like tabs, the same as the shop's.
     PrimaryTabRow(selectedTabIndex = vm.todaySection.ordinal, modifier = Modifier.testTag("today-sections")) {
         TodaySection.entries.forEach { sec ->

@@ -124,7 +124,7 @@ object BoardRules {
  * player's level and grows with them, so there is always someone next door.
  */
 object NpcNeighbor {
-    val name: String get() = tr("阿潮", "Chao")
+    val name: String get() = tr("汐川", "Shio")
     val islandName: String get() = tr("潮汐島", "Tide Island")
 
     /** 12×12 portrait, sprite palette: a straw hat, a striped shirt. */

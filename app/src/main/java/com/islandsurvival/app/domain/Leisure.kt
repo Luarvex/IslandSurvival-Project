@@ -383,7 +383,7 @@ object Affection {
 
 /** The lighthouse keeper who walks new players through the island and stays around after. */
 object Guide {
-    val name: String get() = tr("小燈", "Lumi")
+    val name: String get() = tr("露米", "Lumi")
     val role: String get() = tr("燈塔守護者", "lighthouse keeper")
 
     /** 12×12 portrait, sprite palette: a red cap, a yellow raincoat. */

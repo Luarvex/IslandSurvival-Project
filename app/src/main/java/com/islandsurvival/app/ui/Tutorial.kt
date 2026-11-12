@@ -52,7 +52,7 @@ object TutorialRules {
 enum class TutorialStep(val tab: Tab, val goal: TutorialGoal?, private val titleText: Txt, private val textText: Txt) {
     WELCOME(
         Tab.ISLAND, null,
-        Txt("我是小燈，燈塔守護者", "I’m Lumi, the lighthouse keeper"),
+        Txt("我是露米，燈塔守護者", "I’m Lumi, the lighthouse keeper"),
         Txt(
             "這座島靠你的專注長大。我們一起把玩法走一遍：買東西、蓋上去、專注一次、去鄰居家看看，大約一分鐘。",
             "This island grows on your focus. Let’s go through it once: buy something, build it, focus once and visit a neighbour. About a minute.",
@@ -96,8 +96,8 @@ enum class TutorialStep(val tab: Tab, val goal: TutorialGoal?, private val title
         Tab.ISLAND, TutorialGoal.VISITED,
         Txt("去鄰居家", "Visit the neighbours"),
         Txt(
-            "在島嶼右邊緣往左滑（或點右邊的「鄰居」），就到隔壁的島。和好友互設「摯友」，對方的島就會在這裡；還沒有摯友時，隔壁住著阿潮。",
-            "Swipe left from the island’s right edge (or tap “Neighbours”) to go next door. Make a friend your best friend and their island appears here; until then, Chao lives next door.",
+            "在島嶼右邊緣往左滑（或點右邊的「鄰居」），就到隔壁的島。和好友互設「摯友」，對方的島就會在這裡；還沒有摯友時，隔壁住著汐川。",
+            "Swipe left from the island’s right edge (or tap “Neighbours”) to go next door. Make a friend your best friend and their island appears here; until then, Shio lives next door.",
         ),
     ),
     DONE(

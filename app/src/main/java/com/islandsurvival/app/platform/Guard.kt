@@ -285,7 +285,7 @@ class FocusGuardService : Service() {
         val window = "${com.islandsurvival.app.domain.SleepRules.format(sleep.startMin)}–${com.islandsurvival.app.domain.SleepRules.format(sleep.endMin)}"
         // A focus session: the guard shows the live countdown (FocusLive) as its notification.
         if (state == GuardState.FOCUS) {
-            FocusLive.Snapshot.of(store.read(), time.now())?.let { return FocusLive.build(this, it, CHANNEL_ID) }
+            FocusLive.Snapshot.of(store.read(), time.now())?.let { return FocusLive.build(this, it, CHANNEL_ID, refreshed = true) }
         }
         val (title, text) = when (state) {
             GuardState.FOCUS -> tr("專注中：封印守護開啟", "Focusing: the seal guard is on") to tr("打開封印的 App 會看到封印畫面", "Sealed apps show the seal screen")

@@ -33,6 +33,7 @@ import java.util.Locale
  */
 object FocusLive {
     const val CHANNEL_ID = "focus_live"
+    private const val AMBER = 0xFFE8A33D.toInt()
     private const val NOTIFICATION_ID = 1003
 
     /** What the notification needs, from either the session or the guard's snapshot. */
@@ -86,9 +87,10 @@ object FocusLive {
 
     /**
      * The notification for [snap]; [channel] lets the guard keep its own channel, and
-     * [timeoutMs] (when above 0) removes it by itself that long from now.
+     * [timeoutMs] (when above 0) removes it by itself that long from now. [refreshed]: someone
+     * (the guard) redraws it every minute, so the title can say how many minutes are left.
      */
-    fun build(context: Context, snap: Snapshot, channel: String = CHANNEL_ID, timeoutMs: Long = 0): Notification {
+    fun build(context: Context, snap: Snapshot, channel: String = CHANNEL_ID, timeoutMs: Long = 0, refreshed: Boolean = false): Notification {
         if (channel == CHANNEL_ID) createChannel(context)
         val open = PendingIntent.getActivity(
             context, 0,
@@ -105,17 +107,28 @@ object FocusLive {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(open)
             .setRequestPromotedOngoing(true)
+            .setColor(AMBER)
+            // The island as it looks now (the widgets' picture), else just the app icon.
+            .setLargeIcon(runCatching { WidgetSnapshot.badge(context) }.getOrNull())
+            .addAction(0, tr("回到島上", "Back to the island"), open)
         if (timeoutMs > 0) b.setTimeoutAfter(timeoutMs)
         // Always a countdown to the end (a pause's rest included), so it stays right even when
         // a pause runs out on its own while nothing redraws the notification.
         val end = clock.format(Date(snap.endWallMs))
-        b.setContentTitle(if (snap.paused) tr("專注暫停中", "Focus paused") else tr("專注中", "Focusing"))
+        val minutes = ((snap.focusLeftMs + 59_999) / 60_000).toInt()
+        b.setContentTitle(
+            when {
+                snap.paused -> tr("專注暫停中", "Focus paused")
+                refreshed -> tr("專注中・還剩 $minutes 分鐘", "Focusing · $minutes min left")
+                else -> tr("專注中", "Focusing")
+            },
+        )
             .setContentText(
                 if (snap.paused) {
                     val back = clock.format(Date(snap.pausedUntilWallMs))
                     tr("$back 自動繼續，$end 完成", "Goes on at $back, done at $end")
                 } else {
-                    tr("$end 完成", "Done at $end")
+                    tr("$end 完成，放下手機吧", "Done at $end. Put the phone down")
                 },
             )
             .setWhen(snap.endWallMs)
@@ -125,7 +138,10 @@ object FocusLive {
         if (Build.VERSION.SDK_INT >= 36) {
             b.setStyle(
                 NotificationCompat.ProgressStyle()
-                    .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100))
+                    .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100).setColor(AMBER))
+                    .setStyledByProgress(true)
+                    // A little pixel boat sails along the bar towards the end.
+                    .setProgressTrackerIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(context, R.drawable.notif_boat))
                     .setProgress(snap.percent),
             )
         } else {

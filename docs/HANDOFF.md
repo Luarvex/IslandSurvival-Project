@@ -6,8 +6,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.71.1` 競賽版（versionCode 7101，由 versionName 算出）。最近幾版：0.71.1 度假模式、飢餓變慢（另一個 session 做的，見 4.13）；0.70.0～0.71.0 這個 session 做的 Play 最佳化、閃退詢問、權限精簡、專注即時通知和頂欄，見 **4.11**；0.60.23～0.60.25 帳號與島的歸屬（4.9）；0.60.22 修花田閃退（4.10）。更早的見 4.6～4.8 和 `releases/competition-*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | **repo**：2026-11-12 起搬到 [`DynityTW/Island-Survival`](https://github.com/DynityTW/Island-Survival)（舊的 `fyi100630/game` 不再推）。使用者和朋友兩邊都會推 `competition`，推之前一定先同步。**GitHub**：CI 發到 [`competition-v0.71.1`](https://github.com/DynityTW/Island-Survival/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
+| 版本 | `0.71.2` 競賽版（versionCode 7102，由 versionName 算出）。最近幾版：0.71.2 專注通知美化（見 4.11 末）；0.71.1 度假模式、飢餓變慢（另一個 session 做的，見 4.13）；0.70.0～0.71.0 這個 session 做的 Play 最佳化、閃退詢問、權限精簡、專注即時通知和頂欄，見 **4.11**；0.60.23～0.60.25 帳號與島的歸屬（4.9）；0.60.22 修花田閃退（4.10）。更早的見 4.6～4.8 和 `releases/competition-*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
+| 發布 | **repo**：2026-11-12 起搬到 [`DynityTW/Island-Survival`](https://github.com/DynityTW/Island-Survival)（舊的 `fyi100630/game` 不再推）。使用者和朋友兩邊都會推 `competition`，推之前一定先同步。**GitHub**：CI 發到 [`competition-v0.71.2`](https://github.com/DynityTW/Island-Survival/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
 | 測試 | 2026-11-12 在 0.71.0 本機實測：357 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease`（含 R8）成功。`SignOutFlowTest` 和 `AppFlowTest` 偶爾在整套一起跑時逾時（開頭等島嶼畫面時還在轉圈），單獨重跑會過，CI 在 0.60.25 也遇過一次；還沒追原因。以前：0.60.25 實測 354 個；0.51.0 實測 272 個 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.71.0 的修正**都還沒在真機上驗**（使用者裝過 0.70.0，在 設定 → 關於 看到版本號，其他沒回報），見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
@@ -262,6 +262,7 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 - **即時通知**（`platform/FocusLive.kt`）：一律是倒數到結束時間（暫停的剩餘時間也算進去，所以暫停自己結束時通知不會錯），系統的 chronometer 自己會跳。Android 16 以上用 `NotificationCompat.ProgressStyle` 並 `setRequestPromotedOngoing(true)`，以下用一般的 `setProgress`。為此 `androidx.core` 1.15 → 1.17、Manifest 加 `POST_PROMOTED_NOTIFICATIONS`（一般權限，不問玩家）。即時更新的條件：ongoing、有標題、不 colorized、沒有自訂 view、頻道不是 MIN；`FocusLiveTest` 手動檢查這些。**狀態列膠囊沒在真機上看過**，部分廠牌可能不顯示。
 - **沉浸式狀態列**（`MainActivity.kt`）：`TabPages` 改成每頁自己套 padding；島嶼頁拿不含上方的 padding，並把狀態列高度傳給 `IslandTab(statusBar = …)`，HUD 和右側地圖按鈕往下讓。`StatusBarIcons` 在島嶼頁固定白色圖示（每個時段的海頂端都夠暗），其他頁跟著主題，離開分頁時還原。Robolectric 沒有狀態列，截圖看不出效果。
 - **頂欄**（`IslandTab.kt` 的 `HudNumber`）：`BasicText` 的 `TextAutoSize.StepBased`，最小 9sp。圖示的 `contentDescription` 補上「HP」「飽足」給讀螢幕用。測試原本等 `"HP 50/50"`，改成等 `"50/50"`。
+- **0.71.2 通知美化**：`FocusLive.build(refreshed = true)` 只有守護在跑時傳，標題才寫剩幾分鐘（沒守護時沒人每分鐘重發，分鐘數會停住，所以只寫「專注中」）；琥珀色 `setColor` 和進度段、`setProgressTrackerIcon` 用像素小船 `res/drawable/notif_boat.xml`（只有 Android 16）；`setLargeIcon` 用 `WidgetSnapshot.badge`；一顆「回到島上」。使用者確認過：展開時狀態列膠囊只顯示圖示是正常的。**沒有放「暫停」按鈕**（不打開 App 就能暫停，容易分心），也**沒加每分鐘背景更新**；兩件都可以再問使用者。外觀沒在真機看過。
 - **飽足度**：顯示 `hungerMax - hunger`，只改畫面；規則、存檔、道具文字（「飢餓減少了」）、飢餓提醒都還是「飢餓」。
 
 ### 4.12 安全檢查（2026-11-12）
@@ -359,7 +360,7 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 ## 8. 建議的下一步
 
 1. **真機驗收 0.60.22～0.71.1**：照第 6 節第 6、7、8 點，加上度假模式（開、關、雲端同步）。這些大多碰伺服器或系統介面，容器裡測不到。
-2. **上 Play**：用 Android Studio 包 7101（0.71.1）上傳到封閉測試 Alpha（見 3a）。
+2. **上 Play**：用 Android Studio 包 7102（0.71.2）上傳到封閉測試 Alpha（見 3a）。
 3. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
 4. **跑 `security_fixes.sql` 第 3 點**（忘記密碼鎖定），見 4.12。
 5. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳）；0.70.1 起第 2 節閃退紀錄改成「同意才傳」（repo 裡已改）。兩處使用者都要同步改 Google 協作平台那一頁。

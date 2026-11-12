@@ -52,5 +52,10 @@ class FocusLiveTest {
         assertEquals(t0.wallMs + 25 * 60_000L, n.`when`)
         assertEquals(20, n.extras.getInt(Notification.EXTRA_PROGRESS))
         assertEquals(60_000L, n.timeoutAfter)
+        assertEquals("專注中", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(1, n.actions.size) // 回到島上
+        // Redrawn every minute by the guard: the title says the minutes left (20 of 25).
+        val g = FocusLive.build(ctx, FocusLive.Snapshot.of(running(25), later(5 * 60_000L))!!, refreshed = true)
+        assertEquals("專注中・還剩 20 分鐘", g.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     }
 }

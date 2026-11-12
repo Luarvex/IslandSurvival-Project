@@ -13,7 +13,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.60.25"
+        versionName = "0.60.26"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so the app can tell from Google Play's versionCode alone when A or B changed — those
         // updates are required (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -64,7 +64,12 @@ android {
             signingConfig = signingConfigs.getByName("test")
         }
         release {
-            isMinifyEnabled = false
+            // R8: shrinks, optimizes and renames the code (Google Play asks for it), and drops
+            // resources nothing uses. Keep rules: proguard-rules.pro. The mapping file that turns
+            // a renamed stack trace back into names is inside the AAB; Play reads it by itself.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (uploadKeystore != null) "upload" else "test")
         }
     }

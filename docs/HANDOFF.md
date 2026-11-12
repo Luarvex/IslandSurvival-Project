@@ -6,8 +6,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.60.25` 競賽版（versionCode 6025，由 versionName 算出）。最近幾版：0.60.22 修花田閃退（4.10）；0.60.23～0.60.25 帳號與島的歸屬（4.9）。更早的見第 4.6～4.8 節和 `releases/competition-0.60.*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | **GitHub**：CI 發到 [`competition-v0.60.25`](https://github.com/fyi100630/game/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
+| 版本 | `0.60.26` 競賽版（versionCode 6026，由 versionName 算出）。最近幾版：0.60.26 release 版開啟 R8 混淆（見第 4 節表格「R8」）；0.60.22 修花田閃退（4.10）；0.60.23～0.60.25 帳號與島的歸屬（4.9）。更早的見第 4.6～4.8 節和 `releases/competition-0.60.*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
+| 發布 | **GitHub**：CI 發到 [`competition-v0.60.26`](https://github.com/fyi100630/game/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
 | 測試 | 2026-11-12 在 0.60.25 本機實測：76 個測試類別、354 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease` 成功。以前：2026-11-11 在 0.60.21 實測 73 個類別全過；2026-11-06 在 0.51.0 實測 272 個測試全過 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.60.25 的修正**都還沒在真機上驗**，見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
@@ -85,6 +85,7 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | 主題 | 說明 |
 | --- | --- |
 | Material 3 Expressive | 使用 `material3:1.5.0-alpha18`。從 alpha19 起要求 compileSdk 37 和 AGP 9.1，alpha18 是最後一個支援目前 compileSdk 35 / AGP 8.7.3 的版本，它會把 Compose 拉到 1.11.0-beta02。Expressive API 在 `app/build.gradle.kts` 用 `-opt-in` 全域開啟。等 1.5.0 正式版出來，再一起升 AGP 9 / compileSdk 37。 |
+| R8（0.60.26 起） | Play Console 警告「DEX 程式碼最佳化程度低於門檻：模糊化 0%」（期限 2027 年 2 月），所以 release 版開了 `isMinifyEnabled` 和 `isShrinkResources`，規則在 `app/proguard-rules.pro`。App 自己的類別沒有用反射，只多留一條 Credential Manager（Google 登入）的規則；Room、Compose 等函式庫自帶規則。APK 從沒混淆時縮到約 4.6 MB。**debug 版和單元測試不經過 R8**，混淆造成的問題只有 CI 的模擬器冒煙測試和真機測得到；新增會用類別名稱找東西的函式庫（反射、JSON 對應物件）時要補 keep 規則。閃退堆疊會是改過的名字，對照表 `mapping.txt` 在 AAB 裡，Play 會自己還原；GitHub 的 APK 要用 `app/build/outputs/mapping/release/mapping.txt` 配 `retrace`。Google 登入在混淆後還沒有真機驗過 |
 | Lint 關掉一條規則 | `NullSafeMutableLiveData` 的偵測器（跟著新版 lifecycle 進來）在 AGP 8.7 的 lint 會直接崩潰，導致 `assembleRelease` 失敗。App 沒有用 LiveData，所以只關這一條。升 AGP 之後可以試著拿掉。 |
 | Robolectric 測試間資料殘留 | 已修好（0.12.0）。`ViewModelProvider.AndroidViewModelFactory` 有一個靜態單例，會一直抓著同一個 JVM 裡第一個測試的 `Application`。`FlowTestBase` 在每個測試開始前用反射把 `_instance` 清成 null（`AppFlowTest.kt`）。 |
 | Robolectric 拍不到對話框和動畫過程 | `AlertDialog` 是另一個視窗，整頁截圖拍不到，`captureToImage()` 也會逾時。波紋進度圈的波動、升級畫面的火花和彈簧效果，Robolectric 也只拍得到某一格靜止畫面。這些都要在真機上看。 |
@@ -304,8 +305,8 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 
 ## 8. 建議的下一步
 
-1. **真機驗收 0.60.22～0.60.25**：照第 6 節第 6、7 點。這些都碰伺服器，容器裡測不到。
-2. **上 Play**：用 Android Studio 包 6025（0.60.25）上傳到封閉測試 Alpha（見 3a）。
+1. **真機驗收 0.60.22～0.60.26**：照第 6 節第 6、7 點。0.60.26 開了 R8，要特別再測一次 Google 登入和雲端同步。這些都碰伺服器，容器裡測不到。
+2. **上 Play**：用 Android Studio 包 6026（0.60.26）上傳到封閉測試 Alpha（見 3a）。
 3. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
 4. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳），使用者要同步改 Google 協作平台那一頁。
 5. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。Google 群組那邊外人打開群組網址看到「無法顯示內容」，最可能是群組沒設成公開可見，還沒確認。

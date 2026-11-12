@@ -22,6 +22,20 @@ create table if not exists public.feedback (
   done        boolean not null default false,
   created_at  timestamptz not null default now()
 );
+
+-- An older table made some other way (2026-11-12: the live one lacked android and done, so the
+-- admin page failed with "column f.android does not exist"). "create table if not exists" skips
+-- a table that is already there, so these add whatever is missing; nothing that exists changes.
+alter table public.feedback add column if not exists kind        text not null default 'bug';
+alter table public.feedback add column if not exists body        text not null default '';
+alter table public.feedback add column if not exists user_id     uuid references auth.users (id) on delete cascade;
+alter table public.feedback add column if not exists install_id  text not null default '?';
+alter table public.feedback add column if not exists app_version text not null default '?';
+alter table public.feedback add column if not exists android     int  not null default 0;
+alter table public.feedback add column if not exists device      text not null default '?';
+alter table public.feedback add column if not exists crash       text;
+alter table public.feedback add column if not exists done        boolean not null default false;
+alter table public.feedback add column if not exists created_at  timestamptz not null default now();
 create index if not exists feedback_recent on public.feedback (kind, created_at desc);
 create index if not exists feedback_install_day on public.feedback (install_id, created_at);
 alter table public.feedback enable row level security;

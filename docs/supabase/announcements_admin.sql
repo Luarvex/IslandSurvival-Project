@@ -47,11 +47,17 @@ $$;
 create table if not exists public.announcement_reads (
   announcement_id bigint not null references public.announcements (id) on delete cascade,
   reader          text   not null check (char_length(reader) between 1 and 80),
-  user_id         uuid   references auth.users (id) on delete set null,
+  user_id         uuid   references auth.users (id) on delete cascade,
   confirmed_at    timestamptz not null default now(),
   primary key (announcement_id, reader)
 );
 alter table public.announcement_reads enable row level security;
+-- 2026-11-12: a deleted account's confirmations go with it (the privacy policy says so). The first
+-- version kept the row with user_id cleared but the id still in "reader".
+alter table public.announcement_reads drop constraint if exists announcement_reads_user_id_fkey;
+alter table public.announcement_reads add constraint announcement_reads_user_id_fkey
+  foreign key (user_id) references auth.users (id) on delete cascade;
+delete from public.announcement_reads where user_id is null and reader like 'user:%';
 revoke all on public.announcement_reads from anon, authenticated;
 
 create or replace function public.confirm_announcement(p_id bigint, p_install_id text)

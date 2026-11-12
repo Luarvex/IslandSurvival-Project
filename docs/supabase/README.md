@@ -259,6 +259,7 @@ SQL Editor 執行 [`announcements_admin.sql`](announcements_admin.sql)（要先�
 - **確認率**：玩家按公告的「確認」或在信箱打開它時呼叫 `confirm_announcement()`，一個帳號（沒登入就是一支手機）只算一次，存在 `announcement_reads`（玩家讀不到這張表）。`admin_announcement_stats()` 只給管理員：確認人數、其中登入的帳號數、發布後有上線的登入玩家數（雲端存檔在發布後更新過，或確認過）。管理員帳號不算。
 - App：「設定 → 管理員 → 已發布與排程中的公告」每則多了 **編輯／收回（恢復）／刪除**，和「已確認 N 人・確認率 67.67%」（百分比到小數點第 2 位）。
 - 還沒執行這份 SQL 時：發布、刪除照常可用，收回會提示要先執行，確認率不顯示。
+- 刪除帳號時，那個帳號的確認紀錄一起刪除（2026-11-12 起；第一版只清空 `user_id`，`reader` 欄還留著帳號 id）。重跑這份 SQL 會改好並清掉殘留。
 
 ```sql
 -- 每則公告誰確認了
@@ -330,7 +331,14 @@ SQL Editor 執行 [`feedback.sql`](feedback.sql)（要先跑過 `schema.sql`、`
 | 玩家（登不登入都可以） | **設定 → 關於 → 問題回報／建議回饋** | `send_feedback()`：每支手機每天最多 10 則，全體每小時 500 則；問題回報可以附上最近一次閃退紀錄 |
 | Admin | **設定 → 管理員 → 回報與閃退紀錄** | `admin_feedback()` 看回報、`admin_set_feedback_done()` 標記已處理；`admin_crashes()` 看最近 90 天的閃退紀錄，同一種閃退合併計數 |
 
-回報存在 `feedback` 表，保留一年；有登入的玩家刪除帳號時一起刪除。直接用 SQL 看也可以：
+回報存在 `feedback` 表，保留一年；有登入的玩家刪除帳號時一起刪除。
+
+**線上的表跟這份檔案不一樣時**（2026-11-12 發生過：線上的 `feedback` 少了 `android`、`done` 等欄位，管理員頁面顯示「column f.android does not exist」）：`create table if not exists` 遇到已經存在的表會整段跳過，所以 `feedback.sql` 和 `crash_reports.sql` 在建表後面加了一串 `add column if not exists`，重跑就會補上缺的欄位，已有的不動。查目前的欄位：
+
+```sql
+select table_name, column_name, data_type from information_schema.columns
+ where table_schema = 'public' and table_name in ('feedback', 'crash_reports') order by table_name, ordinal_position;
+```直接用 SQL 看也可以：
 
 ```sql
 select created_at, kind, body, app_version, device, done from public.feedback order by created_at desc limit 50;

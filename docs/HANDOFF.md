@@ -6,11 +6,11 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.71.5` 競賽版（versionCode 7105，由 versionName 算出）。最近幾版：0.71.5 小工具改版（`platform/Widget.kt`：今日進度的圓圈是 `IslandWidget.ring()` 畫的圖片；專注按鈕在 Android 12+ 用兩種尺寸的 RemoteViews，窄的拿掉島嶼圖；`FocusSync.apply` 和守護每分鐘都會呼叫 `IslandWidget.updateAll`；`WidgetRenderTest` 設 `WIDGET_ART_DIR` 可以輸出各尺寸的截圖和挑選畫面的預覽圖）；0.71.4 安全檢查第二輪（4.12）；0.71.3 通知加暫停／繼續專注按鈕；0.71.2 專注通知美化（見 4.11 末）；0.71.1 度假模式、飢餓變慢（另一個 session 做的，見 4.13）；0.70.0～0.71.0 這個 session 做的 Play 最佳化、閃退詢問、權限精簡、專注即時通知和頂欄，見 **4.11**；0.60.23～0.60.25 帳號與島的歸屬（4.9）；0.60.22 修花田閃退（4.10）。更早的見 4.6～4.8 和 `releases/competition-*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | **repo**：2026-11-12 起搬到 [`DynityTW/Island-Survival`](https://github.com/DynityTW/Island-Survival)（舊的 `fyi100630/game` 不再推）。使用者和朋友兩邊都會推 `competition`，推之前一定先同步。**GitHub**：CI 發到 [`competition-v0.71.5`](https://github.com/DynityTW/Island-Survival/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
-| 測試 | 2026-11-12 在 0.71.0 本機實測：357 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease`（含 R8）成功。`SignOutFlowTest` 和 `AppFlowTest` 偶爾在整套一起跑時逾時（開頭等島嶼畫面時還在轉圈），單獨重跑會過，CI 在 0.60.25 也遇過一次；還沒追原因。以前：0.60.25 實測 354 個；0.51.0 實測 272 個 |
+| 版本 | `0.71.7` 競賽版（versionCode 7107，由 versionName 算出）。最近幾版：0.71.6～0.71.7 公告排程、收回、編輯、確認率和信箱刪信（另一個 session，見 4.15）；0.71.5 小工具改版；0.71.2～0.71.4 通知美化、通知暫停鈕、安全修正；0.70.0～0.71.1 見 4.11、4.13。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
+| 發布 | **repo**：2026-11-12 起搬到 [`DynityTW/Island-Survival`](https://github.com/DynityTW/Island-Survival)（舊的 `fyi100630/game` 不再推）。使用者和朋友兩邊都會推 `competition`，推之前一定先同步。**GitHub**：CI 發到 [`competition-v0.71.7`](https://github.com/DynityTW/Island-Survival/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
+| 測試 | 2026-11-12 在 0.71.7 本機實測：81 個測試類別、374 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease`（含 R8）成功。`SignOutFlowTest` 和 `AppFlowTest` 偶爾在整套一起跑時逾時（開頭等島嶼畫面時還在轉圈），單獨重跑會過；還沒追原因。0.71.7 起測試不會連到正式的 Supabase（`CloudConfig.url` 在 Robolectric 裡指向不會回應的位址） |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
-| 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.71.0 的修正**都還沒在真機上驗**（使用者裝過 0.70.0，在 設定 → 關於 看到版本號，其他沒回報），見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
+| 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.71.7 大多**還沒在真機上逐項驗**。使用者在真機上看過：0.70.0 的版本號、0.71.x 的專注通知（覺得醜，0.71.2 改）、專注計時圈（開頭結尾 2% 是平的，見 4.14）、小工具（0.71.5 改）、管理員的回報頁（線上資料表少欄位，見 4.14），見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
 開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0～0.33.1（App 內更新）由 0.28.1～0.30.2 那個 session 接著做；原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
 
@@ -305,6 +305,20 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 - **度假模式**（`domain/Vacation.kt`，我的 → 度假模式）：存成一個永遠不會結束的休息（`restUntilMs = VacationRules.ON`），所以所有飢餓計算本來就會跳過它、會跟著雲端存檔走，不用新欄位；結束時把休息設成「現在結束」。度假中 App 只顯示度假頁；專注進行中不能開始度假。
 - **飢餓變慢**（`domain/Hunger.kt`）：從吃飽到挨餓 Lv1 48 小時、Lv100 78 小時（原本 20～30 小時），加上升級禮的飢餓上限約 2～4 天。挨餓後扣 HP 的速度不變。
 
+### 4.14 2026-11-12 下午：真機回報和線上資料庫
+
+| 事情 | 原因 | 處理 |
+| --- | --- | --- |
+| 管理員「回報與閃退紀錄」顯示 `column f.android does not exist`，補上後又是 `f.done` | **線上的 `feedback` 表跟 repo 的 `feedback.sql` 不一樣**（repo 從第一版就有這些欄位，線上那張是別的方式建的，查不到是誰）。`create table if not exists` 遇到已存在的表整段跳過，所以重跑也補不上 | 使用者在 SQL Editor 跑了補欄位的 `add column if not exists`；同樣的句子已加進 `feedback.sql`、`crash_reports.sql`，以後重跑會自動補。**`crash_reports` 很可能也缺欄位，那樣閃退紀錄一直傳不上來**，使用者有沒有一起補要問。教訓：本機測試要也從「舊的、缺欄位的表」開始，不能只測全新安裝 |
+| 專注計時圈有時變成一圈直線 | 設計如此：`ProgressRing` 在進度 ≤2% 或 ≥98% 時波浪高度設 0，長專注時平的時間很長（180 分鐘開頭結尾各 3 分半） | 沒改。提議過改成波浪跟著進度漸變、只在最開頭結尾零點幾秒平，使用者還沒回 |
+| 封閉測試有人點連結顯示「找不到項目」 | 大多是剛加入還沒同步（隔天就好）；OPPO Reno 13（ColorOS 16）那支一直不行 | App 本身沒有相容性問題（Android 8.0 起、沒有限定硬體、原生程式庫 16 KB 對齊都查過）。最可能是那支是**大陸版、沒有 Google 認證**：Play 商店 → 設定 → 關於 → Play 安全防護認證。使用者還沒回報 |
+| Play Console 警告「App Bundle 含有原生程式碼，未上傳偵錯符號檔」 | 唯一的原生程式庫是 Compose 帶進來的 `libandroidx.graphics.path.so`，已去除符號，我們沒有符號檔 | 忽略。Kotlin 的對照表 `proguard.map` 有包在 AAB 裡 |
+| 隱私權政策 | 少寫了「封印的 App 隨雲端存檔上傳」和 0.71.7 的公告確認紀錄；刪帳號時公告確認紀錄沒刪乾淨（`user_id` 清空但 `reader` 還留著 `user:<id>`） | `privacy-policy.md`（2026-11-12 版）、`data-safety.md` 已改；`announcement_reads.user_id` 改成 `on delete cascade` 並清掉殘留（`announcements_admin.sql`）。使用者拿這版去更新 Google 協作平台，SQL 也給了，**有沒有跑、Play 的資料安全性表單有沒有改要問** |
+
+### 4.15 0.71.6～0.71.7：公告排程、收回、編輯、確認率（另一個 session）
+
+使用者朋友那邊的 session 做的，細節見 `releases/competition-0.71.6.md`、`competition-0.71.7.md` 和 `supabase/README.md` 第 10a-2、10a-3 節。伺服器要依序跑 `announcements_schedule.sql`、`announcements_admin.sql`。那個 session 也把測試改成不會連到正式的 Supabase（之前 GitHub 上的測試會讀到正式伺服器的公告而失敗，也可能寫入測試資料）。
+
 ## 5. 使用者的決定
 
 | 事項 | 決定 |
@@ -341,6 +355,8 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | 簽章 SHA-1 | 不要顯示在 設定 → 關於（0.70.1） |
 | 權限 | 開不起來的刪掉（電池、背景執行）；步驟 3 不要重複步驟 2（0.70.2） |
 | 專注通知、沉浸、頂欄 | 全部照 Agent 的提案做（0.71.0）：Android 16 即時更新、只有島嶼頁沉浸、拿掉「HP」「飢餓」字樣、飢餓條改成滿的往下掉 |
+| 小工具 | 今日進度太醜，照 Agent 的提案重做（0.71.5） |
+| 檢查和修 | 叫 Agent「檢查」時只回報，**不要直接修**；要修會另外說（2026-11-12） |
 | Play Console 表單 | 交易商身分：否（沒有營利）；健康功能：沒有；金融功能：沒有；廣告 ID：否；目標年齡 13 歲以上；類別「工具」；資料安全性**勾「已安裝的應用程式」**（封印的 App 清單會跟雲端存檔上傳），見 `docs/play/data-safety.md`（最後送出的每一格沒有逐項確認過） |
 
 ## 6. 還沒在真機上驗證的東西
@@ -374,18 +390,20 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 - PLAN 第 6c 節的睡眠模式還寫著「需開啟封鎖模式的無障礙服務」，現在靠的是封印守護。
 - PLAN 第 13 節的自動化測試數量（97）和測試類別表已經過時，目前是 230 個。
 - 下一位整理 PLAN 時，建議以各版 release notes 為準，把這幾段重寫。
-- `docs/play/privacy-policy.md` 第 3 節寫「已安裝的 App 清單……不會上傳」。完整清單確實不上傳，但**玩家選的封印 App** 會跟著雲端存檔上傳。資料安全性表單已經勾了這項，政策文字和 Google 協作平台那一頁還沒改，見第 4.8 節。
 
 ## 8. 建議的下一步
 
-1. **真機驗收 0.60.22～0.71.1**：照第 6 節第 6、7、8 點，加上度假模式（開、關、雲端同步）。這些大多碰伺服器或系統介面，容器裡測不到。
-2. **上 Play**：用 Android Studio 包 7105（0.71.5）上傳到封閉測試 Alpha（見 3a）。
-3. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
-4. **重跑整份 `security_fixes.sql`**（第 4～8 點是第二輪），並到 Supabase 後台關掉 Email 和 Anonymous 登入，見 4.12。
-5. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳）；0.70.1 起第 2 節閃退紀錄改成「同意才傳」（repo 裡已改）。兩處使用者都要同步改 Google 協作平台那一頁。
-6. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。Google 群組那邊外人打開群組網址看到「無法顯示內容」，最可能是群組沒設成公開可見，還沒確認。
+1. **Supabase**（使用者在 SQL Editor 跑；都可以重複跑）：
+   - `announcements_schedule.sql`、`announcements_admin.sql`（0.71.6～0.71.7 的管理員公告功能；`announcements_admin.sql` 也包含刪帳號時刪除公告確認紀錄）。
+   - `feedback.sql`、`crash_reports.sql`（補線上缺的欄位，見 4.14）。
+   - `security_fixes.sql` 整份（第 4～8 點是安全檢查第二輪，見 4.12），並到後台關掉 Email 和 Anonymous 登入。
+2. **上 Play**：用 Android Studio 包 7107（0.71.7）上傳到封閉測試 Alpha（見 3a）。
+3. **隱私權政策和資料安全性**：Google 協作平台換成 `privacy-policy.md` 的 2026-11-12 版；Play Console 的資料安全性表單照 `data-safety.md` 加上公告確認紀錄。
+4. **真機驗收**：照第 6 節；這幾版最該驗的是 R8 混淆後的 Google 登入和雲端同步、專注通知（Android 16 狀態列膠囊、暫停鈕）、小工具（新的今日進度要拿掉再放一次）。
+5. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
+6. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。OPPO Reno 13 那支裝不了的原因還沒確認（4.14）。
 7. **比賽後**：換掉 repo 裡的測試金鑰；`verify_purchases` 設成 `on`（4.12）。
-8. **可以考慮**：沒開封印守護時讓專注通知的進度條也每分鐘更新（要加背景排程）；升 Robolectric 到 4.16 以上才能在 API 36 上測即時更新；追 `SignOutFlowTest` 偶爾逾時；伺服器端記錄島的主人（4.9 已知的縫 ②）；閃退紀錄提早上傳（4.10）；整理 PLAN（第 7 節）；等 `material3` 1.5.0 正式版再升 AGP 9 / compileSdk 37。
+8. **可以考慮**：計時圈開頭結尾平太久（4.14）；沒開封印守護時讓專注通知和小工具也每分鐘更新（要加背景排程）；升 Robolectric 到 4.16 以上才能在 API 36 上測即時更新；追 `SignOutFlowTest` 偶爾逾時；伺服器端記錄島的主人（4.9 已知的縫 ②）；閃退紀錄提早上傳（4.10）；整理 PLAN（第 7 節）；等 `material3` 1.5.0 正式版再升 AGP 9 / compileSdk 37。
 
 ## 0.34.0：帳號與雲端存檔（另一個 session 加上）
 

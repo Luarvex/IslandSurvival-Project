@@ -17,6 +17,14 @@ create table if not exists public.crash_reports (
   report      text not null check (char_length(report) <= 16000),
   created_at  timestamptz not null default now()
 );
+
+-- An older table made some other way: add whatever is missing (see feedback.sql).
+alter table public.crash_reports add column if not exists install_id  text not null default '?';
+alter table public.crash_reports add column if not exists app_version text not null default '?';
+alter table public.crash_reports add column if not exists android     int  not null default 0;
+alter table public.crash_reports add column if not exists device      text not null default '?';
+alter table public.crash_reports add column if not exists report      text not null default '';
+alter table public.crash_reports add column if not exists created_at  timestamptz not null default now();
 create index if not exists crash_reports_install_day on public.crash_reports (install_id, created_at);
 create index if not exists crash_reports_recent on public.crash_reports (created_at desc);
 alter table public.crash_reports enable row level security;

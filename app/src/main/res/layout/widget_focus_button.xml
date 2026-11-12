@@ -12,8 +12,8 @@
 
     <ImageView
         android:id="@+id/widget_image"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
         android:contentDescription="@string/widget_island_picture"
         android:scaleType="centerCrop"
         android:src="@drawable/widget_island_badge_sample" />
@@ -21,8 +21,8 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -31,16 +31,20 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:maxLines="1"
+            android:singleLine="true"
             android:textColor="@color/widget_text"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
+        <!-- One line always: a narrow widget once broke "23:30" into "23:3" and "0". -->
         <Chronometer
             android:id="@+id/widget_timer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:singleLine="true"
             android:textColor="@color/widget_text"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:textStyle="bold"
             android:visibility="gone" />
 

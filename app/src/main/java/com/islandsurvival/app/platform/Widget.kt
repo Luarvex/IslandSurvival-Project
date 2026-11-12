@@ -37,8 +37,8 @@ import java.io.File
 import java.time.LocalDate
 
 /*
- * Home-screen widgets (0.60.18): ① 我的島 (2×2, 4×2, 4×3, a layout each), ② 今日進度 (2×2 ring)
- * and ③ 專注按鈕 (2×1). Each shows today's minutes against the goal; during a focus session a
+ * Home-screen widgets (0.60.18): ① 我的島 (2×2, 4×2, 4×3, a layout each), ② 今日進度 (a ring
+ * over the island that fills its space; 0.71.5) and ③ 專注按鈕 (2×1; no island badge when narrow). Each shows today's minutes against the goal; during a focus session a
  * countdown instead, and its button goes back to the app (a widget can't pause a session).
  * The island is a picture of the player's island saved while they look at it in the app.
  */
@@ -99,6 +99,9 @@ object IslandWidget {
         SizeF(250f, 110f) to Kind.ISLAND_WIDE,
         SizeF(250f, 260f) to Kind.ISLAND_LARGE,
     )
+
+    /** 專注按鈕 narrower than this (dp) leaves out the island badge. */
+    private const val BUTTON_FULL_DP = 170f
 
     /** The same choice from a width and height in dp (older Android). */
     fun islandKindFor(widthDp: Int, heightDp: Int): Kind =
@@ -171,6 +174,19 @@ object IslandWidget {
                     val k = islandKindFor(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
                     views(context, k, state, island, null)
                 }
+            } else if (kind == Kind.BUTTON) {
+                // Narrow (under 170 dp, as on many phones' 2×1): no island badge, so the countdown fits.
+                if (Build.VERSION.SDK_INT >= 31) {
+                    RemoteViews(
+                        mapOf(
+                            SizeF(110f, 40f) to views(context, kind, state, island, badge, compact = true),
+                            SizeF(BUTTON_FULL_DP, 40f) to views(context, kind, state, island, badge),
+                        ),
+                    )
+                } else {
+                    val o = manager.getAppWidgetOptions(id)
+                    views(context, kind, state, island, badge, compact = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) in 1 until BUTTON_FULL_DP.toInt())
+                }
             } else {
                 views(context, kind, state, island, badge)
             }
@@ -179,8 +195,9 @@ object IslandWidget {
     }
 
     /** One widget drawn from [state]; [island] / [badge] null keep the layout's sample picture. */
-    fun views(context: Context, kind: Kind, state: State, island: Bitmap?, badge: Bitmap?, elapsedNow: Long = SystemClock.elapsedRealtime()): RemoteViews {
+    fun views(context: Context, kind: Kind, state: State, island: Bitmap?, badge: Bitmap?, elapsedNow: Long = SystemClock.elapsedRealtime(), compact: Boolean = false): RemoteViews {
         val v = RemoteViews(context.packageName, kind.layout)
+        if (compact) v.setViewVisibility(R.id.widget_image, View.GONE)
         val button = kind == Kind.BUTTON
         when {
             kind == Kind.BUTTON -> badge?.let { v.setImageViewBitmap(R.id.widget_image, it) }
@@ -207,6 +224,7 @@ object IslandWidget {
             )
             v.setTextViewText(R.id.widget_label, tr("Lv ${state.level}・今天", "Lv ${state.level}・today"))
             v.setProgressBar(R.id.widget_progress, 100, (state.minutes * 100 / state.goal).coerceIn(0, 100), false)
+            if (kind == Kind.PROGRESS) v.setImageViewBitmap(R.id.widget_ring, ring(state.minutes.toFloat() / state.goal))
             startButton(context, v, focusing = false)
             val start = launch(context, 11, focusPage = true)
             v.setOnClickPendingIntent(R.id.widget_start, start)
@@ -231,12 +249,43 @@ object IslandWidget {
             }
             val doneShare = if (f.targetMs > 0) ((f.targetMs - f.remainingMs) * 100 / f.targetMs).toInt() else 100
             v.setProgressBar(R.id.widget_progress, 100, doneShare.coerceIn(0, 100), false)
+            if (kind == Kind.PROGRESS) {
+                v.setImageViewBitmap(R.id.widget_ring, ring(doneShare / 100f))
+                // An hour or more reads "1:23:45": smaller, so it stays inside the ring.
+                v.setTextViewTextSize(R.id.widget_timer, android.util.TypedValue.COMPLEX_UNIT_SP, if (f.remainingMs >= 3_600_000L) 17f else 22f)
+            }
             startButton(context, v, focusing = true)
             v.setOnClickPendingIntent(R.id.widget_start, open)
             v.setOnClickPendingIntent(R.id.widget_play, open)
         }
         v.setOnClickPendingIntent(R.id.widget_root, open)
         return v
+    }
+
+    /**
+     * 今日進度's ring as a picture (a widget's own ProgressBar ring can't have round ends): a faint
+     * full circle and, over it from the top, a gold arc with round ends. [fraction] 0..1.
+     */
+    fun ring(fraction: Float, sizePx: Int = 360): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val stroke = sizePx * 0.085f
+        val inset = stroke / 2f + 1f
+        val box = android.graphics.RectF(inset, inset, sizePx - inset, sizePx - inset)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        paint.color = 0x40FFFFFF
+        c.drawArc(box, 0f, 360f, false, paint)
+        val f = fraction.coerceIn(0f, 1f)
+        if (f > 0f) {
+            paint.color = 0xFFFFC83D.toInt() // the widgets' gold
+            // A sliver still shows as a dot, so the ring never looks empty once focus has begun.
+            c.drawArc(box, -90f, (360f * f).coerceAtLeast(1f), false, paint)
+        }
+        return bmp
     }
 
     /** 開始專注 (filled, ▶) or, during a session, 回到專注 (outlined, back into the app). */

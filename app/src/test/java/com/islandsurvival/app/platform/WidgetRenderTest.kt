@@ -57,15 +57,15 @@ class WidgetRenderTest {
     }
 
     /** A widget [cols]×[rows] cells as a launcher on a 411-dp phone gives it. */
-    private fun draw(kind: IslandWidget.Kind, state: IslandWidget.State, island: Bitmap?, cols: Int, rows: Int, night: Boolean = false): Bitmap {
+    private fun draw(kind: IslandWidget.Kind, state: IslandWidget.State, island: Bitmap?, cols: Int, rows: Int, night: Boolean = false, widthDp: Int? = null, compact: Boolean = false): Bitmap {
         val conf = Configuration(ctx.resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         }
         val c = ctx.createConfigurationContext(conf)
         val badge = island?.let(WidgetSnapshot::roundBadge)
-        val views = IslandWidget.views(c, kind, state, island, badge, elapsedNow = 0)
+        val views = IslandWidget.views(c, kind, state, island, badge, elapsedNow = 0, compact = compact)
         val density = c.resources.displayMetrics.density
-        val w = ((96 * cols - 12) * density).toInt()
+        val w = ((widthDp ?: (96 * cols - 12)) * density).toInt()
         val h = ((112 * rows - 16) * density).toInt()
         val parent = FrameLayout(c)
         val v = views.apply(c, parent)
@@ -146,6 +146,14 @@ class WidgetRenderTest {
                 }
             }
         }
+        // 今日進度 fills taller spaces too, and an hour or more of focus left still fits the ring.
+        val long = today.copy(focus = IslandWidget.Focus(remainingMs = 2 * 3_600_000L + 59 * 60_000L, targetMs = 3 * 3_600_000L, paused = false))
+        save(draw(IslandWidget.Kind.PROGRESS, focusing, grown, 2, 3), "real_progress_focus_2x3")
+        save(draw(IslandWidget.Kind.PROGRESS, today, grown, 3, 3), "real_progress_today_3x3")
+        save(draw(IslandWidget.Kind.PROGRESS, long, grown, 2, 2), "real_progress_long_2x2")
+        // 專注按鈕 on a narrow phone: the countdown stays on one line.
+        save(draw(IslandWidget.Kind.BUTTON, focusing, grown, 2, 1, widthDp = 150, compact = true), "real_button_focus_narrow")
+        save(draw(IslandWidget.Kind.BUTTON, focusing, grown, 2, 1, widthDp = 120, compact = true), "real_button_focus_narrowest")
         // The widget picker's previews.
         save(draw(IslandWidget.Kind.ISLAND_WIDE, today, grown, 4, 2), "widget_preview_island")
         save(draw(IslandWidget.Kind.PROGRESS, today, grown, 2, 2), "widget_preview_progress")

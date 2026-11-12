@@ -317,6 +317,9 @@ class FocusGuardService : Service() {
             val now = SystemClock.elapsedRealtime()
             if (state != shownState || (state == GuardState.FOCUS && now - shownAt >= LIVE_REFRESH_MS)) {
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state)) }
+                // The widgets' bars move once a minute too, and say 完成！ as soon as the time is up
+                // (their countdown would otherwise run on below zero until the completion alarm).
+                if (state == GuardState.FOCUS || shownState == GuardState.FOCUS) IslandWidget.updateAll(this)
                 shownState = state
                 shownAt = now
             }

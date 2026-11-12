@@ -98,6 +98,9 @@ object FocusSync {
         BlockStateStore(context).write(state)
         FocusGuard.sync(context)
         FocusLive.update(context, session, now)
+        // Paused, resumed or ended outside the app (the shield, the notification): the widgets
+        // would otherwise keep their old countdown.
+        IslandWidget.updateAll(context)
     }
 
     /** Pause requested from the shield. Returns false when no pause is left. */

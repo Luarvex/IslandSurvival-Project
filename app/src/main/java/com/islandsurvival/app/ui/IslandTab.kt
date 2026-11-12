@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawWithContent
@@ -174,37 +175,47 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             val offs = com.islandsurvival.app.domain.NeighborMap.offsets(owned, shown.map { it.second })
             shown.mapIndexed { k, (i, isl) -> NeighborOnMap(i, isl, offs[k]) }
         }
-        val mapWorld = remember(world, onMap) { world + onMap.flatMap { com.islandsurvival.app.domain.NeighborMap.shiftTiles(it.island, it.off) } }
-        val mapBuildings = remember(buildings, onMap) {
-            buildings + onMap.flatMapIndexed { k, m -> com.islandsurvival.app.domain.NeighborMap.shiftBuildings(m.island, m.off, k) }
+        // 0.80.4: one island at a time. The map shows the player's own island, or (after 鄰居 ›)
+        // only the neighbour's; the switch happens under a sea crossing, never both at once.
+        var shown by remember { mutableStateOf<Int?>(null) }
+        val focused = onMap.firstOrNull { it.index == shown }
+        val mapWorld = remember(world, focused, shown) {
+            if (shown == null || focused == null) world else com.islandsurvival.app.domain.NeighborMap.shiftTiles(focused.island, focused.off)
+        }
+        val mapBuildings = remember(buildings, focused, shown) {
+            if (shown == null || focused == null) buildings else com.islandsurvival.app.domain.NeighborMap.shiftBuildings(focused.island, focused.off, 0)
         }
         // 阿潮 keeps pace with the player.
         LaunchedEffect(owned.size, buildings.size, level) { vm.refreshNpcIsland() }
-        // The camera glides to the neighbour in focus, or back home.
-        var cameraMoved by remember { mutableStateOf(false) }
-        LaunchedEffect(vm.neighborIndex, onMap.isNotEmpty()) {
-            val idx = vm.neighborIndex
-            if (idx == null && !cameraMoved) return@LaunchedEffect
-            val target = onMap.firstOrNull { it.index == idx }?.tiles ?: if (idx != null) return@LaunchedEffect else owned
-            cameraMoved = true
-            val (cx, cy) = middle(target)
-            val to = camera.panFor(cx, cy)
-            if (reduced) {
-                camera.pan = to
-            } else {
-                val from = camera.pan
-                androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(600)) { v, _ ->
-                    camera.pan = from + (to - from) * v
-                }
+        // The crossing: the sea covers the map, the island is swapped and the camera put on it,
+        // then the sea clears.
+        val cover = remember { androidx.compose.animation.core.Animatable(0f) }
+        val target = vm.neighborIndex
+        val targetLoaded = target == null || onMap.any { it.index == target }
+        LaunchedEffect(target, targetLoaded) {
+            if (target == shown) return@LaunchedEffect
+            if (!reduced) cover.animateTo(1f, androidx.compose.animation.core.tween(280))
+            if (!targetLoaded) return@LaunchedEffect // waits under the sea until the island arrives
+            shown = target
+            val (cx, cy) = middle(onMap.firstOrNull { it.index == target }?.tiles ?: owned)
+            camera.pan = camera.panFor(cx, cy)
+            if (!reduced) {
+                kotlinx.coroutines.delay(220)
+                cover.animateTo(0f, androidx.compose.animation.core.tween(420))
             }
         }
+        // A new island (account reset, a save imported, signed out): the camera goes home to it.
+        LaunchedEffect(vm.homeCameraTick) {
+            if (vm.homeCameraTick == 0) return@LaunchedEffect
+            shown = null
+            cover.snapTo(0f)
+            val (cx, cy) = middle(owned)
+            camera.pan = camera.panFor(cx, cy)
+        }
         val mapTap: (Int, Int) -> Unit = { x, y ->
-            val hit = if (vm.buildMode || vm.expandMode || vm.fertilizing != null) null else onMap.firstOrNull { com.islandsurvival.app.domain.Tile(x, y) in it.tiles }
             when {
-                hit != null -> {
-                    if (vm.neighborIndex != hit.index) vm.openNeighbor(hit.index)
-                    vm.neighborTap(x - hit.off.x, y - hit.off.y)
-                }
+                // On a neighbour's island only it can be tapped (the sea around it does nothing).
+                shown != null -> focused?.takeIf { com.islandsurvival.app.domain.Tile(x, y) in it.tiles }?.let { vm.neighborTap(x - it.off.x, y - it.off.y) }
                 vm.buildMode || vm.expandMode || vm.fertilizing != null -> vm.onTileTap(x, y)
                 else -> vm.inspectTile(x, y)
             }
@@ -232,7 +243,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             fire = vm.pendingFire,
             phase = phase,
             onFireDone = { vm.pendingFire = null },
-            walkers = remember(owned.size, vm.village.islanders, vm.avatar, buildings, vm.buildMode, islandersOut) {
+            walkers = remember(owned.size, vm.village.islanders, vm.avatar, buildings, vm.buildMode, islandersOut, shown) {
+                if (shown != null) return@remember emptyList()
                 buildList {
                     // The island owner is always out walking.
                     add(ownerWalker(vm.avatar))
@@ -259,6 +271,29 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                 }
                 .testTag("island-map"),
         )
+        // The sea crossing between islands.
+        if (cover.value > 0f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = cover.value }
+                    .background(IslandColors.OceanDeep)
+                    .testTag("neighbor-crossing"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    GlyphIcon(Glyph.ISLAND, contentDescription = null, size = IconSize.lg, tint = androidx.compose.ui.graphics.Color.White)
+                    Text(
+                        vm.currentNeighbor?.let { tr("航向 ${it.name} 的島……", "Sailing to ${it.name}’s island…") } ?: tr("回到我的島……", "Back to my island…"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = androidx.compose.ui.graphics.Color.White,
+                    )
+                    vm.neighborError?.takeIf { target != null && !targetLoaded }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+            }
+        }
 
         // Button alternatives to pinch / drag / double-tap
         Column(
@@ -274,7 +309,16 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             if (vm.cloudSignedIn) MapButton(Glyph.CHAT, tr("我的留言板", "My message board")) { vm.openBoard(GameViewModel.BoardOwner.Mine) }
             MapButton(Glyph.PLUS, tr("放大地圖", "Zoom in"), enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
             MapButton(Glyph.MINUS, tr("縮小地圖", "Zoom out"), enabled = camera.canZoomOut) { camera.zoomBy(1 / 1.4f) }
-            MapButton(Glyph.TARGET, tr("回到島中央", "Back to the island’s centre")) { camera.reset() }
+            MapButton(Glyph.TARGET, tr("回到島中央", "Back to the island’s centre")) {
+                val f = focused
+                if (shown != null && f != null) {
+                    camera.reset()
+                    val (cx, cy) = middle(f.tiles)
+                    camera.pan = camera.panFor(cx, cy)
+                } else {
+                    camera.reset()
+                }
+            }
             MapButton(Glyph.SHARE, tr("分享島嶼", "Share the island")) {
                 scope.launch {
                     val bmp = runCatching { mapLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()

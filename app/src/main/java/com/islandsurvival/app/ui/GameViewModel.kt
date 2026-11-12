@@ -1394,6 +1394,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 Backup.ImportResult.Ok -> {
                     reloadPrefs()
                     exitBuildMode()
+                    cameraHome()
                     route = Route.Tabs
                     tab = Tab.ISLAND
                     imported = true
@@ -1867,6 +1868,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             repo.noteNeighborVisit(System.currentTimeMillis())
             newbie = repo.newbieProgress()
         }
+    }
+
+    /** Bumped when the island is replaced (reset, import, sign-out): the map puts the camera back home. */
+    var homeCameraTick by mutableStateOf(0); private set
+
+    private fun cameraHome() {
+        closeNeighbor()
+        homeCameraTick++
     }
 
     /** Back to the player's own island (the camera goes home). */
@@ -4021,6 +4030,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             shortSessionsOn = false
             publish(null)
             exitBuildMode()
+            cameraHome()
             route = Route.Tabs
             tab = Tab.ISLAND
             message = tr("所有資料已清除", "All data deleted")

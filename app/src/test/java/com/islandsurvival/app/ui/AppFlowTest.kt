@@ -618,6 +618,13 @@ class AppFlowTest : FlowTestBase("") {
         // Back home: the camera glides back and the island toolbar returns.
         rule.onNodeWithTag("neighbor-home").performClick()
         settle { vm.neighborIndex == null }
+        // 0.80.4: a new island (here: all data cleared while next door) puts the camera home.
+        rule.onNodeWithTag("neighbor-handle").performClick()
+        settle { vm.neighborIndex != null }
+        val tick = vm.homeCameraTick
+        rule.runOnUiThread { vm.clearAllData() }
+        settle { vm.homeCameraTick > tick && vm.neighborIndex == null }
+        waitTag("neighbor-handle")
         waitTag("btn-fish")
         waitTag("island-map")
 

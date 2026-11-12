@@ -154,7 +154,7 @@ create or replace function public.save_game(
 )
 returns bigint
 language plpgsql
-security invoker
+security definer -- players can't write saves directly (see the revokes below); it only ever touches auth.uid()'s rows
 set search_path = public
 as $$
 declare
@@ -261,6 +261,11 @@ drop policy if exists "own history: delete" on public.save_history;
 create policy "own history: read"   on public.save_history for select to authenticated using (user_id = auth.uid());
 create policy "own history: insert" on public.save_history for insert to authenticated with check (user_id = auth.uid());
 create policy "own history: delete" on public.save_history for delete to authenticated using (user_id = auth.uid());
+
+-- Saves are written only through save_game (which checks the numbers and flags cheats): no
+-- direct writes, whatever the policies above allow.
+revoke insert, update, delete on public.saves        from anon, authenticated;
+revoke insert, update, delete on public.save_history from anon, authenticated;
 
 -- Purchases: read your own; no insert/update/delete policy, so only the service role writes.
 drop policy if exists "own purchases: read" on public.purchases;

@@ -3,10 +3,13 @@
 
 -- 1. 存檔只能透過 save_game 寫入（它會檢查等級、標記可疑存檔）。以前玩家可以直接改
 --    saves 那一列，把自己設成 Lv100、flagged = false，登上排行榜、解除送禮限制。
---    save_game、delete_account、reset_my_data 都是 security definer，不受影響。
+--    delete_account、reset_my_data 是 security definer，不受影響；save_game 要改成 definer（下面）。
 revoke insert, update, delete on public.saves        from anon, authenticated;
 revoke insert, update, delete on public.save_history from anon, authenticated;
 grant select on public.saves, public.save_history to authenticated;
+-- save_game 原本是 security invoker，收回寫入權限後它自己也寫不進去（雲端存檔全部失敗）。
+-- 一定要跟上面的 revoke 一起跑。它只動 auth.uid() 自己的那一列。
+alter function public.save_game(jsonb, bigint, int, text, text, int, bigint, text) security definer;
 
 -- 2. 原始碼裡的測試兌換碼（test_codes.sql）在正式資料庫一律停用。
 update public.gift_codes set active = false where code in ('test1', 'test2', 'test3');

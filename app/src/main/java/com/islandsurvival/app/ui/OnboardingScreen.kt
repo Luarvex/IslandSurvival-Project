@@ -254,7 +254,8 @@ private fun PermissionCard(
 
 /**
  * 要自動傳送閃退紀錄嗎？ A card of its own (not the stock AlertDialog, which ran edge to edge):
- * margins on both sides, what is and isn't sent, and two full-width answers like the setup page.
+ * margins on both sides and two full-width answers like the setup page. The Chinese text breaks
+ * by hand so a line never ends with one or two lonely characters.
  */
 @Composable
 private fun CrashConsentDialog(onAnswer: (Boolean) -> Unit, onDismiss: () -> Unit) {
@@ -284,21 +285,11 @@ private fun CrashConsentDialog(onAnswer: (Boolean) -> Unit, onDismiss: () -> Uni
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        tr("App 閃退時，下次開啟會傳一份匿名紀錄，幫我們找出問題。", "After a crash, the next start sends an anonymous report to help us find the problem."),
+                        tr("App 閃退時，下次開啟會傳一份\n匿名紀錄，幫我們找出問題。", "After a crash, the next start sends an anonymous report to help us find the problem."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            ConsentLine(Glyph.CHECK, tr("會傳：App 版本、手機型號、錯誤內容", "Sent: app version, phone model, the error"))
-                            ConsentLine(Glyph.LOCK, tr("不會傳：帳號、島嶼資料、任何畫面", "Never sent: your account, your island, anything on screen"))
-                        }
-                    }
                     Text(
                         tr("不同意也能完整遊玩\n之後可在 設定 → 關於 更改", "Everything works without it.\nChange it later in Settings → About."),
                         style = MaterialTheme.typography.bodySmall,
@@ -319,14 +310,5 @@ private fun CrashConsentDialog(onAnswer: (Boolean) -> Unit, onDismiss: () -> Uni
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ConsentLine(glyph: Glyph, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        GlyphIcon(glyph, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(Spacing.sm))
-        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }

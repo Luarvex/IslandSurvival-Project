@@ -264,6 +264,20 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 - **頂欄**（`IslandTab.kt` 的 `HudNumber`）：`BasicText` 的 `TextAutoSize.StepBased`，最小 9sp。圖示的 `contentDescription` 補上「HP」「飽足」給讀螢幕用。測試原本等 `"HP 50/50"`，改成等 `"50/50"`。
 - **飽足度**：顯示 `hungerMax - hunger`，只改畫面；規則、存檔、道具文字（「飢餓減少了」）、飢餓提醒都還是「飢餓」。
 
+### 4.12 安全檢查（2026-11-12）
+
+使用者說有人拿到了原始碼，請 Agent 檢查。repo 和 git 歷史裡**沒有**真正的密鑰（Supabase publishable key、Google 用戶端 ID 本來就公開；Play 上傳金鑰不在 repo）。找到的問題：
+
+| 問題 | 嚴重度 | 處理 |
+| --- | --- | --- |
+| 玩家可以直接改 `saves`（schema.sql 沒收回資料表寫入權限），繞過 `save_game` 的等級檢查和 `flagged` | 高 | `security_fixes.sql` 第 1 點，**使用者已跑**。App 只用 GET 讀 `saves`，寫入一律走 RPC，所以不受影響 |
+| `test_codes.sql` 的 `test1`～`test3` 寫在原始碼裡 | 中 | 第 2 點，**使用者已跑**；`test_codes.sql` 改成插入時停用 |
+| 測試金鑰 `app/signing/test.keystore` 和密碼都在 repo，別人能做出能覆蓋 GitHub 版的惡意 APK、讀到原本 App 的資料（含 Supabase 登入憑證） | 中，只影響 GitHub 版 | 比賽期間**不換**（換了 GitHub 版測試者要先解除安裝）。README 提醒只從 GitHub Releases 或 Play 下載。比賽後換成放在 GitHub Secrets 的金鑰 |
+| 忘記密碼的安全問題一天能猜約 480 次 | 中 | 第 3 點：鎖定逐級加長，在本機 Postgres 16 驗過每一級；`account.sql` 同步改。**使用者還沒跑** |
+| `verify_purchases` 預設 `off`，`send_gift` 送月卡／通行證時任何代碼都過 | 低（競賽版 App 不處理這兩種禮物） | 合併回 `main`、開始收費前要設成 `on` |
+
+遊戲邏輯在手機上，改過的 App 能讓自己的島無限金幣，這防不了；伺服器只擋會影響別人的排行榜和送禮。
+
 ## 5. 使用者的決定
 
 | 事項 | 決定 |
@@ -340,9 +354,11 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 1. **真機驗收 0.60.22～0.71.0**：照第 6 節第 6、7、8 點。這些大多碰伺服器或系統介面，容器裡測不到。
 2. **上 Play**：用 Android Studio 包 7100（0.71.0）上傳到封閉測試 Alpha（見 3a）。
 3. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
-4. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳）；0.70.1 起第 2 節閃退紀錄改成「同意才傳」（repo 裡已改）。兩處使用者都要同步改 Google 協作平台那一頁。
-5. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。Google 群組那邊外人打開群組網址看到「無法顯示內容」，最可能是群組沒設成公開可見，還沒確認。
-6. **可以考慮**：沒開封印守護時讓專注通知的進度條也每分鐘更新（要加背景排程）；升 Robolectric 到 4.16 以上才能在 API 36 上測即時更新；追 `SignOutFlowTest` 偶爾逾時；伺服器端記錄島的主人（4.9 已知的縫 ②）；閃退紀錄提早上傳（4.10）；整理 PLAN（第 7 節）；等 `material3` 1.5.0 正式版再升 AGP 9 / compileSdk 37。
+4. **跑 `security_fixes.sql` 第 3 點**（忘記密碼鎖定），見 4.12。
+5. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳）；0.70.1 起第 2 節閃退紀錄改成「同意才傳」（repo 裡已改）。兩處使用者都要同步改 Google 協作平台那一頁。
+6. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。Google 群組那邊外人打開群組網址看到「無法顯示內容」，最可能是群組沒設成公開可見，還沒確認。
+7. **比賽後**：換掉 repo 裡的測試金鑰；`verify_purchases` 設成 `on`（4.12）。
+8. **可以考慮**：沒開封印守護時讓專注通知的進度條也每分鐘更新（要加背景排程）；升 Robolectric 到 4.16 以上才能在 API 36 上測即時更新；追 `SignOutFlowTest` 偶爾逾時；伺服器端記錄島的主人（4.9 已知的縫 ②）；閃退紀錄提早上傳（4.10）；整理 PLAN（第 7 節）；等 `material3` 1.5.0 正式版再升 AGP 9 / compileSdk 37。
 
 ## 0.34.0：帳號與雲端存檔（另一個 session 加上）
 

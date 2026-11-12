@@ -305,6 +305,16 @@ SQL Editor 執行 [`feedback.sql`](feedback.sql)（要先跑過 `schema.sql`、`
 select created_at, kind, body, app_version, device, done from public.feedback order by created_at desc limit 50;
 ```
 
+## 13a. 安全修正（2026-11-12，必跑）
+
+跑 [`security_fixes.sql`](security_fixes.sql)（可重複執行）：
+
+1. 收回 `saves`、`save_history` 的直接寫入權限，存檔只能走 `save_game`。以前可以直接把自己的存檔改成 Lv100、`flagged = false`。
+2. 停用 `test1`～`test3` 測試兌換碼（`test_codes.sql` 現在插入時就是停用的）。
+3. 忘記密碼答錯鎖定逐級加長：每連續錯 5 次鎖一次，依序 15 分鐘、1 小時、1 天，第 20 次起 7 天；答對才歸零。玩家真的忘記答案時，要手動解鎖：`update public.account_recovery set failed = 0, total_failed = 0, locked_until = null where user_id = (select id from public.profiles where username = '帳號');`
+
+使用者在 2026-11-12 跑過第 1、2 點；第 3 點要另外跑（整份重跑也可以）。
+
 ## 14. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

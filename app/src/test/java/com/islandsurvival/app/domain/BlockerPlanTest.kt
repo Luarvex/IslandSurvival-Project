@@ -31,15 +31,9 @@ class BlockerPlanTest {
     }
 
     @Test
-    fun `strict skins also list the background step`() {
-        val coloros = BlockerPlanner.plan(RomFamily.COLOROS, BlockerGrants())
-        assertEquals(
-            listOf(BlockerStep.USAGE_ACCESS, BlockerStep.OVERLAY, BlockerStep.BATTERY, BlockerStep.BACKGROUND),
-            coloros.steps.map { it.first },
-        )
-        assertEquals(listOf(true, true, false, false), coloros.steps.map { it.second })
-        val stock = BlockerPlanner.plan(RomFamily.STOCK, BlockerGrants())
-        assertEquals(listOf(BlockerStep.USAGE_ACCESS, BlockerStep.OVERLAY, BlockerStep.BATTERY), stock.steps.map { it.first })
-        assertEquals(null, stock.granted(BlockerStep.BACKGROUND))
+    fun `every skin lists the same two steps`() {
+        for (rom in RomFamily.entries) {
+            assertEquals(listOf(BlockerStep.USAGE_ACCESS, BlockerStep.OVERLAY), BlockerPlanner.plan(rom, BlockerGrants()).steps)
+        }
     }
 }

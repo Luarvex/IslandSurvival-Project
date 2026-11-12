@@ -55,10 +55,11 @@ import androidx.compose.ui.unit.dp
 fun OnboardingScreen(vm: GameViewModel) {
     val context = LocalContext.current
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshPermissions() }
-    var showBlockerInfo by remember { mutableStateOf(false) }
+    var showOverlayInfo by remember { mutableStateOf(false) }
     var showUsageInfo by remember { mutableStateOf(false) }
     var askCrash by remember { mutableStateOf(false) }
-    val granted = listOf(vm.canNotify, vm.hasUsageAccess, vm.blockerEnabled).count { it }
+    val overlayOn = vm.blockerPlan.grants.overlay
+    val granted = listOf(vm.canNotify, vm.hasUsageAccess, overlayOn).count { it }
 
     Column(Modifier.fillMaxSize().testTag("onboarding")) {
         LazyColumn(
@@ -127,11 +128,11 @@ fun OnboardingScreen(vm: GameViewModel) {
                     step = 3,
                     glyph = Glyph.SHIELD,
                     title = tr("封印守護", "Seal guard"),
-                    body = tr("專注和睡覺時，打開封印的 App 會被封印畫面蓋住。", "During focus and bedtime, a sealed app you open is covered by the seal screen."),
-                    granted = vm.blockerEnabled,
+                    body = tr("專注和睡覺時，打開封印的 App 會被封印畫面蓋住。需要「顯示在其他應用程式上層」。", "During focus and bedtime, a sealed app you open is covered by the seal screen. Needs “Display over other apps”."),
+                    granted = overlayOn,
                     action = tr("開啟", "Turn on"),
                     tag = "perm-blocker",
-                ) { showBlockerInfo = true }
+                ) { showOverlayInfo = true }
             }
             item(key = "privacy") {
                 Row(
@@ -188,8 +189,16 @@ fun OnboardingScreen(vm: GameViewModel) {
             modifier = Modifier.testTag("crash-consent"),
         )
     }
-    if (showBlockerInfo) {
-        GuardSetupDialog(vm) { showBlockerInfo = false }
+    // Step 2 already asked for usage access, so step 3 asks only for the overlay.
+    if (showOverlayInfo) {
+        PermissionDisclosureDialog(
+            com.islandsurvival.app.domain.BlockerStep.OVERLAY,
+            onAgree = {
+                showOverlayInfo = false
+                vm.openBlockerStep(com.islandsurvival.app.domain.BlockerStep.OVERLAY)
+            },
+            onDismiss = { showOverlayInfo = false },
+        )
     }
     if (showUsageInfo) {
         PermissionDisclosureDialog(

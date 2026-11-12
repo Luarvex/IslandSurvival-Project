@@ -22,8 +22,6 @@ import com.islandsurvival.app.domain.BlockerStep
 private fun glyphFor(step: BlockerStep): Glyph = when (step) {
     BlockerStep.USAGE_ACCESS -> Glyph.EYE
     BlockerStep.OVERLAY -> Glyph.SHIELD
-    BlockerStep.BATTERY -> Glyph.HOURGLASS
-    BlockerStep.BACKGROUND -> Glyph.GEAR
 }
 
 /** What sealing needs on this phone: each permission, its state, and a button to its settings page. */
@@ -46,35 +44,27 @@ fun BlockerSetupContent(vm: GameViewModel) {
     val error = MaterialTheme.colorScheme.error
     Column(Modifier.fillMaxWidth().testTag("blocker-setup"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         ListRow(
-            title = if (plan.ready) tr("封印守護：已可使用", "Seal guard: ready") else tr("封印守護：還差前兩項", "Seal guard: the first two are needed"),
+            title = if (plan.ready) tr("封印守護：已可使用", "Seal guard: ready") else tr("封印守護：兩項都要開", "Seal guard: both are needed"),
             supporting = plan.rom.label,
             glyph = Glyph.SHIELD,
             glyphTint = if (plan.ready) game.success else error,
             modifier = Modifier.testTag("blocker-summary"),
         )
-        plan.steps.forEach { (step, required) ->
+        plan.steps.forEach { step ->
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val granted = plan.granted(step)
             ListRow(
-                title = step.label + if (required) "" else tr("（建議）", " (recommended)"),
-                supporting = when {
-                    step == BlockerStep.BACKGROUND -> plan.rom.backgroundTip
-                    granted == true -> tr("已開啟", "On")
-                    else -> step.why
-                },
+                title = step.label,
+                supporting = if (granted) tr("已開啟", "On") else step.why,
                 glyph = glyphFor(step),
-                glyphTint = when (granted) {
-                    true -> game.success
-                    false -> if (required) error else MaterialTheme.colorScheme.onSurfaceVariant
-                    null -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                glyphTint = if (granted) game.success else error,
                 trailing = {
                     TextButton(
                         onClick = {
-                            if (granted != true && PermissionDisclosure.needed(step)) disclosing = step else vm.openBlockerStep(step)
+                            if (!granted) disclosing = step else vm.openBlockerStep(step)
                         },
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("blocker-step-${step.name}"),
-                    ) { Text(if (granted == true) tr("管理", "Manage") else tr("開啟", "Turn on")) }
+                    ) { Text(if (granted) tr("管理", "Manage") else tr("開啟", "Turn on")) }
                 },
             )
         }
@@ -102,8 +92,6 @@ fun GuardSetupDialog(vm: GameViewModel, onDismiss: () -> Unit) {
 
 /** What each sensitive permission is for, said before asking (Play's prominent disclosure). */
 object PermissionDisclosure {
-    fun needed(step: BlockerStep): Boolean = step == BlockerStep.USAGE_ACCESS || step == BlockerStep.OVERLAY
-
     /** Test tag prefix: usage-disclosure, overlay-disclosure. */
     fun tag(step: BlockerStep): String = if (step == BlockerStep.OVERLAY) "overlay-disclosure" else "usage-disclosure"
 
@@ -112,7 +100,7 @@ object PermissionDisclosure {
             tr("孤島求生需要「顯示在其他應用程式上層」，在專注和睡眠模式時，你打開自己封印的 App，就用「封印畫面」蓋住它，提醒你回到專注。", "Island Survival needs “Display over other apps” so that, during focus and sleep mode, an app you sealed is covered by the seal screen to bring you back to focus."),
             tr("封印畫面只是蓋在上面，不會讀取、記錄或上傳任何 App 的畫面內容，也不會擋住來電和通知。", "The seal screen only sits on top. It never reads, records or uploads what any app shows, and doesn’t block calls or notifications."),
         )
-        else -> listOf(
+        BlockerStep.USAGE_ACCESS -> listOf(
             tr("孤島求生會讀取「哪個 App 在前景、什麼時候打開」，用來在專注和睡眠模式時擋住你封印的 App，並在結束後檢查有沒有違規。", "Island Survival reads which app is in the foreground and when it opened, to block the apps you sealed during focus and sleep mode and to check afterwards whether any were used."),
             tr("這些資料只在手機上判斷，不會上傳、不會分享給任何人，也不會讀取任何 App 的畫面內容。App 在背景時，專注和睡眠模式進行中仍會讀取。", "This is checked on the phone only: nothing is uploaded or shared, and no app’s screen is read. It is read in the background while a focus session or sleep mode is running."),
         )

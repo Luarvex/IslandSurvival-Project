@@ -86,6 +86,27 @@ abstract class FlowTestBase(
         File(dir, "$prefix$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** The screen with the open dialog drawn on top (a dialog is its own window). */
+    protected fun shotDialog(name: String) {
+        val dir = System.getenv("SCREENSHOT_DIR") ?: return
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        val screen = rule.activity.window.decorView
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView ?: return shot(name)
+        val bmp = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread {
+            val c = android.graphics.Canvas(bmp)
+            screen.draw(c)
+            c.drawColor(android.graphics.Color.argb(0x80, 0, 0, 0))
+            c.save()
+            c.translate((screen.width - dialog.width) / 2f, (screen.height - dialog.height) / 2f)
+            dialog.draw(c)
+            c.restore()
+        }
+        File(dir).mkdirs()
+        File(dir, "$prefix$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     protected fun waitText(text: String, timeoutMs: Long = 10_000) =
         explain("text \"$text\"") { rule.waitUntilAtLeastOneExists(hasText(text, substring = true), timeoutMs) }
 
@@ -280,7 +301,7 @@ class AppFlowTest : FlowTestBase("") {
         // The guard lists what it still needs.
         openSettings("PERMISSIONS")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-setup"))
-        waitText("封印守護：還差前兩項")
+        waitText("封印守護：兩項都要開")
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("blocker-step-OVERLAY"))
         waitText("顯示在其他應用程式上層")
         shot("9f_settings_blocker")
@@ -636,23 +657,20 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         resume()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("perm-usage-action").fetchSemanticsNodes().isEmpty() }
 
-        // The guard step explains itself and lists its settings.
+        // Step 3 asks only for the overlay (usage access was step 2), explained before its screen.
         rule.onNodeWithTag("perm-blocker-action").performScrollTo().performClick()
-        waitText("開啟封印守護")
-        waitTag("blocker-step-OVERLAY")
-        // "Display over other apps" is explained and agreed to before its system screen too.
-        rule.onNodeWithTag("blocker-step-OVERLAY").performClick()
         waitTag("overlay-disclosure")
         waitText("不會讀取、記錄或上傳")
+        org.junit.Assert.assertTrue(rule.onAllNodesWithTag("usage-disclosure").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag("overlay-disclosure-decline").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("overlay-disclosure").fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithTag("guard-dialog-done").performClick()
 
         // The last question: crash reports. Nothing is sent before the player agrees.
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
         org.junit.Assert.assertFalse(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).crashUpload)
         rule.onNodeWithTag("onboarding-done").performClick()
         waitTag("crash-consent")
+        shotDialog("0b_crash_consent")
         rule.onNodeWithTag("crash-consent-agree").performClick()
         waitTag("island-map")
         org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))

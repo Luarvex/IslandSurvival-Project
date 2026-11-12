@@ -18,7 +18,6 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
@@ -65,13 +64,9 @@ object DeviceInfo {
 object BlockerSetup {
     fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    fun batteryUnrestricted(context: Context): Boolean =
-        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
-
     fun grants(context: Context) = BlockerGrants(
         usageAccess = UsageAccess(context).hasAccess(),
         overlay = canDrawOverlays(context),
-        batteryUnrestricted = batteryUnrestricted(context),
     )
 
     fun plan(context: Context): BlockerPlan = BlockerPlanner.plan(DeviceInfo.rom, grants(context))
@@ -82,7 +77,6 @@ object BlockerSetup {
     private fun appUri(context: Context) = Uri.fromParts("package", context.packageName, null)
 
     /** Opens the system page for [step], trying the skin's own page first where it has one. */
-    @SuppressLint("BatteryLife")
     fun open(context: Context, step: BlockerStep) {
         val pkg = context.packageName
         val tries: List<Intent> = when (step) {
@@ -95,10 +89,6 @@ object BlockerSetup {
                 add(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg")))
                 add(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
             }
-            // The battery-optimization list (the direct per-app prompt needs a permission Google
-            // Play restricts, so the player picks the app in this list instead).
-            BlockerStep.BATTERY -> listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            BlockerStep.BACKGROUND -> backgroundPages(pkg)
         } + appInfoIntent(context)
         for (intent in tries) {
             val ok = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
@@ -109,38 +99,6 @@ object BlockerSetup {
     private fun miuiPermissions(pkg: String) = Intent("miui.intent.action.APP_PERM_EDITOR")
         .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
         .putExtra("extra_pkgname", pkg)
-
-    /** Each skin's autostart / background-running page (they move between versions, so several). */
-    private fun backgroundPages(pkg: String): List<Intent> {
-        fun page(p: String, c: String) = Intent().setComponent(ComponentName(p, c))
-        return when (DeviceInfo.rom) {
-            RomFamily.COLOROS -> listOf(
-                page("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
-                page("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
-                page("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"),
-                page("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
-                page("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
-            )
-            RomFamily.MIUI -> listOf(
-                page("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-                miuiPermissions(pkg),
-                page("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
-                    .putExtra("package_name", pkg).putExtra("package_label", tr("孤島求生", "Island Survival")),
-            )
-            RomFamily.EMUI -> listOf(
-                page("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-                page("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
-                page("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-            )
-            RomFamily.VIVO -> listOf(
-                page("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-                page("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
-                page("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
-            )
-            RomFamily.SAMSUNG -> listOf(page("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"))
-            RomFamily.STOCK -> emptyList()
-        }
-    }
 }
 
 /**

@@ -37,13 +37,16 @@ begin
   if p_kind not in ('bug', 'idea') then raise exception 'bad_feedback'; end if;
   if char_length(body) = 0 then raise exception 'empty_feedback'; end if;
   if p_install_id is null or char_length(p_install_id) not between 1 and 64 then raise exception 'bad_feedback'; end if;
+  -- The install id comes from the caller, so the limits that hold are the ones for everybody:
+  -- 100 an hour and 5,000 kept, so nobody can fill the database.
   if (select count(*) from public.feedback where install_id = p_install_id and created_at > now() - interval '1 day') >= 10
-     or (select count(*) from public.feedback where created_at > now() - interval '1 hour') >= 500 then
+     or (select count(*) from public.feedback where created_at > now() - interval '1 hour') >= 100
+     or (select count(*) from public.feedback) >= 5000 then
     raise exception 'too_many_feedback';
   end if;
   insert into public.feedback (kind, body, user_id, install_id, app_version, android, device, crash)
   values (p_kind, left(body, 2000), auth.uid(), p_install_id, left(coalesce(p_app_version, '?'), 40),
-          coalesce(p_android, 0), left(coalesce(p_device, '?'), 120), nullif(left(p_crash, 16000), ''));
+          coalesce(p_android, 0), left(coalesce(p_device, '?'), 120), nullif(left(p_crash, 8000), ''));
 end;
 $$;
 

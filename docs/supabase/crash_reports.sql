@@ -30,11 +30,14 @@ begin
   if (select count(*) from public.crash_reports where install_id = p_install_id and created_at > now() - interval '1 day') >= 10 then
     return;
   end if;
-  if (select count(*) from public.crash_reports where created_at > now() - interval '1 hour') >= 2000 then
+  -- The install id comes from the caller, so the limits that hold are the ones for everybody:
+  -- 200 an hour and 5,000 kept (about 40 MB at most), so nobody can fill the database.
+  if (select count(*) from public.crash_reports where created_at > now() - interval '1 hour') >= 200
+     or (select count(*) from public.crash_reports) >= 5000 then
     return;
   end if;
   insert into public.crash_reports (install_id, app_version, android, device, report)
-  values (p_install_id, left(coalesce(p_app_version, '?'), 40), coalesce(p_android, 0), left(coalesce(p_device, '?'), 120), left(coalesce(p_report, ''), 16000));
+  values (p_install_id, left(coalesce(p_app_version, '?'), 40), coalesce(p_android, 0), left(coalesce(p_device, '?'), 120), left(coalesce(p_report, ''), 8000));
 end;
 $$;
 

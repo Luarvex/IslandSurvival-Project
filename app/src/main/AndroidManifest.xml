@@ -115,11 +115,12 @@
                 android:resource="@xml/button_widget_info" />
         </receiver>
 
-        <!-- Island reminders (hunger); re-planned after a reboot or an update. -->
         <!-- 暫停 / 繼續專注 on the focus notification (FocusLive). -->
         <receiver
             android:name=".platform.FocusActionReceiver"
             android:exported="false" />
+
+        <!-- Island reminders (hunger); re-planned after a reboot or an update. -->
         <receiver
             android:name=".platform.ReminderReceiver"
             android:exported="false">

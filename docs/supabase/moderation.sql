@@ -95,7 +95,9 @@ create trigger profiles_filter_name before insert or update of display_name, isl
 create or replace function public.profiles_filter_username()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if new.username is not null and new.username is distinct from old.username
+  if tg_op = 'INSERT' then
+    if new.username is not null and not public.name_ok(new.username::text) then new.username := null; end if;
+  elsif new.username is not null and new.username is distinct from old.username
      and not public.name_ok(new.username::text) then
     raise exception 'invalid_username';
   end if;
@@ -103,7 +105,7 @@ begin
 end;
 $$;
 drop trigger if exists profiles_filter_username on public.profiles;
-create trigger profiles_filter_username before update of username on public.profiles
+create trigger profiles_filter_username before insert or update of username on public.profiles
   for each row execute function public.profiles_filter_username();
 
 -- ---------------------------------------------------------------------------------------

@@ -168,9 +168,13 @@ begin
   if uid is null then
     raise exception 'not_signed_in';
   end if;
-  if octet_length(p_data::text) > 5 * 1024 * 1024 then
+  -- 2 MB: a Lv100 town with 961 tiles and 833 buildings is about 0.4 MB.
+  if p_data is null or octet_length(p_data::text) > 2 * 1024 * 1024 then
     raise exception 'save_too_large';
   end if;
+  p_app_version := left(coalesce(p_app_version, '?'), 40);
+  p_device_id := left(p_device_id, 64);
+  p_island_name := left(p_island_name, 12);
 
   select revision, focus_minutes, updated_at into current_rev, prev_minutes, prev_at
     from public.saves where user_id = uid for update;
@@ -181,7 +185,10 @@ begin
   suspicious := p_level not between 1 and 100 or p_focus_minutes < 0
     or p_level > public.level_cap(p_focus_minutes)
     or (current_rev is null and p_focus_minutes > 30 * 24 * 60)
-    or (current_rev is not null and p_focus_minutes - prev_minutes > extract(epoch from now() - prev_at) / 60 + 600);
+    or (current_rev is not null and p_focus_minutes - prev_minutes > extract(epoch from now() - prev_at) / 60 + 600)
+    -- An island far bigger than any honest one (the land leaderboard counts owned tiles).
+    or jsonb_array_length(case when jsonb_typeof(p_data->'tables'->'tile') = 'array'
+                               then p_data->'tables'->'tile' else '[]'::jsonb end) > 5000;
 
   if current_rev is null then
     if p_expected_revision <> 0 then

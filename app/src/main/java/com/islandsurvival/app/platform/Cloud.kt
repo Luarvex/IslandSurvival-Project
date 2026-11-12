@@ -526,10 +526,17 @@ class CloudClient(private val store: CloudStore) {
         }
 
         /** A visit: the land and buildings rows exactly as the save file has them. */
+        /** Limits on a visited island (a Lv100 town has about 1,000 tiles within ±20). */
+        const val VISIT_MAX_ROWS = 6000
+        const val VISIT_MAX_COORD = 500
+
         fun parseVisit(json: String): com.islandsurvival.app.domain.VisitedIsland {
             val r = JSONObject(json)
             val tiles = r.optJSONArray("tile") ?: JSONArray()
             val buildings = r.optJSONArray("building") ?: JSONArray()
+            // A friend's save is whatever their phone uploaded: an absurd one (millions of
+            // tiles, coordinates off the map) must not freeze or crash the visitor's app.
+            fun onMap(x: Int, y: Int) = x in -VISIT_MAX_COORD..VISIT_MAX_COORD && y in -VISIT_MAX_COORD..VISIT_MAX_COORD
             fun flag(o: JSONObject, k: String, default: Boolean) = when (val v = o.opt(k)) {
                 is Boolean -> v
                 is Number -> v.toInt() != 0
@@ -539,8 +546,9 @@ class CloudClient(private val store: CloudStore) {
                 name = r.str("name") ?: tr("島主", "Islander"),
                 islandName = r.str("island_name"),
                 level = r.optInt("level", 1),
-                tiles = (0 until tiles.length()).mapNotNull { i ->
+                tiles = (0 until minOf(tiles.length(), VISIT_MAX_ROWS)).mapNotNull { i ->
                     val t = tiles.optJSONObject(i) ?: return@mapNotNull null
+                    if (!onMap(t.optInt("x"), t.optInt("y"))) return@mapNotNull null
                     com.islandsurvival.app.domain.WorldTile(
                         x = t.optInt("x"), y = t.optInt("y"),
                         terrain = runCatching { com.islandsurvival.app.domain.Terrain.valueOf(t.optString("terrain")) }
@@ -549,8 +557,9 @@ class CloudClient(private val store: CloudStore) {
                         damaged = flag(t, "damaged", false),
                     )
                 }.filter { it.owned },
-                buildings = (0 until buildings.length()).mapNotNull { i ->
+                buildings = (0 until minOf(buildings.length(), VISIT_MAX_ROWS)).mapNotNull { i ->
                     val b = buildings.optJSONObject(i) ?: return@mapNotNull null
+                    if (!onMap(b.optInt("x"), b.optInt("y"))) return@mapNotNull null
                     val type = runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(b.optString("type")) }.getOrNull()
                         ?: return@mapNotNull null // a building this version doesn't know
                     com.islandsurvival.app.domain.PlacedBuilding(b.optLong("id"), type, b.optInt("x"), b.optInt("y"), flag(b, "flipped", false))

@@ -170,7 +170,10 @@ object FocusLive {
     fun update(context: Context, session: FocusSession?, now: TimeReading) {
         val nm = NotificationManagerCompat.from(context)
         val snap = Snapshot.of(session, now)
-        if (snap == null || FocusGuard.wanted(context) || !FocusNotifications.canNotify(context)) {
+        // The guard shows the countdown only when it is guarding this session; with sleep mode on
+        // it also runs for a session with no sealed apps, and then the countdown is ours to show.
+        val guardShowsIt = FocusGuard.wanted(context) && BlockPolicy.remainingMs(BlockStateStore(context).read(), now) > 0
+        if (snap == null || guardShowsIt || !FocusNotifications.canNotify(context)) {
             nm.cancel(NOTIFICATION_ID)
             return
         }

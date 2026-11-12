@@ -6,8 +6,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.71.3` 競賽版（versionCode 7103，由 versionName 算出）。最近幾版：0.71.3 通知加暫停／繼續專注按鈕；0.71.2 專注通知美化（見 4.11 末）；0.71.1 度假模式、飢餓變慢（另一個 session 做的，見 4.13）；0.70.0～0.71.0 這個 session 做的 Play 最佳化、閃退詢問、權限精簡、專注即時通知和頂欄，見 **4.11**；0.60.23～0.60.25 帳號與島的歸屬（4.9）；0.60.22 修花田閃退（4.10）。更早的見 4.6～4.8 和 `releases/competition-*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | **repo**：2026-11-12 起搬到 [`DynityTW/Island-Survival`](https://github.com/DynityTW/Island-Survival)（舊的 `fyi100630/game` 不再推）。使用者和朋友兩邊都會推 `competition`，推之前一定先同步。**GitHub**：CI 發到 [`competition-v0.71.3`](https://github.com/DynityTW/Island-Survival/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
+| 版本 | `0.71.4` 競賽版（versionCode 7104，由 versionName 算出）。最近幾版：0.71.4 安全檢查第二輪（4.12）；0.71.3 通知加暫停／繼續專注按鈕；0.71.2 專注通知美化（見 4.11 末）；0.71.1 度假模式、飢餓變慢（另一個 session 做的，見 4.13）；0.70.0～0.71.0 這個 session 做的 Play 最佳化、閃退詢問、權限精簡、專注即時通知和頂欄，見 **4.11**；0.60.23～0.60.25 帳號與島的歸屬（4.9）；0.60.22 修花田閃退（4.10）。更早的見 4.6～4.8 和 `releases/competition-*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
+| 發布 | **repo**：2026-11-12 起搬到 [`DynityTW/Island-Survival`](https://github.com/DynityTW/Island-Survival)（舊的 `fyi100630/game` 不再推）。使用者和朋友兩邊都會推 `competition`，推之前一定先同步。**GitHub**：CI 發到 [`competition-v0.71.4`](https://github.com/DynityTW/Island-Survival/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
 | 測試 | 2026-11-12 在 0.71.0 本機實測：357 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease`（含 R8）成功。`SignOutFlowTest` 和 `AppFlowTest` 偶爾在整套一起跑時逾時（開頭等島嶼畫面時還在轉圈），單獨重跑會過，CI 在 0.60.25 也遇過一次；還沒追原因。以前：0.60.25 實測 354 個；0.51.0 實測 272 個 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.71.0 的修正**都還沒在真機上驗**（使用者裝過 0.70.0，在 設定 → 關於 看到版本號，其他沒回報），見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
@@ -279,6 +279,25 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 
 遊戲邏輯在手機上，改過的 App 能讓自己的島無限金幣，這防不了；伺服器只擋會影響別人的排行榜和送禮。
 
+**⚠ 第一輪出過事**：Agent 說「`save_game` 是 security definer，收回寫入權限不影響」，其實它是 **security invoker**。使用者跑了 revoke 之後，所有雲端存檔都失敗（`permission denied for table saves`），登出也被擋。當天發現，補了 `alter function … security definer`（已寫進 `schema.sql` 和 `security_fixes.sql`）。**教訓：改資料庫權限前，先在本機 Postgres 把全部 SQL 檔載進去、用 `set role authenticated` 實際呼叫一次。** 做法：建 `anon`／`authenticated` 角色和 `auth.users`、`auth.uid()`（讀 `request.jwt.claim.sub`），並加上 Supabase 的預設權限 `alter default privileges in schema public grant all on tables/functions/sequences to anon, authenticated`，否則測不出真實行為。
+
+第二輪（同一天，完整檢查；資料庫的都在 `security_fixes.sql` 第 4～8 點，用上面的方法測過「舊檔案＋修正跑兩次」和「全新安裝」兩條路，App 會呼叫的每個函式都跑過，結果一致）：
+
+| 問題 | 嚴重度 | 處理 |
+| --- | --- | --- |
+| 閃退紀錄和回報的每機上限靠呼叫者自己填的識別碼，等於沒有；全體上限每小時 2,000 筆 × 16 KB，一天就能把免費方案的資料庫塞滿，整個遊戲停擺 | 高 | 全體每小時 200／100 筆、各最多留 5,000 筆、閃退內容截到 8,000 字 |
+| 土地排行榜算存檔裡的格子數，上傳假的大島就能上榜 | 中 | 超過 5,000 格標記可疑（Lv100 示範島 961 格）；存檔上限 5 MB → 2 MB |
+| Supabase 的 Email 登入（或匿名登入）如果還開著，可以用公開金鑰無限註冊帳號：刷推薦碼鑽石、灌好友邀請、塞存檔 | 中，**要使用者到後台確認** | Authentication → Sign In / Providers：關掉 Email 和 Anonymous。這個容器連不到 supabase.co，沒辦法代查 |
+| `player_name`、`are_friends`、`is_blocked` 可以被任何人直接呼叫（Supabase 預設把函式開給 anon，`revoke … from public` 收不掉） | 低 | 對外收回，只給其他函式內部用 |
+| 帳號密碼和安全提問的函式還開著，App 0.49.0 起已不用 | 低 | 對外收回（重跑 `account.sql` 會再開放） |
+| 玩家 ID 只在修改時過濾不雅字，建立帳號時帶進來的不會 | 低 | 觸發器也管 insert |
+| 好友的存檔內容沒有上限，惡意存檔（幾百萬格、座標極大）能讓參觀的人當機 | 中 | App 0.71.4：`CloudClient.parseVisit` 最多 6,000 筆、座標 ±500 |
+| 睡眠模式開著、專注沒封印 App 時，專注通知不出現（0.71.0 的 bug） | 低 | 0.71.4 修正（`FocusLive.update`） |
+
+沒問題的：登入憑證不進 Android 備份；瀏覽器登入用 PKCE；所有 PendingIntent 都是 immutable；元件除了 MainActivity 都不對外；沒有 WebView、沒有把資料寫進 log；管理員功能都在伺服器檢查身分；`profiles.role` 改不了。
+
+防不了、要知道的：專注時數排行榜最多能以「每天 24 小時」的速度灌水（伺服器只能擋超過經過時間的）；改過的 App 送禮可以挑最貴的道具（一天一份、每份 5 個）。
+
 ### 4.13 0.71.1：度假模式、飢餓變慢（另一個 session）
 
 使用者的朋友那邊的 session 做的，使用者確認是他們要的改動。細節見 `releases/competition-0.71.1.md` 和那個 commit 的說明：
@@ -360,9 +379,9 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 ## 8. 建議的下一步
 
 1. **真機驗收 0.60.22～0.71.1**：照第 6 節第 6、7、8 點，加上度假模式（開、關、雲端同步）。這些大多碰伺服器或系統介面，容器裡測不到。
-2. **上 Play**：用 Android Studio 包 7103（0.71.3）上傳到封閉測試 Alpha（見 3a）。
+2. **上 Play**：用 Android Studio 包 7104（0.71.4）上傳到封閉測試 Alpha（見 3a）。
 3. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
-4. **跑 `security_fixes.sql` 第 3 點**（忘記密碼鎖定），見 4.12。
+4. **重跑整份 `security_fixes.sql`**（第 4～8 點是第二輪），並到 Supabase 後台關掉 Email 和 Anonymous 登入，見 4.12。
 5. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳）；0.70.1 起第 2 節閃退紀錄改成「同意才傳」（repo 裡已改）。兩處使用者都要同步改 Google 協作平台那一頁。
 6. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。Google 群組那邊外人打開群組網址看到「無法顯示內容」，最可能是群組沒設成公開可見，還沒確認。
 7. **比賽後**：換掉 repo 裡的測試金鑰；`verify_purchases` 設成 `on`（4.12）。

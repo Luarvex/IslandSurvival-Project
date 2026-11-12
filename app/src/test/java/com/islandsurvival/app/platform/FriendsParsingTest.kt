@@ -188,4 +188,15 @@ class FriendsParsingTest {
         assertEquals(com.islandsurvival.app.domain.UpdatePolicy(), CloudClient.parseUpdatePolicy("""{"min_version_code": 0, "message": null}"""))
         assertEquals(com.islandsurvival.app.domain.UpdatePolicy(), CloudClient.parseUpdatePolicy("not json"))
     }
+
+    @Test
+    fun `an absurd visited island is cut down instead of crashing the visitor`() {
+        val far = """{"x":2000000000,"y":-2000000000,"terrain":"GRASS","owned":1}"""
+        val many = (0 until 9000).joinToString(",") { """{"x":${it % 90},"y":${it / 90},"terrain":"GRASS","owned":1}""" }
+        val houses = (0 until 9000).joinToString(",") { """{"id":$it,"type":"HUT","x":${it % 90},"y":${it / 90}}""" }
+        val v = CloudClient.parseVisit("""{"name":"x","level":1,"tile":[$far,$many],"building":[{"id":1,"type":"HUT","x":99999,"y":0},$houses]}""")
+        assertEquals(CloudClient.VISIT_MAX_ROWS - 1, v.tiles.size) // the far tile is dropped, the rest capped
+        assertTrue(v.tiles.all { it.x in 0..89 })
+        assertEquals(CloudClient.VISIT_MAX_ROWS - 1, v.buildings.size)
+    }
 }

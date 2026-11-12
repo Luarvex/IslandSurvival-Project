@@ -250,6 +250,22 @@ select id, title, publish_at from public.announcements where publish_at > now() 
 update public.announcements set publish_at = '2026-11-20 20:00+08' where id = 12;
 ```
 
+## 10a-3. 公告收回、編輯、確認率（競賽版 0.71.7）
+
+SQL Editor 執行 [`announcements_admin.sql`](announcements_admin.sql)（要先跑過 `announcements_schedule.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **收回**：`announcements.retracted_at`。收回的公告玩家讀不到，玩家下次打開 App 時信箱裡的這則也會被移除（`retracted_announcements()`）。管理員還看得到，按「恢復」就放回去。
+- **編輯**：管理員改標題、內容（排程中的也能改時間），`updated_at` 自動記下；玩家下次打開 App 時信箱內容換成新的，不會再跳出一次。
+- **確認率**：玩家按公告的「確認」或在信箱打開它時呼叫 `confirm_announcement()`，一個帳號（沒登入就是一支手機）只算一次，存在 `announcement_reads`（玩家讀不到這張表）。`admin_announcement_stats()` 只給管理員：確認人數、其中登入的帳號數、發布後有上線的登入玩家數（雲端存檔在發布後更新過，或確認過）。管理員帳號不算。
+- App：「設定 → 管理員 → 已發布與排程中的公告」每則多了 **編輯／收回（恢復）／刪除**，和「已確認 N 人・確認率 X/Y = P%」。
+- 還沒執行這份 SQL 時：發布、刪除照常可用，收回會提示要先執行，確認率不顯示。
+
+```sql
+-- 每則公告誰確認了
+select a.title, count(r.*) from public.announcements a
+  left join public.announcement_reads r on r.announcement_id = a.id group by a.id order by a.id desc;
+```
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

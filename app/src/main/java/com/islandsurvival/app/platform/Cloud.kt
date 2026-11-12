@@ -307,13 +307,51 @@ class CloudClient(private val store: CloudStore) {
      * The latest announcements players can see (admins also get the scheduled ones). A server
      * without announcements_schedule.sql has no publish_at yet: then the older query.
      */
-    suspend fun fetchAnnouncements(): String =
-        try {
-            call("GET", "/rest/v1/announcements?select=id,title,body,created_at,publish_at&order=publish_at.desc&limit=20", null, auth = store.signedIn)
-        } catch (e: CloudException) {
-            if ("publish_at" !in e.code) throw e
-            call("GET", "/rest/v1/announcements?select=id,title,body,created_at&order=created_at.desc&limit=20", null, auth = store.signedIn)
+    suspend fun fetchAnnouncements(): String {
+        // Newest server first; each step back drops the columns a server without that SQL lacks.
+        val queries = listOf(
+            "select=id,title,body,created_at,publish_at,updated_at,retracted_at&order=publish_at.desc&limit=30",
+            "select=id,title,body,created_at,publish_at&order=publish_at.desc&limit=20",
+            "select=id,title,body,created_at&order=created_at.desc&limit=20",
+        )
+        var last: CloudException? = null
+        for (q in queries) {
+            try {
+                return call("GET", "/rest/v1/announcements?$q", null, auth = store.signedIn)
+            } catch (e: CloudException) {
+                if (listOf("publish_at", "updated_at", "retracted_at").none { it in e.code }) throw e
+                last = e
+            }
         }
+        throw last!!
+    }
+
+    /** Ids of announcements taken back; empty when the server doesn't have announcements_admin.sql. */
+    suspend fun retractedAnnouncements(): Set<Long> =
+        runCatching {
+            val a = JSONArray(rpc("retracted_announcements", JSONObject(), auth = store.signedIn).ifBlank { "[]" })
+            (0 until a.length()).mapNotNull { i -> a.optLong(i).takeIf { it > 0 } }.toSet()
+        }.getOrDefault(emptySet())
+
+    /** The player confirmed the announcement (for the admins' 確認率). Best effort. */
+    suspend fun confirmAnnouncement(id: Long) {
+        runCatching { rpc("confirm_announcement", JSONObject().put("p_id", id).put("p_install_id", store.deviceId), auth = store.signedIn) }
+    }
+
+    /** Admins: edit the title and text, and (still scheduled) the time. */
+    suspend fun editAnnouncement(id: Long, title: String, body: String, publishAtMs: Long?) {
+        call("PATCH", "/rest/v1/announcements?id=eq.$id", announcementJson(title, body, publishAtMs).toString(), auth = true)
+    }
+
+    /** Admins: take back (or put back) an announcement; players lose it from their 信箱 too. */
+    suspend fun retractAnnouncement(id: Long, retract: Boolean) {
+        val body = JSONObject().put("retracted_at", if (retract) java.time.Instant.now().toString() else JSONObject.NULL)
+        call("PATCH", "/rest/v1/announcements?id=eq.$id", body.toString(), auth = true)
+    }
+
+    /** Admins: confirmations per announcement id. */
+    suspend fun announcementStats(): Map<Long, com.islandsurvival.app.domain.AnnouncementStats> =
+        parseAnnouncementStats(rpc("admin_announcement_stats", JSONObject(), auth = true))
 
     /** Admins only (the server checks). [publishAtMs] schedules it; null = now. */
     suspend fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null) {
@@ -506,6 +544,18 @@ class CloudClient(private val store: CloudStore) {
                 if (publishAtMs != null) put("publish_at", java.time.Instant.ofEpochMilli(publishAtMs).toString())
             }
 
+        fun parseAnnouncementStats(json: String): Map<Long, com.islandsurvival.app.domain.AnnouncementStats> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyMap()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                r.optLong("id") to com.islandsurvival.app.domain.AnnouncementStats(
+                    confirmed = r.optInt("confirmed"),
+                    confirmedSignedIn = r.optInt("confirmed_signed_in"),
+                    activeSince = r.optInt("active_since"),
+                )
+            }.toMap()
+        }
+
         fun parseAnnouncements(json: String?): List<com.islandsurvival.app.domain.Announcement> {
             val rows = runCatching { JSONArray(json ?: return emptyList()) }.getOrNull() ?: return emptyList()
             return (0 until rows.length()).mapNotNull { i ->
@@ -516,6 +566,8 @@ class CloudClient(private val store: CloudStore) {
                     body = r.optString("body"),
                     createdAt = r.optString("created_at"),
                     publishAt = r.str("publish_at"),
+                    updatedAt = r.str("updated_at"),
+                    retracted = r.str("retracted_at") != null,
                 )
             }
         }

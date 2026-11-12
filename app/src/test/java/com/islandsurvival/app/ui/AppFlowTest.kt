@@ -1236,6 +1236,81 @@ class InboxDeleteFlowTest : FlowTestBase("inboxdel_") {
     }
 }
 
+/** Announcements edited or taken back by admins; the admins' 編輯, 收回 and 確認率. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class AnnouncementAdminFlowTest : FlowTestBase("annadmin_") {
+
+    @Test
+    fun editsReachTheInboxRetractionsLeaveItAndAdminsSeeTheRate() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val at = "2026-11-01T12:00:00+00:00"
+        val first = com.islandsurvival.app.domain.Announcement(31, "原本的標題", "原本的內容", at)
+        rule.runOnUiThread { vm.announcementsForTest(listOf(first)) }
+        waitTag("announcement-popup")
+        rule.onNodeWithTag("announcement-ok").performClick()
+        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
+        assertTrue(vm.inbox.single { it.id == "ann:31" }.read)
+
+        // Edited on the server: the 信箱 copy changes, still read, and nothing pops up.
+        val edited = first.copy(title = "改過的標題", body = "改過的內容", updatedAt = "2026-11-02T12:00:00+00:00")
+        rule.runOnUiThread { vm.announcementsForTest(listOf(edited)) }
+        rule.waitForIdle()
+        val m = vm.inbox.single { it.id == "ann:31" }
+        assertEquals("改過的標題", m.title)
+        assertEquals("改過的內容", m.body)
+        assertTrue(m.read)
+        assertEquals(null, vm.popupAnnouncement)
+
+        // Taken back: gone from the 信箱.
+        rule.runOnUiThread { vm.announcementsForTest(emptyList(), retracted = setOf(31L)) }
+        rule.waitForIdle()
+        assertTrue(vm.inbox.none { it.id == "ann:31" })
+
+        // Taken back while it is popped up: the popup goes too.
+        val second = com.islandsurvival.app.domain.Announcement(32, "會被收回的公告", "x", at)
+        rule.runOnUiThread { vm.announcementsForTest(listOf(second)) }
+        waitTag("announcement-popup")
+        rule.runOnUiThread { vm.announcementsForTest(listOf(second.copy(retracted = true))) }
+        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
+        assertTrue(vm.inbox.none { it.id == "ann:32" })
+
+        // Admins: every announcement with its confirmations, 已收回 marked, 收回 asks first.
+        val third = com.islandsurvival.app.domain.Announcement(33, "封測感謝禮", "禮包碼：thankyou888", at, updatedAt = "2026-11-02T12:00:00+00:00")
+        rule.runOnUiThread {
+            vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN)
+            vm.announcementsForTest(listOf(third, second.copy(retracted = true)))
+            vm.announcementStatsForTest(mapOf(33L to com.islandsurvival.app.domain.AnnouncementStats(confirmed = 12, confirmedSignedIn = 10, activeSince = 16)))
+        }
+        rule.waitUntil(5_000) { vm.popupAnnouncement != null }
+        rule.onNodeWithTag("announcement-ok").performClick()
+        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
+        tab("settings")
+        openSettings("ADMIN")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-stats-33"))
+        waitText("已確認 12 人（登入帳號 10）・確認率 10/16 = 62%")
+        rule.onNodeWithTag("announce-edited-33").assertExists()
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-restore-32"))
+        rule.onNodeWithTag("announce-retracted-32").assertExists()
+        shot("16k_admin_announcements")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-retract-33"))
+        rule.onNodeWithTag("announce-retract-33").performClick()
+        waitText("收回「封測感謝禮」？")
+        rule.onNodeWithText("取消").performClick()
+        // 編輯 opens the editor in place, filled in.
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-edit-33"))
+        rule.onNodeWithTag("announce-edit-33").performClick()
+        waitTag("announce-editor-33")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-edit-save"))
+        waitText("禮包碼：thankyou888")
+        shot("16l_admin_edit")
+        rule.onNodeWithTag("announce-edit-cancel").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("announce-editor-33").fetchSemanticsNodes().isEmpty() }
+    }
+}
+
 /** HP 0: the Game Over screen plays, shows the level going down, and closes with 重新出發. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

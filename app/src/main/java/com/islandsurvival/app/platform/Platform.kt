@@ -364,6 +364,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getStringSet("announcements_seen", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("announcements_seen", v).apply()
 
+    /** Announcements confirmed here but not yet counted on the server (sent at the next sync). */
+    var announcementConfirmsUnsent: Set<String>
+        get() = prefs.getStringSet("announcement_confirms_unsent", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("announcement_confirms_unsent", v).apply()
+
     /** 信箱 messages the player deleted (ids), so an announcement doesn't come back on the next sync. */
     var inboxDeleted: Set<String>
         get() = prefs.getStringSet("inbox_deleted", emptySet()) ?: emptySet()

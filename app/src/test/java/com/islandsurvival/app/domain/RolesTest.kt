@@ -55,4 +55,11 @@ class RolesTest {
         assertNull(AnnouncementRules.scheduleProblem(now + 300L * 86_400_000L, now))
         assertTrue(AnnouncementRules.scheduleProblem(now + 400L * 86_400_000L, now) != null)
     }
+
+    @Test
+    fun `the confirmation rate counts signed-in players`() {
+        assertEquals(50, AnnouncementStats(confirmed = 7, confirmedSignedIn = 5, activeSince = 10).rate)
+        assertNull(AnnouncementStats(confirmed = 2, confirmedSignedIn = 0, activeSince = 0).rate)
+        assertEquals(100, AnnouncementStats(confirmed = 3, confirmedSignedIn = 3, activeSince = 2).rate) // never over 100%
+    }
 }

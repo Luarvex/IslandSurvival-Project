@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -227,28 +228,101 @@ fun AdminCard(vm: GameViewModel) {
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("announce-post"),
         ) { Text(publishAt?.let { tr("排程發布（${formatScheduleTime(it)}）", "Schedule (${formatScheduleTime(it)})") } ?: tr("立即發布", "Post now")) }
     }
-    if (vm.announcements.isNotEmpty()) {
-        AppCard {
-            SectionTitle(tr("已發布與排程中的公告", "Posted and scheduled"))
-            val now = System.currentTimeMillis()
-            vm.announcements.forEachIndexed { i, a ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        if (!a.isOut(now)) {
-                            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.testTag("announce-scheduled-${a.id}")) {
-                                Text(
-                                    tr("排程中・${formatScheduleTime(Inbox.timeOf(a.shownAt, now))} 發布", "Scheduled: ${formatScheduleTime(Inbox.timeOf(a.shownAt, now))}"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        AnnouncementText(a)
+    if (vm.announcements.isNotEmpty()) AdminAnnouncementList(vm)
+    }
+}
+
+/** A small label on an announcement row (排程中, 已收回, 已編輯). */
+@Composable
+private fun AnnouncementTag(text: String, tag: String, color: androidx.compose.ui.graphics.Color) {
+    Surface(shape = MaterialTheme.shapes.small, color = color, modifier = Modifier.testTag(tag)) {
+        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp))
+    }
+}
+
+/** "已確認 12 人（登入帳號 10）・確認率 10/16 = 62%". */
+internal fun announcementStatsText(s: com.islandsurvival.app.domain.AnnouncementStats): String {
+    val who = if (s.confirmed > s.confirmedSignedIn) {
+        tr("已確認 ${s.confirmed} 人（登入帳號 ${s.confirmedSignedIn}）", "${s.confirmed} confirmed (${s.confirmedSignedIn} signed in)")
+    } else {
+        tr("已確認 ${s.confirmed} 人", "${s.confirmed} confirmed")
+    }
+    val rate = s.rate?.let {
+        tr("確認率 ${minOf(s.confirmedSignedIn, s.activeSince)}/${s.activeSince} = $it%", "rate ${minOf(s.confirmedSignedIn, s.activeSince)}/${s.activeSince} = $it%")
+    } ?: tr("發布後還沒有登入的玩家上線", "no signed-in player on since")
+    return "$who・$rate"
+}
+
+/** Admins: every announcement, with 編輯, 收回／恢復, 刪除 and how many confirmed it. */
+@Composable
+private fun AdminAnnouncementList(vm: GameViewModel) {
+    var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+    // 收回 or 刪除 waiting for 確定: (what, the announcement).
+    var ask by remember { mutableStateOf<Pair<String, Announcement>?>(null) }
+    AppCard(Modifier.testTag("announce-list")) {
+        SectionTitle(tr("已發布與排程中的公告", "Posted and scheduled"))
+        HelpText(tr(
+            "確認率＝確認的登入帳號 ÷ 發布後有上線的登入玩家。沒登入的手機只算進確認人數。",
+            "Rate = signed-in accounts that confirmed ÷ signed-in players on since it went out. Phones not signed in only count as confirmed.",
+        ))
+        val now = System.currentTimeMillis()
+        vm.announcements.forEachIndexed { i, a ->
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (editing == a.id) {
+                AnnouncementEditor(vm, a, onClose = { editing = null })
+            } else Column(
+                Modifier.fillMaxWidth().testTag("announce-row-${a.id}").then(if (a.retracted) Modifier.alpha(0.6f) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    if (a.retracted) {
+                        AnnouncementTag(tr("已收回", "Retracted"), "announce-retracted-${a.id}", MaterialTheme.colorScheme.errorContainer)
                     }
-                    Spacer(Modifier.width(Spacing.sm))
+                    if (!a.isOut(now)) {
+                        AnnouncementTag(
+                            tr("排程中・${formatScheduleTime(Inbox.timeOf(a.shownAt, now))} 發布", "Scheduled: ${formatScheduleTime(Inbox.timeOf(a.shownAt, now))}"),
+                            "announce-scheduled-${a.id}", MaterialTheme.colorScheme.primaryContainer,
+                        )
+                    }
+                    if (a.updatedAt != null) {
+                        AnnouncementTag(
+                            tr("已編輯・${formatScheduleTime(Inbox.timeOf(a.updatedAt, now))}", "Edited ${formatScheduleTime(Inbox.timeOf(a.updatedAt, now))}"),
+                            "announce-edited-${a.id}", MaterialTheme.colorScheme.secondaryContainer,
+                        )
+                    }
+                }
+                AnnouncementText(a)
+                if (a.isOut(now)) {
+                    vm.announcementStats?.get(a.id)?.let {
+                        Text(
+                            announcementStatsText(it),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("announce-stats-${a.id}"),
+                        )
+                    }
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     TextButton(
-                        onClick = { vm.deleteAnnouncement(a.id) },
+                        onClick = { editing = a.id },
+                        enabled = !vm.cloudBusy,
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-edit-${a.id}"),
+                    ) { Text(tr("編輯", "Edit")) }
+                    if (a.retracted) {
+                        TextButton(
+                            onClick = { vm.retractAnnouncement(a.id, retract = false) },
+                            enabled = !vm.cloudBusy,
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-restore-${a.id}"),
+                        ) { Text(tr("恢復", "Restore")) }
+                    } else {
+                        TextButton(
+                            onClick = { ask = "retract" to a },
+                            enabled = !vm.cloudBusy,
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-retract-${a.id}"),
+                        ) { Text(tr("收回", "Retract")) }
+                    }
+                    TextButton(
+                        onClick = { ask = "delete" to a },
                         enabled = !vm.cloudBusy,
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-delete-${a.id}"),
                     ) { Text(tr("刪除", "Delete"), color = MaterialTheme.colorScheme.error) }
@@ -256,6 +330,80 @@ fun AdminCard(vm: GameViewModel) {
             }
         }
     }
+    ask?.let { (what, a) ->
+        val retract = what == "retract"
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text(if (retract) tr("收回「${a.title}」？", "Retract “${a.title}”?") else tr("刪除「${a.title}」？", "Delete “${a.title}”?")) },
+            text = {
+                Text(
+                    if (retract) tr("玩家下次打開 App 時，信箱裡的這則公告會被移除，也不會再跳出。之後可以按「恢復」放回去。", "Players lose it from their mailbox next time they open the app, and it won’t pop up. You can restore it later.")
+                    else tr("刪除後無法復原，確認紀錄也會一起刪除。只想讓玩家看不到的話，請用「收回」。", "This can’t be undone and its confirmations go too. To only hide it from players, retract it."),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (retract) vm.retractAnnouncement(a.id, retract = true) else vm.deleteAnnouncement(a.id)
+                        ask = null
+                    },
+                    modifier = Modifier.testTag("announce-confirm-ok"),
+                ) { Text(if (retract) tr("收回", "Retract") else tr("刪除", "Delete"), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text(tr("取消", "Cancel")) } },
+        )
+    }
+}
+
+/** Editing one announcement in its row: title, text (with a preview) and, still scheduled, the time. */
+@Composable
+private fun AnnouncementEditor(vm: GameViewModel, a: Announcement, onClose: () -> Unit) {
+    var title by rememberSaveable(a.id) { mutableStateOf(a.title) }
+    var body by rememberSaveable(a.id) { mutableStateOf(a.body) }
+    val scheduled = !a.isOut(System.currentTimeMillis())
+    var publishAt by rememberSaveable(a.id) { mutableStateOf(if (scheduled) Inbox.timeOf(a.shownAt, 0L) else null) }
+    Column(Modifier.fillMaxWidth().testTag("announce-editor-${a.id}"), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(tr("編輯公告", "Edit announcement"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        OutlinedTextField(
+            value = title,
+            onValueChange = { if (it.length <= AnnouncementRules.TITLE_MAX + 5) title = it },
+            label = { Text(tr("標題", "Title")) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("announce-edit-title"),
+        )
+        OutlinedTextField(
+            value = body,
+            onValueChange = { if (it.length <= AnnouncementRules.BODY_MAX + 20) body = it },
+            label = { Text(tr("內容（Markdown）", "Text (Markdown)")) },
+            minLines = 3,
+            maxLines = 12,
+            modifier = Modifier.fillMaxWidth().testTag("announce-edit-body"),
+        )
+        if (body.isNotBlank()) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium)
+                    MarkdownText(body, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (scheduled) {
+            ScheduleChooser(publishAt) { publishAt = it }
+        } else {
+            HelpText(tr("已發布的公告改完後，玩家下次打開 App 時信箱裡會換成新內容，不會再跳出一次。", "Players see the new text in their mailbox next time they open the app; it doesn’t pop up again."))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OutlinedButton(
+                onClick = onClose,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-edit-cancel"),
+            ) { Text(tr("取消編輯", "Cancel")) }
+            Button(
+                onClick = { vm.editAnnouncement(a, title, body, publishAt) { onClose() } },
+                enabled = !vm.cloudBusy,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-edit-save"),
+            ) { Text(tr("儲存修改", "Save")) }
+        }
     }
 }
 

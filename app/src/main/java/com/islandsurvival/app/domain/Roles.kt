@@ -38,6 +38,10 @@ data class Announcement(
     val createdAt: String,
     /** When it goes out (docs/supabase/announcements_schedule.sql); null from a server without it = when it was made. */
     val publishAt: String? = null,
+    /** Last edit of the title or text (docs/supabase/announcements_admin.sql); null = never edited. */
+    val updatedAt: String? = null,
+    /** Taken back (only admins get these rows). */
+    val retracted: Boolean = false,
 ) {
     /** The moment players get it. */
     val shownAt: String get() = publishAt ?: createdAt
@@ -47,6 +51,18 @@ data class Announcement(
 
     /** Out by [nowMs]: players see it (only admins get the scheduled ones from the server). */
     fun isOut(nowMs: Long): Boolean = Inbox.timeOf(shownAt, 0L) <= nowMs
+}
+
+/** Admins: how many confirmed an announcement (announcements_admin.sql). */
+data class AnnouncementStats(
+    val confirmed: Int,
+    /** Of [confirmed], the signed-in accounts. */
+    val confirmedSignedIn: Int,
+    /** Signed-in players who have been on since it went out (their cloud save was updated after it). */
+    val activeSince: Int,
+) {
+    /** Signed-in confirmations over signed-in players on since; null when nobody has been on yet. */
+    val rate: Int? get() = if (activeSince <= 0) null else (100 * minOf(confirmedSignedIn, activeSince) / activeSince)
 }
 
 object AnnouncementRules {

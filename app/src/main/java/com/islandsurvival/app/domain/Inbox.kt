@@ -35,6 +35,14 @@ object Inbox {
 
     fun delete(list: List<InboxMessage>, id: String): List<InboxMessage> = list.filterNot { it.id == id }
 
+    /** An admin edited the announcement: the new title and text, read or not as before. */
+    fun updateContent(list: List<InboxMessage>, id: String, title: String, body: String): List<InboxMessage> =
+        list.map { if (it.id == id && (it.title != title || it.body != body)) it.copy(title = title, body = body) else it }
+
+    /** Taken back ([ids] of announcements): their messages go. */
+    fun withoutAnnouncements(list: List<InboxMessage>, ids: Set<Long>): List<InboxMessage> =
+        if (ids.isEmpty()) list else list.filterNot { m -> ids.any { m.id == announcementId(it) } }
+
     /** 刪除已讀: the read ones go, the unread stay. */
     fun deleteRead(list: List<InboxMessage>): List<InboxMessage> = list.filterNot { it.read }
 

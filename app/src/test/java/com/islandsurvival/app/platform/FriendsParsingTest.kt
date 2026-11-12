@@ -214,4 +214,22 @@ class FriendsParsingTest {
         val later = CloudClient.announcementJson("t", "b", 1_795_176_000_000L)
         assertEquals("2026-11-20T12:00:00Z", later.getString("publish_at"))
     }
+
+    @Test
+    fun `announcements carry edits and retractions, and admins read the stats`() {
+        val list = CloudClient.parseAnnouncements(
+            """[{"id":5,"title":"t","body":"b","created_at":"2026-11-12T00:00:00+00:00","publish_at":"2026-11-12T00:00:00+00:00",
+                 "updated_at":"2026-11-12T03:00:00+00:00","retracted_at":"2026-11-12T04:00:00+00:00"},
+                {"id":4,"title":"t","body":"b","created_at":"2026-11-11T00:00:00+00:00","updated_at":null,"retracted_at":null}]""",
+        )
+        assertEquals("2026-11-12T03:00:00+00:00", list[0].updatedAt)
+        assertTrue(list[0].retracted)
+        assertEquals(null, list[1].updatedAt)
+        assertFalse(list[1].retracted)
+        val stats = CloudClient.parseAnnouncementStats("""[{"id":5,"confirmed":12,"confirmed_signed_in":10,"active_since":16},{"id":4,"confirmed":0,"confirmed_signed_in":0,"active_since":0}]""")
+        assertEquals(com.islandsurvival.app.domain.AnnouncementStats(12, 10, 16), stats[5L])
+        assertEquals(62, stats[5L]!!.rate)
+        assertEquals(null, stats[4L]!!.rate)
+        assertTrue(CloudClient.parseAnnouncementStats("oops").isEmpty())
+    }
 }

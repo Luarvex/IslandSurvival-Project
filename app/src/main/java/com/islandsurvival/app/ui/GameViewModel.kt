@@ -1824,7 +1824,36 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         saveInbox(com.islandsurvival.app.domain.Inbox.add(inbox, com.islandsurvival.app.domain.InboxMessage("note:$now:${title.hashCode()}", kind, title, body, now)))
     }
 
-    fun readInbox(id: String) = saveInbox(com.islandsurvival.app.domain.Inbox.markRead(inbox, id))
+    fun readInbox(id: String) {
+        val m = inbox.firstOrNull { it.id == id }
+        saveInbox(com.islandsurvival.app.domain.Inbox.markRead(inbox, id))
+        // Opening an announcement in the 信箱 counts as confirming it (the admins' 確認率).
+        if (m != null && !m.read && m.kind == com.islandsurvival.app.domain.InboxKind.ANNOUNCEMENT) {
+            m.id.removePrefix("ann:").toLongOrNull()?.let { reportConfirm(it) }
+        }
+    }
+
+    /** Announcements taken back (retracted_announcements()); the last ones read. */
+    private var retractedIds: Set<Long> = emptySet()
+
+    /** Counts a confirmation on the server; offline, it waits for the next sync. */
+    private fun reportConfirm(id: Long) {
+        uiPrefs.announcementConfirmsUnsent = uiPrefs.announcementConfirmsUnsent + id.toString()
+        sendConfirms()
+    }
+
+    private fun sendConfirms() {
+        if (!cloudConfigured) return
+        val unsent = uiPrefs.announcementConfirmsUnsent
+        if (unsent.isEmpty()) return
+        viewModelScope.launch {
+            unsent.mapNotNull { it.toLongOrNull() }.forEach { id ->
+                if (runCatching { cloud.confirmAnnouncement(id) }.isSuccess) {
+                    uiPrefs.announcementConfirmsUnsent = uiPrefs.announcementConfirmsUnsent - id.toString()
+                }
+            }
+        }
+    }
 
     fun readAllInbox() = saveInbox(com.islandsurvival.app.domain.Inbox.markAllRead(inbox))
 
@@ -1848,10 +1877,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val seen = uiPrefs.announcementsSeen.mapNotNull { it.toLongOrNull() }.toSet()
         val deleted = uiPrefs.inboxDeleted
+        // Taken back: gone from the 信箱 and the popups (admins still get these rows, players don't).
+        val retracted = retractedIds + announcements.filter { it.retracted }.map { it.id }
         // Scheduled ones (only admins get them before their time) wait until they are out.
-        val out = announcements.filter { it.isOut(now) }
-        var list = inbox
+        val out = announcements.filter { it.isOut(now) && it.id !in retracted }
+        var list = com.islandsurvival.app.domain.Inbox.withoutAnnouncements(inbox, retracted)
         out.filter { com.islandsurvival.app.domain.Inbox.announcementId(it.id) !in deleted }.forEach { a ->
+            // Edited since: the new title and text (no new popup).
+            list = com.islandsurvival.app.domain.Inbox.updateContent(list, com.islandsurvival.app.domain.Inbox.announcementId(a.id), a.title, a.body)
             list = com.islandsurvival.app.domain.Inbox.add(
                 list,
                 com.islandsurvival.app.domain.InboxMessage(
@@ -1861,7 +1894,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         saveInbox(list)
-        if (popupAnnouncement != null) return
+        val showing = popupAnnouncement
+        if (showing != null) {
+            if (showing.id !in retracted) {
+                // Edited while it is up: show the new text.
+                out.firstOrNull { it.id == showing.id }?.let { if (it != showing) popupAnnouncement = it }
+                popupQueue = popupQueue.filter { it.id !in retracted }.map { q -> out.firstOrNull { it.id == q.id } ?: q }
+                return
+            }
+            popupAnnouncement = null
+        }
         val notDeleted = out.filter { com.islandsurvival.app.domain.Inbox.announcementId(it.id) !in deleted }
         popupQueue = com.islandsurvival.app.domain.Inbox.popups(notDeleted, seen)
         // Older ones beyond the few shown don't pop up later either; they wait in the 信箱.
@@ -1876,8 +1918,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tests: announcements as if just read from the server. */
     @androidx.annotation.VisibleForTesting
-    internal fun announcementsForTest(list: List<com.islandsurvival.app.domain.Announcement>) {
+    internal fun announcementsForTest(list: List<com.islandsurvival.app.domain.Announcement>, retracted: Set<Long> = emptySet()) {
         announcements = list
+        retractedIds = retracted
         syncAnnouncements()
     }
 
@@ -1885,7 +1928,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmAnnouncement() {
         val a = popupAnnouncement ?: return
         uiPrefs.announcementsSeen = uiPrefs.announcementsSeen + a.id.toString()
-        readInbox(com.islandsurvival.app.domain.Inbox.announcementId(a.id))
+        saveInbox(com.islandsurvival.app.domain.Inbox.markRead(inbox, com.islandsurvival.app.domain.Inbox.announcementId(a.id)))
+        reportConfirm(a.id)
         popupQueue = popupQueue.filter { it.id != a.id }
         popupAnnouncement = popupQueue.firstOrNull()
     }
@@ -1985,8 +2029,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { cloud.fetchAnnouncements() }.onSuccess {
             cloudStore.announcements = it
             announcements = com.islandsurvival.app.platform.CloudClient.parseAnnouncements(it)
+            retractedIds = cloud.retractedAnnouncements()
         }
         syncAnnouncements()
+        sendConfirms()
         refreshReferral()
         if (cloudStore.signedIn) {
             runCatching { cloud.myProfile() }.onSuccess { (name, key) ->
@@ -1994,6 +2040,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 cloudStore.role = key
                 role = com.islandsurvival.app.domain.Role.from(key)
             }
+            if (role == com.islandsurvival.app.domain.Role.ADMIN) refreshAnnouncementStats()
         } else {
             myUsername = null
         }
@@ -2052,6 +2099,62 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             done()
             refreshRoleAndNews()
         }
+    }
+
+    /** Admins: confirmations per announcement (null = not read yet, or the server lacks announcements_admin.sql). */
+    var announcementStats by mutableStateOf<Map<Long, com.islandsurvival.app.domain.AnnouncementStats>?>(null); private set
+
+    fun refreshAnnouncementStats() = viewModelScope.launch {
+        runCatching { cloud.announcementStats() }.onSuccess { announcementStats = it }
+    }
+
+    /** Tests: the stats as if just read. */
+    @androidx.annotation.VisibleForTesting
+    internal fun announcementStatsForTest(s: Map<Long, com.islandsurvival.app.domain.AnnouncementStats>) { announcementStats = s }
+
+    private fun needsAdminSql(e: com.islandsurvival.app.platform.CloudException): Boolean =
+        listOf("retracted_at", "updated_at", "announcements_touch").any { it in e.code }
+
+    /**
+     * Admins: saves an edit. For one still scheduled, [publishAtMs] is its new time (null = 立即發布);
+     * one already out keeps its time. Players get the new text at their next sync.
+     */
+    fun editAnnouncement(a: com.islandsurvival.app.domain.Announcement, title: String, body: String, publishAtMs: Long?, done: () -> Unit) {
+        com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
+            message = it
+            return
+        }
+        val now = System.currentTimeMillis()
+        val scheduled = !a.isOut(now)
+        if (scheduled && publishAtMs != null && publishAtMs > now) {
+            com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem(publishAtMs, now)?.let {
+                message = it
+                return
+            }
+        }
+        val at = if (scheduled) (publishAtMs ?: (now - 5_000)) else null
+        cloudTask {
+            cloud.editAnnouncement(a.id, title.trim(), body.trim(), at)
+            message = tr("公告已更新，玩家下次打開 App 會看到新內容", "Announcement updated. Players see the new text next time they open the app")
+            done()
+            refreshRoleAndNews()
+        }
+    }
+
+    /** Admins: 收回 (players lose it from their 信箱) or 恢復. */
+    fun retractAnnouncement(id: Long, retract: Boolean) = cloudTask {
+        try {
+            cloud.retractAnnouncement(id, retract)
+        } catch (e: com.islandsurvival.app.platform.CloudException) {
+            if (needsAdminSql(e)) {
+                message = tr("伺服器還不能收回公告：請先執行 announcements_admin.sql", "The server can’t retract yet: run announcements_admin.sql first")
+                return@cloudTask
+            }
+            throw e
+        }
+        message = if (retract) tr("公告已收回，玩家下次打開 App 就看不到了", "Retracted. Players won’t see it next time they open the app")
+        else tr("公告已恢復", "Announcement restored")
+        refreshRoleAndNews()
     }
 
     fun deleteAnnouncement(id: Long) = cloudTask {

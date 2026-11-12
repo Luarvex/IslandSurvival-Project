@@ -52,4 +52,19 @@ class InboxTest {
         assertEquals(list, Inbox.delete(list, "nope"))
         assertEquals(listOf("b"), Inbox.deleteRead(list).map { it.id })
     }
+
+    @Test
+    fun `edited announcements get the new text and retracted ones go`() {
+        val list = listOf(
+            InboxMessage("ann:1", InboxKind.ANNOUNCEMENT, "舊標題", "舊內容", 3, read = true),
+            InboxMessage("ann:2", InboxKind.ANNOUNCEMENT, "b", "b", 2),
+            InboxMessage("note:1", InboxKind.GIFT, "c", "c", 1),
+        )
+        val edited = Inbox.updateContent(list, "ann:1", "新標題", "新內容")
+        assertEquals("新標題", edited[0].title)
+        assertEquals("新內容", edited[0].body)
+        assertTrue(edited[0].read) // still read: no new popup or badge
+        assertEquals(listOf("ann:1", "note:1"), Inbox.withoutAnnouncements(list, setOf(2L, 9L)).map { it.id })
+        assertEquals(list, Inbox.withoutAnnouncements(list, emptySet()))
+    }
 }

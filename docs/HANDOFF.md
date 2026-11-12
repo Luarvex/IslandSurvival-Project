@@ -1,16 +1,16 @@
 # 交接筆記
 
-2026-11-11 更新 · 寫給接手的開發者或 Agent。產品規格看 [`PLAN.md`](PLAN.md)，介面規範看 [`DESIGN.md`](DESIGN.md)，每版改了什麼看 [`releases/`](releases/)。這份只寫接手需要知道、但其他文件沒寫或已經過時的事。
+2026-11-12 更新 · 寫給接手的開發者或 Agent。產品規格看 [`PLAN.md`](PLAN.md)，介面規範看 [`DESIGN.md`](DESIGN.md)，每版改了什麼看 [`releases/`](releases/)。這份只寫接手需要知道、但其他文件沒寫或已經過時的事。
 
 ## 1. 現況
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.60.25` 競賽版（versionCode 6025，由 versionName 算出）。0.60.25：登出會清掉手機上的島（先上傳），另有「改用訪客模式（保留這座島）」；島主標記存在 `island.xml`，跟著 Android 備份走。0.60.24：登出後回到登入頁。0.60.23：換帳號登入不再把上一個帳號的島帶過去（手機記住島是哪個帳號的，`CloudStore.islandOwner`；新帳號自動拿到自己的島或新島，**使用者決定不給「帶進來」的選項**；登出前先上傳）。0.60.22 修正往西開拓到花田就閃退。最近十版做了什麼見下方第 4.6～4.8 節和 `releases/competition-0.60.1x.md`。**這是 `competition` 分支（競賽版）**：營利與上架功能已拿掉，見 [`COMPETITION.md`](COMPETITION.md)；上架準備在 `main` 的 `docs/play/README.md`。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | 0.47.1 為圓形單色設定圖示修正版，由 CI 建置、測試及發布 pre-release。前版 GitHub Releases 已發到 [v0.47.0](https://github.com/fyi100630/game/releases)，都是測試版 pre-release，CI 綠燈。v0.40.0 沒有單獨發布，內容併入 v0.41.0；v0.46.0 也沒有單獨發布（CI 偶發失敗後，使用者要求和好友功能一起發），內容併入 v0.47.0。**v0.31.0 沒有 Release**：它的 CI 卡在模擬器步驟，內容跟著 v0.32.0 一起發（0.32.0 的說明也列了 0.31.0）。另外 0.28.1 和 0.30.3 只在分支上存在過，內容分別併進 0.29.0 和 0.33.0，也沒有 Release |
-| 測試 | 2026-11-11 在 0.60.21 本機實測：全部單元／Room／Robolectric 測試通過（73 個測試類別，含新的 `I18nTest`、`LanguageFlowTest`）。這個容器的本機做法：Gradle 鏡像用 `-I <init script>` 傳入，不放進 `~/.gradle/init.d`。以前：2026-11-06 在 0.51.0 本機實測：272 個單元／Room／Robolectric 測試全過（這個 repo 的雲端環境 `fyi100630-game` 開了 dl.google.com、maven.google.com 和 Maven Central 的 Google 鏡像，照第 2 節就能在容器裡建置）。以前： 2026-11-06 在 0.47.0 實測：269 個單元／Room／Robolectric 測試全過（另有 1 個是存檔產生器，沒設 `TOWN_SAVE_OUT` 時略過）；`assembleRelease` 另外單獨跑，成功 |
+| 版本 | `0.60.25` 競賽版（versionCode 6025，由 versionName 算出）。最近幾版：0.60.22 修花田閃退（4.10）；0.60.23～0.60.25 帳號與島的歸屬（4.9）。更早的見第 4.6～4.8 節和 `releases/competition-0.60.*.md`。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
+| 發布 | **GitHub**：CI 發到 [`competition-v0.60.25`](https://github.com/fyi100630/game/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
+| 測試 | 2026-11-12 在 0.60.25 本機實測：76 個測試類別、354 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease` 成功。以前：2026-11-11 在 0.60.21 實測 73 個類別全過；2026-11-06 在 0.51.0 實測 272 個測試全過 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
-| 真機驗收 | **部分完成**。使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
+| 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.60.25 的修正**都還沒在真機上驗**，見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 
 開發經過四個 session，彼此沒有同步過筆記：0.11.0～0.15.2、0.16.0～0.28.0、0.28.1～0.30.2，以及 0.31.0～0.32.1（和 0.28.1～0.30.2 同時進行，後來合併：升級動畫用 0.30.0 的版本、HP 用 50 起）。0.33.0～0.33.1（App 內更新）由 0.28.1～0.30.2 那個 session 接著做；原本在分支上編號 0.31.0，推 `main` 時才發現撞號，改從最新 `main` 重新套用。**開工前和推送前都要先 `git fetch origin main`。**
 
@@ -19,11 +19,11 @@
 容器裡沒有 Android SDK，Maven Central 也常回 429（被限流）。每次開新容器都要做一次：
 
 ```bash
-# 1. Android SDK（platform 35、build-tools 35）
+# 1. Android SDK（compileSdk 是 36，要裝 platform 36；build-tools 35）
 mkdir -p /root/android-sdk/cmdline-tools && cd /root/android-sdk/cmdline-tools
 curl -sSfLo ct.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
 unzip -q ct.zip && mv cmdline-tools latest && rm ct.zip
-yes | latest/bin/sdkmanager --sdk_root=/root/android-sdk "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+yes | latest/bin/sdkmanager --sdk_root=/root/android-sdk "platforms;android-36" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 echo "sdk.dir=/root/android-sdk" > /home/user/game/local.properties   # 已在 .gitignore
 
 # 2. 讓 Gradle 先走 Google 的 Maven Central 鏡像（只放在本機，不要提交）
@@ -64,7 +64,19 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - 推送偶爾會遇到 GitHub 回 `Internal Server Error`，退避重試就好。寫重試迴圈時要看 `git push` 的結束碼，不要用 grep 判斷：`[remote rejected] main -> main` 這行也含有「main -> main」。
 - 平常只推自己的開發分支。使用者明確說「推 main」時，先 `git fetch origin main` 確認可以 fast-forward；不行的話，表示另一個 session 也在推，先從 `origin/main` 重新套用自己的改動、重新編版本號、重跑測試，再推。
 - 強制推送（`--force`、`--force-with-lease`）會被這個環境的權限擋下。開發分支跟遠端分岔時，用 `git merge -s ours origin/<分支>` 把遠端舊歷史接進來（內容以本地為準），就能一般推送。0.33.0 重新套用後就是這樣處理的。
-- CI 只在推 `main`、`claude/**` 分支和 `v*` tag 時觸發。`ccr-*` 開發分支不會跑 CI，要靠本機測試。
+- Build APK 在推 `main`、`competition`、`claude/**` 分支和 `v*` tag 時觸發（只有 `competition` 會發 pre-release）。`ccr-*` 開發分支不會跑 CI，要靠本機測試。查 CI 時 `actions_list` 的 branch 填 `competition`。
+- **版本號推出去就算用掉**，不要想著「取消 CI 再沿用同一個版本號」。0.60.23 就是這樣：取消時 CI 已經在發布那一步，`competition-v0.60.23` 照樣發了出去，後面的改動只好改叫 0.60.24。改了內容就換新版本號。
+
+### 3a. Google Play 的 AAB
+
+Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用。上傳金鑰在使用者電腦上（`Documents\dynity\key`，PKCS12，別名 `key`）。
+
+| 方式 | 現況 |
+| --- | --- |
+| **Android Studio**（目前用這個） | Build → Generate Signed App Bundle → 選那把金鑰；Android Studio 記得密碼，所以不用知道密碼也能包。產出 `app\release\app-release.aab`，到 Play Console 上傳。2026-11-12 用這個方式上傳 6022 成功，代表這把就是 Play 認得的上傳金鑰 |
+| **GitHub Actions「Build AAB」**（`.github/workflows/build-aab.yml`，0.60.22 起） | 推 `competition` 或 `claude/**` 時自動跑：從 Secrets 還原金鑰、先用 Java 檢查三個密碼和別名（約 30 秒，錯了用中文說是哪一格）、再 `bundleRelease`、擋掉測試金鑰簽的 AAB、印出簽章 SHA-1，AAB 放在該次執行的 Artifacts（30 天）。沒設 Secrets 時只提示、不變紅。**目前每次都紅**：`UPLOAD_KEYSTORE_PASSWORD` 不對（使用者忘了密碼，只有 Android Studio 記得）。`UPLOAD_KEYSTORE_BASE64` 和 `UPLOAD_KEY_ALIAS`（`key`）是對的。手動的 Run workflow 按鈕不會出現，因為 workflow 不在預設分支 `main` 上 |
+
+找回密碼的路：Android Studio 的 Settings → Appearance & Behavior → System Settings → Passwords 如果是 KeePass，設一個主密碼後用 KeePassXC 打開那個 `.kdbx` 就看得到（沒驗過）。找不回來就到 Play Console → 應用程式完整性 → 申請重設上傳金鑰（要幾天）；換了金鑰，GitHub Secrets 和 Google Cloud 的 Android OAuth 用戶端（SHA-1）都要跟著換。**不要叫使用者把密碼或金鑰貼進對話**。
 
 ## 4. 技術決策與踩過的坑
 
@@ -193,11 +205,43 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 琥珀主題 | `ui/Theme.kt`：AmberLight／AmberDark 全部是暖色；`UiPrefs.dynamicColor` 預設 false |
 | 隱私權政策、聯絡信箱 | `gradle.properties` 的 `privacyPolicyUrl`（Google Sites）、`supportEmail`（cc20110630@gmail.com）；開發者名稱 Dynity；送審文件 `docs/play/` |
 
-### 4.8 使用者那邊還沒做的（2026-11-11）
+### 4.8 使用者那邊的進度（2026-11-12）
 
-- Supabase 執行 `docs/supabase/moderation.sql`、`feedback.sql`。
-- 瀏覽器登入：Supabase 的 Redirect URLs 加 `islandsurvival://auth-callback`；Google provider 填 Client Secret；Google Cloud 的 Web 用戶端加重新導向 URI `https://<專案>.supabase.co/auth/v1/callback`；OAuth 同意畫面改成「正式版」；上傳金鑰和 Play 應用程式簽署金鑰的 SHA-1 各建一個 Android OAuth 用戶端。
-- 真機測：小工具、瀏覽器登入、英文版；自己用上傳金鑰包 AAB；填 Play Console 表單、封閉測試。
+**Play Console 已完成**：應用程式內容的表單都填了（隱私權政策用 Google 協作平台網址、交易商身分、健康、金融、廣告 ID、資料安全性、前景服務聲明＋示範影片、內容分級、目標對象），商店資訊的必要欄位也填了。封閉測試 Alpha 已過審。
+
+**還沒做或不確定的**：
+
+- 封閉測試的 12 位測試者、連續 14 天。使用者改用 Google 群組加人；群組網址外人打開顯示「無法顯示內容」，可能是群組可見度沒開。
+- 上傳金鑰的密碼（見 3a）；GitHub Secrets 的 `UPLOAD_KEYSTORE_PASSWORD` 目前是錯的。
+- 主題圖片：使用者嫌程式產生的太醜，要自己用別的平台做。
+- 隱私權政策的「已安裝的 App」那句（見第 7 節）。
+- Google 登入：上傳金鑰和 Play 應用程式簽署金鑰的 SHA-1 各建一個 Android OAuth 用戶端（使用者說在處理，沒回報結果）。OAuth 同意畫面要是「正式版」。
+- 以前就列著的：Supabase 執行 `docs/supabase/moderation.sql`、`feedback.sql`；瀏覽器登入的 Redirect URL `islandsurvival://auth-callback`、Google provider 的 Client Secret、Web 用戶端的重新導向 URI `https://<專案>.supabase.co/auth/v1/callback`。不確定使用者做了沒有。
+- 給朋友加資源用過兩種方式（`docs/supabase/gift_codes.sql` 的禮包碼；直接在 `gifts` 表插好友禮物，玩家開 App 自動領）。兩種都要使用者自己在 Supabase SQL Editor 執行。
+
+### 4.9 帳號與島的歸屬（0.60.23～0.60.25）
+
+起因：以前登出時島留在手機上，換另一個帳號登入時，`SyncRules.afterSignIn` 看到新帳號雲端沒存檔就「上傳」，等於把上一個帳號的島複製進新帳號（新帳號也沒有開場故事）。使用者的原則：**島屬於帳號，絕不能複製到別的帳號，也不給選項**。
+
+| 主題 | 說明 |
+| --- | --- |
+| 島主標記 | `CloudStore.islandOwner`：這座島屬於哪個帳號（null＝從沒登入過的離線島）。存在 **`island.xml`**（`CloudStore.ISLAND_PREFS`），不在 `cloud.xml`，所以登出（`CloudStore.clear()`）不會清掉；0.60.23 存在 `cloud.xml` 的舊值讀得到，`clear()` 時會搬過去。上傳成功、從雲端載入（`AutoSave.markSynced`）時設成目前帳號；`clearAllData` 時設成目前帳號（沒登入就是 null）；刪除帳號後保留（那座島只能離線玩）。0.60.23 以前就已登入的玩家，開 App 時補記成目前帳號 |
+| Android 備份 | `res/xml/backup_rules.xml`、`data_extraction_rules.xml` 的每一段都同時備份資料庫和 `island.xml`。少了它，重裝 App 還原回來的島會變成「沒有主人」，任何帳號登入都能拿走。`AutoSaveTest` 會檢查兩個檔案的每一段 |
+| 登入後怎麼做 | `SyncRules.afterSignIn(localRevision, cloud, islandOwner, me, localFresh)`：島是別人的 → 新帳號沒島就 `NEW_ISLAND`（新島＋開場故事），有島就 `LOAD_CLOUD`；島是自己的或沒主人 → 舊規則（沒雲端存檔就上傳、版本一樣就不動、不一樣就問）；手機上是全新島（XP 0）而雲端有島 → 直接 `LOAD_CLOUD`，不問，免得有人用空島蓋掉帳號的島 |
+| 上傳的關卡 | `AutoSave.upload()` 開頭：島主和登入的帳號不同就回 `FOREIGN_ISLAND`，不連網路。所有上傳（離開 App、手動、背景的 `CloudUploadJob`）都經過這裡。換島沒成功時（例如登入當下沒網路），回到 App 的 `checkForeignIsland()` 會再換一次 |
+| 選擇視窗 | 島是別人的時候，「使用這支手機的資料」按鈕隱藏，`keepThisPhone()` 也拒絕 |
+| 登出 | 帳號頁兩個按鈕（`ui/AccountUi.kt`）。**改用訪客模式（保留這座島）**（`switchToGuest`）：先上傳、登出、`playsOffline = true`，留在島上，島主不變。**登出**（`signOut`）：先上傳、登出、`freshIsland()` 清掉手機上的島（連島名、故事進度、信箱）、顯示登入頁；在登入頁按先不登入就是新島＋開場故事（`islandFromSignOut`）。兩個都要先上傳成功（`uploadBeforeSignOut`），沒網路或有衝突就不登出 |
+| 伺服器的登出 | `CloudClient.signOut()` 先清本機，通知伺服器（`/auth/v1/logout`，本來就是盡力而為）改在背景送。以前會讓玩家等到逾時（最多約 45 秒） |
+| 測試 | `AccountTest`（所有判斷）、`AutoSaveTest`（關卡、標記不怕登出、舊位置搬家、備份規則）、`SignOutFlowTest`（登出、訪客）。每個測試都確認過：把對應的程式拿掉就會失敗 |
+| 已知的縫 | ① 0.60.23 以前就**已登出**的手機，島沒有標記，第一次登入任何帳號仍會放進去（只發生一次）。② 全部是手機端檢查，改 App 或改檔案就能繞過；要杜絕得在伺服器記錄島的主人並拒絕別人上傳（改 Supabase SQL），還沒做。③ 換島、上傳、登出這些真的連伺服器的部分，測試環境跑不了（容器連不到 supabase.co），要真機驗 |
+
+### 4.10 花田閃退（0.60.22）
+
+三星 SM-A5660（Android 16）的玩家一打開 App 就閃退。閃退紀錄（Supabase `crash_reports`）：`ArrayIndexOutOfBoundsException: length=5; index=-3`，在 `IsoIsland.kt` 的 `drawTerrainDetail`。原因：花田用 `petals[(k + tile.x) % 5]` 挑花瓣顏色，往西開拓的地 x 是負數，Kotlin 的 `%` 會得到負數。每一幀都畫到那塊地，所以每次一開就閃退，跟機型無關。改成 `Math.floorMod`。`IsoTerrainDetailTest` 在 x、y 都是負數的領土上畫出每一種地形（修之前會用同一個錯誤失敗）。
+
+**以後用座標當索引一律用 `Math.floorMod`**，座標可以是負的。當時搜過整個專案，只有這一處用座標取索引。
+
+另一個從這次學到的：閃退紀錄是「下次開 App 時」才上傳，排在啟動流程後段。這次因為閃退發生在畫面出來之後，紀錄有收到；如果是啟動當下就閃退，可能永遠傳不上來。Play Console 的 Android Vitals 是另一個來源。
 
 ## 5. 使用者的決定
 
@@ -226,7 +270,11 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 | 設定頁 | 要 M3 Expressive（0.46.0：首頁分組） |
 | 好友 | 參觀島嶼、送物資（0.47.0）；0.52.0 送禮改版（免費每天 1 次、付費不限），拿掉共建 |
 | 道具頁 | 需要優化（0.47.0：固定行數、千分位、對齊） |
-| App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版；每次打開 App 都要檢查（0.33.1） |
+| App 內更新 | 要做，自動抓最新 pre-release（已做，0.33.0）。repo 維持私有、不要另開公開 repo；網路權限只放在測試版；每次打開 App 都要檢查（0.33.1）。0.60.8 起改成只從 Google Play 更新 |
+| 換帳號 | 島**絕不能**複製到別的帳號，**也不給選項**（使用者否決了「新島／帶進來」的選擇視窗）。新帳號拿到自己的島或新島（0.60.23） |
+| 登出 | 登出後回到登入頁（0.60.24）；登出會把島從手機清掉，另外在登出上面加一顆「改用訪客模式（保留這座島）」給想留著島離線玩的人（0.60.25） |
+| 閃退修正 | 先看清楚原因再修（使用者說「不要急著修復」），確認後才修（0.60.22） |
+| Play Console 表單 | 交易商身分：否（沒有營利）；健康功能：沒有；金融功能：沒有；廣告 ID：否；目標年齡 13 歲以上；類別「工具」；資料安全性**勾「已安裝的應用程式」**（封印的 App 清單會跟雲端存檔上傳），見 `docs/play/data-safety.md`（最後送出的每一格沒有逐項確認過） |
 
 ## 6. 還沒在真機上驗證的東西
 
@@ -238,6 +286,12 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 3. **平板**：只在 Robolectric（1280×800 橫放、800×1280 直放）看過。旋轉時的狀態、導覽列的觸控手感都還沒驗。
 4. ~~App 內更新~~：已驗收（0.33.0 → 0.33.1，使用者回報成功）。之後換簽章金鑰或改 `UPDATE_REPO` 時要再驗一次。
 5. **動畫與音效**：升級畫面的火花和彈簧效果、計時圈的波紋和絲滑程度（0.30.1）、音效好不好聽、購買數量視窗的樣子。
+6. **花田閃退的修正（0.60.22）**：那位三星玩家更新後能不能開。他的存檔沒壞，更新就好，不用清資料。
+7. **帳號與島（0.60.23～0.60.25）**：
+   - A 登入 → 登出 → 沒玩過的 B 登入：應該是新島＋開場故事。
+   - 登出 → 登回 A：島直接回來，不跳選擇。
+   - A 登入 → 改用訪客模式：還在 A 的島；這時登入 B，拿不到 A 的島。
+   - 沒網路時按登出：要提示「登出前要先把島上傳」，不能登出。
 
 ## 7. 文件裡已知過時的地方
 
@@ -246,14 +300,16 @@ SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew --no-daemon :app:testDebugUnitTe
 - PLAN 第 6c 節的睡眠模式還寫著「需開啟封鎖模式的無障礙服務」，現在靠的是封印守護。
 - PLAN 第 13 節的自動化測試數量（97）和測試類別表已經過時，目前是 230 個。
 - 下一位整理 PLAN 時，建議以各版 release notes 為準，把這幾段重寫。
+- `docs/play/privacy-policy.md` 第 3 節寫「已安裝的 App 清單……不會上傳」。完整清單確實不上傳，但**玩家選的封印 App** 會跟著雲端存檔上傳。資料安全性表單已經勾了這項，政策文字和 Google 協作平台那一頁還沒改，見第 4.8 節。
 
 ## 8. 建議的下一步
 
-1. **真機驗收**：照第 6 節和 PLAN 第 13 節逐項實測。封印守護在各廠牌上的背景存活，是 P1 進 P2 的關卡。
-2. **整理 PLAN**：重寫第 7 節列出的段落。
-3. **問使用者**：其他地方的 `success` 綠色要不要也改成主題色（見 4.3「琥珀主題與綠色」）。
-4. **升級 Material 3**：等 `material3` 1.5.0 正式版出來，升 AGP 9 / compileSdk 37，換掉 alpha 版，順便試著拿掉 lint 例外。
-5. **可以考慮**：平板版的島嶼 HUD 目前橫跨整個寬度，可以收窄；帳號登入（Supabase，`docs/supabase/`）App 端還沒接，接的時候 `store` 版也需要網路權限，要重新考慮 `src/store/AndroidManifest.xml` 的移除規則；workflow 可以考慮加 `concurrency`，避免連續推送時同時跑兩次。
+1. **真機驗收 0.60.22～0.60.25**：照第 6 節第 6、7 點。這些都碰伺服器，容器裡測不到。
+2. **上 Play**：用 Android Studio 包 6025（0.60.25）上傳到封閉測試 Alpha（見 3a）。
+3. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
+4. **隱私權政策**：改第 3 節「已安裝的 App 清單」那句（封印的 App 會隨雲端存檔上傳），使用者要同步改 Google 協作平台那一頁。
+5. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。Google 群組那邊外人打開群組網址看到「無法顯示內容」，最可能是群組沒設成公開可見，還沒確認。
+6. **可以考慮**：伺服器端記錄島的主人（4.9 已知的縫 ②）；閃退紀錄提早上傳（4.10）；整理 PLAN（第 7 節）；等 `material3` 1.5.0 正式版再升 AGP 9 / compileSdk 37。
 
 ## 0.34.0：帳號與雲端存檔（另一個 session 加上）
 

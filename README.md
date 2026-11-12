@@ -3,10 +3,13 @@
 把「少滑手機、多專注」變成一座像素小島的建造遊戲。Android 版。
 
 > **這是 `competition` 分支：2026 全國 AI 專題創意競賽的參賽版本。**
-> 依競賽須知「參賽作品未達商品化階段」，這個版本拿掉了所有營利與上架相關的功能：沒有任何真錢付費（儲值、禮包、島主月卡、豪華通行證、付費送禮）、沒有廣告、沒有 Google Play 上架用的建置與文件。原本的會員限定建築改成一般建築（「榮耀」系列），用金幣就能買。改了什麼、比賽後怎麼合併回 `main`，見 [`docs/COMPETITION.md`](docs/COMPETITION.md)。
+> 依競賽須知「參賽作品未達商品化階段」，這個版本拿掉了所有營利功能：沒有任何真錢付費（儲值、禮包、島主月卡、豪華通行證、付費送禮）、沒有廣告。原本的會員限定建築改成一般建築（「榮耀」系列），用金幣就能買。改了什麼、比賽後怎麼合併回 `main`，見 [`docs/COMPETITION.md`](docs/COMPETITION.md)。
+> 這個版本目前也在 Google Play **封閉測試**（不公開，只有名單內的測試者）。封閉測試算不算「商品化」，請對照競賽規定。
 
 - 版本：`0.60.25` 競賽版（以正式版 0.59.0 為基礎；改了什麼見 [`docs/releases/`](docs/releases/) 裡 `competition-` 開頭的說明）
-- 下載：GitHub Releases 裡 `competition-v` 開頭的版本（App 不會自己檢查 GitHub 新版，要手動下載覆蓋安裝；之後上架後由 Google Play 更新）
+- 下載：
+  - **Google Play 封閉測試**：名單內的測試者從 Play 安裝，之後由 Play 更新。
+  - **GitHub Releases** 裡 `competition-v` 開頭的版本：測試金鑰簽的 APK，要手動下載覆蓋安裝（App 不會自己檢查 GitHub 新版）。和 Play 版的簽章不同，兩者不能互相覆蓋安裝。
 - 送審準備：[`docs/play/`](docs/play/)（隱私權政策、資料安全性、權限說明、商店資訊）
 - 語言：繁體中文與英文（0.60.21）。「設定 → 外觀與音效 → 語言」可選跟隨系統、繁體中文、English；跟隨系統時，繁體中文手機用中文，其他語言都用英文
 - 遊戲內容：專注與封印 App、3D 等角島嶼、Lv1～100、500 多款建築、大型 2×2 建築、會走動的島民與動物（輪流出門回家）、三種桌面小工具、問題回報與建議回饋、檢舉與封鎖、每日任務與月通行證、成就與圖鑑、章節故事、好友參觀與送禮、排行榜
@@ -14,7 +17,7 @@
 - 計畫書：[`docs/PLAN.md`](docs/PLAN.md)（開發紀錄，含正式版的規劃）
 - 設計系統：[`docs/DESIGN.md`](docs/DESIGN.md)
 - 帳號與雲端存檔的後端：[`docs/supabase/`](docs/supabase/)（SQL 與登入設定）
-- 交接筆記：[`docs/HANDOFF.md`](docs/HANDOFF.md)（建置環境、發布流程、踩過的坑）
+- 交接筆記：[`docs/HANDOFF.md`](docs/HANDOFF.md)（建置環境、發布流程、Google Play 的 AAB、踩過的坑、還沒在真機上驗的東西）
 
 ## 截圖
 
@@ -96,13 +99,28 @@
 
 HP 歸零島上會起火，部分土地變焦黑；建築不會消失，完成專注或花金幣都能修復。
 
+## 帳號與雲端存檔
+
+不登入也能完整遊玩，島只存在這支手機上。用 Google 登入後，離開 App 時會自動備份到雲端，換手機登入就能拿回島。
+
+**一座島只屬於一個帳號**（0.60.23 起），不會跑到別的帳號：
+
+| 情況 | 結果 |
+|---|---|
+| 換成另一個帳號登入 | 拿到那個帳號自己的島；它還沒有島，就從一座新島和開場故事開始 |
+| 設定 → 帳號與雲端存檔 → **登出** | 先上傳，再把島從這支手機移除，回到登入頁。登回原帳號，島就回來 |
+| 設定 → 帳號與雲端存檔 → **改用訪客模式（保留這座島）** | 先上傳，登出，繼續在這支手機上離線玩這座島。島還是原帳號的，別的帳號拿不走 |
+| 解除安裝再重裝、換手機轉移 | Android 的備份會把島和「島是誰的」一起還原 |
+
+登出和訪客模式都要先上傳成功，沒有網路時不能登出。
+
 ## 音效
 
 所有音效都由 [`tools/generate_sfx.py`](tools/generate_sfx.py) 用程式合成（正弦波、三角波、方波與濾波雜訊），沒有使用任何外部錄音或素材，可自由使用。重新產生：`python3 tools/generate_sfx.py`（需要 numpy 與 ffmpeg）。遊戲內可在「設定 → 外觀與音效」關閉。
 
 ## 建置
 
-需要 JDK 17+ 與 Android SDK（platform 35）。
+需要 JDK 17+ 與 Android SDK（platform 36）。
 
 ```bash
 echo "sdk.dir=/path/to/android-sdk" > local.properties
@@ -112,17 +130,19 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 
 UI 流程測試可以順便輸出截圖：`SCREENSHOT_DIR=$PWD/build/screenshots ./gradlew :app:testDebugUnitTest`。
 
+`assembleRelease` 和 GitHub 上的 APK 都用 repo 裡的測試金鑰（`app/signing/`）簽，**不能上 Google Play**。Play 用的 AAB 要用上傳金鑰簽：在 Android Studio 用 Build → Generate Signed App Bundle，或讓 GitHub Actions 的「Build AAB」用 Secrets 裡的金鑰包。做法和目前的狀況見 [`docs/HANDOFF.md`](docs/HANDOFF.md) 第 3a 節。
+
 ## 專案結構
 
 ```
 app/src/main/java/com/islandsurvival/app/
   domain/    純 Kotlin 規則：計時狀態機、違規判定、結算、島嶼規則（可單元測試）
   data/      Room 實體、DAO、Repository（冪等結算、交易）
-  platform/  UsageStats、App 清單、完成鬧鐘與通知
+  platform/  UsageStats、App 清單、完成鬧鐘與通知、封印守護、雲端（Supabase）、自動存檔、小工具
   ui/        Compose 畫面（5 個分頁）、3D 等角地圖、封印畫面、設計系統
 app/src/test/  domain 測試、Room 測試、Robolectric UI 流程測試
 app/schemas/   Room schema 匯出（供日後 migration）
-docs/          計畫書、設計系統、截圖
+docs/          計畫書、設計系統、交接筆記、各版說明、Google Play 送審文件、Supabase SQL、截圖
 ```
 
 ## 權限

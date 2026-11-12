@@ -1,0 +1,56 @@
+package com.islandsurvival.app.platform
+
+import android.app.Notification
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.islandsurvival.app.domain.FocusSession
+import com.islandsurvival.app.domain.FocusStatus
+import com.islandsurvival.app.domain.TimeReading
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+class FocusLiveTest {
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+    private val t0 = TimeReading(wallMs = 1_800_000_000_000L, elapsedMs = 10_000_000L, bootCount = 1)
+
+    private fun running(minutes: Int) = FocusSession(
+        id = 1, targetMinutes = minutes, status = FocusStatus.RUNNING,
+        wallStartMs = t0.wallMs, elapsedStartMs = t0.elapsedMs, bootCount = 1,
+    )
+
+    private fun later(ms: Long) = t0.copy(wallMs = t0.wallMs + ms, elapsedMs = t0.elapsedMs + ms)
+
+    @Test
+    fun `the snapshot counts down to the end and fills the bar`() {
+        val snap = FocusLive.Snapshot.of(running(25), later(10 * 60_000L))!!
+        assertEquals(15 * 60_000L, snap.focusLeftMs)
+        assertEquals(t0.wallMs + 25 * 60_000L, snap.endWallMs)
+        assertEquals(40, snap.percent)
+        assertNull(FocusLive.Snapshot.of(running(25), later(26 * 60_000L))) // over: nothing to show
+        assertNull(FocusLive.Snapshot.of(running(25).copy(status = FocusStatus.COMPLETED), t0))
+    }
+
+    @Test
+    @Config(sdk = [35]) // the newest Robolectric 4.14 runs; the request is stored the same way
+    fun `it asks to be a live update with a countdown`() {
+        val n = FocusLive.build(ctx, FocusLive.Snapshot.of(running(25), later(5 * 60_000L))!!, timeoutMs = 60_000L)
+        assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue(androidx.core.app.NotificationCompat.isRequestPromotedOngoing(n))
+        // What Android 16 checks before showing the status-bar chip (its own check only runs on
+        // 36): ongoing, a title, not colorized, no custom view.
+        assertTrue(n.extras.getCharSequence(Notification.EXTRA_TITLE)?.isNotEmpty() == true)
+        assertTrue(!n.extras.getBoolean(Notification.EXTRA_COLORIZED))
+        assertNull(n.contentView)
+        assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertEquals(t0.wallMs + 25 * 60_000L, n.`when`)
+        assertEquals(20, n.extras.getInt(Notification.EXTRA_PROGRESS))
+        assertEquals(60_000L, n.timeoutAfter)
+    }
+}

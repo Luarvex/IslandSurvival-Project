@@ -44,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
@@ -289,11 +291,39 @@ private fun TabsScaffold(vm: GameViewModel) {
             // Tablet: the tabs move to a rail on the start side; the page gets the full height.
             Row(Modifier.fillMaxSize()) {
                 TabRail(vm)
-                Box(Modifier.weight(1f).padding(padding.withoutStart())) { TabPages(vm, wide = true) }
+                Box(Modifier.weight(1f)) { TabPages(vm, wide = true, padding = padding.withoutStart()) }
             }
         } else {
-            Box(Modifier.padding(padding)) { TabPages(vm, wide = false) }
+            TabPages(vm, wide = false, padding = padding)
         }
+    }
+}
+
+/** The page's padding without the top (the island draws under the status bar). */
+@Composable
+private fun PaddingValues.withoutTop(): PaddingValues {
+    val dir = LocalLayoutDirection.current
+    return PaddingValues(start = calculateStartPadding(dir), end = calculateEndPadding(dir), bottom = calculateBottomPadding())
+}
+
+/**
+ * Dark status-bar icons on light pages ([light] and the light theme), white ones over the
+ * island's sea, which is dark at every time of day.
+ */
+@Composable
+private fun StatusBarIcons(light: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    val lightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val dark = light && lightTheme
+    androidx.compose.runtime.DisposableEffect(dark, lightTheme) {
+        val window = (view.context as? android.app.Activity)?.window
+        fun set(darkIcons: Boolean) {
+            if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
+        }
+        set(dark)
+        // Leaving the tabs (a full page opens): back to the theme's own icons.
+        onDispose { set(lightTheme) }
     }
 }
 
@@ -305,21 +335,30 @@ private fun PaddingValues.withoutStart(): PaddingValues {
 }
 
 @Composable
-private fun TabPages(vm: GameViewModel, wide: Boolean) {
+private fun TabPages(vm: GameViewModel, wide: Boolean, padding: PaddingValues) {
+    // The island's sea runs up under the status bar (white icons over it); its HUD and buttons
+    // keep clear of the bar. Every other page stays below it.
+    StatusBarIcons(light = vm.tab != Tab.ISLAND)
     val reduced = LocalReducedMotion.current
     Crossfade(
         targetState = vm.tab,
         animationSpec = tween(if (reduced) 0 else 180),
         label = "tab",
     ) { tab ->
-        when (tab) {
-            // The map and the shop's grid use all the room they get.
-            Tab.ISLAND -> IslandTab(vm)
-            Tab.SHOP -> ShopTab(vm)
-            Tab.TODAY -> ReadableWidth { TodayTab(vm) }
-            Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
-            Tab.BAG -> ReadableWidth { BagTab(vm) }
-            Tab.SETTINGS -> ReadableWidth { com.islandsurvival.app.ui.MeTab(vm) }
+        if (tab == Tab.ISLAND) {
+            IslandTab(vm, Modifier.padding(padding.withoutTop()), statusBar = padding.calculateTopPadding())
+        } else {
+            Box(Modifier.padding(padding)) {
+                when (tab) {
+                    // The shop's grid uses all the room it gets.
+                    Tab.SHOP -> ShopTab(vm)
+                    Tab.TODAY -> ReadableWidth { TodayTab(vm) }
+                    Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
+                    Tab.BAG -> ReadableWidth { BagTab(vm) }
+                    Tab.SETTINGS -> ReadableWidth { com.islandsurvival.app.ui.MeTab(vm) }
+                    Tab.ISLAND -> Unit
+                }
+            }
         }
     }
 }

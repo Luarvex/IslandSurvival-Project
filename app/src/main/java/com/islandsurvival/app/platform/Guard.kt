@@ -249,6 +249,7 @@ class FocusGuardService : Service() {
     }
     private var started = false
     private var shownState: GuardState? = null
+    private var shownAt = 0L
     private var polls = 0
 
     private enum class GuardState { FOCUS, SLEEP, STANDBY }
@@ -282,6 +283,10 @@ class FocusGuardService : Service() {
         )
         val sleep = SleepStore(this)
         val window = "${com.islandsurvival.app.domain.SleepRules.format(sleep.startMin)}–${com.islandsurvival.app.domain.SleepRules.format(sleep.endMin)}"
+        // A focus session: the guard shows the live countdown (FocusLive) as its notification.
+        if (state == GuardState.FOCUS) {
+            FocusLive.Snapshot.of(store.read(), time.now())?.let { return FocusLive.build(this, it, CHANNEL_ID) }
+        }
         val (title, text) = when (state) {
             GuardState.FOCUS -> tr("專注中：封印守護開啟", "Focusing: the seal guard is on") to tr("打開封印的 App 會看到封印畫面", "Sealed apps show the seal screen")
             GuardState.SLEEP -> tr("睡眠時間：封印守護開啟", "Bedtime: the seal guard is on") to tr("好好休息，明天起床再用手機", "Get some rest; the phone can wait until morning")
@@ -308,9 +313,12 @@ class FocusGuardService : Service() {
         while (scope.isActive) {
             if (!FocusGuard.wanted(this)) break
             val state = currentState()
-            if (state != shownState) {
+            // In focus, also once a minute so the progress bar moves (the countdown ticks by itself).
+            val now = SystemClock.elapsedRealtime()
+            if (state != shownState || (state == GuardState.FOCUS && now - shownAt >= LIVE_REFRESH_MS)) {
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state)) }
                 shownState = state
+                shownAt = now
             }
             // Re-applied now and then: opening the app from its icon may start a fresh task.
             if (polls++ % RECENTS_EVERY == 0) RecentsGuard.hide(this, state != GuardState.STANDBY)
@@ -385,6 +393,7 @@ class FocusGuardService : Service() {
     companion object {
         const val CHANNEL_ID = "guard"
         private const val NOTIFICATION_ID = 1101
+        private const val LIVE_REFRESH_MS = 60_000L
         const val POLL_MS = 500L
         const val STANDBY_POLL_MS = 30_000L
         private const val RECENTS_EVERY = 10

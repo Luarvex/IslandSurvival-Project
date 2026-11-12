@@ -3,7 +3,8 @@
 | 權限 | 為什麼需要 | Play Console 要做的事 |
 | --- | --- | --- |
 | `INTERNET` | 帳號、雲端存檔、好友、公告、更新設定、匿名閃退紀錄 | 無 |
-| `POST_NOTIFICATIONS` | 專注完成、飢餓與晚間提醒 | 無 |
+| `POST_NOTIFICATIONS` | 專注完成、專注進行中的倒數、飢餓與晚間提醒 | 無 |
+| `POST_PROMOTED_NOTIFICATIONS`（0.71.0 起） | Android 16 的「即時更新」：專注倒數顯示在狀態列 | 無（一般權限，不用問玩家） |
 | `PACKAGE_USAGE_STATS`（使用情形存取） | 專注／睡眠模式時判斷前景 App 是不是玩家封印的 App | 無專門表單；審查備註寫清楚（見下方） |
 | `SYSTEM_ALERT_WINDOW`（顯示在其他應用程式上層） | 在封印的 App 上顯示封印畫面 | 無專門表單 |
 | `FOREGROUND_SERVICE` ＋ `FOREGROUND_SERVICE_SPECIAL_USE` | 專注與睡眠模式期間持續守護（封印守護） | **要填「前景服務」聲明，並附示範影片** |

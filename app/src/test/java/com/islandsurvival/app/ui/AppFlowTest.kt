@@ -575,7 +575,7 @@ class DarkThemeScreensTest : FlowTestBase("dark_") {
     @Test
     fun tabsRenderInDarkTheme() {
         waitTag("island-map")
-        waitText("HP 50/50") // a fresh island, not one left over from another test
+        waitText("50/50") // HP in the HUD (the icon stands for "HP") // a fresh island, not one left over from another test
         shot("1_island")
         tab("today")
         waitText("今日目標")
@@ -836,7 +836,7 @@ class TabletScreensTest : FlowTestBase("tablet_") {
     @Test
     fun tabsRenderOnATablet() {
         waitTag("island-map")
-        waitText("HP 50/50")
+        waitText("50/50") // HP in the HUD (the icon stands for "HP")
         shot("1_island")
         tab("today")
         waitText("今日目標")
@@ -868,7 +868,7 @@ class TabletPortraitScreensTest : FlowTestBase("tabletp_") {
     @Test
     fun tabsRenderOnAnUprightTablet() {
         waitTag("island-map")
-        waitText("HP 50/50")
+        waitText("50/50") // HP in the HUD (the icon stands for "HP")
         shot("1_island")
         tab("today")
         waitText("今日目標")

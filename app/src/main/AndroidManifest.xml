@@ -11,6 +11,8 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 Live Updates: the focus countdown in the status bar (FocusLive). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- Overlay guard: draws the shield over a sealed app; runs as a foreground service during
          focus sessions and while sleep mode is on. -->

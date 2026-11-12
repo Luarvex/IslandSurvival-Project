@@ -95,6 +95,7 @@ object FocusSync {
         val state = BlockState.from(session, blocked, now)
         BlockStateStore(context).write(state)
         FocusGuard.sync(context)
+        FocusLive.update(context, session, now)
     }
 
     /** Pause requested from the shield. Returns false when no pause is left. */

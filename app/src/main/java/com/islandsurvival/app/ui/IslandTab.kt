@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.islandsurvival.app.domain.BuildingCategory
 import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.EconomyRules
@@ -86,7 +87,7 @@ import com.islandsurvival.app.domain.Territory
 /** Island tab: the full-screen 3D map with a HUD; build and expand panels slide up over it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
+fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier, statusBar: androidx.compose.ui.unit.Dp = 0.dp) {
     val player by vm.player.collectAsStateWithLifecycle()
     val buildings by vm.buildings.collectAsStateWithLifecycle()
     val world by vm.world.collectAsStateWithLifecycle()
@@ -191,7 +192,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         // Button alternatives to pinch / drag / double-tap
         Column(
-            Modifier.align(Alignment.TopEnd).padding(top = 152.dp, end = Spacing.md),
+            Modifier.align(Alignment.TopEnd).padding(top = statusBar + 152.dp, end = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             MapButton(Glyph.PLUS, tr("放大地圖", "Zoom in"), enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
@@ -207,7 +208,7 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         // HUD: level + XP, HP, coins, flags (on a scrim so it reads over the map)
         Column(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(Spacing.md),
+            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = statusBar).padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Surface(color = game.mapScrim, shape = MaterialTheme.shapes.medium) {
@@ -239,9 +240,9 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                BadgeIcon(Badge.HEART, contentDescription = null, size = IconSize.sm)
+                                BadgeIcon(Badge.HEART, contentDescription = tr("HP", "HP"), size = IconSize.sm)
                                 Spacer(Modifier.width(Spacing.xs))
-                                Text("HP ${p.hp}/$maxHp", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                                HudNumber("${p.hp}/$maxHp", Modifier.testTag("hud-hp"))
                             }
                             LinearMeter(
                                 (p.hp / maxHp.toFloat()).coerceIn(0f, 1f),
@@ -255,12 +256,14 @@ fun IslandTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                BadgeIcon(Badge.FOOD, contentDescription = null, size = IconSize.sm)
+                                BadgeIcon(Badge.FOOD, contentDescription = tr("飽足", "Fullness"), size = IconSize.sm)
                                 Spacer(Modifier.width(Spacing.xs))
-                                Text(tr("飢餓 ${p.hunger.hunger}/$hungerMax", "Hunger ${p.hunger.hunger}/$hungerMax"), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                                // Shown as fullness, like HP: full when fed, running down as hunger
+                                // grows (the rules still count hunger; only the display turns over).
+                                HudNumber("${(hungerMax - p.hunger.hunger).coerceIn(0, hungerMax)}/$hungerMax", Modifier.testTag("hud-fullness"))
                             }
                             LinearMeter(
-                                p.hunger.hunger / hungerMax.toFloat(),
+                                ((hungerMax - p.hunger.hunger) / hungerMax.toFloat()).coerceIn(0f, 1f),
                                 when {
                                     starving -> IslandColors.Hp
                                     p.hunger.hunger * 10 >= hungerMax * 8 -> IslandColors.Warn
@@ -622,4 +625,23 @@ private fun PaletteTile(
             )
         }
     }
+}
+
+/**
+ * A HUD number next to its icon. It shrinks to fit a narrow column instead of being cut off
+ * (the labels "HP" and "飢餓" were dropped for room in 0.71.0; the icons say what they are).
+ */
+@Composable
+private fun HudNumber(text: String, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.text.BasicText(
+        text,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelLarge.copy(color = Color.White),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+            minFontSize = 9.sp,
+            maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
+        ),
+    )
 }

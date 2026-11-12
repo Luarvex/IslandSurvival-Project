@@ -13,7 +13,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.70.4"
+        versionName = "0.71.0"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so the app can tell from Google Play's versionCode alone when A or B changed — those
         // updates are required (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -124,7 +124,7 @@ ksp {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

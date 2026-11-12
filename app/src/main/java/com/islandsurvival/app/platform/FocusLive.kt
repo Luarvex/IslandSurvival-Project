@@ -1,0 +1,155 @@
+package com.islandsurvival.app.platform
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.islandsurvival.app.MainActivity
+import com.islandsurvival.app.R
+import com.islandsurvival.app.domain.BlockPolicy
+import com.islandsurvival.app.domain.BlockState
+import com.islandsurvival.app.domain.FocusEngine
+import com.islandsurvival.app.domain.FocusSession
+import com.islandsurvival.app.domain.FocusStatus
+import com.islandsurvival.app.domain.TimeReading
+import com.islandsurvival.app.domain.tr
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * A running focus session as an ongoing notification (0.71.0). On Android 16 it asks to be a
+ * Live Update: a countdown chip in the status bar and a progress bar on the lock screen. Older
+ * versions show the same countdown and bar in the shade.
+ *
+ * The countdown is the system's own chronometer, so it ticks without the app. The bar is
+ * redrawn when the session changes and, while the seal guard runs, once a minute from the guard
+ * (the guard then shows this notification as its own instead of posting a second one).
+ */
+object FocusLive {
+    const val CHANNEL_ID = "focus_live"
+    private const val NOTIFICATION_ID = 1003
+
+    /** What the notification needs, from either the session or the guard's snapshot. */
+    data class Snapshot(
+        val targetMs: Long,
+        /** Focus time still to go (pauses not counted). */
+        val focusLeftMs: Long,
+        /** Wall time the session ends, the rest of a pause included. */
+        val endWallMs: Long,
+        /** Wall time a pause runs out and focus goes on; 0 while running. */
+        val pausedUntilWallMs: Long,
+    ) {
+        val paused: Boolean get() = pausedUntilWallMs > 0
+        val percent: Int get() = if (targetMs <= 0) 0 else (100 * (targetMs - focusLeftMs) / targetMs).toInt().coerceIn(0, 100)
+
+        companion object {
+            fun of(s: FocusSession?, now: TimeReading): Snapshot? {
+                if (s == null || !s.status.isActive) return null
+                val left = FocusEngine.remainingMs(s, now)
+                if (left <= 0) return null
+                val pauseLeft = if (s.status == FocusStatus.PAUSED) FocusEngine.pauseLeftNowMs(s, now) else 0
+                return Snapshot(
+                    targetMs = s.targetMs,
+                    focusLeftMs = left,
+                    endWallMs = now.wallMs + pauseLeft + left,
+                    pausedUntilWallMs = if (pauseLeft > 0) now.wallMs + pauseLeft else 0,
+                )
+            }
+
+            fun of(state: BlockState?, now: TimeReading): Snapshot? {
+                if (state == null || BlockPolicy.remainingMs(state, now) <= 0) return null
+                val pauseLeft = BlockPolicy.pauseLeftMs(state, now)
+                return Snapshot(
+                    targetMs = state.targetMs,
+                    focusLeftMs = BlockPolicy.focusRemainingMs(state, now),
+                    endWallMs = now.wallMs + BlockPolicy.remainingMs(state, now),
+                    pausedUntilWallMs = if (pauseLeft > 0) now.wallMs + pauseLeft else 0,
+                )
+            }
+        }
+    }
+
+    fun createChannel(context: Context) {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, tr("專注進行中", "Focus in progress"), NotificationManager.IMPORTANCE_LOW).apply {
+                description = tr("專注時顯示倒數和進度（Android 16 會顯示在狀態列）", "Shows the countdown and progress while you focus (in the status bar on Android 16)")
+                setShowBadge(false)
+            },
+        )
+    }
+
+    /**
+     * The notification for [snap]; [channel] lets the guard keep its own channel, and
+     * [timeoutMs] (when above 0) removes it by itself that long from now.
+     */
+    fun build(context: Context, snap: Snapshot, channel: String = CHANNEL_ID, timeoutMs: Long = 0): Notification {
+        if (channel == CHANNEL_ID) createChannel(context)
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val b = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(open)
+            .setRequestPromotedOngoing(true)
+        if (timeoutMs > 0) b.setTimeoutAfter(timeoutMs)
+        // Always a countdown to the end (a pause's rest included), so it stays right even when
+        // a pause runs out on its own while nothing redraws the notification.
+        val end = clock.format(Date(snap.endWallMs))
+        b.setContentTitle(if (snap.paused) tr("專注暫停中", "Focus paused") else tr("專注中", "Focusing"))
+            .setContentText(
+                if (snap.paused) {
+                    val back = clock.format(Date(snap.pausedUntilWallMs))
+                    tr("$back 自動繼續，$end 完成", "Goes on at $back, done at $end")
+                } else {
+                    tr("$end 完成", "Done at $end")
+                },
+            )
+            .setWhen(snap.endWallMs)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+        if (Build.VERSION.SDK_INT >= 36) {
+            b.setStyle(
+                NotificationCompat.ProgressStyle()
+                    .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100))
+                    .setProgress(snap.percent),
+            )
+        } else {
+            b.setProgress(100, snap.percent, false)
+        }
+        return b.build()
+    }
+
+    /**
+     * Shows, refreshes or removes the notification after the session changed. While the guard
+     * runs it shows this notification itself, so nothing is posted here then.
+     */
+    fun update(context: Context, session: FocusSession?, now: TimeReading) {
+        val nm = NotificationManagerCompat.from(context)
+        val snap = Snapshot.of(session, now)
+        if (snap == null || FocusGuard.wanted(context) || !FocusNotifications.canNotify(context)) {
+            nm.cancel(NOTIFICATION_ID)
+            return
+        }
+        try {
+            // Gone by itself when the session ends, even if the app isn't running then.
+            nm.notify(NOTIFICATION_ID, build(context, snap, timeoutMs = (snap.endWallMs - now.wallMs).coerceAtLeast(1)))
+        } catch (_: SecurityException) {
+            // Notifications turned off between the check and the call.
+        }
+    }
+}

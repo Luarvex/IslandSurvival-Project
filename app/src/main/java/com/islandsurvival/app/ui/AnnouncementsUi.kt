@@ -50,15 +50,36 @@ import com.islandsurvival.app.domain.AnnouncementRules
 fun InboxCard(vm: GameViewModel) {
     val list = vm.inbox
     AppCard(Modifier.testTag("inbox")) {
+        var askDeleteRead by remember { mutableStateOf(false) }
         SectionTitle(tr("最近 ${list.size} 則", "Latest ${list.size}")) {
             if (Inbox.unread(list) > 0) {
                 TextButton(onClick = vm::readAllInbox, modifier = Modifier.heightIn(min = TouchTarget).testTag("inbox-read-all")) { Text(tr("全部已讀", "Mark all read")) }
             }
+            if (list.any { it.read }) {
+                TextButton(onClick = { askDeleteRead = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("inbox-delete-read")) {
+                    Text(tr("刪除已讀", "Delete read"), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        if (askDeleteRead) {
+            val n = list.count { it.read }
+            AlertDialog(
+                modifier = Modifier.buttonSounds().testTag("inbox-delete-read-ask"),
+                onDismissRequest = { askDeleteRead = false },
+                title = { Text(tr("刪除 $n 則已讀信件？", "Delete $n read messages?")) },
+                text = { Text(tr("刪除後就不會再出現，未讀的信件會保留。", "They won’t come back. Unread messages stay.")) },
+                confirmButton = {
+                    TextButton(onClick = { askDeleteRead = false; vm.deleteReadInbox() }, modifier = Modifier.testTag("inbox-delete-read-ok")) {
+                        Text(tr("刪除", "Delete"), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { askDeleteRead = false }) { Text(tr("取消", "Cancel")) } },
+            )
         }
         if (list.isEmpty()) HelpText(tr("信箱是空的。公告和提醒會放在這裡，最多保留 ${Inbox.MAX} 則。", "The mailbox is empty. Announcements and reminders land here; the newest ${Inbox.MAX} are kept."))
         list.forEachIndexed { i, m ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            InboxRow(m, onOpen = { vm.readInbox(m.id) })
+            InboxRow(m, onOpen = { vm.readInbox(m.id) }, onDelete = { vm.deleteInbox(m.id) })
         }
     }
 }
@@ -66,7 +87,7 @@ fun InboxCard(vm: GameViewModel) {
 private val INBOX_TIME = java.time.format.DateTimeFormatter.ofPattern("M/d HH:mm")
 
 @Composable
-private fun InboxRow(m: InboxMessage, onOpen: () -> Unit) {
+private fun InboxRow(m: InboxMessage, onOpen: () -> Unit, onDelete: () -> Unit) {
     var open by remember(m.id) { mutableStateOf(!m.read) }
     Column(
         Modifier
@@ -97,6 +118,9 @@ private fun InboxRow(m: InboxMessage, onOpen: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            androidx.compose.material3.IconButton(onClick = onDelete, modifier = Modifier.testTag("inbox-delete-${m.id}")) {
+                GlyphIcon(Glyph.TRASH, contentDescription = tr("刪除這封信", "Delete this message"), size = IconSize.sm, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         if (open && m.kind == InboxKind.ANNOUNCEMENT) {
             MarkdownText(m.body, style = MaterialTheme.typography.bodyMedium)
@@ -149,6 +173,8 @@ private fun AnnouncementText(a: Announcement) {
 fun AdminCard(vm: GameViewModel) {
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
+    // 排程發布: null = post now, otherwise when it goes out (wall time, ms).
+    var publishAt by rememberSaveable { mutableStateOf<Long?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
     AdminFeedbackCard(vm)
     ReportsCard(vm)
@@ -193,20 +219,33 @@ fun AdminCard(vm: GameViewModel) {
                 }
             }
         }
+        ScheduleChooser(publishAt) { publishAt = it }
         Button(
-            onClick = { vm.postAnnouncement(title, body) { title = ""; body = "" } },
+            onClick = { vm.postAnnouncement(title, body, publishAt) { title = ""; body = ""; publishAt = null } },
             enabled = !vm.cloudBusy,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("announce-post"),
-        ) { Text(tr("發布", "Post")) }
+        ) { Text(publishAt?.let { tr("排程發布（${formatScheduleTime(it)}）", "Schedule (${formatScheduleTime(it)})") } ?: tr("立即發布", "Post now")) }
     }
     if (vm.announcements.isNotEmpty()) {
         AppCard {
-            SectionTitle(tr("已發布的公告", "Posted announcements"))
+            SectionTitle(tr("已發布與排程中的公告", "Posted and scheduled"))
+            val now = System.currentTimeMillis()
             vm.announcements.forEachIndexed { i, a ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) { AnnouncementText(a) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        if (!a.isOut(now)) {
+                            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.testTag("announce-scheduled-${a.id}")) {
+                                Text(
+                                    tr("排程中・${formatScheduleTime(Inbox.timeOf(a.shownAt, now))} 發布", "Scheduled: ${formatScheduleTime(Inbox.timeOf(a.shownAt, now))}"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        AnnouncementText(a)
+                    }
                     Spacer(Modifier.width(Spacing.sm))
                     TextButton(
                         onClick = { vm.deleteAnnouncement(a.id) },
@@ -217,5 +256,90 @@ fun AdminCard(vm: GameViewModel) {
             }
         }
     }
+    }
+}
+
+private val SCHEDULE_TIME = java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d HH:mm")
+
+/** "2026/11/20 20:00" in the phone's time zone. */
+internal fun formatScheduleTime(ms: Long): String =
+    java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(SCHEDULE_TIME)
+
+/**
+ * 立即發布 or 指定時間 (排程發布): a date picker, then a 24-hour time picker. Starts on the next
+ * whole hour; past times are refused when posting ([com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem]).
+ */
+@Composable
+private fun ScheduleChooser(publishAt: Long?, onChange: (Long?) -> Unit) {
+    var pickDate by remember { mutableStateOf(false) }
+    var pickTime by remember { mutableStateOf(false) }
+    val zone = java.time.ZoneId.systemDefault()
+    Text(tr("發布時間", "When"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        androidx.compose.material3.FilterChip(
+            selected = publishAt == null,
+            onClick = { onChange(null) },
+            label = { Text(tr("立即發布", "Now")) },
+            modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-now"),
+        )
+        androidx.compose.material3.FilterChip(
+            selected = publishAt != null,
+            onClick = {
+                if (publishAt == null) {
+                    val next = java.time.ZonedDateTime.now(zone).plusHours(1).withMinute(0).withSecond(0).withNano(0)
+                    onChange(next.toInstant().toEpochMilli())
+                }
+            },
+            label = { Text(tr("指定時間", "Schedule")) },
+            modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-schedule"),
+        )
+    }
+    if (publishAt != null) {
+        val at = java.time.Instant.ofEpochMilli(publishAt).atZone(zone)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-date")) {
+                Text("%d/%d/%d".format(at.year, at.monthValue, at.dayOfMonth))
+            }
+            OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-time")) {
+                Text("%02d:%02d".format(at.hour, at.minute))
+            }
+        }
+        HelpText(tr("時間到了，玩家下次打開 App 時就會跳出這則公告。", "Players get it the next time they open the app after this time."))
+    }
+    if (pickDate && publishAt != null) {
+        val at = java.time.Instant.ofEpochMilli(publishAt).atZone(zone)
+        // The date picker works in UTC midnights.
+        val state = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = at.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { pickDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { utc ->
+                        val day = java.time.Instant.ofEpochMilli(utc).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        onChange(at.with(day).toInstant().toEpochMilli())
+                    }
+                    pickDate = false
+                }) { Text(tr("確定", "OK")) }
+            },
+            dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("取消", "Cancel")) } },
+        ) { androidx.compose.material3.DatePicker(state = state) }
+    }
+    if (pickTime && publishAt != null) {
+        val at = java.time.Instant.ofEpochMilli(publishAt).atZone(zone)
+        val state = androidx.compose.material3.rememberTimePickerState(initialHour = at.hour, initialMinute = at.minute, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickTime = false },
+            title = { Text(tr("發布時間", "Time")) },
+            text = { androidx.compose.material3.TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onChange(at.withHour(state.hour).withMinute(state.minute).toInstant().toEpochMilli())
+                    pickTime = false
+                }) { Text(tr("確定", "OK")) }
+            },
+            dismissButton = { TextButton(onClick = { pickTime = false }) { Text(tr("取消", "Cancel")) } },
+        )
     }
 }

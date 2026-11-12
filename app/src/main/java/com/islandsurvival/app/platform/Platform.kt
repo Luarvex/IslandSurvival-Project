@@ -364,6 +364,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getStringSet("announcements_seen", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("announcements_seen", v).apply()
 
+    /** 信箱 messages the player deleted (ids), so an announcement doesn't come back on the next sync. */
+    var inboxDeleted: Set<String>
+        get() = prefs.getStringSet("inbox_deleted", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("inbox_deleted", v).apply()
+
     /**
      * Send crashes anonymously the next time the app starts. The first-launch setup asks
      * (0.70.1) and nothing is sent before the player agrees there; it can be changed in

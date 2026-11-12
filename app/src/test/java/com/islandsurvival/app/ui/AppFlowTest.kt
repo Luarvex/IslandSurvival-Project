@@ -1174,6 +1174,68 @@ class VacationFlowTest : FlowTestBase("vacation_") {
     }
 }
 
+/** 信箱: messages can be deleted (and stay deleted); a scheduled announcement waits for its time. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class InboxDeleteFlowTest : FlowTestBase("inboxdel_") {
+
+    @Test
+    fun deletedMessagesStayGoneAndScheduledAnnouncementsWait() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val later = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + 3L * 86_400_000L).toString()
+        val news = listOf(
+            com.islandsurvival.app.domain.Announcement(21, "初階島主小禮包", "禮包碼：starter", "2026-11-01T12:00:00+00:00"),
+            com.islandsurvival.app.domain.Announcement(22, "排程中的公告", "還沒到時間", "2026-11-01T12:00:00+00:00", publishAt = later),
+        )
+        rule.runOnUiThread { vm.announcementsForTest(news) }
+        // Only the one that is out pops up; the scheduled one isn't anywhere yet.
+        waitTag("announcement-popup")
+        waitText("初階島主小禮包")
+        rule.onNodeWithTag("announcement-ok").performClick()
+        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
+        assertTrue(vm.inbox.none { it.title == "排程中的公告" })
+        rule.runOnUiThread { vm.note(com.islandsurvival.app.domain.InboxKind.GIFT, "收到 鮑伯 的禮物", "金幣 ×100") }
+        tab("settings")
+        openSettings("INBOX")
+        waitTag("inbox")
+        waitText("初階島主小禮包")
+        shot("16i_inbox_delete")
+        // Delete the announcement: gone, and the next sync doesn't bring it back.
+        rule.onNodeWithTag("inbox-delete-ann:21").performClick()
+        rule.waitUntil(5_000) { vm.inbox.none { it.id == "ann:21" } }
+        rule.runOnUiThread { vm.announcementsForTest(news) }
+        rule.waitForIdle()
+        assertTrue(vm.inbox.none { it.id == "ann:21" })
+        assertEquals(null, vm.popupAnnouncement)
+        // 刪除已讀 asks first, then the read ones go and the unread gift stays.
+        rule.runOnUiThread { vm.note(com.islandsurvival.app.domain.InboxKind.REMINDER, "島嶼餓壞了", "HP −10") }
+        rule.waitForIdle()
+        rule.onNodeWithTag("inbox-read-all").performClick()
+        rule.runOnUiThread { vm.note(com.islandsurvival.app.domain.InboxKind.GIFT, "還沒讀的禮物", "鑽石 ×5") }
+        waitTag("inbox-delete-read")
+        rule.onNodeWithTag("inbox-delete-read").performClick()
+        rule.onNodeWithTag("inbox-delete-read-ok").performClick()
+        rule.waitUntil(5_000) { vm.inbox.size == 1 }
+        assertEquals("還沒讀的禮物", vm.inbox.single().title)
+
+        // Admins see the scheduled one, marked with its time.
+        rule.runOnUiThread { vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN) }
+        openSettings("ADMIN")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-scheduled-22"))
+        waitText("排程中・")
+        // 指定時間 shows a date and a time, and the button says when it will go out.
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-schedule"))
+        rule.onNodeWithTag("announce-schedule").performClick()
+        waitTag("announce-date")
+        waitTag("announce-time")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-post"))
+        waitText("排程發布（")
+        shot("16j_admin_schedule")
+    }
+}
+
 /** HP 0: the Game Over screen plays, shows the level going down, and closes with 重新出發. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

@@ -40,4 +40,16 @@ class InboxTest {
         assertEquals(java.time.OffsetDateTime.parse("2026-11-05T08:30:00+00:00").toInstant().toEpochMilli(), Inbox.timeOf("2026-11-05T08:30:00+00:00", 0))
         assertEquals(7L, Inbox.timeOf("nope", 7))
     }
+
+    @Test
+    fun `messages can be deleted one by one or all the read ones`() {
+        val list = listOf(
+            InboxMessage("a", InboxKind.ANNOUNCEMENT, "A", "", 3, read = true),
+            InboxMessage("b", InboxKind.GIFT, "B", "", 2, read = false),
+            InboxMessage("c", InboxKind.REMINDER, "C", "", 1, read = true),
+        )
+        assertEquals(listOf("b", "c"), Inbox.delete(list, "a").map { it.id })
+        assertEquals(list, Inbox.delete(list, "nope"))
+        assertEquals(listOf("b"), Inbox.deleteRead(list).map { it.id })
+    }
 }

@@ -33,4 +33,26 @@ class RolesTest {
         assertEquals("2026-11-05", Announcement(1, "t", "b", "2026-11-05T13:00:00.123+00:00").date)
         assertEquals("沒有權限做這件事", AccountRules.message("new row violates row-level security policy for table \"announcements\""))
     }
+
+    @Test
+    fun `a scheduled announcement is out only from its publish time`() {
+        val now = java.time.OffsetDateTime.parse("2026-11-15T12:00:00+00:00").toInstant().toEpochMilli()
+        val old = Announcement(1, "t", "b", "2026-11-05T13:00:00+00:00") // a server without publish_at
+        assertTrue(old.isOut(now))
+        assertEquals("2026-11-05", old.date)
+        val later = Announcement(2, "t", "b", "2026-11-10T00:00:00+00:00", publishAt = "2026-11-20T12:00:00+00:00")
+        assertFalse(later.isOut(now))
+        assertEquals("2026-11-20", later.date) // players see it dated when it went out
+        assertTrue(later.isOut(now + 5L * 86_400_000L))
+    }
+
+    @Test
+    fun `a publish time must be in the future and within a year`() {
+        val now = 1_800_000_000_000L
+        assertTrue(AnnouncementRules.scheduleProblem(now - 1, now) != null)
+        assertTrue(AnnouncementRules.scheduleProblem(now + 30_000L, now) != null) // not even a minute ahead
+        assertNull(AnnouncementRules.scheduleProblem(now + 3_600_000L, now))
+        assertNull(AnnouncementRules.scheduleProblem(now + 300L * 86_400_000L, now))
+        assertTrue(AnnouncementRules.scheduleProblem(now + 400L * 86_400_000L, now) != null)
+    }
 }

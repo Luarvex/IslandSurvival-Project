@@ -303,12 +303,21 @@ class CloudClient(private val store: CloudStore) {
     }
 
     /** The latest announcements, newest first, as a JSON array (readable without signing in). */
+    /**
+     * The latest announcements players can see (admins also get the scheduled ones). A server
+     * without announcements_schedule.sql has no publish_at yet: then the older query.
+     */
     suspend fun fetchAnnouncements(): String =
-        call("GET", "/rest/v1/announcements?select=id,title,body,created_at&order=created_at.desc&limit=20", null, auth = store.signedIn)
+        try {
+            call("GET", "/rest/v1/announcements?select=id,title,body,created_at,publish_at&order=publish_at.desc&limit=20", null, auth = store.signedIn)
+        } catch (e: CloudException) {
+            if ("publish_at" !in e.code) throw e
+            call("GET", "/rest/v1/announcements?select=id,title,body,created_at&order=created_at.desc&limit=20", null, auth = store.signedIn)
+        }
 
-    /** Admins only (the server checks). */
-    suspend fun postAnnouncement(title: String, body: String) {
-        call("POST", "/rest/v1/announcements", JSONObject().put("title", title).put("body", body).toString(), auth = true)
+    /** Admins only (the server checks). [publishAtMs] schedules it; null = now. */
+    suspend fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null) {
+        call("POST", "/rest/v1/announcements", announcementJson(title, body, publishAtMs).toString(), auth = true)
     }
 
     suspend fun deleteAnnouncement(id: Long) {
@@ -491,6 +500,12 @@ class CloudClient(private val store: CloudStore) {
         private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
         /** Announcements out of [fetchAnnouncements]' JSON. */
+        /** The row an admin posts; publish_at only when scheduled, so older servers still take it. */
+        fun announcementJson(title: String, body: String, publishAtMs: Long?): JSONObject =
+            JSONObject().put("title", title).put("body", body).apply {
+                if (publishAtMs != null) put("publish_at", java.time.Instant.ofEpochMilli(publishAtMs).toString())
+            }
+
         fun parseAnnouncements(json: String?): List<com.islandsurvival.app.domain.Announcement> {
             val rows = runCatching { JSONArray(json ?: return emptyList()) }.getOrNull() ?: return emptyList()
             return (0 until rows.length()).mapNotNull { i ->
@@ -500,6 +515,7 @@ class CloudClient(private val store: CloudStore) {
                     title = r.optString("title"),
                     body = r.optString("body"),
                     createdAt = r.optString("created_at"),
+                    publishAt = r.str("publish_at"),
                 )
             }
         }

@@ -33,6 +33,11 @@ object Inbox {
 
     fun markAllRead(list: List<InboxMessage>): List<InboxMessage> = list.map { if (it.read) it else it.copy(read = true) }
 
+    fun delete(list: List<InboxMessage>, id: String): List<InboxMessage> = list.filterNot { it.id == id }
+
+    /** 刪除已讀: the read ones go, the unread stay. */
+    fun deleteRead(list: List<InboxMessage>): List<InboxMessage> = list.filterNot { it.read }
+
     fun unread(list: List<InboxMessage>): Int = list.count { !it.read }
 
     fun announcementId(id: Long) = "ann:$id"

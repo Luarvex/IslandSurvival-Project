@@ -235,6 +235,21 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 
 SQL Editor 執行 [`announcements_md.sql`](announcements_md.sql)，把 `announcements.body` 的上限從 1000 字放寬到 10000 字。管理員在 App 裡上傳 .md 檔或直接寫 Markdown 發布，玩家端照格式顯示。
 
+## 10a-2. 公告排程發布（競賽版 0.71.6）
+
+SQL Editor 執行 [`announcements_schedule.sql`](announcements_schedule.sql)（要先跑過 `roles.sql`；可重複執行，已在 PostgreSQL 16 實測）。`announcements` 多一欄 `publish_at`（發布時間），玩家（含未登入）只讀得到時間已經到的公告，排程中的只有管理員看得到；時間由伺服器判斷。舊公告的 `publish_at` 會補成建立時間。
+
+- App：「設定 → 管理員 → 發布公告」選「**指定時間**」，挑日期和時間，按「排程發布」。時間到之後，玩家下次打開 App 就會跳出。
+- 排程中的公告會列在「已發布與排程中的公告」，標著「排程中・幾點發布」，可以在發布前刪掉。
+- 還沒執行這份 SQL 時，「立即發布」照常可用，「指定時間」會提示要先執行。
+
+```sql
+-- 排程中的公告
+select id, title, publish_at from public.announcements where publish_at > now() order by publish_at;
+-- 改發布時間
+update public.announcements set publish_at = '2026-11-20 20:00+08' where id = 12;
+```
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

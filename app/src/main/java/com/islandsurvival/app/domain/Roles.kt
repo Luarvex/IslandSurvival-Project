@@ -31,15 +31,38 @@ object AdminRules {
 }
 
 /** A message from an admin, shown to everyone on the 今日 page. */
-data class Announcement(val id: Long, val title: String, val body: String, val createdAt: String) {
+data class Announcement(
+    val id: Long,
+    val title: String,
+    val body: String,
+    val createdAt: String,
+    /** When it goes out (docs/supabase/announcements_schedule.sql); null from a server without it = when it was made. */
+    val publishAt: String? = null,
+) {
+    /** The moment players get it. */
+    val shownAt: String get() = publishAt ?: createdAt
+
     /** "2026-11-05" out of Supabase's timestamp. */
-    val date: String get() = createdAt.take(10)
+    val date: String get() = shownAt.take(10)
+
+    /** Out by [nowMs]: players see it (only admins get the scheduled ones from the server). */
+    fun isOut(nowMs: Long): Boolean = Inbox.timeOf(shownAt, 0L) <= nowMs
 }
 
 object AnnouncementRules {
     const val TITLE_MAX = 40
     /** Markdown files can be long (docs/supabase/announcements_md.sql raises the server's limit to match). */
     const val BODY_MAX = 10_000
+
+    /** How far ahead an announcement can be scheduled. */
+    const val SCHEDULE_MAX_DAYS = 366
+
+    /** Null when [atMs] works as a publish time, otherwise what to fix. */
+    fun scheduleProblem(atMs: Long, nowMs: Long): String? = when {
+        atMs <= nowMs + 60_000L -> tr("發布時間要晚於現在", "Pick a time in the future")
+        atMs > nowMs + SCHEDULE_MAX_DAYS * 86_400_000L -> tr("最多只能排程一年內", "Schedule at most a year ahead")
+        else -> null
+    }
 
     /** Null when it can be posted, otherwise what to fix. */
     fun problem(title: String, body: String): String? = when {

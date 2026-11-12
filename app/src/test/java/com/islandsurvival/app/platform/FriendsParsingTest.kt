@@ -199,4 +199,19 @@ class FriendsParsingTest {
         assertTrue(v.tiles.all { it.x in 0..89 })
         assertEquals(CloudClient.VISIT_MAX_ROWS - 1, v.buildings.size)
     }
+
+    @Test
+    fun `announcements carry their publish time, and scheduling sends it`() {
+        val list = CloudClient.parseAnnouncements(
+            """[{"id":3,"title":"排程","body":"b","created_at":"2026-11-12T00:00:00+00:00","publish_at":"2026-11-20T12:00:00+00:00"},
+                {"id":2,"title":"舊","body":"b","created_at":"2026-11-01T00:00:00+00:00"}]""",
+        )
+        assertEquals("2026-11-20T12:00:00+00:00", list[0].publishAt)
+        assertEquals(null, list[1].publishAt)
+        assertEquals("2026-11-01T00:00:00+00:00", list[1].shownAt)
+        val now = CloudClient.announcementJson("t", "b", null)
+        assertFalse(now.has("publish_at")) // so a server without the column still takes it
+        val later = CloudClient.announcementJson("t", "b", 1_795_176_000_000L)
+        assertEquals("2026-11-20T12:00:00Z", later.getString("publish_at"))
+    }
 }

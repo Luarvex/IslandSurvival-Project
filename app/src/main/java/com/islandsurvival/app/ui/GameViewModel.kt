@@ -1828,28 +1828,51 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun readAllInbox() = saveInbox(com.islandsurvival.app.domain.Inbox.markAllRead(inbox))
 
+    /** Deletes one 信箱 message; a deleted announcement doesn't come back on the next sync. */
+    fun deleteInbox(id: String) {
+        uiPrefs.inboxDeleted = uiPrefs.inboxDeleted + id
+        saveInbox(com.islandsurvival.app.domain.Inbox.delete(inbox, id))
+    }
+
+    /** 刪除已讀: every read message goes. */
+    fun deleteReadInbox() {
+        val gone = inbox.filter { it.read }.map { it.id }
+        if (gone.isEmpty()) return
+        uiPrefs.inboxDeleted = uiPrefs.inboxDeleted + gone
+        saveInbox(com.islandsurvival.app.domain.Inbox.deleteRead(inbox))
+        message = tr("已刪除 ${gone.size} 則已讀信件", "Deleted ${gone.size} read messages")
+    }
+
     /** Announcements go into the 信箱; ones never confirmed pop up (the newest few). */
     private fun syncAnnouncements() {
         val now = System.currentTimeMillis()
         val seen = uiPrefs.announcementsSeen.mapNotNull { it.toLongOrNull() }.toSet()
+        val deleted = uiPrefs.inboxDeleted
+        // Scheduled ones (only admins get them before their time) wait until they are out.
+        val out = announcements.filter { it.isOut(now) }
         var list = inbox
-        announcements.forEach { a ->
+        out.filter { com.islandsurvival.app.domain.Inbox.announcementId(it.id) !in deleted }.forEach { a ->
             list = com.islandsurvival.app.domain.Inbox.add(
                 list,
                 com.islandsurvival.app.domain.InboxMessage(
                     com.islandsurvival.app.domain.Inbox.announcementId(a.id), com.islandsurvival.app.domain.InboxKind.ANNOUNCEMENT,
-                    a.title, a.body, com.islandsurvival.app.domain.Inbox.timeOf(a.createdAt, now), read = a.id in seen,
+                    a.title, a.body, com.islandsurvival.app.domain.Inbox.timeOf(a.shownAt, now), read = a.id in seen,
                 ),
             )
         }
         saveInbox(list)
         if (popupAnnouncement != null) return
-        popupQueue = com.islandsurvival.app.domain.Inbox.popups(announcements, seen)
+        val notDeleted = out.filter { com.islandsurvival.app.domain.Inbox.announcementId(it.id) !in deleted }
+        popupQueue = com.islandsurvival.app.domain.Inbox.popups(notDeleted, seen)
         // Older ones beyond the few shown don't pop up later either; they wait in the 信箱.
-        val skipped = announcements.filter { it.id !in seen && popupQueue.none { q -> q.id == it.id } }
+        val skipped = notDeleted.filter { it.id !in seen && popupQueue.none { q -> q.id == it.id } }
         if (skipped.isNotEmpty()) uiPrefs.announcementsSeen = uiPrefs.announcementsSeen + skipped.map { it.id.toString() }
         popupAnnouncement = popupQueue.firstOrNull()
     }
+
+    /** Tests: act as an account with this role (e.g. an admin) without signing in. */
+    @androidx.annotation.VisibleForTesting
+    internal fun setRoleForTest(r: com.islandsurvival.app.domain.Role) { role = r }
 
     /** Tests: announcements as if just read from the server. */
     @androidx.annotation.VisibleForTesting
@@ -2002,14 +2025,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun postAnnouncement(title: String, body: String, done: () -> Unit) {
+    /** Posts an announcement now, or at [publishAtMs] (排程發布). */
+    fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null, done: () -> Unit) {
         com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
             message = it
             return
         }
+        if (publishAtMs != null) {
+            com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem(publishAtMs, System.currentTimeMillis())?.let {
+                message = it
+                return
+            }
+        }
         cloudTask {
-            cloud.postAnnouncement(title.trim(), body.trim())
-            message = tr("公告已發布", "Announcement published")
+            try {
+                cloud.postAnnouncement(title.trim(), body.trim(), publishAtMs)
+            } catch (e: com.islandsurvival.app.platform.CloudException) {
+                if ("publish_at" in e.code) {
+                    message = tr("伺服器還沒開啟排程發布：請先執行 announcements_schedule.sql", "The server can’t schedule yet: run announcements_schedule.sql first")
+                    return@cloudTask
+                }
+                throw e
+            }
+            message = if (publishAtMs == null) tr("公告已發布", "Announcement published")
+            else tr("已排程：${formatScheduleTime(publishAtMs)} 發布", "Scheduled for ${formatScheduleTime(publishAtMs)}")
             done()
             refreshRoleAndNews()
         }

@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -173,21 +174,7 @@ fun OnboardingScreen(vm: GameViewModel) {
             vm.updateCrashUpload(agree)
             vm.finishOnboarding()
         }
-        AlertDialog(
-            onDismissRequest = { askCrash = false },
-            title = { Text(tr("要自動傳送閃退紀錄嗎？", "Send crash reports automatically?")) },
-            text = {
-                Text(
-                    tr(
-                        "App 閃退時，下次開啟會傳一份匿名紀錄幫忙修正：只有版本、手機型號和錯誤內容。不同意也能完整遊玩，之後可以在「我的 → 設定 → 關於」更改。",
-                        "After a crash, the next start sends an anonymous report to help fix it: only the version, phone model and the error. Everything works without it, and you can change this later in Me → Settings → About.",
-                    ),
-                )
-            },
-            confirmButton = { Button(onClick = { answer(true) }, modifier = Modifier.testTag("crash-consent-agree")) { Text(tr("同意", "Agree")) } },
-            dismissButton = { TextButton(onClick = { answer(false) }, modifier = Modifier.testTag("crash-consent-decline")) { Text(tr("不同意", "No thanks")) } },
-            modifier = Modifier.testTag("crash-consent"),
-        )
+        CrashConsentDialog(onAnswer = ::answer, onDismiss = { askCrash = false })
     }
     // Step 2 already asked for usage access, so step 3 asks only for the overlay.
     if (showOverlayInfo) {
@@ -262,5 +249,84 @@ private fun PermissionCard(
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("$tag-action"),
             ) { Text(action) }
         }
+    }
+}
+
+/**
+ * 要自動傳送閃退紀錄嗎？ A card of its own (not the stock AlertDialog, which ran edge to edge):
+ * margins on both sides, what is and isn't sent, and two full-width answers like the setup page.
+ */
+@Composable
+private fun CrashConsentDialog(onAnswer: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), contentAlignment = Alignment.Center) {
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().buttonSounds().testTag("crash-consent"),
+            ) {
+                Column(
+                    Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    Box(
+                        Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) { GlyphIcon(Glyph.VERIFIED, contentDescription = null, size = 32.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    Text(
+                        tr("要自動傳送閃退紀錄嗎？", "Send crash reports automatically?"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        tr("App 閃退時，下次開啟會傳一份匿名紀錄，幫我們找出問題。", "After a crash, the next start sends an anonymous report to help us find the problem."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            ConsentLine(Glyph.CHECK, tr("會傳：App 版本、手機型號、錯誤內容", "Sent: app version, phone model, the error"))
+                            ConsentLine(Glyph.LOCK, tr("不會傳：帳號、島嶼資料、任何畫面", "Never sent: your account, your island, anything on screen"))
+                        }
+                    }
+                    Text(
+                        tr("不同意也能完整遊玩\n之後可在 設定 → 關於 更改", "Everything works without it.\nChange it later in Settings → About."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Button(
+                            onClick = { onAnswer(true) },
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("crash-consent-agree"),
+                        ) { Text(tr("同意", "Agree"), style = MaterialTheme.typography.titleMedium) }
+                        TextButton(
+                            onClick = { onAnswer(false) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("crash-consent-decline"),
+                        ) { Text(tr("不同意", "No thanks")) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsentLine(glyph: Glyph, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GlyphIcon(glyph, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(Spacing.sm))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }

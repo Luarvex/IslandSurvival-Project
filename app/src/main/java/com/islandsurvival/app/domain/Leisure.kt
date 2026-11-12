@@ -26,9 +26,13 @@ enum class Fish(private val labelText: Txt, val weight: Int, val windowMs: Long,
 
     /** Rare enough to make a fuss about. */
     val rare: Boolean get() = weight <= 3
+
+    /** How hard it fights on the line (0.80.2), 0 (an old boot) to 1. */
+    val difficulty: Float get() = ordinal.toFloat() / (entries.size - 1)
 }
 
-enum class CatchResult { CAUGHT, TOO_EARLY, TOO_LATE }
+/** How a cast ended: landed, struck too early or too late, or lost while reeling in (0.80.2). */
+enum class CatchResult { CAUGHT, TOO_EARLY, TOO_LATE, ESCAPED }
 
 object FishingRules {
     /** Casts a day without focusing. */
@@ -47,13 +51,32 @@ object FishingRules {
     fun minutesToNext(focusMinutes: Int): Int? =
         if (casts(focusMinutes) >= MAX_CASTS) null else MINUTES_PER_CAST - focusMinutes.coerceAtLeast(0) % MINUTES_PER_CAST
 
-    /** What bites on cast [n] today: the same for the same day and cast. */
-    fun bite(date: LocalDate, n: Int, salt: Long = 0): Fish {
+    /** One back-and-forth of the cast meter (0.80.2), milliseconds. */
+    const val POWER_PERIOD_MS = 1_600L
+
+    /** The cast meter [heldMs] after pressing: rises to full, falls back, and again. */
+    fun power(heldMs: Long): Float {
+        val t = (heldMs.coerceAtLeast(0) % POWER_PERIOD_MS).toFloat() / POWER_PERIOD_MS
+        return if (t < 0.5f) t * 2 else (1 - t) * 2
+    }
+
+    /**
+     * How likely [fish] is for a cast at [power] (0 at the shore .. 1 far out): the further out,
+     * the better the rare fish's odds (up to 3× for the rarest), the fewer old boots.
+     */
+    fun weight(fish: Fish, power: Float): Float {
+        val p = power.coerceIn(0f, 1f)
+        return if (fish == Fish.OLD_BOOT) fish.weight * (1 - 0.6f * p) else fish.weight * (1 + 2f * p * fish.difficulty)
+    }
+
+    /** What bites on cast [n] today at [power]: the same for the same day, cast and power. */
+    fun bite(date: LocalDate, n: Int, salt: Long = 0, power: Float = 0f): Fish {
         val r = Random(date.toEpochDay() * 977 + n * 31 + salt)
-        var roll = r.nextInt(Fish.entries.sumOf { it.weight })
+        var roll = r.nextFloat() * Fish.entries.sumOf { weight(it, power).toDouble() }.toFloat()
         for (f in Fish.entries) {
-            if (roll < f.weight) return f
-            roll -= f.weight
+            val w = weight(f, power)
+            if (roll < w) return f
+            roll -= w
         }
         return Fish.SARDINE
     }
@@ -75,6 +98,66 @@ object FishingRules {
     fun coins(fish: Fish, level: Int): Int = LevelScale.coins(fish.coins, level)
 
     fun key(date: LocalDate, n: Int) = "fish:$date:$n"
+}
+
+/**
+ * Reeling in (0.80.2): the fish swims up and down the line's bar, the player holds to raise the
+ * green catch zone and lets go to drop it. While the fish is in the zone the catch bar fills,
+ * outside it drains: full is a catch, empty and it gets away. Harder fish dart more often and
+ * faster and the zone is smaller. Positions run 0 (bottom) to 1 (top). [step] is pure apart from
+ * [random], so a seeded fight plays the same way twice.
+ */
+class FishFight(val fish: Fish, private val random: Random) {
+    val zoneSize: Float = 0.38f - 0.14f * fish.difficulty
+    /** Bottom of the catch zone. */
+    var zone: Float = 0f; private set
+    private var zoneSpeed = 0f
+    var fishAt: Float = 0.6f; private set
+    private var target = 0.6f
+    private var nextTurnMs = 0L
+    private var elapsedMs = 0L
+    /** 0..1: full is a catch. */
+    var progress: Float = START; private set
+    val inZone: Boolean get() = fishAt >= zone && fishAt <= zone + zoneSize
+    val result: CatchResult? get() = when {
+        progress >= 1f -> CatchResult.CAUGHT
+        progress <= 0f -> CatchResult.ESCAPED
+        else -> null
+    }
+
+    /** [dtMs] later, with the reel [holding] or not. */
+    fun step(dtMs: Long, holding: Boolean) {
+        if (result != null) return
+        val dt = dtMs.coerceIn(0, 50) / 1000f
+        elapsedMs += dtMs.coerceIn(0, 50)
+        // The zone: holding lifts it, letting go it sinks; it bumps softly at both ends.
+        zoneSpeed += (if (holding) LIFT else -SINK) * dt
+        zoneSpeed = zoneSpeed.coerceIn(-MAX_ZONE_SPEED, MAX_ZONE_SPEED)
+        zone += zoneSpeed * dt
+        if (zone < 0f) { zone = 0f; zoneSpeed = -zoneSpeed * 0.3f }
+        if (zone > 1f - zoneSize) { zone = 1f - zoneSize; zoneSpeed = -zoneSpeed * 0.3f }
+        // The fish picks somewhere new to swim to, more often the harder it is.
+        if (elapsedMs >= nextTurnMs) {
+            val d = fish.difficulty
+            target = (fishAt + (random.nextFloat() - 0.5f) * (0.5f + 0.7f * d)).coerceIn(LOW, 0.97f)
+            nextTurnMs = elapsedMs + (1_300 - 700 * d).toLong() + random.nextLong(500)
+        }
+        val speed = 0.2f + 0.55f * fish.difficulty
+        val gap = target - fishAt
+        fishAt += gap.coerceIn(-speed * dt, speed * dt)
+        progress = (progress + (if (inZone) GAIN else -LOSS * (0.7f + 0.4f * fish.difficulty)) * dt).coerceIn(0f, 1f)
+    }
+
+    companion object {
+        const val START = 0.3f
+        /** The fish keeps off the bottom, where the zone rests when nobody holds. */
+        private const val LOW = 0.3f
+        const val GAIN = 0.34f
+        const val LOSS = 0.24f
+        private const val LIFT = 2.8f
+        private const val SINK = 2.2f
+        private const val MAX_ZONE_SPEED = 1.4f
+    }
 }
 
 // ---- The island's event of the day -----------------------------------------------------------

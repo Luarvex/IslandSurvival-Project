@@ -295,6 +295,10 @@ private fun AppRoot(vm: GameViewModel) {
         if (vm.levelUp == null && vm.gameOver == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
         if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
+        // The daily wheel waits for the announcements and the tour.
+        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+            vm.popupAnnouncement == null && vm.tutorialStep == null
+        ) vm.wheel?.let { com.islandsurvival.app.ui.DailyWheelDialog(vm, it) }
         if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }

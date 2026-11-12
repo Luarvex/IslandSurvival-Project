@@ -521,6 +521,34 @@ class GameRepository(private val db: GameDatabase) {
         return true
     }
 
+    // ---- 競賽版 0.80.2: the daily login wheel ------------------------------------------------
+
+    suspend fun wheelSpun(today: LocalDate): Boolean = dao.countLedgerKey(com.islandsurvival.app.domain.DailyWheel.key(today)) > 0
+
+    /**
+     * Today's spin: the prize is drawn and given in one go (closing the app mid-spin can't redraw
+     * it). Returns the prize and the coins it paid (scaled to the level), or null if already spun.
+     */
+    suspend fun spinWheel(
+        today: LocalDate,
+        nowMs: Long,
+        random: kotlin.random.Random = kotlin.random.Random.Default,
+    ): Pair<com.islandsurvival.app.domain.WheelPrize, Int>? = db.withTransaction {
+        val prize = com.islandsurvival.app.domain.DailyWheel.spin(random)
+        val key = com.islandsurvival.app.domain.DailyWheel.key(today)
+        val first = dao.insertLedger(LedgerEntity(currency = "WHEEL", delta = 0, reason = "WHEEL_${prize.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        val coins = LevelScale.coins(prize.coins, Progression.levelFor(player().xp))
+        if (coins > 0) addCoins(coins, "WHEEL_${prize.name}", "$key:c", nowMs)
+        if (prize.diamonds > 0) addDiamonds(prize.diamonds, "WHEEL_${prize.name}", "$key:d", nowMs)
+        if (prize.flags > 0) addFlags(prize.flags, "WHEEL_${prize.name}", "$key:f", nowMs)
+        prize.item?.let { item ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = prize.itemCount, reason = "WHEEL_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
+            giveItem(item, prize.itemCount)
+        }
+        prize to coins
+    }
+
     suspend fun islandEventClaimed(today: LocalDate): Boolean = dao.countLedgerKey(com.islandsurvival.app.domain.IslandEvent.key(today)) > 0
 
     /** Today's island event, once a day. Returns it (with coins scaled to the level), or null. */

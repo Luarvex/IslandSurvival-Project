@@ -807,6 +807,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refresh()
             refreshDaily()
             refreshNeighborIslands()
+            checkWheel()
             uploadCrashes()
             // Autosave every 5 minutes while the app is open.
             launch {
@@ -1003,6 +1004,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refresh()
             refreshDaily()
             viewModelScope.launch { applyHunger() }
+            checkWheel()
         }
         checkAppUpdate()
         collectFromFriends()
@@ -2066,9 +2068,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun myName(): String = myUsername ?: tr("我", "Me")
 
-    // ---- Fishing (競賽版 0.80.0) -------------------------------------------------------
+    // ---- Fishing (競賽版 0.80.0; a real minigame since 0.80.2) ------------------------------
 
-    /** The fishing sheet: casts left today, the cast in the water, the last catch. */
+    /**
+     * The fishing sheet: casts left today, the cast in the water, the fish on the line, the last
+     * catch. A cast goes: hold to charge and let go (further out = rarer fish), wait for the float
+     * to go under and 收竿 in time, then reel it in ([com.islandsurvival.app.domain.FishFight]).
+     */
     data class FishingUi(
         val casts: Int,
         val used: Int,
@@ -2078,12 +2084,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val cast: Int? = null,
         val fish: com.islandsurvival.app.domain.Fish? = null,
         val biteMs: Long = 0,
+        /** How far out it went, 0..1. */
+        val power: Float = 0f,
+        /** Hooked: reeling it in now. */
+        val fighting: Boolean = false,
+        /** Seeds the fight, so it can't be replayed by reopening the sheet. */
+        val seed: Long = 0,
         val result: com.islandsurvival.app.domain.CatchResult? = null,
         val caught: com.islandsurvival.app.domain.Fish? = null,
         val coins: Int = 0,
     ) {
         val left: Int get() = (casts - used).coerceAtLeast(0)
-        val inWater: Boolean get() = cast != null
+        val inWater: Boolean get() = cast != null && !fighting
     }
 
     var fishing by mutableStateOf<FishingUi?>(null); private set
@@ -2103,10 +2115,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** 拋竿: something will bite after a moment. */
-    fun castLine() {
+    /** 拋竿 at [power] (0 at the shore .. 1 far out): something will bite after a moment. */
+    fun castLine(power: Float = 0.5f) {
         val f = fishing ?: return
-        if (f.inWater) return
+        if (f.cast != null) return
         if (f.left <= 0) {
             message = f.minutesToNext?.let { tr("今天的魚餌用完了：再專注 $it 分鐘多一次", "Out of bait today: focus $it more minutes for another cast") }
                 ?: tr("今天的魚餌用完了，明天再來", "Out of bait today. Come back tomorrow")
@@ -2116,30 +2128,54 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val n = f.used
         // The salt keeps a re-opened sheet from replaying the same bite (it is still one cast).
         val salt = System.nanoTime() % 997
+        val p = power.coerceIn(0f, 1f)
         fishing = f.copy(
             cast = n,
-            fish = com.islandsurvival.app.domain.FishingRules.bite(today, n, salt),
+            fish = com.islandsurvival.app.domain.FishingRules.bite(today, n, salt, p),
             biteMs = com.islandsurvival.app.domain.FishingRules.waitMs(today, n, salt),
+            power = p,
+            fighting = false,
+            seed = System.nanoTime(),
             result = null, caught = null, coins = 0,
         )
         Sounds.play(Sfx.TAP)
     }
 
-    /** 收竿 [elapsedMs] after casting. */
-    fun pullLine(elapsedMs: Long) {
+    /** 收竿 [elapsedMs] after casting: in time hooks the fish (then it has to be reeled in). */
+    fun hookFish(elapsedMs: Long) {
         val f = fishing ?: return
-        val n = f.cast ?: return
+        if (f.cast == null || f.fighting) return
         val fish = f.fish ?: return
         val result = com.islandsurvival.app.domain.FishingRules.judge(fish, f.biteMs, elapsedMs)
-        fishing = f.copy(cast = null)
+        if (result == com.islandsurvival.app.domain.CatchResult.CAUGHT) {
+            fishing = f.copy(fighting = true)
+            Sounds.play(Sfx.ITEM)
+        } else {
+            endCast(f, fish, result)
+        }
+    }
+
+    /** The reeling is over: [landed] it, or it got away. */
+    fun endFight(landed: Boolean) {
+        val f = fishing ?: return
+        if (!f.fighting) return
+        val fish = f.fish ?: return
+        endCast(f, fish, if (landed) com.islandsurvival.app.domain.CatchResult.CAUGHT else com.islandsurvival.app.domain.CatchResult.ESCAPED)
+    }
+
+    private fun endCast(f: FishingUi, fish: com.islandsurvival.app.domain.Fish, result: com.islandsurvival.app.domain.CatchResult) {
+        val n = f.cast ?: return
+        fishing = f.copy(cast = null, fighting = false)
         viewModelScope.launch {
-            val coins = repo.finishCast(LocalDate.now(), n, fish.takeIf { result == com.islandsurvival.app.domain.CatchResult.CAUGHT }, System.currentTimeMillis())
-            Sounds.play(if (result == com.islandsurvival.app.domain.CatchResult.CAUGHT) (if (fish.rare) Sfx.CHEST else Sfx.COIN) else Sfx.ERROR)
+            val caught = result == com.islandsurvival.app.domain.CatchResult.CAUGHT
+            val coins = repo.finishCast(LocalDate.now(), n, fish.takeIf { caught }, System.currentTimeMillis())
+            Sounds.play(if (caught) (if (fish.rare) Sfx.CHEST else Sfx.COIN) else Sfx.ERROR)
             newbie = repo.newbieProgress()
             fishing = fishingState().copy(
                 result = result,
-                caught = fish.takeIf { result == com.islandsurvival.app.domain.CatchResult.CAUGHT && coins != null },
+                caught = fish.takeIf { caught && coins != null },
                 coins = coins ?: 0,
+                power = f.power,
             )
         }
     }
@@ -2147,8 +2183,77 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun closeFishing() {
         val f = fishing
         fishing = null
-        // A line left in the water counts as a miss.
+        // A line left in the water (or a fish left on it) counts as a miss.
         if (f?.cast != null) viewModelScope.launch { repo.finishCast(LocalDate.now(), f.cast, null, System.currentTimeMillis()) }
+    }
+
+    // ---- The daily login wheel (競賽版 0.80.2) ----------------------------------------------
+
+    /** The wheel up now: before the spin [prize] is null; after it, what it landed on. */
+    data class WheelUi(
+        val level: Int,
+        val prize: com.islandsurvival.app.domain.WheelPrize? = null,
+        val coins: Int = 0,
+        /** Where it stops landing within the slice (0..1), so it doesn't always stop dead centre. */
+        val within: Float = 0.5f,
+        /** The spin has stopped and the prize is shown. */
+        val landed: Boolean = false,
+    )
+
+    var wheel by mutableStateOf<WheelUi?>(null); private set
+
+    /** Pops the wheel up once a day, the first time the island is opened (not in tests). */
+    private fun checkWheel() {
+        if (!AUTO_WHEEL || wheel != null) return
+        viewModelScope.launch {
+            if (!repo.wheelSpun(LocalDate.now())) {
+                wheel = WheelUi(level = player.value?.let { Progression.levelFor(it.xp) } ?: 1)
+            }
+        }
+    }
+
+    /** Tests: the wheel as if the day just started. */
+    @androidx.annotation.VisibleForTesting
+    internal fun openWheelForTest() = viewModelScope.launch {
+        if (!repo.wheelSpun(LocalDate.now())) wheel = WheelUi(level = player.value?.let { Progression.levelFor(it.xp) } ?: 1)
+    }
+
+    /** 轉！ The prize is drawn and given now; the wheel then turns to it. */
+    private var wheelSpinning = false
+
+    fun spinWheel() {
+        val w = wheel ?: return
+        if (w.prize != null || wheelSpinning) return
+        wheelSpinning = true
+        viewModelScope.launch {
+            val r = try {
+                repo.spinWheel(LocalDate.now(), System.currentTimeMillis())
+            } finally {
+                wheelSpinning = false
+            }
+            if (r == null) {
+                wheel = null
+                message = tr("今天已經轉過了，明天再來", "Already spun today. Come back tomorrow")
+                return@launch
+            }
+            wheel = w.copy(prize = r.first, coins = r.second, within = 0.25f + kotlin.random.Random.nextFloat() * 0.5f)
+            refresh()
+        }
+    }
+
+    /** The wheel stopped: show what it landed on. */
+    fun wheelLanded() {
+        val w = wheel ?: return
+        if (w.prize == null || w.landed) return
+        wheel = w.copy(landed = true)
+        Sounds.play(if (w.prize.jackpot) Sfx.LEVEL_UP else Sfx.CHEST)
+    }
+
+    /** 收下 (or 明天再轉 before spinning: it comes back the next time the app opens today). */
+    fun closeWheel() {
+        val w = wheel ?: return
+        if (w.prize != null && !w.landed) return // still turning
+        wheel = null
     }
 
     // ---- The island's event of the day (競賽版 0.80.0) ---------------------------------
@@ -3773,3 +3878,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /** Where the in-app update stands (Settings → App 更新). */
+
+/** The daily wheel pops up by itself; not in unit tests, where it would cover every screen. */
+private val AUTO_WHEEL: Boolean get() = android.os.Build.FINGERPRINT != "robolectric"

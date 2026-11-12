@@ -623,14 +623,25 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("btn-fish").performClick()
         waitTag("fishing-sheet")
         waitText("今天還能拋 2 次")
+        // A tap on the cast button is a short cast (hold-and-release, with no time to charge).
         rule.onNodeWithTag("fishing-cast").performClick()
-        rule.runOnUiThread { vm.pullLine(0) }
+        settle { vm.fishing?.inWater == true }
+        rule.runOnUiThread { vm.hookFish(0) }
         settle { vm.fishing?.result == com.islandsurvival.app.domain.CatchResult.TOO_EARLY }
         waitText("今天還能拋 1 次")
-        // On time: caught, paid, and in the fish log.
-        rule.onNodeWithTag("fishing-cast").performClick()
+        // On time: hooked, then reeled in — the meter and the hold-to-reel button show.
+        rule.runOnUiThread { vm.castLine(0.8f) }
         val f = vm.fishing!!
-        rule.runOnUiThread { vm.pullLine(f.biteMs + 10) }
+        // The fight runs on frames: hold the clock so it stays on the line for the picture.
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { vm.hookFish(f.biteMs + 10) }
+        repeat(20) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        assertTrue(vm.fishing?.fighting == true)
+        rule.onNodeWithTag("fishing-reel").assertExists()
+        shotDialog("33a_fishing_reel")
+        // Landed: paid, and in the fish log.
+        rule.runOnUiThread { vm.endFight(landed = true) }
+        rule.mainClock.autoAdvance = true
         settle { vm.fishing?.caught != null }
         waitText("釣魚圖鑑 1 /")
         shotDialog("33_fishing")
@@ -1362,6 +1373,56 @@ class InboxDeleteFlowTest : FlowTestBase("inboxdel_") {
         rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-post"))
         waitText("排程發布（")
         shot("16j_admin_schedule")
+    }
+}
+
+/** 競賽版 0.80.2: the daily login wheel spins, lands on its prize, pays it, and only once a day. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class DailyWheelFlowTest : FlowTestBase("wheel_") {
+
+    @Test
+    fun theWheelSpinsOnceADayAndPays() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        // 稍後再轉 closes it without spinning; it comes back.
+        rule.runOnUiThread { vm.openWheelForTest() }
+        waitTag("daily-wheel")
+        waitTag("wheel-face")
+        shotDialog("35_wheel")
+        rule.onNodeWithTag("wheel-later").performClick()
+        rule.waitUntil(5_000) { vm.wheel == null }
+        rule.runOnUiThread { vm.openWheelForTest() }
+        waitTag("wheel-spin")
+        val coins = vm.player.value!!.coins
+        rule.onNodeWithTag("wheel-spin").performClick()
+        // It turns for a few seconds, then shows the prize.
+        settle { vm.wheel?.prize != null }
+        rule.mainClock.advanceTimeBy(5_000)
+        settle { vm.wheel?.landed == true }
+        waitTag("wheel-prize")
+        val w = vm.wheel!!
+        waitText("恭喜獲得 ${w.prize!!.label(w.level)}")
+        shotDialog("35b_wheel_prize")
+        rule.onNodeWithTag("wheel-ok").performClick()
+        rule.waitUntil(5_000) { vm.wheel == null }
+        if (w.coins > 0) settle { vm.player.value!!.coins == coins + w.coins }
+        // Spun today: it doesn't come back.
+        rule.runOnUiThread { vm.openWheelForTest() }
+        rule.waitForIdle()
+        Thread.sleep(300)
+        rule.waitForIdle()
+        assertEquals(null, vm.wheel)
+    }
+
+    private fun settle(done: () -> Boolean) {
+        repeat(200) {
+            if (done()) return
+            rule.waitForIdle()
+            Thread.sleep(50)
+        }
+        org.junit.Assert.assertTrue("condition not met: wheel=${androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java].wheel}", done())
     }
 }
 

@@ -899,6 +899,43 @@ class GameRepositoryTest {
         assertTrue(com.islandsurvival.app.domain.NewbieTask.FIRST_FISH in repo.newbieProgress().done)
     }
 
+    // ---- 競賽版 0.80.2: the daily login wheel ------------------------------------------
+
+    /** A "random" that always lands on [prize]. */
+    private fun landOn(prize: com.islandsurvival.app.domain.WheelPrize) = object : kotlin.random.Random() {
+        override fun nextBits(bitCount: Int) = 0
+        override fun nextInt(until: Int): Int =
+            com.islandsurvival.app.domain.WheelPrize.entries.takeWhile { it != prize }.sumOf { it.weight }
+    }
+
+    @Test
+    fun `the wheel spins once a day and pays what it lands on`() = runBlocking {
+        val before = repo.player.first()
+        assertFalse(repo.wheelSpun(today))
+        val (prize, coins) = repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.COINS_M))!!
+        assertEquals(com.islandsurvival.app.domain.WheelPrize.COINS_M, prize)
+        assertEquals(60, coins)
+        assertEquals(before.coins + 60, repo.player.first().coins)
+        assertTrue(repo.wheelSpun(today))
+        // Not twice the same day, whatever it would land on.
+        assertNull(repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.DIAMONDS_L)))
+        assertEquals(before.diamonds, repo.player.first().diamonds)
+        // The next day it spins again.
+        assertFalse(repo.wheelSpun(today.plusDays(1)))
+        repo.spinWheel(today.plusDays(1), t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.DIAMONDS_L))
+        assertEquals(before.diamonds + 15, repo.player.first().diamonds)
+    }
+
+    @Test
+    fun `wheel flags go to the player and items into the bag`() = runBlocking {
+        val flags = repo.player.first().flags
+        repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.FLAG))
+        assertEquals(flags + 1, repo.player.first().flags)
+        val before = db.dao().inventory(com.islandsurvival.app.domain.ShopItem.RICEBALL.key)?.count ?: 0
+        repo.spinWheel(today.plusDays(1), t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.RICEBALL))
+        assertEquals(before + 1, db.dao().inventory(com.islandsurvival.app.domain.ShopItem.RICEBALL.key)?.count)
+    }
+
     @Test
     fun `a diamond crab pays diamonds too`() = runBlocking {
         repo.finishCast(LocalDate.now(), 0, com.islandsurvival.app.domain.Fish.DIAMOND_CRAB, t0.wallMs)

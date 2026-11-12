@@ -71,4 +71,59 @@ class LeisureTest {
         // Every islander has something to say at every level.
         Islander.entries.forEach { who -> (0..5).forEach { h -> assertTrue(Affection.line(who, h, day).isNotBlank()) } }
     }
+
+    // ---- 0.80.2: the cast meter, casting far, reeling in --------------------------------
+
+    @Test
+    fun `the cast meter rises and falls`() {
+        assertEquals(0f, FishingRules.power(0), 0.001f)
+        assertEquals(1f, FishingRules.power(FishingRules.POWER_PERIOD_MS / 2), 0.001f)
+        assertEquals(0.5f, FishingRules.power(FishingRules.POWER_PERIOD_MS / 4), 0.01f)
+        assertEquals(0.5f, FishingRules.power(FishingRules.POWER_PERIOD_MS * 3 / 4), 0.01f)
+        assertEquals(FishingRules.power(100), FishingRules.power(100 + FishingRules.POWER_PERIOD_MS), 0.001f)
+    }
+
+    @Test
+    fun `casting far makes rare fish likelier and boots rarer`() {
+        assertTrue(FishingRules.weight(Fish.DIAMOND_CRAB, 1f) > 2.5f * FishingRules.weight(Fish.DIAMOND_CRAB, 0f))
+        assertTrue(FishingRules.weight(Fish.OLD_BOOT, 1f) < FishingRules.weight(Fish.OLD_BOOT, 0f))
+        val near = (0 until 365).flatMap { d -> (0 until 5).map { n -> FishingRules.bite(day.plusDays(d.toLong()), n, power = 0f) } }
+        val far = (0 until 365).flatMap { d -> (0 until 5).map { n -> FishingRules.bite(day.plusDays(d.toLong()), n, power = 1f) } }
+        assertTrue(far.count { it.rare } > near.count { it.rare })
+        assertTrue(far.count { it == Fish.OLD_BOOT } < near.count { it == Fish.OLD_BOOT })
+    }
+
+    /** A player who holds whenever the zone's middle is below the fish. */
+    private fun play(fish: Fish, seed: Long, smart: Boolean): Pair<CatchResult, Long> {
+        val fight = FishFight(fish, kotlin.random.Random(seed))
+        var t = 0L
+        while (fight.result == null && t < 120_000) {
+            val holding = smart && fight.zone + fight.zoneSize / 2 < fight.fishAt
+            fight.step(16, holding)
+            t += 16
+        }
+        return (fight.result ?: CatchResult.ESCAPED) to t
+    }
+
+    @Test
+    fun `reeling in rewards keeping the fish in the zone`() {
+        for (fish in Fish.entries) {
+            val smart = (1L..20L).map { play(fish, it, smart = true) }
+            val idle = (1L..20L).map { play(fish, it, smart = false) }
+            val caught = smart.count { it.first == CatchResult.CAUGHT }
+            // Even the hardest fish can be landed by a careful player most of the time...
+            assertTrue("${fish.name}: $caught/20", caught >= 14)
+            // ...and doing nothing loses it nearly always (an old boot doesn't fight back).
+            if (fish != Fish.OLD_BOOT) assertTrue("${fish.name} idle", idle.count { it.first == CatchResult.ESCAPED } >= 17)
+            // A fight is a few seconds, not a minute.
+            val avg = smart.filter { it.first == CatchResult.CAUGHT }.map { it.second }.average()
+            assertTrue("${fish.name}: ${avg}ms", avg in 2_000.0..15_000.0)
+        }
+    }
+
+    @Test
+    fun `a seeded fight plays the same way`() {
+        assertEquals(play(Fish.TUNA, 7, smart = true), play(Fish.TUNA, 7, smart = true))
+        assertTrue(FishFight(Fish.DIAMOND_CRAB, kotlin.random.Random(1)).zoneSize < FishFight(Fish.SARDINE, kotlin.random.Random(1)).zoneSize)
+    }
 }

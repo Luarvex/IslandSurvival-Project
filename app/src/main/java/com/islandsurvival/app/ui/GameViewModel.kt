@@ -932,6 +932,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** First-launch permission setup finished (or skipped). */
     fun finishOnboarding() {
+        uiPrefs.crashUpload = crashUpload // the answer just given (written even when it is "no")
         uiPrefs.onboarded = true
         onboarded = true
         refreshPermissions()

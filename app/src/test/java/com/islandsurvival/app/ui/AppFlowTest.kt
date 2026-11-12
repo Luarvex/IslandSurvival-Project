@@ -648,10 +648,15 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("overlay-disclosure").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("guard-dialog-done").performClick()
 
-        rule.onNodeWithTag("onboarding-done").performClick()
-        waitTag("island-map")
+        // The last question: crash reports. Nothing is sent before the player agrees.
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("ui", Context.MODE_PRIVATE)
+        org.junit.Assert.assertFalse(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).crashUpload)
+        rule.onNodeWithTag("onboarding-done").performClick()
+        waitTag("crash-consent")
+        rule.onNodeWithTag("crash-consent-agree").performClick()
+        waitTag("island-map")
         org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))
+        org.junit.Assert.assertTrue(prefs.getBoolean("crash_upload", false))
 
         // ... then the first-time tour walks through the pages.
         waitTag("tutorial")
@@ -685,7 +690,9 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         // The permissions come after the story, then the tour.
         waitTag("onboarding")
         rule.onNodeWithTag("onboarding-done").performClick()
+        rule.onNodeWithTag("crash-consent-decline").performClick()
         waitTag("tutorial")
+        org.junit.Assert.assertFalse(prefs.getBoolean("crash_upload", true))
         waitText("測試島")
     }
 }

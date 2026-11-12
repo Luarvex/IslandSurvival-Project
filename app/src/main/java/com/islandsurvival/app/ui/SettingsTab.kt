@@ -363,7 +363,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             AppCard {
                 SectionTitle(tr("隱私與版本", "Privacy & version"))
                 HelpText(
-                    tr("不登入就只會傳匿名的閃退紀錄（可關閉）；登入後另外備份存檔。封印守護不讀畫面內容。", "Without signing in, only anonymous crash reports are sent (you can turn this off). Signed in, your save is also backed up. The seal guard never reads what’s on screen."),
+                    tr("不登入時，只有你同意才會傳匿名的閃退紀錄；登入後另外備份存檔。封印守護不讀畫面內容。", "Without signing in, anonymous crash reports are sent only if you agree. Signed in, your save is also backed up. The seal guard never reads what’s on screen."),
                 )
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -404,19 +404,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         .padding(vertical = Spacing.xs)
                         .testTag("version"),
                 )
-                // The signing certificate of this copy: Google sign-in needs it registered in
-                // Google Cloud (a Google Play copy is signed with Play's key). Long-press to copy.
-                val sha1 = remember { com.islandsurvival.app.platform.AppSignature.sha1(context) }
-                if (sha1 != null) {
-                    androidx.compose.foundation.text.selection.SelectionContainer {
-                        Text(
-                            tr("App 簽章 SHA-1：$sha1", "App signing SHA-1: $sha1"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("app-sha1"),
-                        )
-                    }
-                }
             }
         }
 

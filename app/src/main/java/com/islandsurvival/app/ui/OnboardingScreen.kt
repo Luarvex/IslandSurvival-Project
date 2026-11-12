@@ -46,7 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
- * First launch: explains and asks for the three permissions before the island opens.
+ * First launch: explains and asks for the three permissions before the island opens; the
+ * button at the bottom then asks whether crash reports may be sent.
  * Every permission is optional (the app keeps working without them), so the player can always
  * continue; the button text says what they are skipping.
  */
@@ -56,6 +57,7 @@ fun OnboardingScreen(vm: GameViewModel) {
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshPermissions() }
     var showBlockerInfo by remember { mutableStateOf(false) }
     var showUsageInfo by remember { mutableStateOf(false) }
+    var askCrash by remember { mutableStateOf(false) }
     val granted = listOf(vm.canNotify, vm.hasUsageAccess, vm.blockerEnabled).count { it }
 
     Column(Modifier.fillMaxSize().testTag("onboarding")) {
@@ -154,7 +156,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
-                    onClick = vm::finishOnboarding,
+                    onClick = { askCrash = true },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("onboarding-done"),
                 ) { Text(if (granted == 3) tr("開始專注", "Start focus") else tr("先這樣，進入小島", "That’s enough, to the island"), style = MaterialTheme.typography.titleMedium) }
@@ -162,6 +164,30 @@ fun OnboardingScreen(vm: GameViewModel) {
         }
     }
 
+    // The last question before the island: may crash reports be sent? Nothing is sent before
+    // the player agrees here (the same switch is in 設定 → 關於).
+    if (askCrash) {
+        fun answer(agree: Boolean) {
+            askCrash = false
+            vm.updateCrashUpload(agree)
+            vm.finishOnboarding()
+        }
+        AlertDialog(
+            onDismissRequest = { askCrash = false },
+            title = { Text(tr("要自動傳送閃退紀錄嗎？", "Send crash reports automatically?")) },
+            text = {
+                Text(
+                    tr(
+                        "App 閃退時，下次開啟會傳一份匿名紀錄幫忙修正：只有版本、手機型號和錯誤內容。不同意也能完整遊玩，之後可以在「我的 → 設定 → 關於」更改。",
+                        "After a crash, the next start sends an anonymous report to help fix it: only the version, phone model and the error. Everything works without it, and you can change this later in Me → Settings → About.",
+                    ),
+                )
+            },
+            confirmButton = { Button(onClick = { answer(true) }, modifier = Modifier.testTag("crash-consent-agree")) { Text(tr("同意", "Agree")) } },
+            dismissButton = { TextButton(onClick = { answer(false) }, modifier = Modifier.testTag("crash-consent-decline")) { Text(tr("不同意", "No thanks")) } },
+            modifier = Modifier.testTag("crash-consent"),
+        )
+    }
     if (showBlockerInfo) {
         GuardSetupDialog(vm) { showBlockerInfo = false }
     }

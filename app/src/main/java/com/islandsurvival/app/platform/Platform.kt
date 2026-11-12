@@ -359,9 +359,13 @@ class UiPrefs(context: Context) {
         get() = prefs.getStringSet("announcements_seen", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("announcements_seen", v).apply()
 
-    /** Send crashes anonymously the next time the app starts (設定 → 關於); on by default. */
+    /**
+     * Send crashes anonymously the next time the app starts. The first-launch setup asks
+     * (0.70.1) and nothing is sent before the player agrees there; it can be changed in
+     * 設定 → 關於. Players who set the app up before it asked keep the old default, on.
+     */
     var crashUpload: Boolean
-        get() = prefs.getBoolean("crash_upload", true)
+        get() = prefs.getBoolean("crash_upload", onboarded)
         set(v) = prefs.edit().putBoolean("crash_upload", v).apply()
 
     /** Crash files already sent. */

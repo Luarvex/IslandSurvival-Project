@@ -132,6 +132,9 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun activeSession(): FocusSession? = dao.activeSession()?.toDomain()
 
+    /** The session is a 星期一礦坑 run (0.80.21). */
+    suspend fun isMineSession(id: Long): Boolean = dao.session(id)?.tag == com.islandsurvival.app.domain.MineRules.TAG
+
     suspend fun unsettledSessions(): List<FocusSession> = dao.unsettledSessions().map { it.toDomain() }
 
     suspend fun insertSession(s: FocusSession, label: com.islandsurvival.app.domain.FocusLabel? = null, tag: String? = null): Long =

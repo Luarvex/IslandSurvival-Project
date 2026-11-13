@@ -108,6 +108,14 @@ object FocusSync {
         val repo = GameRepository(GameDatabase.get(context))
         val s = repo.activeSession() ?: return@withContext false
         val now = AndroidTimeSource(context).now()
+        // A 星期一礦坑 run doesn't pause: it ends with the diamonds dug so far (0.80.22). The app
+        // settles it the next time it opens.
+        if (repo.isMineSession(s.id)) {
+            val done = FocusEngine.finish(s, now)
+            repo.saveSession(done)
+            apply(context, done, repo.blockedPackages(), now)
+            return@withContext true
+        }
         val n = FocusEngine.pause(s, now)
         if (n.status != FocusStatus.PAUSED) return@withContext false
         repo.saveSession(n)

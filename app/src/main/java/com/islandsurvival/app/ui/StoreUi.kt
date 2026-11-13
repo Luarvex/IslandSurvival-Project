@@ -315,8 +315,8 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
     AppCard(Modifier.testTag("mine-card")) {
         SectionTitle(tr("星期一礦坑", "Monday mine")) { BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.md) }
         HelpText(
-            tr("每星期一一次挑戰：用碼表計時，能連續專注多久就挖多久，每 ${MineRules.MINUTES_PER_DIAMOND} 分鐘挖到 1 顆鑽石（最多 ${MineRules.MAX_DIAMONDS} 顆）。放棄、打開封印的 App 或緊急退出就算失敗。",
-                "One try every Monday: a stopwatch counts how long you focus, and every ${MineRules.MINUTES_PER_DIAMOND} minutes digs out a diamond (up to ${MineRules.MAX_DIAMONDS}). Giving up, opening a sealed app or the emergency exit end it with nothing."),
+            tr("每星期一一次挑戰：用碼表計時，能連續專注多久就挖多久，每 ${MineRules.MINUTES_PER_DIAMOND} 分鐘挖到 1 顆鑽石（最多 ${MineRules.MAX_DIAMONDS} 顆）。暫停或緊急退出就照目前挖到的鑽石結算。",
+                "One try every Monday: a stopwatch counts how long you focus, and every ${MineRules.MINUTES_PER_DIAMOND} minutes digs out a diamond (up to ${MineRules.MAX_DIAMONDS}). Pausing or the emergency exit end it and pay what you’ve dug."),
         )
         when {
             open && running -> Text(tr("挖礦中……回到計時畫面看看挖了幾顆", "Digging… see the timer for how many so far"), style = MaterialTheme.typography.bodyLarge)

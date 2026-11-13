@@ -3788,7 +3788,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** 結束挖礦: stops the stopwatch; the minutes so far are dug out. */
     fun finishMine() = mutate { s, now -> FocusEngine.finish(s, now) }
 
-    fun pause() = mutate { s, now -> FocusEngine.pause(s, now) }
+    /** 暫停. A 星期一礦坑 run doesn't pause: it ends and pays the diamonds dug so far. */
+    fun pause() = mutate { s, now -> if (s.id == mineSessionId) FocusEngine.finish(s, now) else FocusEngine.pause(s, now) }
 
     fun resume() = mutate { s, now -> FocusEngine.resume(s, now) }
 

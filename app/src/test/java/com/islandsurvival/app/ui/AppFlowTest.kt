@@ -1587,6 +1587,17 @@ class MineFlowTest : FlowTestBase("mine_") {
         waitText("挖到鑽石 +4")
         shot("48_mine_result")
         settle { vm.player.value!!.diamonds == diamonds + 4 }
+        // 0.80.22: the next Monday, 暫停 ends the run and pays what was dug (12 minutes: 2).
+        rule.runOnUiThread { vm.dismissLevelUp() }
+        rule.runOnUiThread { vm.route = Route.Tabs }
+        rule.runOnUiThread { vm.startMineForTest(java.time.LocalDate.of(2026, 11, 23)) }
+        waitTag("mine-clock")
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(12))
+        rule.mainClock.advanceTimeBy(1_000)
+        waitText("已挖到 2 顆")
+        rule.runOnUiThread { vm.pause() }
+        settle { vm.active == null }
+        settle { vm.player.value!!.diamonds == diamonds + 4 + 2 }
     }
 
     private fun settle(done: () -> Boolean) {

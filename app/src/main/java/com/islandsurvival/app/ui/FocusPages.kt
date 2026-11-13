@@ -195,8 +195,9 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         Spacer(Modifier.weight(1f))
 
         if (mine) {
+            HelpText(tr("暫停或緊急退出都會直接結算目前挖到的鑽石。", "Pausing or the emergency exit end the run and pay the diamonds dug so far."), modifier = Modifier.fillMaxWidth())
             Button(onClick = { confirmFinish = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("mine-finish")) {
-                Text(tr("結束挖礦（帶走 $dug 顆鑽石）", "Stop digging (take $dug diamonds)"), style = MaterialTheme.typography.titleMedium)
+                Text(tr("暫停並結算（帶走 $dug 顆鑽石）", "Stop and collect ($dug diamonds)"), style = MaterialTheme.typography.titleMedium)
             }
         } else if (paused) {
             Button(onClick = vm::resume, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
@@ -279,7 +280,10 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
                     if (emergencyLeft <= 0) {
                         Text(tr("今天的緊急退出用完了，只能「放棄」。", "Today’s emergency exits are used up; you can only give up."))
                     } else {
-                        Text(tr("不扣分也沒獎勵，今天剩 $emergencyLeft 次。原因：", "No cost and no reward; $emergencyLeft left today. Reason:"))
+                        Text(
+                            if (mine) tr("結束挖礦，結算目前挖到的 $dug 顆鑽石（不扣分，沒有其他獎勵），今天剩 $emergencyLeft 次。原因：", "Ends the run and pays the $dug diamonds dug (no cost, no other reward); $emergencyLeft left today. Reason:")
+                            else tr("不扣分也沒獎勵，今天剩 $emergencyLeft 次。原因：", "No cost and no reward; $emergencyLeft left today. Reason:"),
+                        )
                         Spacer(Modifier.size(Spacing.sm))
                         emergencyReasons.forEach { r ->
                             Row(

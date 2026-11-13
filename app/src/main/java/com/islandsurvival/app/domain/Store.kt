@@ -152,8 +152,9 @@ object ItemRules {
 /**
  * 星期一礦坑 (reworked in 0.80.21): once each Monday, a stopwatch focus — no target, the clock
  * counts up — and every [MINUTES_PER_DIAMOND] minutes focused digs out a diamond, up to the
- * longest session ([FocusRules.MAX_MINUTES]). The player stops it when they like; giving up,
- * opening a sealed app or the emergency exit end it with nothing dug. One try a Monday.
+ * longest session ([FocusRules.MAX_MINUTES]). Stopping it, pausing (0.80.22: that ends it) or the
+ * emergency exit pay the diamonds dug so far; giving up or opening a sealed app pay none. One
+ * try a Monday.
  */
 object MineRules {
     const val MINUTES_PER_DIAMOND = 5

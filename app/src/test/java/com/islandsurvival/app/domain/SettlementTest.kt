@@ -332,7 +332,7 @@ class SettlementTest {
     }
 
     @Test
-    fun `a mine run pays a diamond every five minutes, nothing when it fails`() {
+    fun `a mine run pays a diamond every five minutes, nothing when given up`() {
         // A stopwatch run: the target is the longest session, stopped after 47 minutes.
         fun run(status: FocusStatus, minutes: Int, mine: Boolean = true) = Settlement.compute(
             session(status, MineRules.MAX_MINUTES, activeMin = minutes), emptyList(), true, oldPlayer, today, now, emptyList(),
@@ -345,11 +345,14 @@ class SettlementTest {
         assertTrue(r.coins > 0) // the focus itself pays as usual
         assertTrue(r.notes.any { it.contains("挖到鑽石 +9") })
         assertEquals(MineRules.MAX_DIAMONDS, run(FocusStatus.COMPLETED, MineRules.MAX_MINUTES).diamonds)
-        // Given up or failed: the try is spent, nothing dug.
+        // Given up or a sealed app opened: the try is spent, nothing dug.
         val quit = run(FocusStatus.ABANDONED, 40)
         assertEquals(0, quit.diamonds)
         assertEquals(0, quit.newPlayer.mineMinutes)
-        assertEquals(0, run(FocusStatus.EMERGENCY, 40).diamonds)
+        // The emergency exit pays what was dug (and nothing else).
+        val out = run(FocusStatus.EMERGENCY, 40)
+        assertEquals(8, out.diamonds)
+        assertEquals(0, out.coins)
         // An ordinary session (even on a Monday) digs nothing.
         assertEquals(0, run(FocusStatus.COMPLETED, 60, mine = false).diamonds)
     }

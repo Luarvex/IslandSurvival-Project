@@ -400,7 +400,10 @@ object Settlement {
         var mineLayers = 0
         if (mine) {
             val day = java.time.Instant.ofEpochMilli(session.wallStartMs).atZone(zone).toLocalDate()
-            val minutes = if (fed) effectiveMinutes.coerceAtMost(MineRules.MAX_MINUTES) else 0
+            // Stopped, paused (it ends the run) or the emergency exit: the diamonds dug so far.
+            // Given up or a sealed app opened: none.
+            val paid = fed || session.status == FocusStatus.EMERGENCY
+            val minutes = if (paid) effectiveMinutes.coerceAtMost(MineRules.MAX_MINUTES) else 0
             var found = MineRules.diamonds(minutes)
             if (found > 0 && p.buff(BuffType.MINER_LAMP, nowMs)) {
                 found = found * 3 / 2
@@ -411,7 +414,7 @@ object Settlement {
             mineDiamonds = found
             mineLayers = minutes / MineRules.MINUTES_PER_DIAMOND
             notes += when {
-                !fed -> tr("礦坑挑戰失敗：這次沒有挖到鑽石，下星期一再來", "The mine run failed: no diamonds this time. Try again next Monday")
+                !paid -> tr("礦坑挑戰失敗：這次沒有挖到鑽石，下星期一再來", "The mine run failed: no diamonds this time. Try again next Monday")
                 found > 0 -> tr("礦坑挑戰：連續專注 $minutes 分鐘，挖到鑽石 +$found", "Mine run: $minutes minutes focused, diamonds +$found")
                 else -> tr("礦坑挑戰：專注 $minutes 分鐘，不到 ${MineRules.MINUTES_PER_DIAMOND} 分鐘，沒有挖到鑽石", "Mine run: $minutes minutes, under ${MineRules.MINUTES_PER_DIAMOND}, so no diamonds")
             }

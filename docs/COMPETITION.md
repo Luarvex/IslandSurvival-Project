@@ -46,7 +46,9 @@
 
 0.60.11～0.60.21（各版說明見 `releases/competition-0.60.*.md`，程式位置見 `HANDOFF.md` 4.6、4.7）：試聽音樂與音效（管理員）；檢舉、封鎖、名稱過濾（**伺服器要執行 [`supabase/moderation.sql`](supabase/moderation.sql)**）；隱私權政策連結與敏感權限說明；問題回報、建議回饋與管理員看閃退（**[`supabase/feedback.sql`](supabase/feedback.sql)**）；沒有 Google 服務時改用瀏覽器登入；島民依領土增加、輪流出門回家；三種桌面小工具；動物不倒退走；琥珀色為預設主題；**中英文**（`domain/I18n.kt`，0.60.21）。合併回 `main` 時，`main` 新增的文字也要寫成 `tr(...)`／`Txt(...)`。
 
-0.80.0（見 [`releases/competition-0.80.0.md`](releases/competition-0.80.0.md)）：互動式新手教學與嚮導小燈（`ui/Tutorial.kt`、`domain/Leisure.kt` 的 `Guide`；伺服器重新下發 **[`supabase/tutorial.sql`](supabase/tutorial.sql)**）、摯友與鄰居島、幫忙蓋、島嶼留言板（`domain/Neighbors.kt`、`ui/NeighborsUi.kt`；**[`supabase/neighbors.sql`](supabase/neighbors.sql)**）、NPC 阿潮的島、釣魚、每日島上事件、島民好感度（`domain/Leisure.kt`、`ui/LeisureUi.kt`）。都不碰付費，合併回 `main` 時整包帶過去；`IslandTab` 拆成 `IslandTab`（切換鄰居）＋`HomeIsland`。
+0.80.0（見 [`releases/competition-0.80.0.md`](releases/competition-0.80.0.md)）：互動式新手教學與嚮導小燈（`ui/Tutorial.kt`、`domain/Leisure.kt` 的 `Guide`；伺服器重新下發 **[`supabase/tutorial.sql`](supabase/tutorial.sql)**）、摯友與鄰居島、幫忙蓋、島嶼留言板（`domain/Neighbors.kt`、`ui/NeighborsUi.kt`；**[`supabase/neighbors.sql`](supabase/neighbors.sql)**）、NPC 阿潮的島、釣魚、每日島上事件、島民好感度（`domain/Leisure.kt`、`ui/LeisureUi.kt`）。都不碰付費，合併回 `main` 時整包帶過去。
+
+0.80.1～0.80.6（各版說明見 `releases/competition-0.80.*.md`，程式位置見 `HANDOFF.md` 4.16、4.17）：每日幸運轉盤（`domain/Wheel.kt`、`ui/WheelUi.kt`）、釣魚小遊戲（`FishFight`）、專注子分類（`ui/FocusPickerUi.kt`、`domain/Stats.kt`）、管理員回覆回報與處理謝禮（**[`supabase/feedback_replies.sql`](supabase/feedback_replies.sql)**，`domain/Feedback.kt`、`ui/FeedbackUi.kt`）、鄰居一次只看一座島（`IslandTab`）、10 種每日事件小遊戲（`ui/EventUi.kt`）、島民與 NPC 改名、「今日」分頁改名「任務」。全部不碰付費。
 
 合併時要特別看：攤位的 `StallRules`／`StallGame`／`runStall` 取代了正式版的 `HarvestRules`／`collectHarvest`（正式版的 `harvestCoins` 收銀台在競賽版只剩一次性的 `cashOldTill`）；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
 

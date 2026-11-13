@@ -319,19 +319,32 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 
 使用者朋友那邊的 session 做的，細節見 `releases/competition-0.71.6.md`、`competition-0.71.7.md` 和 `supabase/README.md` 第 10a-2、10a-3 節。伺服器要依序跑 `announcements_schedule.sql`、`announcements_admin.sql`。那個 session 也把測試改成不會連到正式的 Supabase（之前 GitHub 上的測試會讀到正式伺服器的公告而失敗，也可能寫入測試資料）。
 
-### 4.16 0.80.0：互動式教學、摯友與鄰居島、留言板、釣魚（2026-11-12）
+### 4.16 0.80.0～0.80.1：互動式教學、摯友與鄰居島、留言板、釣魚（2026-11-12）
+
+0.80.6 起角色改名：嚮導小燈 → **露米**、NPC 阿潮 → **汐川**、漁夫阿海 → 海翔（其他島民見 `releases/competition-0.80.6.md`）。下表保留當時的名字。
+
 
 | 主題 | 位置／要注意的 |
 | --- | --- |
 | 教學 | `ui/Tutorial.kt`：`TutorialStep` 有 `goal`（`TutorialGoal.BOUGHT/PLACED/FOCUSED/VISITED`）的步驟由 `GameViewModel.tutorialDid()` 推進，掛在 `buyBuilding`、`onTileTap` 的放置、`settleLocked`、`openNeighbor`。練習專注是 `tutorialPracticeFocus()`（跟測試工具的跳過專注同一套，5 分鐘，正常結算），每個教學版本只給一次（`UiPrefs.tutorialFocusGeneration`）。卡片在島嶼頁放上面、其他頁放下面 |
 | 重新下發 | `checkTutorialReissue()` 在 `refreshRoleAndNews()` 裡呼叫 `my_tutorial_generation()`，比 `UiPrefs.tutorialGeneration` 大就重播；`startTutorial` 對已經玩過的島只在 generation > 0 時才不跳過 |
-| 鄰居 | `BestFriendRules.neighbors()`：有接受的摯友就是摯友，否則是 `Neighbor.Npc`。鄰居的島畫在玩家的地圖上：`NeighborMap.offsets` 依螢幕座標（x−y 往右）把每座島排在右邊、隔 `GAP` 格海；`IslandTab` 把位移過的地塊和建築（負的 id）併進 `IsoIslandView`，`walkArea` 讓島民只在自己的島走，點擊依座標分給 `neighborTap` 或自己的島。`neighborIndex` 改變時鏡頭用 `IsoCameraState.panFor` 滑過去，下方換成 `NeighborBar`。海浪改成固定在螢幕上（使用者要求拖曳時背景不動）。摯友的島走 `visit_island()`，看的是對方最後一次雲端存檔 |
+| 鄰居 | `BestFriendRules.neighbors()`：有接受的摯友就是摯友，否則是 `Neighbor.Npc`。**0.80.4 起一次只顯示一座島**（見 4.17）；下面是 0.80.1 的做法，位移的程式還在：`NeighborMap.offsets` 依螢幕座標（x−y 往右）把每座島排在右邊、隔 `GAP` 格海；`IslandTab` 把位移過的地塊和建築（負的 id）併進 `IsoIslandView`，`walkArea` 讓島民只在自己的島走，點擊依座標分給 `neighborTap` 或自己的島。`neighborIndex` 改變時鏡頭用 `IsoCameraState.panFor` 滑過去，下方換成 `NeighborBar`。海浪改成固定在螢幕上（使用者要求拖曳時背景不動）。摯友的島走 `visit_island()`，看的是對方最後一次雲端存檔 |
 | 幫忙蓋 | 先 `takeFromBag` 扣背包，伺服器失敗再 `returnToBag`（跟送禮同一套）。謝禮 `helpReward` 每天前 3 次（`help:<日期>:n`）。阿潮的島：`useNpcHelp` 每天 3 次，蓋的建築存 `UiPrefs.npcHelped` |
 | 阿潮的島 | `NpcNeighbor.island(level, land, buildings, helped)`：固定種子從起始 5×5 長出玩家同樣多的土地，建築數跟玩家的建築數，只用等級內的一般建築，所以跟著玩家一起長 |
 | 留言板 | `BoardRules.check` 和伺服器 `post_island_message` 擋一樣的東西（字詞表沿用 `NameFilter`／`banned_words`）。阿潮的留言板存在 `UiPrefs.npcBoard`，回覆是 `NpcNeighbor.reply` |
 | 釣魚、事件、好感 | `domain/Leisure.kt`。都用帳本鍵記錄（`fish:<日期>:n`、`event:<日期>`、`affection:<島民>:<心>`），不用改資料庫；好感度＝帳本裡 `islander:*:<島民>` 的數量。釣魚次數由今天專注分鐘算出 |
 | 測試 | `NeighborsTest`、`NpcBoardTest`、`LeisureTest`、`GameRepositoryTest` 最後五個、`AppFlowTest.neighbourIslandBoardFishingAndIslanders`、`OnboardingFlowTest` 的教學流程。Robolectric 裡 ViewModel 的資料庫工作要用 `waitForIdle()`＋`sleep` 的迴圈等（`settle {}`），`waitUntil` 只看 Compose 狀態時常常等不到 |
 | 沒在真機上驗 | 邊緣滑動在手勢導航下的手感；釣魚的時機（`withFrameNanos` 計時）；摯友和留言板要使用者先跑 `neighbors.sql` 後才能用兩支手機實測 |
+
+### 4.17 0.80.2～0.80.6（2026-11-12～13，其他 session）
+
+| 版本 | 做了什麼 | 位置／要注意的 |
+| --- | --- | --- |
+| 0.80.2 | 每日幸運轉盤；釣魚改成蓄力拋竿＋等咬餌＋收線拉鋸 | `domain/Wheel.kt`、`ui/WheelUi.kt`（按「轉！」當下就決定並發獎，一天一次，等公告、升級、教學結束才跳出）；`domain/Leisure.kt` 的 `FishingRules.power`／`weight`、`FishFight`，`ui/LeisureUi.kt` |
+| 0.80.3 | 專注子分類；管理員回覆回報／建議、撤回、處理謝禮 | `ui/FocusPickerUi.kt`、`domain/Stats.kt`；`domain/Feedback.kt`、`ui/FeedbackUi.kt`、`Cloud.kt`。**伺服器要跑 `feedback_replies.sql`**（`supabase/README.md` 10a-6）。第一次標記已處理送 100 金幣＋10 鑽石，同一則只送一次。0.80.3 的 APK 因為一個不穩的測試沒發布，0.80.5 補上 |
+| 0.80.4 | 鄰居一次只看一座島（海面轉場）；重設、匯入、雲端載入、登出換島後鏡頭回到自己的島 | `ui/IslandTab.kt`、`GameViewModel` |
+| 0.80.5 | 每日事件 5 種 → 10 種小遊戲（連點、三選一、限時收集），連續兩天不重複；地圖上的事件按鈕縮成一行 | `domain/Leisure.kt` 的 `IslandEvent`／`EventPlay`／`EventReward`、`ui/EventUi.kt`。限時收集玩到一半關掉以當下數量結算 |
+| 0.80.6 | 島民和 NPC 改名（故事也一起改）；下方分頁「今日」改名「任務」 | `domain/Village.kt`、`Story.kt`、`Neighbors.kt`、`Leisure.kt`、`ui/TodayTab.kt`、`Tutorial.kt` |
 
 ## 5. 使用者的決定
 
@@ -402,18 +415,18 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 - PLAN 第 2 節「目前進度」還停在 0.6.0、97 個測試的描述，表格裡也還有「無障礙封鎖」。0.22.0 已經移除無障礙服務，改成封印守護（前景服務 + 使用情況存取 + 懸浮窗）。
 - PLAN 第 2b 節說底部分頁是「島嶼、今日、專注、收藏、設定」，現在是「島嶼、今日、背包、商店、設定」，專注改從島嶼畫面的按鈕進入（0.22.0），平板上改成左側導覽列（0.29.0）。
 - PLAN 第 6c 節的睡眠模式還寫著「需開啟封鎖模式的無障礙服務」，現在靠的是封印守護。
-- PLAN 第 13 節的自動化測試數量（97）和測試類別表已經過時，目前是 230 個。
+- PLAN 第 13 節的自動化測試數量（97）和測試類別表已經過時，目前約 410 個（2026-11-13）。
 - 下一位整理 PLAN 時，建議以各版 release notes 為準，把這幾段重寫。
 
 ## 8. 建議的下一步
 
 1. **Supabase**（使用者在 SQL Editor 跑；都可以重複跑）：
-   - `neighbors.sql`、`tutorial.sql`（0.80.0 的摯友、幫忙蓋、留言板、重新下發教學）。
+   - `neighbors.sql`、`tutorial.sql`（0.80.0 的摯友、幫忙蓋、留言板、重新下發教學）、`feedback_replies.sql`（0.80.3 的回覆回報與處理謝禮）。
    - `announcements_schedule.sql`、`announcements_admin.sql`（0.71.6～0.71.7 的管理員公告功能；`announcements_admin.sql` 也包含刪帳號時刪除公告確認紀錄）。
    - `feedback.sql`、`crash_reports.sql`（補線上缺的欄位，見 4.14）。
    - `security_fixes.sql` 整份（第 4～8 點是安全檢查第二輪，見 4.12），並到後台關掉 Email 和 Anonymous 登入。
-2. **上 Play**：用 Android Studio 包 7107（0.71.7）上傳到封閉測試 Alpha（見 3a）。
-3. **隱私權政策和資料安全性**：Google 協作平台換成 `privacy-policy.md` 的 2026-11-12 版；Play Console 的資料安全性表單照 `data-safety.md` 加上公告確認紀錄。
+2. **上 Play**：用 Android Studio 包最新的競賽版（目前 0.80.6，versionCode 8006）上傳到封閉測試 Alpha（見 3a）。最後一次確定上傳成功的是 6022；7107 有沒有傳過沒有紀錄，看 Play Console 的版本清單。
+3. **隱私權政策和資料安全性**：Google 協作平台換成最新的 `privacy-policy.md`（含 0.80.0 的摯友、留言板，0.80.3 的管理員回覆）；Play Console 的資料安全性表單照 `data-safety.md` 加上公告確認紀錄和「訊息 → 其他應用程式內訊息」（留言板）。
 4. **真機驗收**：照第 6 節；這幾版最該驗的是 R8 混淆後的 Google 登入和雲端同步、專注通知（Android 16 狀態列膠囊、暫停鈕）、小工具（新的今日進度要拿掉再放一次）。
 5. **上傳金鑰的密碼**：找回來就填進 GitHub Secrets，Build AAB 才會綠；找不回來就申請重設上傳金鑰。
 6. **封閉測試人數**：個人開發者帳號要 12 位以上、連續 14 天。OPPO Reno 13 那支裝不了的原因還沒確認（4.14）。

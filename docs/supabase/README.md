@@ -269,7 +269,7 @@ select a.title, count(r.*) from public.announcements a
 
 ## 10a-4. 摯友、幫忙蓋、島嶼留言板（競賽版 0.80.0）
 
-SQL Editor 執行 [`neighbors.sql`](neighbors.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。還沒執行時，App 的摯友按鈕和留言板會顯示「這個功能還沒開放（伺服器還沒更新）」，NPC 阿潮的島照常可以玩。
+SQL Editor 執行 [`neighbors.sql`](neighbors.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。還沒執行時，App 的摯友按鈕和留言板會顯示「這個功能還沒開放（伺服器還沒更新）」，NPC 汐川（0.80.6 以前叫阿潮）的島照常可以玩。
 
 | 名稱 | 用途 |
 | --- | --- |
@@ -297,7 +297,7 @@ select p.username, t.generation, t.reissued_at from public.tutorial_reissues t
   join public.profiles p on p.id = t.user_id order by t.reissued_at desc;
 ```
 
-## 10a-4. 回覆回報／建議、撤回、處理謝禮（競賽版 0.80.3）
+## 10a-6. 回覆回報／建議、撤回、處理謝禮（競賽版 0.80.3）
 
 SQL Editor 執行 [`feedback_replies.sql`](feedback_replies.sql)（要先跑過 `roles.sql`、`feedback.sql`；可重複執行，已在 PostgreSQL 16 實測）。
 

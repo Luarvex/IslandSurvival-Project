@@ -7,6 +7,8 @@ enum class InboxKind(private val labelText: Txt) {
     REMINDER(Txt("提醒", "Reminder")),
     /** 0.80.3: an admin's reply to the player's 問題回報 or 建議回饋. */
     REPLY(Txt("回覆", "Reply")),
+    /** 0.81.8: friends — requests, new friends, help building, board messages, friendship levels, focusing together. */
+    FRIENDS(Txt("朋友", "Friends")),
     ;
 
     val label: String get() = labelText.toString()
@@ -67,4 +69,46 @@ object Inbox {
      */
     fun popups(announcements: List<Announcement>, seen: Set<Long>): List<Announcement> =
         announcements.filter { it.id !in seen }.sortedByDescending { it.id }.take(POPUPS).sortedBy { it.id }
+}
+
+/**
+ * 0.81.8: what's new among friends, worth a note in the 信箱. Each notice has a stable id, so it
+ * is put in once ([UiPrefs.noticeSeen]).
+ */
+object SocialNews {
+    data class Notice(val id: String, val title: String, val body: String)
+
+    /** Board messages newer than this are news. */
+    const val BOARD_DAYS = 7L
+
+    /** Friend requests waiting for the player, and friends newly made. */
+    fun friends(list: List<Friend>): List<Notice> = list.mapNotNull { f ->
+        when {
+            !f.accepted && f.incoming -> Notice(
+                "friendreq:${f.userId}",
+                tr("${f.name} 想加你為朋友", "${f.name} wants to be friends"),
+                tr("到「朋友」頁接受或拒絕。", "Accept or decline on the Friends page."),
+            )
+            f.accepted -> Notice(
+                "friendok:${f.userId}",
+                tr("你和 ${f.name} 成為朋友了", "You and ${f.name} are now friends"),
+                tr("可以去拜訪對方的島、幫忙蓋建築、一起專注。", "Visit their island, help them build and focus together."),
+            )
+            else -> null
+        }
+    }
+
+    /** Others' messages on the player's own board, from the last [BOARD_DAYS] days. */
+    fun board(messages: List<BoardMessage>, nowMs: Long): List<Notice> =
+        messages.filter { !it.mine && it.atMs >= nowMs - BOARD_DAYS * 86_400_000L }.map { m ->
+            Notice("board:${m.id}", tr("${m.author} 在你的留言板留言", "${m.author} wrote on your board"), m.body)
+        }
+
+    /** Friendship levels whose gift is waiting. */
+    fun bonds(bonds: Collection<Bond>, names: Map<String, String>): List<Notice> = bonds.flatMap { b ->
+        b.unclaimed.map { lv ->
+            val who = names[b.friendId] ?: tr("朋友", "a friend")
+            Notice("bondlv:${b.friendId}:$lv", tr("和 $who 的友誼升到 Lv$lv", "Friendship with $who reached Lv$lv"), tr("到「朋友」頁領取友誼禮物。", "Collect the friendship gift on the Friends page."))
+        }
+    }
 }

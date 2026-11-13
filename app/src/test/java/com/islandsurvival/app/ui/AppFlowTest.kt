@@ -586,7 +586,7 @@ class AppFlowTest : FlowTestBase("") {
         org.junit.Assert.assertEquals(25, kotlinx.coroutines.runBlocking { dao.tiles().count { it.damaged } })
     }
 
-    /** 競賽版 0.80.0: next door (阿潮, with no 摯友), his board, fishing and an islander up close. */
+    /** A friend's island from the Friends page (0.81.8), fishing and an islander up close. */
     @Test
     fun neighbourIslandBoardFishingAndIslanders() {
         waitTag("island-map", 30_000)
@@ -597,53 +597,39 @@ class AppFlowTest : FlowTestBase("") {
         settle { (kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count } ?: 0) == 2 }
         org.junit.Assert.assertEquals(vm.message, 2, kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count })
 
-        // 阿潮's island is on the same map, to the right; the handle glides the camera there.
-        settle { vm.neighborIslands.isNotEmpty() }
-        waitTag("neighbor-handle")
-        rule.onNodeWithTag("neighbor-handle").performClick()
+        // 0.81.8: no 鄰居 button and no NPC: 朋友 and 信箱 on the left; friends' islands are
+        // visited from the Friends page.
+        waitTag("home-friends")
+        waitTag("home-inbox")
+        assertTrue(rule.onAllNodesWithTag("neighbor-handle").fetchSemanticsNodes().isEmpty())
+        shot("30_home_buttons")
+        val tiles = (0..6).flatMap { x -> (0..6).map { y -> com.islandsurvival.app.domain.WorldTile(x, y, com.islandsurvival.app.domain.Terrain.GRASS, owned = true, damaged = false) } }
+        val friend = com.islandsurvival.app.domain.Friend("u9", "u9", "林小晴", "晴天島", 12, "accepted", false, false, false, null)
+        rule.runOnUiThread {
+            vm.friendIslandForTest(friend, com.islandsurvival.app.domain.VisitedIsland("林小晴", "晴天島", 12, tiles, emptyList(), canBuild = false))
+        }
+        rule.onNodeWithTag("home-friends").performClick()
+        waitTag("friend-list")
+        waitText("拜訪島嶼")
+        rule.onNodeWithTag("friend-visit").performClick()
+        // The camera sails to their island, with help-build and the board.
         waitTag("neighbor-bar")
-        waitText("潮汐島")
-        shot("30_neighbor")
-        // Help build: pick from the bag, tap free land; it leaves the bag and pays a thank-you.
-        val coins = vm.player.value!!.coins
-        rule.onNodeWithTag("help-build").performClick()
-        waitTag("help-pick-PALM")
-        rule.onNodeWithTag("help-pick-PALM").performClick()
-        val island = vm.neighborIsland!!
-        val free = island.tiles.map { it.tile }.first { t -> island.buildings.none { it.covers(t.x, t.y) } }
-        rule.runOnUiThread { vm.neighborTap(free.x, free.y) }
-        // Several database steps, each resuming on the main thread: let the looper run (as the stall test does).
-        settle { vm.neighborHelpLeft == 2 }
-        org.junit.Assert.assertEquals(1, kotlinx.coroutines.runBlocking { dao.inventory("PALM")?.count })
-        settle { vm.player.value!!.coins == coins + com.islandsurvival.app.domain.BestFriendRules.helperCoins(com.islandsurvival.app.domain.BuildingType.PALM) }
-        org.junit.Assert.assertTrue(vm.neighborIsland!!.buildings.any { it.x == free.x && it.y == free.y && it.type == com.islandsurvival.app.domain.BuildingType.PALM })
-        shot("31_neighbor_help")
-        rule.onNodeWithTag("help-build-done").performClick()
-
-        // His board: a bad word is stopped before sending; a plain message gets a reply.
-        rule.onNodeWithTag("neighbor-board").performClick()
-        waitTag("board-sheet")
-        rule.onNodeWithTag("board-input").performTextInput("你這個智障")
-        rule.onNodeWithTag("board-post").performClick()
-        rule.waitUntil(5_000) { vm.message?.contains("不適合") == true }
-        rule.onNodeWithTag("board-input").performTextReplacement("今天一起專注吧！")
-        rule.onNodeWithTag("board-post").performClick()
-        rule.waitUntil(5_000) { vm.board?.messages?.count { it.mine } == 1 }
-        org.junit.Assert.assertEquals(3, vm.board!!.messages.size) // greeting, mine, his reply
-        waitText("今天一起專注吧！")
-        shotDialog("32_neighbor_board")
-        rule.runOnUiThread { vm.closeBoard() }
-
-        // Back home: the camera glides back and the island toolbar returns.
+        waitText("晴天島")
+        waitText("朋友・林小晴")
+        rule.onNodeWithTag("help-build").assertExists()
+        rule.onNodeWithTag("neighbor-board").assertExists()
+        shot("31_friend_island")
+        // ‹ 返回 goes home and back to the Friends page it came from.
         rule.onNodeWithTag("neighbor-home").performClick()
-        settle { vm.neighborIndex == null }
-        // 0.80.4: a new island (here: all data cleared while next door) puts the camera home.
-        rule.onNodeWithTag("neighbor-handle").performClick()
+        settle { vm.neighborIndex == null && vm.tab == Tab.SETTINGS }
+        waitTag("friend-list")
+        // A new island (here: all data cleared while visiting) puts the camera home.
+        rule.runOnUiThread { vm.visitFriendIsland(friend) }
         settle { vm.neighborIndex != null }
         val tick = vm.homeCameraTick
         rule.runOnUiThread { vm.clearAllData() }
         settle { vm.homeCameraTick > tick && vm.neighborIndex == null }
-        waitTag("neighbor-handle")
+        rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
         waitTag("btn-fish")
         waitTag("island-map")
 
@@ -935,18 +921,13 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         chapterDone(3, "露米送你：金幣 ×50")
         rule.onNodeWithTag("tutorial-chapter-next").performClick()
 
-        // Chapter 4. Next door: with no 摯友 it is the NPC's island; look round, then come home.
-        waitText("第 4 章・鄰居和朋友")
-        waitText("到隔壁看看")
-        shot("0b_tutorial_coach_neighbor")
-        rule.onNodeWithTag("neighbor-handle").performClick()
-        waitTag("neighbor-bar")
-        waitText("潮汐島")
-        waitText("看完了點這裡回家")
-        shot("0b_tutorial_neighbor")
-        rule.onNodeWithTag("neighbor-home").performClick()
-        // Friends: on the friends page, then the last word back on the island.
-        waitText("好友與摯友")
+        // Chapter 4. Friends: the arrow points at 朋友 on the left of the island page.
+        waitText("第 4 章・朋友")
+        waitText("點左邊的「朋友」")
+        shot("0b_tutorial_coach_friends")
+        rule.onNodeWithTag("home-friends").performClick()
+        // On the friends page, then the last word back on the island.
+        waitText("和朋友一起玩")
         org.junit.Assert.assertEquals(Tab.SETTINGS, vm.tab)
         rule.onNodeWithTag("tutorial-next").performClick()
         waitText("接下來交給你了")
@@ -1692,47 +1673,57 @@ class MineFlowTest : FlowTestBase("mine_") {
     }
 }
 
-/** 0.80.17: 鄰居 on the left; with several 摯友 a picker; friends show their own island owner. */
+/** 0.81.8: what's new among friends goes to the 信箱, with red dots on 朋友 and 信箱. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-class NeighborPickerFlowTest : FlowTestBase("picker_") {
+class SocialNewsFlowTest : FlowTestBase("social_") {
 
     @Test
-    fun severalBestFriendsArePickedFromAList() {
+    fun friendNewsReachesTheInboxWithRedDots() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
-        fun friend(id: String, name: String, island: String) = com.islandsurvival.app.domain.Friend(id, id, name, island, 12, "accepted", false, false, false, null)
-        val friends = listOf(friend("u1", "曾毅恩", "黃龍島"), friend("u2", "林小晴", "晴天島"), friend("u3", "王大海", "海風島"))
+        fun friend(id: String, name: String, status: String = "accepted", incoming: Boolean = false) =
+            com.islandsurvival.app.domain.Friend(id, id, name, null, 12, status, incoming, false, false, null)
+        val now = System.currentTimeMillis()
+        fun msg(id: Long, who: String, body: String) = com.islandsurvival.app.domain.BoardMessage(id, who, null, body, now - 60_000, mine = false)
+        val old = listOf(friend("u1", "曾毅恩"), friend("u2", "林小晴"))
+        waitTag("home-friends")
+        assertTrue(rule.onAllNodesWithTag("home-friends-dot").fetchSemanticsNodes().isEmpty())
+        // The first look: friends and messages already there aren't news; a request and a friendship gift are.
         rule.runOnUiThread {
-            vm.bestFriendsForTest(friends, friends.map { com.islandsurvival.app.domain.BestFriendLink(it.userId, "accepted", false) })
-            vm.friendAvatarsForTest(mapOf(
-                "u1" to com.islandsurvival.app.domain.Avatar.decode("LONG,H,o,R,N,BLUSH"),
-                "u2" to com.islandsurvival.app.domain.Avatar.decode("SHORT,k,u,G,K,NONE"),
-            ))
+            vm.socialNewsForTest(
+                old + friend("u3", "王大海", status = "pending", incoming = true),
+                listOf(msg(1, "曾毅恩", "早安")),
+                listOf(com.islandsurvival.app.domain.Bond("u2", 25, 0, emptySet())),
+            )
         }
-        // The button says how many live next door; it opens a list to pick from.
-        waitText("鄰居 3")
-        shot("41_neighbor_button")
-        rule.onNodeWithTag("neighbor-handle").performClick()
-        waitTag("neighbor-picker")
-        waitText("要去誰的島？")
-        waitText("林小晴")
-        shotDialog("42_neighbor_picker")
-        rule.onNodeWithTag("neighbor-pick-1").performClick()
-        rule.waitUntil(5_000) { vm.neighborIndex == 1 && !vm.neighborPickerOpen }
-        // 換一位 opens the same list from next door.
-        waitTag("neighbor-switch")
-        rule.onNodeWithTag("neighbor-switch").performClick()
-        waitTag("neighbor-picker")
-        rule.onNodeWithTag("neighbor-pick-2").performClick()
-        rule.waitUntil(5_000) { vm.neighborIndex == 2 }
-        rule.runOnUiThread { vm.closeNeighbor() }
-        // The friends list shows each friend's island owner.
+        waitTag("home-friends-dot")
+        waitTag("home-inbox-dot")
+        rule.waitUntil(5_000) { vm.inbox.any { it.title == "王大海 想加你為朋友" } }
+        assertTrue(vm.inbox.any { it.title == "和 林小晴 的友誼升到 Lv2" })
+        assertTrue(vm.inbox.none { it.title.contains("早安") || it.body == "早安" || it.title == "你和 曾毅恩 成為朋友了" })
+        shot("49_home_dots")
+        // Later: a new friend, a new board message; the same news never comes twice.
+        val before = vm.inbox.size
+        rule.runOnUiThread {
+            vm.socialNewsForTest(
+                old + friend("u3", "王大海"),
+                listOf(msg(2, "林小晴", "一起專注吧！"), msg(1, "曾毅恩", "早安")),
+                listOf(com.islandsurvival.app.domain.Bond("u2", 25, 0, emptySet())),
+            )
+        }
+        rule.waitUntil(5_000) { vm.inbox.size == before + 2 }
+        assertTrue(vm.inbox.any { it.title == "你和 王大海 成為朋友了" })
+        assertTrue(vm.inbox.any { it.title == "林小晴 在你的留言板留言" && it.body == "一起專注吧！" })
+        // 信箱 on the island page opens the inbox.
+        rule.onNodeWithTag("home-inbox").performClick()
+        waitText("林小晴 在你的留言板留言")
+        shot("50_inbox_friends")
+        // The friend list shows each friend's island owner.
         rule.runOnUiThread { vm.openFriends() }
         waitTag("friend-list")
         waitTag("friend-face")
-        shot("43_friend_faces")
     }
 }
 

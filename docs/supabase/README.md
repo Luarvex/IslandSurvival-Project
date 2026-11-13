@@ -366,6 +366,14 @@ SQL Editor 執行 [`gift_no_minimum.sql`](gift_no_minimum.sql)（只換掉 `send
 - 不需要即時連線：後上傳的人當下就會看到，先完成的人下次同步時看到。
 - 沒跑這支 SQL 時，App 不會出錯，只是不會出現一起專注。
 
+## 10a-12. 鄰居併入朋友（競賽版 0.81.8）
+
+在 SQL Editor 執行 `friends_visit.sql`（要先跑過 friends.sql、neighbors.sql、bonds.sql）；可重複執行。
+
+- 不再有「摯友」：**所有朋友**都能到你的島上幫忙蓋建築（每天每位 3 棟，友誼 Lv3、Lv6 再多 1、2 棟，照 bonds.sql），留言板本來就是朋友都能用。
+- `best_friends` 資料表留著不動（App 已經不讀它）。
+- 沒跑這支 SQL 時，只有原本的摯友能幫忙蓋，其他朋友按「幫忙蓋」會失敗。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

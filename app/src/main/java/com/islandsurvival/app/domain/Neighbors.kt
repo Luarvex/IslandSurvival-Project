@@ -44,12 +44,13 @@ object BestFriendRules {
      */
     fun helperCoins(type: BuildingType): Int = (type.cost / 5).coerceIn(10, 300)
 
-    /** The neighbours shown beside the player's island: accepted 摯友 first, else the NPC. */
-    fun neighbors(friends: List<Friend>, links: List<BestFriendLink>): List<Neighbor> {
-        val best = links.filter { it.accepted }.map { it.userId }.toSet()
-        val shown = friends.filter { it.accepted && it.userId in best }.map { Neighbor.BestFriend(it) }
-        return shown.ifEmpty { listOf(Neighbor.Npc) }
-    }
+    /**
+     * The islands the player can visit (0.81.8: every friend; there is no 摯友 tier and no NPC
+     * any more — they are visited from the Friends page). [links] is no longer used.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun neighbors(friends: List<Friend>, links: List<BestFriendLink>): List<Neighbor> =
+        friends.filter { it.accepted }.map { Neighbor.BestFriend(it) }
 
     fun key(date: java.time.LocalDate, n: Int) = "help:$date:$n"
 }

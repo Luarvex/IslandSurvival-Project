@@ -191,7 +191,7 @@ enum class NewbieTask(private val labelText: Txt) {
     FIRST_ITEM(Txt("在商店買一個道具", "Buy an item in the shop")),
     // 競賽版 0.80.0: things to try once the tutorial is over.
     FIRST_FISH(Txt("去海邊釣一次魚", "Go fishing once")),
-    MEET_NEIGHBOR(Txt("到鄰居的島看看", "Visit a neighbour’s island")),
+    MEET_NEIGHBOR(Txt("拜訪一位朋友的島", "Visit a friend’s island")),
     ;
 
     val label: String get() = labelText.toString()

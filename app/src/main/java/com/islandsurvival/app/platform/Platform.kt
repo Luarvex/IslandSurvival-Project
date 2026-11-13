@@ -365,6 +365,16 @@ class UiPrefs(context: Context) {
         set(v) = prefs.edit().putStringSet("announcements_seen", v).apply()
 
     /** Announcements confirmed here but not yet counted on the server (sent at the next sync). */
+    /** 0.81.8: social notices already put in the 信箱 (friend requests, board messages...), so each comes once. */
+    var noticeSeen: Set<String>
+        get() = prefs.getStringSet("notice_seen", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("notice_seen", v).apply()
+
+    /** 0.81.8: the first look at friends and the board was taken (what was there then isn't news). */
+    var socialSeeded: Boolean
+        get() = prefs.getBoolean("social_seeded", false)
+        set(v) = prefs.edit().putBoolean("social_seeded", v).apply()
+
     var announcementConfirmsUnsent: Set<String>
         get() = prefs.getStringSet("announcement_confirms_unsent", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("announcement_confirms_unsent", v).apply()

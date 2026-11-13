@@ -109,28 +109,6 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         }
     }
 
-    // 摯友 requests waiting for the player's answer.
-    val bestIncoming = vm.friends.filter { f -> f.accepted && vm.bestLink(f)?.let { !it.accepted && it.incoming } == true }
-    if (bestIncoming.isNotEmpty()) {
-        AppCard(Modifier.testTag("best-requests")) {
-            SectionTitle(tr("摯友邀請（${bestIncoming.size}）", "Best-friend requests (${bestIncoming.size})"))
-            HelpText(tr("成為摯友後，對方會住到你的隔壁：點島嶼頁左邊的「鄰居」就能過去，你們可以互相幫忙蓋建築。", "Best friends move in next door: tap “Next door” on the island page to visit, and you can build on each other’s islands."))
-            bestIncoming.forEach { f ->
-                ListRow(
-                    title = f.name,
-                    supporting = "Lv ${f.level}",
-                    glyph = Glyph.HEART,
-                    trailing = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            TextButton(onClick = { vm.answerBestFriend(f, false) }) { Text(tr("拒絕", "Decline")) }
-                            Button(onClick = { vm.answerBestFriend(f, true) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("best-accept")) { Text(tr("接受", "Accept")) }
-                        }
-                    },
-                )
-            }
-        }
-    }
-
     val accepted = vm.friends.filter { it.accepted }
     var removing by remember { mutableStateOf<Friend?>(null) }
     androidx.compose.runtime.LaunchedEffect(vm.friends) { vm.loadFriendAvatars() }
@@ -208,10 +186,6 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (vm.bestLink(f)?.accepted == true) {
-                        Spacer(Modifier.size(Spacing.xs))
-                        GlyphIcon(Glyph.HEART, contentDescription = tr("摯友", "Best friend"), size = IconSize.sm, tint = MaterialTheme.colorScheme.error)
-                    }
                 }
                 HelpText(
                     listOfNotNull(f.islandName?.let { tr("「$it」", "“$it”") }, "Lv ${f.level}").joinToString(tr("・", " · ")),
@@ -236,10 +210,10 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Button(
-                onClick = { vm.visitFriend(f) },
+                onClick = { vm.visitFriendIsland(f) },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-visit"),
-            ) { Text(tr("參觀", "Visit")) }
+            ) { Text(tr("拜訪島嶼", "Visit island"), maxLines = 1) }
             FilledTonalButton(
                 onClick = { vm.openFriendFocus(f) },
                 shapes = ButtonDefaults.shapes(),
@@ -250,34 +224,6 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-gift"),
             ) { Text(tr("送禮", "Gift")) }
-        }
-        // 摯友: ask, wait, or (once accepted) go to their island next door or end it.
-        val link = vm.bestLink(f)
-        when {
-            link == null -> OutlinedButton(
-                onClick = { vm.requestBestFriend(f) },
-                enabled = !vm.friendsLoading,
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("best-request"),
-            ) {
-                GlyphIcon(Glyph.HEART, contentDescription = null, size = IconSize.sm)
-                Spacer(Modifier.size(Spacing.xs))
-                Text(tr("邀請當摯友（可以互相幫忙蓋島）", "Ask to be best friends (build on each other’s islands)"))
-            }
-            !link.accepted && !link.incoming -> Row(verticalAlignment = Alignment.CenterVertically) {
-                HelpText(tr("已邀請當摯友，等對方答應", "Best-friend request sent"), modifier = Modifier.weight(1f))
-                TextButton(onClick = { vm.removeBestFriend(f) }) { Text(tr("取消", "Cancel")) }
-            }
-            link.accepted -> Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = {
-                        val i = vm.neighbors.indexOfFirst { it.key == "friend:${f.userId}" }
-                        vm.selectTab(Tab.ISLAND)
-                        vm.openNeighbor(i.coerceAtLeast(0))
-                    },
-                    modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("best-go"),
-                ) { Text(tr("去對方的島幫忙蓋 ›", "Go build on their island ›")) }
-                TextButton(onClick = { vm.removeBestFriend(f) }, modifier = Modifier.testTag("best-remove")) { Text(tr("取消摯友", "End best friends")) }
-            }
         }
     }
 }

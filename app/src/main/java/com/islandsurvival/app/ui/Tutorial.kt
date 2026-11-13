@@ -40,7 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.clip
 
 /** What the player has to do for a step to move on by itself. */
-enum class TutorialGoal { BOUGHT, PLACED, FOCUSED, SPUN, EVENT_PLAYED, FISHED, VISITED }
+enum class TutorialGoal { BOUGHT, PLACED, FOCUSED, SPUN, EVENT_PLAYED, FISHED, FRIENDS_OPENED }
 
 object TutorialRules {
     /**
@@ -58,7 +58,7 @@ enum class TutorialChapter(private val titleText: Txt, val reward: EventReward) 
     ISLAND(Txt("島醒了", "The island wakes"), EventReward(coins = 80)),
     DAILY(Txt("每天的小驚喜", "Little daily surprises"), EventReward(diamonds = 3)),
     SEA(Txt("海邊時光", "By the sea"), EventReward(coins = 50)),
-    FRIENDS(Txt("鄰居和朋友", "Neighbours and friends"), EventReward(diamonds = 5, flags = 1)),
+    FRIENDS(Txt("朋友", "Friends"), EventReward(diamonds = 5, flags = 1)),
     ;
 
     val title: String get() = titleText.toString()
@@ -79,8 +79,8 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
         TutorialChapter.ISLAND, Tab.ISLAND, null,
         Txt("我是露米，燈塔守護者", "I’m Lumi, the lighthouse keeper"),
         Txt(
-            "嗨，島主！這座島原本只是一片小沙洲，要靠你的專注才會長大。我會陪你走四個小章節：蓋出第一樣東西、每天的小驚喜、海邊釣魚、認識鄰居和朋友。每完成一章都有禮物喔！",
-            "Hi there! This island was just a sandbar; it grows on your focus. I’ll walk you through four short chapters: your first building, little daily surprises, fishing, and the neighbours and friends. There’s a gift at the end of each!",
+            "嗨，島主！這座島原本只是一片小沙洲，要靠你的專注才會長大。我會陪你走四個小章節：蓋出第一樣東西、每天的小驚喜、海邊釣魚、認識朋友。每完成一章都有禮物喔！",
+            "Hi there! This island was just a sandbar; it grows on your focus. I’ll walk you through four short chapters: your first building, little daily surprises, fishing, and friends. There’s a gift at the end of each!",
         ),
     ),
     BUY(
@@ -144,28 +144,25 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
     ),
 
     // ---- 第 4 章　鄰居和朋友
-    NEIGHBOR(
-        TutorialChapter.FRIENDS, Tab.ISLAND, TutorialGoal.VISITED,
-        Txt("去鄰居家", "Visit the neighbours"),
-        Txt(
-            "點島嶼頁左邊的「鄰居」到隔壁的島，看完再回家。還沒有摯友時，隔壁住著汐川；在鄰居島上可以幫忙蓋建築、在留言板寫字。",
-            "Tap “Next door” on the left of the island page, look round, then come home. Until you have a best friend, Shio lives next door; on a neighbour’s island you can help build and write on the board.",
-        ),
+    FRIENDS_BUTTON(
+        TutorialChapter.FRIENDS, Tab.ISLAND, TutorialGoal.FRIENDS_OPENED,
+        Txt("朋友", "Friends"),
+        Txt("島嶼頁左邊有「朋友」和「信箱」。有朋友邀請或新消息時，按鈕上會出現小紅點。先點「朋友」看看！", "On the left of the island page are Friends and Inbox; a red dot means something’s waiting. Tap Friends!"),
     ),
     FRIENDS_PAGE(
         TutorialChapter.FRIENDS, Tab.SETTINGS, null,
-        Txt("好友與摯友", "Friends and best friends"),
+        Txt("和朋友一起玩", "Playing with friends"),
         Txt(
-            "在「我的 → 好友」加好友、互相送禮。互設「摯友」後對方會住到你隔壁（有好幾位時可以選要去誰家）；友誼等級越高，你們兩個都會拿到永久加成：專注金幣、經驗和釣魚次數。",
-            "Add friends and send each other gifts in Me → Friends. Make each other best friends and they move in next door (with several, pick whose island to visit). The higher your friendship level, the bigger the lasting boost for both of you: focus coins, XP and fishing casts.",
+            "在這裡加朋友、送禮。按「拜訪島嶼」就能到朋友的島上幫忙蓋建築、在留言板留言；和朋友在同一段時間專注 20 分鐘以上，兩個人都有獎勵。友誼等級越高，你們都會拿到永久加成。",
+            "Add friends and send gifts here. “Visit island” takes you to a friend’s island to help build and write on their board; focus at the same time for 20+ minutes and you both get a reward. The higher your friendship level, the bigger the lasting boost for both of you.",
         ),
     ),
     DONE(
         TutorialChapter.FRIENDS, Tab.ISLAND, null,
         Txt("接下來交給你了", "Over to you"),
         Txt(
-            "四章都走完了！專注讓島長大；每天回來轉轉盤、做任務、玩事件，累了去釣魚，有空找朋友。想再聽我說一次，到「我的 → 我的島」重看教學就好。",
-            "That’s all four chapters! Focus grows the island; come back each day for the wheel, quests and events, fish when you’re tired and visit friends. To hear it again, replay the tutorial from Me → My island.",
+            "四章都走完了！專注讓島長大；每天回來轉轉盤、做任務、玩事件，累了去釣魚，有空找朋友。公告、禮物和朋友的消息都會放在「信箱」。想再聽我說一次，到「我的 → 我的島」重看教學就好。",
+            "That’s all four chapters! Focus grows the island; come back each day for the wheel, quests and events, fish when you’re tired and visit friends. News, gifts and friends’ messages land in the Inbox. To hear it again, replay the tutorial from Me → My island.",
         ),
     ),
     ;
@@ -479,11 +476,9 @@ fun GameViewModel.coach(): Coach? {
                 else -> Coach("btn-fish", tr("點「釣魚」，來練習一竿", "Tap “Fish” for a practice cast"))
             }
         }
-        TutorialStep.NEIGHBOR -> when {
-            !onIsland -> Coach("tab-ISLAND", tr("先回到「島嶼」", "Go back to “Island”"))
-            neighborIndex != null -> Coach("neighbor-home", tr("這是鄰居的島！看完了點這裡回家", "This is next door! Tap here to go home when you’re done"))
+        TutorialStep.FRIENDS_BUTTON -> home() ?: when {
             buildMode || expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
-            else -> Coach("neighbor-handle", tr("點左邊的「鄰居」，到隔壁看看", "Tap “Next door” on the left"))
+            else -> Coach("home-friends", tr("點左邊的「朋友」", "Tap “Friends” on the left"))
         }
         else -> null
     }

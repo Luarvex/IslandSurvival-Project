@@ -94,6 +94,48 @@ fun NeighborButton(vm: GameViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * 0.81.8: 朋友 and 信箱 on the left of the island page (the 鄰居 button is gone: friends' islands
+ * are visited from the Friends page). A red dot says something is waiting.
+ */
+@Composable
+fun HomeSideButtons(vm: GameViewModel, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        SideButton(Glyph.PEOPLE, tr("朋友", "Friends"), dot = vm.friendsAlert, tag = "home-friends", onClick = vm::openFriends)
+        SideButton(
+            Glyph.MAIL, tr("信箱", "Inbox"), dot = vm.inboxUnread > 0, tag = "home-inbox", onClick = vm::openInbox,
+            count = vm.inboxUnread,
+        )
+    }
+}
+
+@Composable
+private fun SideButton(glyph: Glyph, label: String, dot: Boolean, tag: String, onClick: () -> Unit, count: Int = 0) {
+    Box {
+        Surface(
+            onClick = onClick,
+            color = LocalGameTokens.current.mapScrim,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.size(width = 64.dp, height = 64.dp).coachMark(tag).testTag(tag),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                GlyphIcon(glyph, contentDescription = null, size = IconSize.md, tint = Color.White)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
+            }
+        }
+        if (dot) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)
+                    .size(if (count > 0) 20.dp else 12.dp).clip(CircleShape).background(Color(0xFFE53935))
+                    .border(2.dp, Color.White, CircleShape).testTag("$tag-dot"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (count > 0) Text(if (count > 9) "9+" else "$count", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+            }
+        }
+    }
+}
+
 /** Whose island to visit, when there are several 摯友. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,7 +205,6 @@ fun NeighborBar(vm: GameViewModel) {
     val n = vm.currentNeighbor ?: return
     val island = vm.neighborIsland
     val inventory by vm.inventory.collectAsStateWithLifecycle()
-    val count = vm.neighbors.size
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -182,7 +223,7 @@ fun NeighborBar(vm: GameViewModel) {
                         modifier = Modifier.testTag("neighbor-name"),
                     )
                     Text(
-                        (if (n is Neighbor.Npc) tr("NPC 鄰居・", "NPC neighbour・") else tr("摯友・", "Best friend・")) +
+                        tr("朋友・", "Friend・") +
                             n.name + (island?.let { "・Lv ${it.level}" } ?: "") +
                             ((n as? Neighbor.BestFriend)?.let { vm.bonds[it.friend.userId] }?.let { tr("・友誼 Lv${it.level}", " · Friendship Lv${it.level}") } ?: ""),
                         style = MaterialTheme.typography.labelMedium,
@@ -191,13 +232,8 @@ fun NeighborBar(vm: GameViewModel) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (count > 1) {
-                    TextButton(onClick = { vm.neighborPickerOpen = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("neighbor-switch")) {
-                        Text(tr("換一位", "Switch"))
-                    }
-                }
-                TextButton(onClick = vm::closeNeighbor, modifier = Modifier.heightIn(min = TouchTarget).coachMark("neighbor-home").testTag("neighbor-home")) {
-                    Text(tr("‹ 我的島", "‹ My island"))
+                TextButton(onClick = vm::leaveNeighbor, modifier = Modifier.heightIn(min = TouchTarget).coachMark("neighbor-home").testTag("neighbor-home")) {
+                    Text(tr("‹ 返回", "‹ Back"))
                 }
             }
             vm.neighborError?.let { HelpText(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("neighbor-error")) }

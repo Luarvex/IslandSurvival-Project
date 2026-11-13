@@ -651,10 +651,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 closeNeighbor()
                 selectTab(Tab.FOCUS)
             }
-            TutorialStep.NEIGHBOR -> {
-                selectTab(Tab.ISLAND)
-                openNeighbor(0)
-            }
+            TutorialStep.FRIENDS_BUTTON -> openFriends()
             TutorialStep.WHEEL -> {
                 closeNeighbor()
                 selectTab(Tab.ISLAND)
@@ -787,7 +784,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         buildMode -> { exitBuildMode(); true }
         expandMode -> { exitExpandMode(); true }
         helpBuilding -> { stopHelpBuild(); true }
-        neighborIndex != null && tab == Tab.ISLAND -> { closeNeighbor(); true }
+        neighborIndex != null && tab == Tab.ISLAND -> { leaveNeighbor(); true }
         tab != Tab.ISLAND -> { tab = Tab.ISLAND; true }
         else -> false
     }
@@ -1146,6 +1143,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         checkAppUpdate()
         collectFromFriends()
+        checkSocialNews()
         checkUploadConflict()
         checkForeignIsland()
     }
@@ -1667,6 +1665,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val name = friends.firstOrNull { it.userId == c.friendId }?.name ?: tr("好友", "A friend")
             news += com.islandsurvival.app.domain.CoFocusNews(name, c.friendId, minutes, r, com.islandsurvival.app.domain.CoFocusRules.BOND)
         }
+        news.forEach { n ->
+            note(com.islandsurvival.app.domain.InboxKind.FRIENDS, tr("和 ${n.friendName} 一起專注了 ${n.minutes} 分鐘", "Focused with ${n.friendName} for ${n.minutes} min"),
+                tr("獲得 ${n.reward.label()}，友誼 +${n.bond}", "Got ${n.reward.label()}, friendship +${n.bond}"))
+        }
         if (news.isNotEmpty()) {
             cofocusNews = cofocusNews + news
             Sounds.play(Sfx.CHEST)
@@ -2046,13 +2048,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun bestLink(f: com.islandsurvival.app.domain.Friend): com.islandsurvival.app.domain.BestFriendLink? = bestLinks.firstOrNull { it.userId == f.userId }
 
-    /** Friends and 摯友, quietly (no error toast): for the neighbour islands. */
+    /** Friends, quietly (no error toast): whose islands can be visited (0.81.8: every friend's). */
     fun loadNeighbors() {
         if (!cloudConfigured || !cloudStore.signedIn) return
         viewModelScope.launch {
             runCatching { cloud.listFriends() }.onSuccess { friends = it }
-            runCatching { cloud.listBestFriends() }.onSuccess { bestLinks = it }
-            refreshNeighborIslands()
         }
         loadBonds()
     }
@@ -2101,19 +2101,51 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     val currentNeighbor: com.islandsurvival.app.domain.Neighbor? get() = neighborIndex?.let { neighbors.getOrNull(it) }
 
-    /** Loads every neighbour's island that isn't on the map yet (阿潮's is always rebuilt: it follows the player). */
-    fun refreshNeighborIslands() = viewModelScope.launch {
-        val list = neighbors
-        val keep = neighborIslands.filterKeys { k -> list.any { it.key == k } }.toMutableMap()
-        list.forEach { n ->
-            when (n) {
-                com.islandsurvival.app.domain.Neighbor.Npc -> keep[n.key] = npcIsland()
-                is com.islandsurvival.app.domain.Neighbor.BestFriend -> runCatching { cloud.visitIsland(n.friend.userId) }
-                    .onSuccess { keep[n.key] = it }
-                    .onFailure { if (currentNeighbor?.key == n.key) neighborError = neighborError(it) }
-            }
+    /**
+     * (Re)loads [n]'s island for the map (0.81.8: only the one being visited — with every friend
+     * visitable, loading them all would be slow).
+     */
+    private fun loadNeighborIsland(n: com.islandsurvival.app.domain.Neighbor) = viewModelScope.launch {
+        when (n) {
+            com.islandsurvival.app.domain.Neighbor.Npc -> neighborIslands = neighborIslands + (n.key to npcIsland())
+            is com.islandsurvival.app.domain.Neighbor.BestFriend -> runCatching { cloud.visitIsland(n.friend.userId) }
+                .onSuccess { neighborIslands = neighborIslands + (n.key to it) }
+                // Already on the map from before: keep showing it rather than an error.
+                .onFailure { if (currentNeighbor?.key == n.key && n.key !in neighborIslands) neighborError = neighborError(it) }
         }
-        neighborIslands = keep
+    }
+
+    /** Tests: [f] is a friend whose island is [island] (no server). */
+    @androidx.annotation.VisibleForTesting
+    internal fun friendIslandForTest(f: com.islandsurvival.app.domain.Friend, island: com.islandsurvival.app.domain.VisitedIsland) {
+        cloudSignedIn = true
+        friends = friends.filterNot { it.userId == f.userId } + f
+        neighborIslands = neighborIslands + ("friend:${f.userId}" to island)
+    }
+
+    /** Reloads the island being visited. */
+    fun refreshNeighborIslands() {
+        currentNeighbor?.let { loadNeighborIsland(it) }
+    }
+
+    /** The visit was started from the Friends page: leaving goes back there. */
+    private var visitFromFriends = false
+
+    /** 拜訪島嶼 on the Friends page (0.81.8): the camera sails to [f]'s island, with its bar of actions. */
+    fun visitFriendIsland(f: com.islandsurvival.app.domain.Friend) {
+        val i = neighbors.indexOfFirst { it is com.islandsurvival.app.domain.Neighbor.BestFriend && it.friend.userId == f.userId }
+        if (i < 0) return
+        visitFromFriends = true
+        selectTab(Tab.ISLAND)
+        openNeighbor(i)
+    }
+
+    /** ‹ 返回 on a friend's island: home, and back to the Friends page if that's where it started. */
+    fun leaveNeighbor() {
+        val back = visitFromFriends
+        visitFromFriends = false
+        closeNeighbor()
+        if (back) openFriends()
     }
 
     /** 阿潮's island again (it keeps pace with the player's level, land and buildings). */
@@ -2178,7 +2210,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         helpType = null
         // (The tour's neighbour step moves on once the player comes back home: closeNeighbor.)
         val n = list[index]
-        if (n.key !in neighborIslands || n == com.islandsurvival.app.domain.Neighbor.Npc) refreshNeighborIslands()
+        loadNeighborIsland(n)
         viewModelScope.launch {
             neighborHelpLeft = when (n) {
                 com.islandsurvival.app.domain.Neighbor.Npc -> com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY - repo.npcHelpsToday(LocalDate.now())
@@ -2200,12 +2232,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Back to the player's own island (the camera goes home). */
     fun closeNeighbor() {
-        val visiting = neighborIndex != null
         neighborIndex = null
         helpBuilding = false
         helpType = null
-        // 0.81.5: the tour's neighbour step is done once the player has looked round and come home.
-        if (visiting) tutorialDid(TutorialGoal.VISITED)
     }
 
     /** 阿潮's island, at the player's level and about their size, with what they built there. */
@@ -2299,9 +2328,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 我的 → 好友. */
     fun openFriends() {
+        visitFromFriends = false
         closeNeighbor()
         selectTab(Tab.SETTINGS)
         settingsSection = SettingsSection.FRIENDS
+        tutorialDid(TutorialGoal.FRIENDS_OPENED)
     }
 
     // ---- Island message boards (競賽版 0.80.0) -----------------------------------------
@@ -2805,10 +2836,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             add(tr("${i.who.label}的請求完成了，去收謝禮", "${i.who.label}’s request is done: collect the thanks") to { guideOpen = false; islanderOpen = i.who })
         }
         add(tr("去釣魚放鬆一下（專注越多魚餌越多）", "Go fishing for a bit (more focus, more bait)") to { guideOpen = false; openFishing() })
-        if (cloudSignedIn && bestLinks.none { it.accepted }) {
-            add(tr("找個好友當摯友，就能互相幫忙蓋島", "Make a friend your best friend to build on each other’s islands") to { guideOpen = false; openFriends() })
-        }
-        add(tr("去隔壁${neighbors.firstOrNull()?.name ?: ""}的島看看", "Visit ${neighbors.firstOrNull()?.name ?: "the neighbours"}") to { guideOpen = false; selectTab(Tab.ISLAND); openNeighbor(0) })
+        add(tr("到「朋友」頁拜訪朋友的島", "Visit a friend’s island from the Friends page") to { guideOpen = false; openFriends() })
     }
 
     /** Gifts and friends' buildings waiting on the server: taken in when the app comes up. */
@@ -2831,6 +2859,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val lines = buildList {
                 if (got.isNotEmpty()) add(tr("收到 ${got.map { it.from }.distinct().joinToString("、")} 的禮物：", "Gifts from ${got.map { it.from }.distinct().joinToString(", ")}: ") + got.flatMap { it.lines() }.joinToString(tr("、", ", ")))
                 got.forEach { g -> note(com.islandsurvival.app.domain.InboxKind.GIFT, tr("收到 ${g.from} 的禮物", "Gift from ${g.from}"), g.lines().joinToString(tr("、", ", "))) }
+                if (placed + bagged > 0) note(
+                    com.islandsurvival.app.domain.InboxKind.FRIENDS,
+                    tr("${built.map { it.from }.distinct().joinToString("、")} 幫你蓋了建築", "${built.map { it.from }.distinct().joinToString(", ")} built for you"),
+                    tr("一共 ${placed + bagged} 棟", "${placed + bagged} buildings") + (if (bagged > 0) tr("（$bagged 棟原位置被佔用，放進背包）", " ($bagged went to your bag)") else ""),
+                )
                 if (placed + bagged > 0) add(tr("${built.map { it.from }.distinct().joinToString("、")} 幫你蓋了 ${placed + bagged} 棟建築", "${built.map { it.from }.distinct().joinToString(", ")} built ${placed + bagged} buildings for you") + (if (bagged > 0) tr("（$bagged 棟原位置被佔用，放進背包）", " ($bagged went to your bag because their spot was taken)") else ""))
             }
             if (lines.isNotEmpty()) {
@@ -3128,6 +3161,76 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Tests: switch tabs without reading the server. */
     @androidx.annotation.VisibleForTesting
     internal fun showAdminFeedbackTabForTest(tab: com.islandsurvival.app.domain.AdminFeedbackTab) { adminFeedbackTab = tab }
+
+    // ---- 0.81.8: what's new among friends goes to the 信箱; red dots on the home buttons -----
+
+    /** Friend requests, new friends, board messages and friendship levels, each noted once. */
+    fun checkSocialNews() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            val list = runCatching { cloud.listFriends() }.getOrNull() ?: return@launch
+            friends = list
+            val me = cloudStore.userId
+            val board = if (me != null) runCatching { cloud.islandMessages(me) }.getOrDefault(emptyList()) else emptyList()
+            val bondList = runCatching { cloud.myBonds() }.getOrNull()
+            if (bondList != null) {
+                bonds = bondList.associateBy { it.friendId }
+                bondsReady = true
+            }
+            applySocialNews(list, board, bondList.orEmpty())
+        }
+    }
+
+    private fun applySocialNews(
+        list: List<com.islandsurvival.app.domain.Friend>,
+        board: List<com.islandsurvival.app.domain.BoardMessage>,
+        bondList: List<com.islandsurvival.app.domain.Bond>,
+    ) {
+        val news = com.islandsurvival.app.domain.SocialNews
+        val friendNotices = news.friends(list)
+        val boardNotices = news.board(board, System.currentTimeMillis())
+        val bondNotices = news.bonds(bondList, list.associate { it.userId to it.name })
+        var seen = uiPrefs.noticeSeen
+        if (!uiPrefs.socialSeeded) {
+            // The first look: friends already made and messages already there aren't news.
+            seen = seen + friendNotices.filter { it.id.startsWith("friendok:") }.map { it.id } + boardNotices.map { it.id }
+            uiPrefs.socialSeeded = true
+        }
+        val fresh = (friendNotices + boardNotices + bondNotices).filter { it.id !in seen }
+        fresh.forEach { n ->
+            val now = System.currentTimeMillis()
+            saveInbox(com.islandsurvival.app.domain.Inbox.add(inbox, com.islandsurvival.app.domain.InboxMessage("social:${n.id}", com.islandsurvival.app.domain.InboxKind.FRIENDS, n.title, n.body, now)))
+        }
+        // Kept short: the newest few hundred ids are plenty to never repeat a notice.
+        uiPrefs.noticeSeen = (seen + fresh.map { it.id }).toList().takeLast(300).toSet()
+    }
+
+    /** Tests: as if the server returned these friends, board messages and bonds. */
+    @androidx.annotation.VisibleForTesting
+    internal fun socialNewsForTest(
+        list: List<com.islandsurvival.app.domain.Friend>,
+        board: List<com.islandsurvival.app.domain.BoardMessage>,
+        bondList: List<com.islandsurvival.app.domain.Bond> = emptyList(),
+    ) {
+        cloudSignedIn = true
+        friends = list
+        bonds = bondList.associateBy { it.friendId }
+        applySocialNews(list, board, bondList)
+    }
+
+    /** Something on the Friends page wants the player: a request to answer or a friendship gift to take. */
+    val friendsAlert: Boolean
+        get() = friends.any { !it.accepted && it.incoming } || bonds.values.any { it.unclaimed.isNotEmpty() }
+
+    /** Unread messages in the 信箱. */
+    val inboxUnread: Int get() = com.islandsurvival.app.domain.Inbox.unread(inbox)
+
+    /** 信箱 on the island page: 我的 → 信箱. */
+    fun openInbox() {
+        closeNeighbor()
+        selectTab(Tab.SETTINGS)
+        settingsSection = SettingsSection.INBOX
+    }
 
     // ---- 信箱 (0.53.0): announcements and the game's notes, the newest 20 kept --------------
 

@@ -9,20 +9,11 @@ class NeighborsTest {
         Friend(id, id, id.uppercase(), null, 10, status, incoming = false, iCanBuild = false, theyCanBuild = false, saveUpdatedAt = null)
 
     @Test
-    fun `with no best friend the neighbour is the NPC`() {
-        assertEquals(listOf(Neighbor.Npc), BestFriendRules.neighbors(listOf(friend("a")), emptyList()))
-        // A request that hasn't been accepted doesn't count either.
-        assertEquals(listOf(Neighbor.Npc), BestFriendRules.neighbors(listOf(friend("a")), listOf(BestFriendLink("a", "pending", incoming = true))))
-    }
-
-    @Test
-    fun `accepted best friends replace the NPC`() {
-        val n = BestFriendRules.neighbors(
-            listOf(friend("a"), friend("b"), friend("c", status = "pending")),
-            listOf(BestFriendLink("a", "accepted", false), BestFriendLink("c", "accepted", false)),
-        )
-        // c is not (or no longer) a friend: left out.
-        assertEquals(listOf("friend:a"), n.map { it.key })
+    fun `every friend's island can be visited, and there is no NPC`() {
+        assertEquals(emptyList<Neighbor>(), BestFriendRules.neighbors(emptyList(), emptyList()))
+        val n = BestFriendRules.neighbors(listOf(friend("a"), friend("b"), friend("c", status = "pending")), emptyList())
+        // c is not (or not yet) a friend: left out.
+        assertEquals(listOf("friend:a", "friend:b"), n.map { it.key })
     }
 
     @Test

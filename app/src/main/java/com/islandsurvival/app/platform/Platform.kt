@@ -393,6 +393,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("avatar", "") ?: ""
         set(v) = prefs.edit().putString("avatar", v).apply()
 
+    /** The highest friendship level among the player's friends, as last read (0.80.20: 友誼加成 offline too). */
+    var bestBondLevel: Int
+        get() = prefs.getInt("best_bond_level", 0)
+        set(v) = prefs.edit().putInt("best_bond_level", v).apply()
+
     /** The player's own focus subcategories, JSON {"STUDY":["數學","英文"]} (0.80.3). */
     var focusSubs: String
         get() = prefs.getString("focus_subs", "") ?: ""

@@ -45,11 +45,32 @@ enum class BondSource(private val labelText: Txt, val points: Int, private val n
 }
 
 /** What reaching a level gives each of the two friends. */
-data class BondReward(val coins: Int = 0, val diamonds: Int = 0, val building: BuildingType? = null) {
+data class BondReward(
+    val coins: Int = 0,
+    val diamonds: Int = 0,
+    val building: BuildingType? = null,
+    /** 0.80.20: items too (開拓旗 go to the player, the rest into the bag). */
+    val items: List<Pair<ShopItem, Int>> = emptyList(),
+) {
     fun lines(): List<String> = buildList {
         if (coins > 0) add(tr("金幣 ×$coins", "Coins ×$coins"))
         if (diamonds > 0) add(tr("鑽石 ×$diamonds", "Diamonds ×$diamonds"))
+        items.forEach { (item, n) -> add(tr("${item.label} ×$n", "${item.label} ×$n")) }
         building?.let { add(tr("專屬建築「${it.label}」", "the exclusive “${it.label}”")) }
+    }
+}
+
+/**
+ * 友誼加成 (0.80.20): lasting bonuses from the player's closest friendship (the highest level
+ * among their friends). Both friends share a level, so both get it; unfriending takes it away.
+ */
+data class BondBuff(val coinPercent: Int = 0, val xpPercent: Int = 0, val extraCasts: Int = 0) {
+    val none: Boolean get() = coinPercent == 0 && xpPercent == 0 && extraCasts == 0
+
+    fun lines(): List<String> = buildList {
+        if (coinPercent > 0) add(tr("專注金幣 +$coinPercent%", "Focus coins +$coinPercent%"))
+        if (xpPercent > 0) add(tr("專注經驗 +$xpPercent%", "Focus XP +$xpPercent%"))
+        if (extraCasts > 0) add(tr("每天釣魚 +$extraCasts 次", "+$extraCasts fishing casts a day"))
     }
 }
 
@@ -88,26 +109,43 @@ object BondRules {
         else -> 0
     }
 
-    /** What reaching [level] gives (Lv2..Lv10). */
+    /** What reaching [level] gives (Lv2..Lv10; raised in 0.80.20). */
     fun reward(level: Int): BondReward = when (level) {
-        2 -> BondReward(coins = 100)
-        3 -> BondReward(coins = 200)
-        4 -> BondReward(diamonds = 5)
-        5 -> BondReward(coins = 300, building = BuildingType.FRIEND_BENCH)
-        6 -> BondReward(diamonds = 10)
-        7 -> BondReward(coins = 500)
-        8 -> BondReward(diamonds = 20)
-        9 -> BondReward(coins = 800)
-        10 -> BondReward(diamonds = 30, building = BuildingType.FRIEND_TREE)
+        2 -> BondReward(coins = 200, items = listOf(ShopItem.RICEBALL to 2))
+        3 -> BondReward(coins = 400, items = listOf(ShopItem.POTION_SMALL to 2))
+        4 -> BondReward(diamonds = 10, items = listOf(ShopItem.FOCUS_TEA to 1))
+        5 -> BondReward(coins = 600, building = BuildingType.FRIEND_BENCH, items = listOf(ShopItem.COIN_MAGNET to 1))
+        6 -> BondReward(diamonds = 20, items = listOf(ShopItem.XP_BOOK to 1))
+        7 -> BondReward(coins = 1_000, items = listOf(ShopItem.FLAG to 3))
+        8 -> BondReward(diamonds = 30, items = listOf(ShopItem.LUCKY_CLOVER to 1, ShopItem.CAKE to 2))
+        9 -> BondReward(coins = 1_500, items = listOf(ShopItem.FLAG to 5))
+        10 -> BondReward(diamonds = 50, building = BuildingType.FRIEND_TREE, items = listOf(ShopItem.COIN_BOOST to 3))
         else -> BondReward()
     }
 
-    /** What else [level] unlocks, beyond its gift (null when nothing). */
-    fun perk(level: Int): String? = when (level) {
-        3 -> tr("摯友每天可以幫對方蓋 4 棟（原本 3 棟）", "Best friends can build 4 a day on each other’s island (from 3)")
-        6 -> tr("摯友每天可以幫對方蓋 5 棟", "Best friends can build 5 a day on each other’s island")
-        else -> null
+    /** 友誼加成 at [level] (the player's highest friendship level); grows level by level. */
+    fun buff(level: Int): BondBuff = when {
+        level >= 10 -> BondBuff(coinPercent = 15, xpPercent = 15, extraCasts = 3)
+        level >= 9 -> BondBuff(coinPercent = 12, xpPercent = 12, extraCasts = 2)
+        level >= 8 -> BondBuff(coinPercent = 10, xpPercent = 10, extraCasts = 2)
+        level >= 7 -> BondBuff(coinPercent = 8, xpPercent = 10, extraCasts = 1)
+        level >= 6 -> BondBuff(coinPercent = 8, xpPercent = 5, extraCasts = 1)
+        level >= 5 -> BondBuff(coinPercent = 5, xpPercent = 5, extraCasts = 1)
+        level >= 4 -> BondBuff(coinPercent = 5, xpPercent = 5)
+        level >= 3 -> BondBuff(coinPercent = 5)
+        level >= 2 -> BondBuff(coinPercent = 3)
+        else -> BondBuff()
     }
+
+    /** What else [level] unlocks, beyond its gift (null when nothing). */
+    fun perk(level: Int): String? = listOfNotNull(
+        when (level) {
+            3 -> tr("摯友每天可以幫對方蓋 4 棟（原本 3 棟）", "Best friends can build 4 a day on each other’s island (from 3)")
+            6 -> tr("摯友每天可以幫對方蓋 5 棟", "Best friends can build 5 a day on each other’s island")
+            else -> null
+        },
+        buff(level).takeIf { it != buff(level - 1) }?.let { tr("友誼加成：", "Friendship bonus: ") + it.lines().joinToString(tr("、", ", ")) },
+    ).joinToString(tr("；", "; ")).ifEmpty { null }
 
     /** The buildings only friendship gives. */
     val BUILDINGS: Set<BuildingType> get() = (2..10).mapNotNull { reward(it).building }.toSet()

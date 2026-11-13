@@ -250,6 +250,29 @@ class SettlementTest {
     }
 
     @Test
+    fun `the friendship bonus adds focus coins and xp`() {
+        val plain = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 50))
+        val bonded = Settlement.compute(
+            session(FocusStatus.COMPLETED, 25), emptyList(), true, oldPlayer.copy(hp = 50), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), zone = neutralZone, bond = BondRules.buff(10),
+        )
+        assertEquals(plain.coins * 115 / 100, bonded.coins)
+        assertEquals(plain.xp * 115 / 100, bonded.xp)
+        assertTrue(bonded.notes.any { it.startsWith("友誼加成") })
+        // Not for a session given up.
+        val quit = Settlement.compute(
+            session(FocusStatus.ABANDONED, 25, activeMin = 1), emptyList(), true, oldPlayer.copy(hp = 50), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), zone = neutralZone, bond = BondRules.buff(10),
+        )
+        val quitPlain = Settlement.compute(
+            session(FocusStatus.ABANDONED, 25, activeMin = 1), emptyList(), true, oldPlayer.copy(hp = 50), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), zone = neutralZone,
+        )
+        assertEquals(quitPlain.coins, quit.coins)
+        assertEquals(quitPlain.xp, quit.xp)
+    }
+
+    @Test
     fun `game over rules`() {
         assertTrue(GameOverRules.happens(3, 0))
         assertFalse(GameOverRules.happens(0, 0))

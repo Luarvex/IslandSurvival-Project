@@ -962,10 +962,12 @@ class GameRepositoryTest {
         assertFalse(repo.grantBondReward("friend-a", 5, t0.wallMs))
         // The same level with another friend is its own gift.
         assertTrue(repo.grantBondReward("friend-b", 5, t0.wallMs))
-        assertEquals(before.coins + 600, repo.player.first().coins)
+        val lv5 = com.islandsurvival.app.domain.BondRules.reward(5)
+        assertEquals(before.coins + 2 * lv5.coins, repo.player.first().coins)
         assertEquals(2, repo.inventory.first()[BuildingType.FRIEND_BENCH])
+        assertEquals(2, db.dao().inventory(com.islandsurvival.app.domain.ShopItem.COIN_MAGNET.key)?.count) // its items too
         assertTrue(repo.grantBondReward("friend-a", 10, t0.wallMs))
-        assertEquals(before.diamonds + 30, repo.player.first().diamonds)
+        assertEquals(before.diamonds + com.islandsurvival.app.domain.BondRules.reward(10).diamonds, repo.player.first().diamonds)
         assertEquals(1, repo.inventory.first()[BuildingType.FRIEND_TREE])
     }
 

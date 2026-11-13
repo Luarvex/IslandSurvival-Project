@@ -168,6 +168,7 @@ class GameRepository(private val db: GameDatabase) {
         today: LocalDate,
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        bondLevel: Int = 0,
     ): FocusSessionEntity = db.withTransaction {
         val entity = dao.session(sessionId) ?: error("session $sessionId missing")
         if (entity.settled) return@withTransaction entity
@@ -197,6 +198,7 @@ class GameRepository(private val db: GameDatabase) {
             hasFireCharm = itemCount(ShopItem.FIRE_CHARM) > 0,
             lights = dao.buildings().mapNotNull { it.toDomain() }.count { BuildingCategory.of(it.type) == BuildingCategory.LIGHT },
             zone = zone,
+            bond = com.islandsurvival.app.domain.BondRules.buff(bondLevel),
         )
 
         val marker = dao.insertLedger(
@@ -499,9 +501,9 @@ class GameRepository(private val db: GameDatabase) {
      * so the cast is used. Once per cast; returns the coins paid (0 for a miss), null if the cast
      * was already used or there are no casts left.
      */
-    suspend fun finishCast(today: LocalDate, n: Int, fish: com.islandsurvival.app.domain.Fish?, nowMs: Long): Int? = db.withTransaction {
+    suspend fun finishCast(today: LocalDate, n: Int, fish: com.islandsurvival.app.domain.Fish?, nowMs: Long, extraCasts: Int = 0): Int? = db.withTransaction {
         val rules = com.islandsurvival.app.domain.FishingRules
-        if (fishCastsUsed(today) >= rules.casts(dayDigest(today).focusMinutes)) return@withTransaction null
+        if (fishCastsUsed(today) >= rules.casts(dayDigest(today).focusMinutes) + extraCasts) return@withTransaction null
         val key = rules.key(today, n)
         if (fish == null) {
             val id = dao.insertLedger(LedgerEntity(currency = "COINS", delta = 0, reason = "FISH_MISS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
@@ -737,6 +739,10 @@ class GameRepository(private val db: GameDatabase) {
         if (r.coins > 0) addCoins(r.coins, "BOND_$level", "$key:c", nowMs)
         if (r.diamonds > 0) addDiamonds(r.diamonds, "BOND_$level", "$key:d", nowMs)
         r.building?.let { grantItem(it, "BOND_$level", "$key:b", nowMs) }
+        r.items.forEachIndexed { i, (item, n) ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = n, reason = "BOND_${level}_${item.name}", sessionId = null, idempotencyKey = "$key:i$i", createdAtMs = nowMs))
+            giveItem(item, n)
+        }
         true
     }
 

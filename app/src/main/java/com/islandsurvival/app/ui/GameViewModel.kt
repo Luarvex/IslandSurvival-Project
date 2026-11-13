@@ -1552,6 +1552,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Each friend's 友誼值, by user id. Empty until loaded, or when the server hasn't bonds.sql. */
     var bonds by mutableStateOf<Map<String, com.islandsurvival.app.domain.Bond>>(emptyMap()); private set
+
+    /**
+     * The player's closest friendship level (0 with no friends): 友誼加成 comes from it. Kept on
+     * the phone, so it still counts offline; gone with the friendship.
+     */
+    val bestBondLevel: Int
+        get() = if (bondsReady) {
+            (bonds.filterKeys { id -> friends.any { it.userId == id && it.accepted } }.values.maxOfOrNull { it.level } ?: 0).also {
+                if (it != uiPrefs.bestBondLevel) uiPrefs.bestBondLevel = it
+            }
+        } else {
+            uiPrefs.bestBondLevel
+        }
+
+    val bondBuff: com.islandsurvival.app.domain.BondBuff get() = com.islandsurvival.app.domain.BondRules.buff(bestBondLevel)
     /** The server has 友誼等級 (bonds.sql ran); the friends page shows it only then. */
     var bondsReady by mutableStateOf(false); private set
     var bondInfoOpen by mutableStateOf(false)
@@ -2314,7 +2329,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now()
         val minutes = repo.dayDigest(today).focusMinutes
         return FishingUi(
-            casts = com.islandsurvival.app.domain.FishingRules.casts(minutes),
+            casts = com.islandsurvival.app.domain.FishingRules.casts(minutes) + bondBuff.extraCasts,
             used = repo.fishCastsUsed(today),
             minutesToNext = com.islandsurvival.app.domain.FishingRules.minutesToNext(minutes),
             log = repo.fishLog(),
@@ -2374,7 +2389,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         fishing = f.copy(cast = null, fighting = false)
         viewModelScope.launch {
             val caught = result == com.islandsurvival.app.domain.CatchResult.CAUGHT
-            val coins = repo.finishCast(LocalDate.now(), n, fish.takeIf { caught }, System.currentTimeMillis())
+            val coins = repo.finishCast(LocalDate.now(), n, fish.takeIf { caught }, System.currentTimeMillis(), bondBuff.extraCasts)
             Sounds.play(if (caught) (if (fish.rare) Sfx.CHEST else Sfx.COIN) else Sfx.ERROR)
             newbie = repo.newbieProgress()
             fishing = fishingState().copy(
@@ -2390,7 +2405,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val f = fishing
         fishing = null
         // A line left in the water (or a fish left on it) counts as a miss.
-        if (f?.cast != null) viewModelScope.launch { repo.finishCast(LocalDate.now(), f.cast, null, System.currentTimeMillis()) }
+        if (f?.cast != null) viewModelScope.launch { repo.finishCast(LocalDate.now(), f.cast, null, System.currentTimeMillis(), bondBuff.extraCasts) }
     }
 
     // ---- The daily login wheel (競賽版 0.80.2) ----------------------------------------------
@@ -3774,7 +3789,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         val damagedBefore = repo.damagedTiles.first()
         val xpBefore = player.value?.xp
-        val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs)
+        val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs, bondLevel = bestBondLevel)
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
         val levelGifts = repo.takeLevelUps()
         val lost = repo.takeGameOver()

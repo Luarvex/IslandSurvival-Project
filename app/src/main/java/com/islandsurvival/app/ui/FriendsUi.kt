@@ -139,6 +139,28 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
             TextButton(onClick = vm::loadFriends, enabled = !vm.friendsLoading) { Text(tr("重新整理", "Refresh")) }
         }
         if (accepted.isEmpty()) HelpText(tr("還沒有好友", "No friends yet"))
+        // 友誼加成 (0.80.20): lasting, from the closest friendship.
+        if (vm.bondsReady) {
+            val buff = vm.bondBuff
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = if (buff.none) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.fillMaxWidth().testTag("bond-buff"),
+            ) {
+                Column(Modifier.padding(Spacing.sm)) {
+                    Text(
+                        if (buff.none) tr("友誼加成：還沒有", "Friendship bonus: none yet")
+                        else tr("友誼加成（友誼 Lv${vm.bestBondLevel}）", "Friendship bonus (Lv${vm.bestBondLevel})"),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        if (buff.none) tr("和任一位好友的友誼到 Lv2，就會有永久加成，等級越高越多，雙方都有。", "Reach friendship Lv2 with anyone for a lasting bonus that grows with the level, for both of you.")
+                        else buff.lines().joinToString(tr("、", ", ")) + tr("（雙方都有，解除好友就沒了）", " (both of you; gone if you unfriend)"),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
         accepted.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FriendRow(vm, f, onGift = { vm.openGift(f) }, onRemove = { removing = f }, onReport = { acting = f })
@@ -361,6 +383,13 @@ private fun BondInfoSheet(onDismiss: () -> Unit) {
                         Text("+${src.points}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                 }
+                Spacer(Modifier.size(Spacing.xs))
+                Text(tr("友誼加成", "Friendship bonus"), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    tr("看你和所有好友中最高的友誼等級，永久生效（解除好友就沒了）；兩人等級一樣，所以雙方都有。", "Comes from your highest friendship level and lasts (until you unfriend); you share the level, so you both get it."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.size(Spacing.xs))
                 Text(tr("升級後", "Each level"), style = MaterialTheme.typography.titleSmall)
                 (2..rules.MAX_LEVEL).forEach { lv ->

@@ -54,4 +54,19 @@ class BondsParseTest {
         assertEquals(emptySet<Int>(), bonds[1].claimed)
         assertEquals(emptyList<Bond>(), com.islandsurvival.app.platform.CloudClient.parseBonds("not json"))
     }
+
+    @Test
+    fun `friendship bonuses grow with the level and never shrink`() {
+        assertTrue(BondRules.buff(1).none)
+        var last = BondRules.buff(1)
+        for (lv in 2..BondRules.MAX_LEVEL) {
+            val b = BondRules.buff(lv)
+            assertTrue("Lv$lv", b.coinPercent >= last.coinPercent && b.xpPercent >= last.xpPercent && b.extraCasts >= last.extraCasts)
+            last = b
+        }
+        assertEquals(BondBuff(coinPercent = 15, xpPercent = 15, extraCasts = 3), BondRules.buff(10))
+        // Every level gives something, and items come too.
+        (2..BondRules.MAX_LEVEL).forEach { assertTrue(BondRules.reward(it).lines().size >= 2) }
+        assertTrue(BondRules.perk(5)!!.contains("每天釣魚 +1 次"))
+    }
 }

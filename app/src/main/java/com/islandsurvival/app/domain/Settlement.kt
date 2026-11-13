@@ -207,6 +207,8 @@ object Settlement {
         zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
         /** Light buildings on the island (the night bonus). */
         lights: Int = 0,
+        /** 友誼加成 (0.80.20) from the player's closest friendship. */
+        bond: BondBuff = BondBuff(),
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -372,6 +374,14 @@ object Settlement {
             if (p.buff(BuffType.COIN_MAGNET, nowMs)) {
                 coins = coins * 3 / 2
                 notes += tr("金幣磁鐵生效：金幣提升", "Coin magnet: more coins")
+            }
+            if (!bond.none && (bond.coinPercent > 0 || bond.xpPercent > 0)) {
+                coins = coins * (100 + bond.coinPercent) / 100
+                xp = xp * (100 + bond.xpPercent) / 100
+                notes += tr("友誼加成：", "Friendship bonus: ") + listOfNotNull(
+                    tr("金幣 +${bond.coinPercent}%", "coins +${bond.coinPercent}%").takeIf { bond.coinPercent > 0 },
+                    tr("經驗 +${bond.xpPercent}%", "XP +${bond.xpPercent}%").takeIf { bond.xpPercent > 0 },
+                ).joinToString(tr("、", ", "))
             }
         }
         if (session.status == FocusStatus.COMPLETED && coins > 0 && p.coinBoosts > 0) {

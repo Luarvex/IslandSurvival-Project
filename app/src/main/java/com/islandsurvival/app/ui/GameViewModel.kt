@@ -2367,15 +2367,34 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     var wheel by mutableStateOf<WheelUi?>(null); private set
 
-    /** Pops the wheel up once a day, the first time the island is opened (not in tests). */
+    /**
+     * Pops the wheel up once a day, the first time the island is opened (not in tests). A
+     * signed-in player's spin is the account's (daily_wheel.sql): spun on another phone or before
+     * a reset, it doesn't come up again; offline, it waits until the server can be asked.
+     */
     private fun checkWheel() {
         if (!AUTO_WHEEL || wheel != null) return
         viewModelScope.launch {
-            if (!repo.wheelSpun(LocalDate.now())) {
-                wheel = WheelUi(level = player.value?.let { Progression.levelFor(it.xp) } ?: 1)
+            val today = LocalDate.now()
+            if (repo.wheelSpun(today)) return@launch
+            if (cloudConfigured && cloudStore.signedIn) {
+                val asked = runCatching { cloud.wheelSpun(today) }
+                val spun = asked.getOrNull()
+                if (spun == true) {
+                    repo.markWheelSpun(today, System.currentTimeMillis())
+                    return@launch
+                }
+                if (spun == null && !wheelSqlMissing(asked.exceptionOrNull())) return@launch
             }
+            wheel = WheelUi(level = player.value?.let { Progression.levelFor(it.xp) } ?: 1)
         }
     }
+
+    /** The server has no daily_wheel.sql yet: the wheel works per phone, as before. */
+    private fun wheelSqlMissing(e: Throwable?): Boolean =
+        (e as? com.islandsurvival.app.platform.CloudException)?.code?.let { c ->
+            "PGRST202" in c || "Could not find the function" in c || "daily_wheel" in c
+        } == true
 
     /** Tests: the wheel as if the day just started. */
     @androidx.annotation.VisibleForTesting
@@ -2391,8 +2410,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (w.prize != null || wheelSpinning) return
         wheelSpinning = true
         viewModelScope.launch {
+            val today = LocalDate.now()
+            val prize = com.islandsurvival.app.domain.DailyWheel.spin()
+            // Signed in: the account's one spin today is registered first.
+            if (cloudConfigured && cloudStore.signedIn) {
+                val claim = runCatching { cloud.claimWheel(today, prize.name) }
+                val first = claim.getOrNull()
+                when {
+                    first == false -> {
+                        repo.markWheelSpun(today, System.currentTimeMillis())
+                        wheelSpinning = false
+                        wheel = null
+                        message = tr("這個帳號今天已經轉過了，明天再來", "This account already spun today. Come back tomorrow")
+                        return@launch
+                    }
+                    first == null && !wheelSqlMissing(claim.exceptionOrNull()) -> {
+                        wheelSpinning = false
+                        message = tr("連不上伺服器，等一下再轉", "Can’t reach the server. Try again in a moment")
+                        return@launch
+                    }
+                }
+            }
             val r = try {
-                repo.spinWheel(LocalDate.now(), System.currentTimeMillis())
+                repo.spinWheel(today, System.currentTimeMillis(), drawn = prize)
             } finally {
                 wheelSpinning = false
             }

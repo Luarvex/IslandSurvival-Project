@@ -540,6 +540,15 @@ class CloudClient(private val store: CloudStore) {
         rpc("admin_set_feedback_done", JSONObject().put("p_id", id).put("p_done", done), auth = true)
     }
 
+    // ---- 0.80.15: the daily wheel, once a day per account (daily_wheel.sql) ----------------
+
+    suspend fun wheelSpun(day: java.time.LocalDate): Boolean =
+        rpc("daily_wheel_spun", JSONObject().put("p_day", day.toString()), auth = true).trim() == "true"
+
+    /** Registers today's spin: true the first time today, false if this account already spun. */
+    suspend fun claimWheel(day: java.time.LocalDate, prize: String): Boolean =
+        rpc("claim_daily_wheel", JSONObject().put("p_day", day.toString()).put("p_prize", prize), auth = true).trim() == "true"
+
     // ---- 0.80.3: replies, thank-yous (feedback_replies.sql) ------------------------------
 
     suspend fun adminReplyFeedback(id: Long, body: String) {

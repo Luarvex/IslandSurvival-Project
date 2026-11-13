@@ -927,6 +927,16 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a spin noted from the account stops the wheel here without paying`() = runBlocking {
+        val before = repo.player.first()
+        repo.markWheelSpun(today, t0.wallMs)
+        assertTrue(repo.wheelSpun(today))
+        assertNull(repo.spinWheel(today, t0.wallMs, drawn = com.islandsurvival.app.domain.WheelPrize.DIAMONDS_L))
+        assertEquals(before.diamonds, repo.player.first().diamonds)
+        assertEquals(before.coins, repo.player.first().coins)
+    }
+
+    @Test
     fun `wheel flags go to the player and items into the bag`() = runBlocking {
         val flags = repo.player.first().flags
         repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.FLAG))

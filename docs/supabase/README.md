@@ -336,6 +336,19 @@ select public.player_name(f.requester) a, public.player_name(f.addressee) b, f.b
   from public.friendships f where f.status = 'accepted' order by f.bond_points desc limit 20;
 ```
 
+## 10a-8. 每日幸運轉盤一個帳號一天一次（競賽版 0.80.15）
+
+SQL Editor 執行 [`daily_wheel.sql`](daily_wheel.sql)（可重複執行，已在 PostgreSQL 16 實測）。登入的玩家轉之前，App 會先向伺服器登記（`daily_wheel_spins`，一個帳號一天一筆），重設遊戲資料、換手機或從雲端載入舊存檔都不能再轉；沒登入的訪客還是記在手機上。
+
+- 還沒執行這份 SQL 時，轉盤照舊只記在手機上（重設後可以再轉）。
+- 執行之後，登入的玩家沒網路時轉盤不會跳出來（等連上伺服器再說）。
+
+```sql
+-- 今天誰轉了、轉到什麼
+select p.username, s.prize, s.spun_at from public.daily_wheel_spins s join public.profiles p on p.id = s.user_id
+ where s.day = current_date order by s.spun_at desc;
+```
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

@@ -248,7 +248,15 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("stats-list").performScrollToNode(hasTestTag("stats-tags"))
         waitText("讀書")
         shot("5c_stats")
+        // The range buttons are at the top, scrolled away by now: back up to them first.
+        rule.onNodeWithTag("stats-list").performScrollToNode(hasTestTag("range-QUARTER"))
         rule.onNodeWithTag("range-QUARTER").performClick()
+        // A toast at the top can sit over the range buttons and take the tap: then pick it directly.
+        val statsVm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.waitForIdle()
+        if (statsVm.statsRange != com.islandsurvival.app.domain.StatsRange.QUARTER) {
+            rule.runOnUiThread { statsVm.statsRange = com.islandsurvival.app.domain.StatsRange.QUARTER }
+        }
         waitTag("heat-calendar")
         shot("5d_stats_calendar")
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

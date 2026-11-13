@@ -538,6 +538,11 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun wheelSpun(today: LocalDate): Boolean = dao.countLedgerKey(com.islandsurvival.app.domain.DailyWheel.key(today)) > 0
 
+    /** The account already spun today (on another phone, or before a reset): noted here, nothing paid. */
+    suspend fun markWheelSpun(today: LocalDate, nowMs: Long) {
+        dao.insertLedger(LedgerEntity(currency = "WHEEL", delta = 0, reason = "WHEEL_ELSEWHERE", sessionId = null, idempotencyKey = com.islandsurvival.app.domain.DailyWheel.key(today), createdAtMs = nowMs))
+    }
+
     /**
      * Today's spin: the prize is drawn and given in one go (closing the app mid-spin can't redraw
      * it). Returns the prize and the coins it paid (scaled to the level), or null if already spun.
@@ -546,8 +551,9 @@ class GameRepository(private val db: GameDatabase) {
         today: LocalDate,
         nowMs: Long,
         random: kotlin.random.Random = kotlin.random.Random.Default,
+        drawn: com.islandsurvival.app.domain.WheelPrize? = null,
     ): Pair<com.islandsurvival.app.domain.WheelPrize, Int>? = db.withTransaction {
-        val prize = com.islandsurvival.app.domain.DailyWheel.spin(random)
+        val prize = drawn ?: com.islandsurvival.app.domain.DailyWheel.spin(random)
         val key = com.islandsurvival.app.domain.DailyWheel.key(today)
         val first = dao.insertLedger(LedgerEntity(currency = "WHEEL", delta = 0, reason = "WHEEL_${prize.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
         if (first == -1L) return@withTransaction null

@@ -443,18 +443,23 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             if (!vm.islandEventClaimed && !vm.buildMode && !vm.expandMode) {
                 // Today's event: its picture and a word or two, never wider than the chip.
                 val e = com.islandsurvival.app.domain.IslandEvent.on(java.time.LocalDate.now())
+                // Same shape as the pills above (0.80.12): 32dp tall, 12dp in from the edge, so its
+                // picture sits right under the coin. The clickable Surface still gives it a 48dp
+                // touch area around that (minimumInteractiveComponentSize), just not drawn.
                 Surface(
                     onClick = vm::openIslandEvent,
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier.heightIn(min = TouchTarget).widthIn(max = 240.dp).testTag("island-event-chip"),
+                    // Up by the invisible part of the touch area ((48 − 32) / 2), so the gap above it
+                    // matches the gaps between the other rows of the HUD.
+                    modifier = Modifier.offset(y = -(TouchTarget - 32.dp) / 2).widthIn(max = 240.dp).testTag("island-event-chip"),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = Spacing.sm, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs + 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = Spacing.md, vertical = Spacing.xs),
                     ) {
-                        SpriteIcon(e.art, Modifier.size(28.dp))
-                        Spacer(Modifier.width(Spacing.xs))
+                        SpriteIcon(e.art, Modifier.size(IconSize.lg))
                         Text(
                             tr("今日事件・${e.short}", "Today・${e.short}"),
                             style = MaterialTheme.typography.labelLarge,
@@ -463,7 +468,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Text(" ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Text("›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
                     }
                 }
             }

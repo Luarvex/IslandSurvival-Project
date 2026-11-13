@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -241,7 +240,7 @@ fun CloudChoiceDialog(vm: GameViewModel) {
 @Composable
 fun GiftCodeDialog(vm: GameViewModel, onDismiss: () -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         modifier = Modifier.buttonSounds(),
         onDismissRequest = onDismiss,
         icon = { BadgeIcon(Badge.GIFT, contentDescription = null, size = 40.dp) },

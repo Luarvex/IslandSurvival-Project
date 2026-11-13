@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -491,7 +490,7 @@ fun AppPickerScreen(vm: GameViewModel) {
 private fun AppealDialog(vm: GameViewModel) {
     var reason by remember { mutableStateOf<com.islandsurvival.app.domain.AppealRules.Reason?>(null) }
     val left = vm.appealsLeft
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         modifier = Modifier.buttonSounds(),
         onDismissRequest = vm::closeAppeal,
         title = { Text(tr("申訴這筆紀錄", "Appeal this record")) },

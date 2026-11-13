@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -708,27 +707,28 @@ private fun PalettePicker(selected: ThemePalette?, onSelect: (ThemePalette) -> U
 @Composable
 fun SleepAlarmDialog(vm: GameViewModel) {
     val context = LocalContext.current
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         modifier = Modifier.buttonSounds().testTag("sleep-alarm-ask"),
         onDismissRequest = vm::laterSleepAlarms,
         title = { Text(tr("讓睡眠模式白天不打擾你", "Keep sleep mode quiet during the day")) },
         text = {
+            // The Chinese breaks by hand at phrase ends (like the crash-report question), so no
+            // word is split over two lines; English wraps as usual, balanced.
+            val body = MaterialTheme.typography.bodyMedium.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(
-                    tr(
-                        "現在睡眠模式只在睡覺前 10 分鐘才開始守護，白天不會一直掛著「睡眠模式待命中」的通知。",
-                        "Sleep mode now starts guarding 10 minutes before bedtime, so the “Sleep mode on standby” notification doesn’t sit there all day.",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
+                    tr("睡眠模式現在睡前 10 分鐘才開始守護，\n白天不會再一直掛著通知。", "Sleep mode now starts guarding 10 minutes before bedtime, so its notification no longer sits there all day."),
+                    style = body,
                 )
                 Text(
-                    tr(
-                        "這支手機要先允許「鬧鐘與提醒」，孤島求生才能準時叫醒守護。按「去允許」，在下一頁打開開關再回來就好。",
-                        "This phone needs “Alarms & reminders” allowed so Island Survival can wake the guard on time. Tap “Allow”, switch it on on the next page and come back.",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
+                    tr("這需要先允許「鬧鐘與提醒」。\n按「去允許」，打開開關再回來就好。", "That needs “Alarms & reminders”. Tap “Allow”, switch it on and come back."),
+                    style = body,
                 )
-                HelpText(tr("不允許也沒關係：睡眠模式照常運作，只是白天會一直有那則通知。之後也可以到「設定 → 睡眠模式」開。", "It’s fine to skip: sleep mode works as before, with that notification all day. You can allow it later in Settings → Sleep mode."))
+                Text(
+                    tr("不允許也能用，只是白天會一直有通知；\n之後也能在「設定 → 睡眠模式」開啟。", "It works without it too, just with the notification all day; you can allow it later in Settings → Sleep mode."),
+                    style = body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {

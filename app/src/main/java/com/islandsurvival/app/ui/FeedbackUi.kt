@@ -273,7 +273,7 @@ private fun FeedbackCard(vm: GameViewModel, f: FeedbackItem) {
             }
         }
         if (askDelete) {
-            androidx.compose.material3.AlertDialog(
+            AlertDialog(
                 onDismissRequest = { askDelete = false },
                 title = { Text(tr("撤回這則${f.kind.label}？", "Remove this ${f.kind.label}?")) },
                 text = { Text(tr("會從列表刪除，無法復原。已經送出的回覆和謝禮不受影響（要收回回覆，請在回覆旁按「撤回回覆」）。", "It’s deleted for good. Replies and gifts already sent stay (take a reply back with “Take back” next to it).")) },

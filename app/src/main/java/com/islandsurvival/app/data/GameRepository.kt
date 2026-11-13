@@ -132,6 +132,9 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun activeSession(): FocusSession? = dao.activeSession()?.toDomain()
 
+    /** Diamonds a settled session paid (a 星期一礦坑 run's dig). */
+    suspend fun sessionDiamonds(id: Long): Int = dao.ledgerSumWithPrefix("DIAMONDS", "settle:$id:DIAMONDS")
+
     /** The session is a 星期一礦坑 run (0.80.21). */
     suspend fun isMineSession(id: Long): Boolean = dao.session(id)?.tag == com.islandsurvival.app.domain.MineRules.TAG
 

@@ -1585,6 +1585,8 @@ class MineFlowTest : FlowTestBase("mine_") {
         rule.onNodeWithTag("mine-finish-ok").performClick()
         settle { vm.active == null }
         waitText("挖到鑽石 +4")
+        // The result shows diamonds where coins would be.
+        waitTag("result-diamonds")
         shot("48_mine_result")
         settle { vm.player.value!!.diamonds == diamonds + 4 }
         // 0.80.22: the next Monday, 暫停 ends the run and pays what was dug (12 minutes: 2).

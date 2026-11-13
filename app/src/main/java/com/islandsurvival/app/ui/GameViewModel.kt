@@ -3785,6 +3785,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Diamonds a settled session paid (shown on a mine run's result). */
+    suspend fun sessionDiamonds(id: Long): Int = repo.sessionDiamonds(id)
+
     /** 結束挖礦: stops the stopwatch; the minutes so far are dug out. */
     fun finishMine() = mutate { s, now -> FocusEngine.finish(s, now) }
 

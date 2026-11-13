@@ -376,19 +376,21 @@ object Settlement {
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.FOCUS_TEA))
                 notes += tr("專注之茶生效：XP 提升", "Focus tea: more XP")
             }
-            if (p.buff(BuffType.COIN_MAGNET, nowMs)) {
+            if (!mine && p.buff(BuffType.COIN_MAGNET, nowMs)) {
                 coins = coins * 3 / 2
                 notes += tr("金幣磁鐵生效：金幣提升", "Coin magnet: more coins")
             }
-            if (!bond.none && (bond.coinPercent > 0 || bond.xpPercent > 0)) {
-                coins = coins * (100 + bond.coinPercent) / 100
+            if (!bond.none && ((bond.coinPercent > 0 && !mine) || bond.xpPercent > 0)) {
+                if (!mine) coins = coins * (100 + bond.coinPercent) / 100
                 xp = xp * (100 + bond.xpPercent) / 100
                 notes += tr("友誼加成：", "Friendship bonus: ") + listOfNotNull(
-                    tr("金幣 +${bond.coinPercent}%", "coins +${bond.coinPercent}%").takeIf { bond.coinPercent > 0 },
+                    tr("金幣 +${bond.coinPercent}%", "coins +${bond.coinPercent}%").takeIf { bond.coinPercent > 0 && !mine },
                     tr("經驗 +${bond.xpPercent}%", "XP +${bond.xpPercent}%").takeIf { bond.xpPercent > 0 },
                 ).joinToString(tr("、", ", "))
             }
         }
+        // 星期一礦坑 (0.80.23): a mine run pays HP, diamonds and XP — no coins.
+        if (mine && coins > 0) coins = 0
         if (session.status == FocusStatus.COMPLETED && coins > 0 && p.coinBoosts > 0) {
             coins *= 2
             p = p.copy(coinBoosts = p.coinBoosts - 1)

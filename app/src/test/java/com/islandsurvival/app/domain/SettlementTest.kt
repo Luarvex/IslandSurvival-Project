@@ -342,7 +342,17 @@ class SettlementTest {
         assertEquals(9, r.diamonds)
         assertEquals(9, r.newPlayer.diamonds)
         assertEquals(47, r.newPlayer.mineMinutes)
-        assertTrue(r.coins > 0) // the focus itself pays as usual
+        // HP, diamonds and XP; no coins (0.80.23), even with a coin buff or the friendship bonus.
+        assertEquals(0, r.coins)
+        assertTrue(r.xp > 0)
+        val boosted = Settlement.compute(
+            session(FocusStatus.COMPLETED, MineRules.MAX_MINUTES, activeMin = 47), emptyList(), true,
+            oldPlayer.copy(hp = 30, coinBoosts = 1), today, now, emptyList(), IslandRules.allTiles(), Random(1),
+            zone = neutralZone, mine = true, bond = BondRules.buff(10),
+        )
+        assertEquals(0, boosted.coins)
+        assertEquals(1, boosted.newPlayer.coinBoosts) // the coupon is kept for a normal session
+        assertTrue(boosted.hpDelta > 0)
         assertTrue(r.notes.any { it.contains("挖到鑽石 +9") })
         assertEquals(MineRules.MAX_DIAMONDS, run(FocusStatus.COMPLETED, MineRules.MAX_MINUTES).diamonds)
         // Given up or a sealed app opened: the try is spent, nothing dug.

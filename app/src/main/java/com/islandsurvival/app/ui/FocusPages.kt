@@ -355,9 +355,13 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
                 return@LazyColumn
             }
             item(key = "rewards") {
+                // A 星期一礦坑 run pays diamonds instead of coins (0.80.23).
+                val mine = s.tag == com.islandsurvival.app.domain.MineRules.TAG
+                val diamonds by androidx.compose.runtime.produceState(0, s.id, s.settled) { value = vm.sessionDiamonds(s.id) }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     RewardTile(Badge.STAR, tr("經驗", "XP"), signed(s.xpGained ?: 0), Modifier.weight(1f))
-                    RewardTile(Badge.COIN, tr("金幣", "Coins"), signed(s.coinsGained ?: 0), Modifier.weight(1f))
+                    if (mine) RewardTile(Badge.DIAMOND, tr("鑽石", "Diamonds"), signed(diamonds), Modifier.weight(1f).testTag("result-diamonds"))
+                    else RewardTile(Badge.COIN, tr("金幣", "Coins"), signed(s.coinsGained ?: 0), Modifier.weight(1f))
                     RewardTile(Badge.HEART, "HP", signed(s.hpDelta ?: 0), Modifier.weight(1f))
                 }
             }

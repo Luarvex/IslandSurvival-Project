@@ -982,19 +982,23 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `the island event pays once a day`() = runBlocking {
-        val e = com.islandsurvival.app.domain.IslandEvent.on(today)
+    fun `each of the day's island events pays once`() = runBlocking {
+        val slots = com.islandsurvival.app.domain.EventSchedule.slots(today)
         val before = repo.player.first()
-        assertFalse(repo.islandEventClaimed(today))
-        val (_, got) = repo.claimIslandEvent(today, t0.wallMs, score = 1)!!
+        assertTrue(repo.eventsPlayed(today).isEmpty())
+        val (e, got) = repo.claimIslandEvent(today, t0.wallMs, slot = 0, score = 1)!!
+        assertEquals(slots[0].event, e)
         assertEquals(e.reward(today, 1), got) // Lv1: no scaling
-        assertNull(repo.claimIslandEvent(today, t0.wallMs, score = 2))
-        assertTrue(repo.islandEventClaimed(today))
+        assertNull(repo.claimIslandEvent(today, t0.wallMs, slot = 0, score = 2))
+        assertEquals(setOf(0), repo.eventsPlayed(today))
         val after = repo.player.first()
         assertEquals(before.coins + got.coins, after.coins)
         assertEquals(before.diamonds + got.diamonds, after.diamonds)
-        assertEquals(before.flags + got.flags, after.flags)
-        assertNotNull(repo.claimIslandEvent(today.plusDays(1), t0.wallMs))
+        // The others are separate, and the next day starts over.
+        assertNotNull(repo.claimIslandEvent(today, t0.wallMs, slot = 1))
+        assertEquals(setOf(0, 1), repo.eventsPlayed(today))
+        assertNull(repo.claimIslandEvent(today, t0.wallMs, slot = 9)) // no such event
+        assertTrue(repo.eventsPlayed(today.plusDays(1)).isEmpty())
     }
 
     @Test

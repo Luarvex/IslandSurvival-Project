@@ -1631,6 +1631,28 @@ class IslandEventFlowTest : FlowTestBase("event_") {
         waitText("已接住 0")
         shotDialog("40b_event_collect_running")
         rule.mainClock.autoAdvance = true
+        rule.runOnUiThread { vm.closeIslandEvent() }
+        // 0.80.18: TIMING (the needle swings after 開始), MEMORY (three pairs), SEQUENCE (lamps).
+        rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.SKIP_STONES; vm.openIslandEvent() }
+        waitTag("event-timing")
+        rule.onNodeWithTag("event-start").performClick()
+        rule.mainClock.autoAdvance = false
+        repeat(20) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        rule.onNodeWithTag("event-timing-tap").assertExists()
+        shotDialog("44_event_timing")
+        rule.mainClock.autoAdvance = true
+        rule.runOnUiThread { vm.closeIslandEvent() }
+        rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.TIDE_POOL; vm.openIslandEvent() }
+        waitTag("event-card-0")
+        rule.onNodeWithTag("event-card-0").performClick()
+        rule.onNodeWithTag("event-card-1").performClick()
+        waitText("還剩 4 次")
+        shotDialog("45_event_memory")
+        rule.runOnUiThread { vm.closeIslandEvent() }
+        rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.LIGHTHOUSE; vm.openIslandEvent() }
+        waitTag("event-lamp-0")
+        shotDialog("46_event_sequence")
+        rule.runOnUiThread { vm.closeIslandEvent() }
     }
 }
 

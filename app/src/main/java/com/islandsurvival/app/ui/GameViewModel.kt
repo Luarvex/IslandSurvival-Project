@@ -2504,33 +2504,90 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- The island's event of the day (競賽版 0.80.0) ---------------------------------
 
-    var islandEventClaimed by mutableStateOf(true); private set
+    /** The event waiting on the map (the first one out and not played), or null. */
+    var eventSlot by mutableStateOf<com.islandsurvival.app.domain.EventSlot?>(null); private set
+    /** How many are waiting (several came out while the player was away). */
+    var eventsWaiting by mutableStateOf(0); private set
+    /** When the next one comes out today (minutes after midnight), or null. */
+    var nextEventMinute by mutableStateOf<Int?>(null); private set
+    private var eventsPlayed: Set<Int> = emptySet()
+    private var eventsDay: LocalDate? = null
+    /** No event waiting right now. */
+    val islandEventClaimed: Boolean get() = eventSlot == null
     var islandEventOpen by mutableStateOf(false)
+    /** The event on the open card. */
+    var playingEvent by mutableStateOf<com.islandsurvival.app.domain.EventSlot?>(null); private set
 
-    /** What today's event gave (shown on its card once played); null until then. */
+    /** What the event on the card gave once played; null until then. */
     var islandEventReward by mutableStateOf<com.islandsurvival.app.domain.EventReward?>(null); private set
     /** PICK: the card the player turned over. */
     var islandEventPick by mutableStateOf<Int?>(null); private set
+    private var claimingEvent = false
+    /** A game under way on the card: its score so far (closing the card counts it as it stands). */
+    private var eventScoreSoFar: Int? = null
 
-    /** Tests: show this event's card instead of today's. */
+    /** The card's game has started and stands at [score]. */
+    fun eventProgress(score: Int) {
+        eventScoreSoFar = score
+    }
+
+    /** Tests: show this event's card instead of today's (nothing is paid). */
     @androidx.annotation.VisibleForTesting
     internal var eventPreview by mutableStateOf<com.islandsurvival.app.domain.IslandEvent?>(null)
 
-    /** Today's event (or the one a test is previewing). */
-    fun todayEvent(): com.islandsurvival.app.domain.IslandEvent = eventPreview ?: com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now())
+    /** The event on the card (or the one waiting). */
+    fun todayEvent(): com.islandsurvival.app.domain.IslandEvent =
+        playingEvent?.event ?: eventPreview ?: eventSlot?.event ?: com.islandsurvival.app.domain.EventSchedule.slots(LocalDate.now()).first().event
+
+    private fun minuteNow(): Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+
+    /** Re-reads which of today's events are out and played (on start, each minute on the map). */
+    fun refreshEvents() = viewModelScope.launch {
+        val today = LocalDate.now()
+        if (eventsDay != today) {
+            eventsPlayed = repo.eventsPlayed(today)
+            eventsDay = today
+        }
+        recomputeEvents()
+    }
+
+    private fun recomputeEvents() {
+        val today = eventsDay ?: return
+        val minute = minuteNow()
+        val waiting = com.islandsurvival.app.domain.EventSchedule.waiting(today, minute, eventsPlayed)
+        eventSlot = waiting.firstOrNull()
+        eventsWaiting = waiting.size
+        nextEventMinute = com.islandsurvival.app.domain.EventSchedule.next(today, minute)?.atMinute
+    }
 
     fun openIslandEvent() {
+        eventScoreSoFar = null
+        playingEvent = eventPreview?.let { com.islandsurvival.app.domain.EventSlot(-1, 0, it) } ?: eventSlot ?: return
+        islandEventReward = null
+        islandEventPick = null
         islandEventOpen = true
     }
 
-    /** Played today's event with [score] (taps, the card picked, or how many were caught): pays once. */
+    /** Played the event on the card with [score] (taps, the card picked, catches or rounds): pays once. */
     fun claimIslandEvent(score: Int = 0) {
-        if (islandEventClaimed) return
-        val e = com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now())
-        if (e.play == com.islandsurvival.app.domain.EventPlay.PICK) islandEventPick = score
-        islandEventClaimed = true
+        val slot = playingEvent ?: return
+        if (islandEventReward != null || claimingEvent) return
+        eventScoreSoFar = null
+        val today = eventsDay ?: LocalDate.now()
+        if (slot.event.play == com.islandsurvival.app.domain.EventPlay.PICK) islandEventPick = score
+        if (slot.n < 0) { // a test's preview: show what it would give
+            islandEventReward = slot.event.reward(today, score)
+            return
+        }
+        claimingEvent = true
         viewModelScope.launch {
-            val r = repo.claimIslandEvent(LocalDate.now(), System.currentTimeMillis(), score)
+            val r = try {
+                repo.claimIslandEvent(today, System.currentTimeMillis(), slot.n, score)
+            } finally {
+                claimingEvent = false
+            }
+            eventsPlayed = eventsPlayed + slot.n
+            recomputeEvents()
             if (r != null) {
                 islandEventReward = r.second
                 Sounds.play(Sfx.CHEST)
@@ -2540,7 +2597,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeIslandEvent() {
+        // Closed mid-game: it counts as it stands (no starting over for a better score).
+        eventScoreSoFar?.let { if (islandEventReward == null) claimIslandEvent(it) }
+        eventScoreSoFar = null
         islandEventOpen = false
+        playingEvent = null
+        islandEventReward = null
+        islandEventPick = null
+        recomputeEvents()
     }
 
     // ---- Islanders up close, and 小燈 (競賽版 0.80.0) -----------------------------------
@@ -2562,7 +2626,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun guideTips(): List<Pair<String, () -> Unit>> = buildList {
         val d = daily
         if (d != null && d.minutes == 0) add(tr("今天還沒專注：先來一場 25 分鐘吧", "No focus yet today: start with 25 minutes") to { guideOpen = false; closeNeighbor(); selectTab(Tab.FOCUS) })
-        if (!islandEventClaimed) add(tr("島上有新鮮事：${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}", "Something’s up on the island: ${com.islandsurvival.app.domain.IslandEvent.on(LocalDate.now()).title}") to { guideOpen = false; openIslandEvent() })
+        eventSlot?.let { e -> add(tr("島上有新鮮事：${e.event.title}", "Something’s up on the island: ${e.event.title}") to { guideOpen = false; openIslandEvent() }) }
         if (village.stalls.any { it.ready && it.open }) add(tr("有攤位可以營業了", "A stall is ready to open") to { guideOpen = false; closeNeighbor(); selectTab(Tab.TODAY) })
         village.islanders.firstOrNull { it.request.done && !it.claimed }?.let { i ->
             add(tr("${i.who.label}的請求完成了，去收謝禮", "${i.who.label}’s request is done: collect the thanks") to { guideOpen = false; islanderOpen = i.who })
@@ -4152,8 +4216,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 (StreakRules.MILESTONES[count]?.let { tr("獲得連續里程碑：${it.label}", "Streak milestone reached: ${it.label}") } ?: "")
         }
         val vacation = repo.onVacation(today)
-        islandEventClaimed = repo.islandEventClaimed(today)
-        if (!islandEventClaimed) { islandEventReward = null; islandEventPick = null }
+        eventsPlayed = repo.eventsPlayed(today)
+        eventsDay = today
+        recomputeEvents()
         newbie = repo.newbieProgress()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true

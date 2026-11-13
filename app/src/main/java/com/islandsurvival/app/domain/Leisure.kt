@@ -166,6 +166,12 @@ enum class EventPlay {
     PICK,
     /** Catch what pops up for [IslandEvent.COLLECT_MS]: more caught, more coins. */
     COLLECT,
+    /** 0.80.18: tap when the swinging marker is in the zone, [IslandEvent.ROUNDS] times. */
+    TIMING,
+    /** 0.80.18: turn cards two at a time and find the [IslandEvent.ROUNDS] pairs within [IslandEvent.MEMORY_TURNS] turns. */
+    MEMORY,
+    /** 0.80.18: watch the lamps light up and repeat them; each round one longer. */
+    SEQUENCE,
 }
 
 /** What an island event gives; coins are the Lv1 amount ([scaled] grows them with the level). */
@@ -199,16 +205,18 @@ enum class IslandEvent(
     val play: EventPlay,
     /** The picture: a sprite from the game. */
     val art: BuildingType,
-    /** TAP: taps needed; COLLECT: what pops up. */
+    /** TAP: taps needed. */
     val taps: Int = 0,
     /** TAP: the reward. COLLECT: the least it gives. PICK: unused. */
     val base: EventReward = EventReward(),
     /** PICK: the three prizes (the order on screen changes every day). */
     val prizes: List<EventReward> = emptyList(),
-    /** COLLECT: coins for each one caught, and a bonus for catching [bonusAt] or more. */
+    /** COLLECT / TIMING / MEMORY / SEQUENCE: coins for each point scored, and a bonus from [bonusAt]. */
     val perCatch: Int = 0,
     val bonusAt: Int = 0,
     val bonus: EventReward = EventReward(),
+    /** MEMORY: what is on the cards (three pairs). */
+    val cards: List<BuildingType> = emptyList(),
 ) {
     BOTTLE(
         Txt("漂流瓶被沖上岸了", "A bottle washed ashore"), Txt("漂流瓶", "Bottle"),
@@ -274,6 +282,38 @@ enum class IslandEvent(
         Txt("燈籠飄過來就點它", "Tap the lanterns as they drift by"),
         EventPlay.COLLECT, BuildingType.PAPER_LANTERN, base = EventReward(coins = 10), perCatch = 5, bonusAt = 12, bonus = EventReward(item = ShopItem.RICEBALL, itemCount = 2),
     ),
+    SKIP_STONES(
+        Txt("海面平靜，適合打水漂", "A calm sea for skipping stones"), Txt("打水漂", "Skipping"),
+        Txt("撿起扁扁的石頭，看準時機甩出去，跳得越多次越好！", "Pick a flat stone and flick it at the right moment. The more skips, the better!"),
+        Txt("指針到綠色區域時點一下，共 3 顆石頭", "Tap when the needle is in the green: 3 stones"),
+        EventPlay.TIMING, BuildingType.ROCK, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(diamonds = 2),
+    ),
+    BELL(
+        Txt("鐘樓要報時了", "The bell tower strikes the hour"), Txt("鐘樓", "Bell"),
+        Txt("鐘擺晃來晃去，在正中間敲下去，鐘聲才會又響又亮。", "The pendulum swings. Strike it right in the middle for a loud, clear ring."),
+        Txt("指針到綠色區域時點一下，共敲 3 下", "Tap when the needle is in the green: 3 strikes"),
+        EventPlay.TIMING, BuildingType.BELL_TOWER, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(flags = 1),
+    ),
+    TIDE_POOL(
+        Txt("潮池裡藏著小生物", "Little creatures in the tide pool"), Txt("潮池", "Tide pool"),
+        Txt("石頭底下藏著成對的小生物，翻兩塊石頭，一樣的就找到了！", "Pairs of little creatures hide under the stones. Turn two; if they match, you found them!"),
+        Txt("一次翻兩張，找出 3 對", "Turn two at a time and find the 3 pairs"),
+        EventPlay.MEMORY, BuildingType.CORAL_REEF, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(flags = 1),
+        cards = listOf(BuildingType.SHELL, BuildingType.STARFISH, BuildingType.CRAB),
+    ),
+    ORCHARD(
+        Txt("果園大豐收", "A bumper crop in the orchard"), Txt("果園", "Orchard"),
+        Txt("籃子裡的水果混在一起了，把一樣的配成一對，幫島民分裝。", "The fruit got mixed up. Match the pairs to help the islanders pack it."),
+        Txt("一次翻兩張，找出 3 對", "Turn two at a time and find the 3 pairs"),
+        EventPlay.MEMORY, BuildingType.APPLE_TREE, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(item = ShopItem.RICEBALL, itemCount = 2),
+        cards = listOf(BuildingType.APPLE_TREE, BuildingType.GOLDEN_APPLE, BuildingType.PALM),
+    ),
+    LIGHTHOUSE(
+        Txt("燈塔在打信號", "The lighthouse is signalling"), Txt("燈塔信號", "Signals"),
+        Txt("露米從燈塔打了一串燈號，照著同樣的順序打回去，船就知道要靠岸了。", "Lumi flashes a signal from the lighthouse. Flash it back in the same order so the boats know to come in."),
+        Txt("記住燈亮的順序，照著點一次", "Remember the order the lamps light, then tap it back"),
+        EventPlay.SEQUENCE, BuildingType.LIGHTHOUSE, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(item = ShopItem.POTION_SMALL, itemCount = 2),
+    ),
     ;
 
     val title: String get() = titleText.toString()
@@ -293,8 +333,8 @@ enum class IslandEvent(
     fun reward(date: LocalDate, score: Int): EventReward = when (play) {
         EventPlay.TAP -> base
         EventPlay.PICK -> prizesOn(date)[score.coerceIn(0, prizes.size - 1)]
-        EventPlay.COLLECT -> {
-            val n = score.coerceIn(0, COLLECT_MAX)
+        else -> {
+            val n = score.coerceIn(0, maxScore)
             val b = if (n >= bonusAt) bonus else EventReward()
             EventReward(
                 coins = base.coins + perCatch * n + b.coins,
@@ -303,15 +343,17 @@ enum class IslandEvent(
         }
     }
 
+    /** The best score that counts (COLLECT: catches; TIMING / MEMORY / SEQUENCE: rounds). */
+    val maxScore: Int get() = if (play == EventPlay.COLLECT) COLLECT_MAX else ROUNDS
+
     companion object {
         /** How long a COLLECT round lasts, and the most that count. */
         const val COLLECT_MS = 8_000L
         const val COLLECT_MAX = 15
-
-        /** Today's event: the same for everyone on [date], and never the same two days running. */
-        fun on(date: LocalDate): IslandEvent = entries[Math.floorMod(date.toEpochDay() * 7 + 3, entries.size.toLong()).toInt()]
-
-        fun key(date: LocalDate) = "event:$date"
+        /** TIMING throws, MEMORY pairs, SEQUENCE rounds. */
+        const val ROUNDS = 3
+        /** MEMORY: turns (two cards each) to find the pairs in. */
+        const val MEMORY_TURNS = 5
 
         /** The note in the bottle on [date]. */
         fun note(date: LocalDate): String {
@@ -325,6 +367,46 @@ enum class IslandEvent(
             return notes[Math.floorMod(date.toEpochDay(), notes.size.toLong()).toInt()]
         }
     }
+}
+
+/** One of the day's island events: number [n] that day, out from [atMinute] (minutes after midnight). */
+data class EventSlot(val n: Int, val atMinute: Int, val event: IslandEvent)
+
+/**
+ * 0.80.18: the island has 3–5 events a day, at random times (the same for everyone that day),
+ * all different. The first is out at midnight, the rest between 09:00 and 22:00, at least an
+ * hour apart. Each is played once; ones that came out while the player was away wait for them.
+ */
+object EventSchedule {
+    const val MIN = 3
+    const val MAX = 5
+
+    fun slots(date: LocalDate): List<EventSlot> {
+        val r = Random(date.toEpochDay() * 7919 + 17)
+        val count = MIN + r.nextInt(MAX - MIN + 1)
+        val events = IslandEvent.entries.shuffled(r).take(count)
+        // Later ones: 09:00–22:00, spread out (one per stretch of the window, jittered).
+        val later = count - 1
+        val span = (22 - 9) * 60
+        val times = listOf(0) + (0 until later).map { i ->
+            val from = 9 * 60 + span * i / later
+            val to = 9 * 60 + span * (i + 1) / later - 60
+            from + r.nextInt((to - from).coerceAtLeast(1))
+        }
+        return events.mapIndexed { i, e -> EventSlot(i, times[i], e) }
+    }
+
+    /** Out by [minute] and not [played] yet, first out first. */
+    fun waiting(date: LocalDate, minute: Int, played: Set<Int>): List<EventSlot> =
+        slots(date).filter { it.atMinute <= minute && it.n !in played }
+
+    /** The next one still to come out after [minute], if any today. */
+    fun next(date: LocalDate, minute: Int): EventSlot? = slots(date).firstOrNull { it.atMinute > minute }
+
+    fun key(date: LocalDate, n: Int) = "event:$date:$n"
+
+    /** "15:30". */
+    fun clock(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
 }
 
 // ---- Getting to know the islanders ----------------------------------------------------------

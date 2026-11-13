@@ -66,8 +66,7 @@ fun IslandEventDialog(vm: GameViewModel) {
     val e = vm.todayEvent()
     val level = vm.player.value?.let { Progression.levelFor(it.xp) } ?: 1
     val reward = vm.islandEventReward
-    // Played today (maybe earlier, in another session): only the result is left to show.
-    val done = vm.islandEventClaimed
+    val done = reward != null
     Dialog(onDismissRequest = vm::closeIslandEvent, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
@@ -81,16 +80,15 @@ fun IslandEventDialog(vm: GameViewModel) {
                 if (e == IslandEvent.BOTTLE && done) {
                     Text(IslandEvent.note(today), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.testTag("event-note"))
                 }
-                when {
-                    reward != null -> Unit
-                    done -> HelpText(tr("今天的事件已經完成了，明天島上又會有新鮮事。", "Done for today. Something new happens tomorrow."))
-                    else -> {
-                        HelpText(e.action)
-                        when (e.play) {
-                            EventPlay.TAP -> TapPlay(vm, e)
-                            EventPlay.PICK -> PickPlay(vm, e, today, level)
-                            EventPlay.COLLECT -> CollectPlay(vm, e)
-                        }
+                if (!done) {
+                    HelpText(e.action)
+                    when (e.play) {
+                        EventPlay.TAP -> TapPlay(vm, e)
+                        EventPlay.PICK -> PickPlay(vm, e, today, level)
+                        EventPlay.COLLECT -> CollectPlay(vm, e)
+                        EventPlay.TIMING -> TimingPlay(vm, e)
+                        EventPlay.MEMORY -> MemoryPlay(vm, e)
+                        EventPlay.SEQUENCE -> SequencePlay(vm, e)
                     }
                 }
                 if (e.play == EventPlay.PICK && vm.islandEventPick != null) PickReveal(e, today, level, vm.islandEventPick)
@@ -104,9 +102,12 @@ fun IslandEventDialog(vm: GameViewModel) {
                     )
                     if (reward.item != null) HelpText(tr("道具已經放進背包。", "The item is in your bag."))
                 }
-                if (done || reward != null) {
+                if (done) {
+                    vm.nextEventMinute?.let { m ->
+                        HelpText(tr("下一個事件約 ${com.islandsurvival.app.domain.EventSchedule.clock(m)} 出現", "The next one turns up around ${com.islandsurvival.app.domain.EventSchedule.clock(m)}"))
+                    }
                     Button(onClick = vm::closeIslandEvent, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("event-ok")) {
-                        Text(if (reward != null) tr("收下", "Collect") else tr("關閉", "Close"))
+                        Text(tr("收下", "Collect"))
                     }
                 } else {
                     TextButton(onClick = vm::closeIslandEvent, modifier = Modifier.testTag("event-later")) { Text(tr("等一下再來", "Later")) }
@@ -218,10 +219,8 @@ private fun CollectPlay(vm: GameViewModel, e: IslandEvent) {
     var caught by remember { mutableIntStateOf(0) }
     val pops = remember { mutableStateListOf<Pop>() }
     var finished by remember { mutableStateOf(false) }
-    // Closed mid-round: it counts as it stands (no starting over for a better score).
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { if (started && !finished) vm.claimIslandEvent(caught) }
-    }
+    // Closed mid-round: it counts as it stands (the view model claims it).
+    LaunchedEffect(started, caught) { if (started && !finished) vm.eventProgress(caught) }
     if (started) {
         LaunchedEffect(Unit) {
             val rnd = Random(System.nanoTime())
@@ -307,6 +306,217 @@ private fun CollectPlay(vm: GameViewModel, e: IslandEvent) {
         tr("每接住一個 +${LevelScale.coins(e.perCatch, vm.player.value?.let { Progression.levelFor(it.xp) } ?: 1)} 金幣，接到 ${e.bonusAt} 個再加 ${e.bonus.label()}",
             "+${LevelScale.coins(e.perCatch, vm.player.value?.let { Progression.levelFor(it.xp) } ?: 1)} coins each; ${e.bonusAt}+ also gives ${e.bonus.label()}"),
     )
+}
+
+/** TIMING: a needle swings across a bar; tap while it's in the green. The zone shrinks each hit. */
+@Composable
+private fun TimingPlay(vm: GameViewModel, e: IslandEvent) {
+    var round by remember { mutableIntStateOf(0) }
+    var hits by remember { mutableIntStateOf(0) }
+    var t by remember { mutableLongStateOf(0L) }
+    var last by remember { mutableStateOf<Boolean?>(null) }
+    var started by remember { mutableStateOf(false) }
+    // The needle: 0..1..0, a little faster each round.
+    val period = 1_400L - 250L * round
+    val needle = ((t % period).toFloat() / period).let { if (it < 0.5f) it * 2 else (1 - it) * 2 }
+    val zone = 0.24f - 0.05f * round
+    val zoneStart = 0.5f - zone / 2
+    LaunchedEffect(round, started) {
+        if (!started || round >= IslandEvent.ROUNDS) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { now -> t = (now - start) / 1_000_000 }
+    }
+    EventArt(e, 88.dp)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest).testTag("event-timing"),
+    ) {
+        Box(
+            Modifier.offset(x = maxWidth * zoneStart).size(maxWidth * zone, 48.dp)
+                .background(androidx.compose.ui.graphics.Color(0xFF5BD16B)),
+        )
+        Box(
+            Modifier.offset(x = maxWidth * needle - 3.dp).size(6.dp, 48.dp)
+                .background(MaterialTheme.colorScheme.error),
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(IslandEvent.ROUNDS) { i ->
+            Box(
+                Modifier.size(14.dp).clip(CircleShape).background(
+                    when {
+                        i >= round -> MaterialTheme.colorScheme.outlineVariant
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                ),
+            )
+        }
+    }
+    Text(
+        when (last) {
+            true -> tr("漂亮！", "Nice!")
+            false -> tr("差一點……", "Just missed…")
+            null -> tr("準備好了就點！", "Tap when ready!")
+        } + tr("（命中 $hits / ${IslandEvent.ROUNDS}）", " ($hits / ${IslandEvent.ROUNDS} hits)"),
+        style = MaterialTheme.typography.titleMedium,
+    )
+    if (!started) {
+        Button(onClick = { started = true; vm.eventProgress(0) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("event-start")) {
+            Text(tr("開始！", "Start!"), style = MaterialTheme.typography.titleMedium)
+        }
+        return
+    }
+    Button(
+        onClick = {
+            if (round >= IslandEvent.ROUNDS) return@Button
+            val hit = needle in zoneStart..(zoneStart + zone)
+            last = hit
+            if (hit) { hits++; Sounds.play(Sfx.COIN) } else Sounds.play(Sfx.ERROR)
+            round++
+            vm.eventProgress(hits)
+            if (round >= IslandEvent.ROUNDS) vm.claimIslandEvent(hits)
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("event-timing-tap"),
+    ) { Text(tr("就是現在！", "Now!"), style = MaterialTheme.typography.titleMedium) }
+}
+
+/** MEMORY: six cards, three pairs; two at a time, [IslandEvent.MEMORY_TURNS] turns. */
+@Composable
+private fun MemoryPlay(vm: GameViewModel, e: IslandEvent) {
+    val deck = remember { (e.cards.take(IslandEvent.ROUNDS) + e.cards.take(IslandEvent.ROUNDS)).shuffled() }
+    val found = remember { mutableStateListOf<Int>() }
+    val open = remember { mutableStateListOf<Int>() }
+    var turns by remember { mutableIntStateOf(0) }
+    var over by remember { mutableStateOf(false) }
+    // A wrong pair stays face up for a moment, then turns back.
+    LaunchedEffect(open.size, turns) {
+        if (open.size == 2) {
+            val (a, b) = open[0] to open[1]
+            if (deck[a] == deck[b]) {
+                found += listOf(a, b)
+                Sounds.play(Sfx.COIN)
+                open.clear()
+            } else {
+                kotlinx.coroutines.delay(650)
+                open.clear()
+            }
+            val pairs = found.size / 2
+            if (!over && (pairs >= IslandEvent.ROUNDS || turns >= IslandEvent.MEMORY_TURNS)) {
+                over = true
+                vm.claimIslandEvent(pairs)
+            }
+        }
+    }
+    Text(
+        tr("已找到 ${found.size / 2} 對・還剩 ${(IslandEvent.MEMORY_TURNS - turns).coerceAtLeast(0)} 次", "${found.size / 2} pairs found · ${(IslandEvent.MEMORY_TURNS - turns).coerceAtLeast(0)} turns left"),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.testTag("event-memory-status"),
+    )
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        maxItemsInEachRow = 3,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        deck.forEachIndexed { i, type ->
+            val faceUp = i in found || i in open
+            Surface(
+                onClick = {
+                    if (over || faceUp || open.size >= 2) return@Surface
+                    open += i
+                    if (open.size == 2) turns++
+                    vm.eventProgress(found.size / 2)
+                },
+                shape = MaterialTheme.shapes.medium,
+                color = when {
+                    i in found -> MaterialTheme.colorScheme.primaryContainer
+                    faceUp -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    else -> MaterialTheme.colorScheme.tertiaryContainer
+                },
+                modifier = Modifier.size(84.dp).testTag("event-card-$i"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (faceUp) SpriteIcon(type, Modifier.size(56.dp))
+                    else Text("？", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+            }
+        }
+    }
+}
+
+/** SEQUENCE: four lamps flash a pattern; tap it back. Rounds of 3, 4 and 5 flashes. */
+@Composable
+private fun SequencePlay(vm: GameViewModel, e: IslandEvent) {
+    val colours = listOf(
+        androidx.compose.ui.graphics.Color(0xFFE85D5D), androidx.compose.ui.graphics.Color(0xFF5BB0F0),
+        androidx.compose.ui.graphics.Color(0xFF6CCB6C), androidx.compose.ui.graphics.Color(0xFFF2C94C),
+    )
+    val pattern = remember { List(3 + IslandEvent.ROUNDS - 1) { Random(System.nanoTime() + it * 31L).nextInt(4) } }
+    var round by remember { mutableIntStateOf(0) }
+    var lit by remember { mutableStateOf<Int?>(null) }
+    var showing by remember { mutableStateOf(false) }
+    var entered by remember { mutableIntStateOf(0) }
+    var started by remember { mutableStateOf(false) }
+    var over by remember { mutableStateOf(false) }
+    val length = 3 + round
+    LaunchedEffect(round, started) {
+        if (!started || over) return@LaunchedEffect
+        showing = true
+        entered = 0
+        kotlinx.coroutines.delay(500)
+        repeat(length) { i ->
+            lit = pattern[i]
+            Sounds.play(Sfx.TAP)
+            kotlinx.coroutines.delay(480)
+            lit = null
+            kotlinx.coroutines.delay(180)
+        }
+        showing = false
+    }
+    EventArt(e, 72.dp)
+    Text(
+        when {
+            !started -> tr("準備好就開始，記住燈亮的順序", "Start when ready and remember the order")
+            showing -> tr("看清楚……（${length} 個）", "Watch… ($length)")
+            else -> tr("照順序點：$entered / $length", "Tap it back: $entered / $length")
+        },
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.testTag("event-sequence-status"),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        colours.forEachIndexed { i, c ->
+            Surface(
+                onClick = {
+                    if (!started || showing || over) return@Surface
+                    lit = i
+                    if (pattern[entered] == i) {
+                        entered++
+                        if (entered >= length) {
+                            Sounds.play(Sfx.COIN)
+                            round++
+                            if (round >= IslandEvent.ROUNDS) { over = true; vm.claimIslandEvent(round) }
+                        }
+                    } else {
+                        Sounds.play(Sfx.ERROR)
+                        over = true
+                        vm.claimIslandEvent(round)
+                    }
+                },
+                shape = CircleShape,
+                color = if (lit == i) c else c.copy(alpha = 0.3f),
+                border = if (lit == i) androidx.compose.foundation.BorderStroke(4.dp, androidx.compose.ui.graphics.Color.White) else null,
+                modifier = Modifier.size(64.dp).testTag("event-lamp-$i"),
+            ) {}
+        }
+    }
+    // A lamp tapped by the player blinks briefly.
+    LaunchedEffect(lit, showing) {
+        if (!showing && lit != null) { kotlinx.coroutines.delay(200); lit = null }
+    }
+    if (!started) {
+        Button(onClick = { started = true; vm.eventProgress(0) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("event-start")) { Text(tr("開始！", "Start!")) }
+    }
+    LaunchedEffect(round) { if (started) vm.eventProgress(round) }
 }
 
 /** How long something stays up in a COLLECT round. */

@@ -440,9 +440,28 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                     )
                 }
             }
-            if (!vm.islandEventClaimed && !vm.buildMode && !vm.expandMode) {
+            // Today's events (0.80.18: 3–5 a day at random times): re-checked every minute.
+            LaunchedEffect(minute) { vm.refreshEvents() }
+            val waitingEvent = vm.eventSlot
+            if (waitingEvent == null && !vm.buildMode && !vm.expandMode) {
+                vm.nextEventMinute?.let { m ->
+                    Surface(
+                        color = game.mapScrim,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("next-event"),
+                    ) {
+                        Text(
+                            tr("下一個事件約 ${com.islandsurvival.app.domain.EventSchedule.clock(m)}", "Next event around ${com.islandsurvival.app.domain.EventSchedule.clock(m)}"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                        )
+                    }
+                }
+            }
+            if (waitingEvent != null && !vm.buildMode && !vm.expandMode) {
                 // Today's event: its picture and a word or two, never wider than the chip.
-                val e = com.islandsurvival.app.domain.IslandEvent.on(java.time.LocalDate.now())
+                val e = waitingEvent.event
                 // Same shape as the pills above (0.80.12): 32dp tall, 12dp in from the edge, so its
                 // picture sits right under the coin. The clickable Surface still gives it a 48dp
                 // touch area around that (minimumInteractiveComponentSize), just not drawn.
@@ -461,7 +480,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                     ) {
                         SpriteIcon(e.art, Modifier.size(IconSize.lg))
                         Text(
-                            tr("今日事件・${e.short}", "Today・${e.short}"),
+                            tr("今日事件・${e.short}", "Today・${e.short}") + if (vm.eventsWaiting > 1) " +${vm.eventsWaiting - 1}" else "",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             maxLines = 1,

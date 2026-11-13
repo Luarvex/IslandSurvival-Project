@@ -568,16 +568,20 @@ class GameRepository(private val db: GameDatabase) {
         prize to coins
     }
 
-    suspend fun islandEventClaimed(today: LocalDate): Boolean = dao.countLedgerKey(com.islandsurvival.app.domain.IslandEvent.key(today)) > 0
+    /** Which of today's events (by number) have been played. */
+    suspend fun eventsPlayed(today: LocalDate): Set<Int> =
+        dao.ledgerKeysWithPrefix("event:$today:").mapNotNull { k ->
+            k.split(':').takeIf { it.size == 3 }?.get(2)?.toIntOrNull()
+        }.toSet()
 
     /**
-     * Today's island event, once a day, for [score] (taps done, card picked, or how many were
-     * caught; see [com.islandsurvival.app.domain.IslandEvent.reward]). Returns the event and what
-     * it gave (coins scaled to the level), or null if already done today.
+     * Event number [slot] today ([com.islandsurvival.app.domain.EventSchedule]), played with
+     * [score] (taps, the card picked, catches or rounds). Once each; returns the event and what
+     * it gave (coins scaled to the level), or null if already played.
      */
-    suspend fun claimIslandEvent(today: LocalDate, nowMs: Long, score: Int = 0): Pair<com.islandsurvival.app.domain.IslandEvent, com.islandsurvival.app.domain.EventReward>? = db.withTransaction {
-        val e = com.islandsurvival.app.domain.IslandEvent.on(today)
-        val key = com.islandsurvival.app.domain.IslandEvent.key(today)
+    suspend fun claimIslandEvent(today: LocalDate, nowMs: Long, slot: Int, score: Int = 0): Pair<com.islandsurvival.app.domain.IslandEvent, com.islandsurvival.app.domain.EventReward>? = db.withTransaction {
+        val e = com.islandsurvival.app.domain.EventSchedule.slots(today).firstOrNull { it.n == slot }?.event ?: return@withTransaction null
+        val key = com.islandsurvival.app.domain.EventSchedule.key(today, slot)
         val r = e.reward(today, score).scaled(Progression.levelFor(player().xp))
         val first = dao.insertLedger(LedgerEntity(currency = "EVENT", delta = score, reason = "EVENT_${e.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
         if (first == -1L) return@withTransaction null

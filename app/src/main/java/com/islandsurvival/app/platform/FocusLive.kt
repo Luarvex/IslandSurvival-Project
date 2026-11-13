@@ -61,7 +61,7 @@ object FocusLive {
         /**
          * Changes exactly when the notification would read differently: the minutes in the
          * title, paused or not, the buttons, and the clock times in the text. The guard redraws
-         * on every change, so the status-bar pill (which some skins, e.g. ColorOS, fill from
+         * on every change, so the status-bar pill (which some skins, e.g. HyperOS's Super Island, fill from
          * the title) is never a minute behind the countdown.
          */
         val label: List<Any> get() = listOf(paused, minutesLeft, canPause, endWallMs / 60_000, pausedUntilWallMs / 60_000)

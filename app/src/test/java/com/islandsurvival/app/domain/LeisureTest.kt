@@ -69,7 +69,14 @@ class LeisureTest {
         assertEquals(listOf(slots[0]), EventSchedule.waiting(day, 60, emptySet()))
         assertTrue(EventSchedule.waiting(day, 60, setOf(0)).isEmpty())
         assertEquals(slots[1], EventSchedule.next(day, 60))
-        assertEquals(slots.size, EventSchedule.waiting(day, 24 * 60, emptySet()).size)
+        // 0.81.6: one at a time — each is out until the next comes out, then it's gone.
+        assertEquals(listOf(slots[1]), EventSchedule.waiting(day, slots[1].atMinute, emptySet()))
+        assertEquals(listOf(slots[1]), EventSchedule.waiting(day, slots[2].atMinute - 1, emptySet()))
+        assertTrue(EventSchedule.waiting(day, slots[1].atMinute, setOf(1)).isEmpty()) // played: nothing left now
+        assertEquals(listOf(slots.last()), EventSchedule.waiting(day, 24 * 60 - 1, emptySet()))
+        assertEquals(slots[2].atMinute, EventSchedule.endsAt(day, slots[1]))
+        assertEquals(24 * 60, EventSchedule.endsAt(day, slots.last()))
+        for (m in 0 until 24 * 60) assertTrue(EventSchedule.waiting(day, m, emptySet()).size == 1)
         assertEquals("event:$day:2", EventSchedule.key(day, 2))
         assertEquals("09:05", EventSchedule.clock(545))
     }

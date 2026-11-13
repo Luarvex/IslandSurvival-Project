@@ -107,9 +107,6 @@ fun IslandEventDialog(vm: GameViewModel) {
                     if (reward.item != null) HelpText(tr("道具已經放進背包。", "The item is in your bag."))
                 }
                 if (done) {
-                    vm.nextEventMinute?.let { m ->
-                        HelpText(tr("下一個事件約 ${com.islandsurvival.app.domain.EventSchedule.clock(m)} 出現", "The next one turns up around ${com.islandsurvival.app.domain.EventSchedule.clock(m)}"))
-                    }
                     Button(onClick = vm::closeIslandEvent, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("event-ok")) {
                         Text(tr("收下", "Collect"))
                     }

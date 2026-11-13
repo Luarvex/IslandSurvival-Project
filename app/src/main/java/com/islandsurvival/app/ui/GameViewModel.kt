@@ -536,7 +536,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val tutorialBlockedNote: String?
         get() = when (tutorialStep) {
             TutorialStep.WHEEL -> if (tutorialWheelSpun && wheel == null) tr("今天的轉盤已經轉過了，明天第一次打開 App 時會再出現。", "Today’s spin is used; it comes back the first time you open the app tomorrow.") else null
-            TutorialStep.EVENT -> if (eventSlot == null && !islandEventOpen) tr("現在沒有等著玩的事件（今天的玩過了，或下一個還沒出現）。之後看到左上角的「今日事件」再玩吧。", "No event is waiting right now (today’s are played, or the next isn’t out yet). Play it when “Today on the island” shows up at the top left.") else null
+            TutorialStep.EVENT -> if (eventSlot == null && !islandEventOpen) tr("現在沒有事件可以玩（這個時段的已經玩過了）。之後看到左上角的「今日事件」再玩吧，錯過時間就沒了喔。", "No event to play right now (this one’s been played). Play the next when “Today on the island” shows up at the top left; it’s gone once its time is over.") else null
             else -> null
         }
     /** The tour card folded down to one line (so it doesn't cover what the step asks for). */

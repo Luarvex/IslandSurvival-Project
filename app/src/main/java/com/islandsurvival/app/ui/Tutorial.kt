@@ -128,8 +128,8 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
         TutorialChapter.DAILY, Tab.ISLAND, TutorialGoal.EVENT_PLAYED,
         Txt("今日事件", "Island events"),
         Txt(
-            "島上每天會隨機發生 3～5 件小事件，出現時左上角會有「今日事件」。點開玩一場小遊戲，表現越好獎勵越多。",
-            "3–5 little events turn up on the island each day; “Today on the island” appears at the top left. Open it and play a quick game: the better you do, the more you get.",
+            "島上每天會隨機發生 3～5 件小事件，出現時左上角會有「今日事件」。點開玩一場小遊戲，表現越好獎勵越多；下一件出現時上一件就沒了，別錯過！",
+            "3–5 little events turn up on the island each day; “Today on the island” appears at the top left. Open it and play a quick game: the better you do, the more you get. When the next one turns up, the last one is gone!",
         ),
     ),
 
@@ -164,8 +164,8 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
         TutorialChapter.FRIENDS, Tab.ISLAND, null,
         Txt("接下來交給你了", "Over to you"),
         Txt(
-            "四章都走完了！專注讓島長大；每天回來轉轉盤、做任務、玩事件，累了去釣魚，有空找朋友。有問題隨時點地圖右上的我，我就在燈塔。",
-            "That’s all four chapters! Focus grows the island; come back each day for the wheel, quests and events, fish when you’re tired and visit friends. Need me? Tap me at the top right of the map; I’m at the lighthouse.",
+            "四章都走完了！專注讓島長大；每天回來轉轉盤、做任務、玩事件，累了去釣魚，有空找朋友。想再聽我說一次，到「我的 → 我的島」重看教學就好。",
+            "That’s all four chapters! Focus grows the island; come back each day for the wheel, quests and events, fish when you’re tired and visit friends. To hear it again, replay the tutorial from Me → My island.",
         ),
     ),
     ;

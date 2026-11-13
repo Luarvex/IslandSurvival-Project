@@ -321,12 +321,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             Modifier.align(Alignment.TopEnd).padding(top = statusBar + 152.dp, end = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            // 小燈 the guide, and the island's message board.
-            FilledIconButton(
-                onClick = { vm.guideOpen = true },
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = game.mapScrim),
-                modifier = Modifier.size(TouchTarget).testTag("open-guide"),
-            ) { PixelArt(com.islandsurvival.app.domain.Guide.art, Modifier.size(32.dp).semantics { contentDescription = com.islandsurvival.app.domain.Guide.name }) }
+            // The island's message board (0.81.6: 露米 is no longer on the map; she runs the tutorial).
             if (vm.cloudSignedIn) MapButton(Glyph.CHAT, tr("我的留言板", "My message board")) { vm.openBoard(GameViewModel.BoardOwner.Mine) }
             MapButton(Glyph.PLUS, tr("放大地圖", "Zoom in"), enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
             MapButton(Glyph.MINUS, tr("縮小地圖", "Zoom out"), enabled = camera.canZoomOut) { camera.zoomBy(1 / 1.4f) }
@@ -443,22 +438,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             // Today's events (0.80.18: 3–5 a day at random times): re-checked every minute.
             LaunchedEffect(minute) { vm.refreshEvents() }
             val waitingEvent = vm.eventSlot
-            if (waitingEvent == null && !vm.buildMode && !vm.expandMode) {
-                vm.nextEventMinute?.let { m ->
-                    Surface(
-                        color = game.mapScrim,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.testTag("next-event"),
-                    ) {
-                        Text(
-                            tr("下一個事件約 ${com.islandsurvival.app.domain.EventSchedule.clock(m)}", "Next event around ${com.islandsurvival.app.domain.EventSchedule.clock(m)}"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                        )
-                    }
-                }
-            }
+            // 0.81.6: played or its time over, the chip just goes (no word on the next one).
             if (waitingEvent != null && !vm.buildMode && !vm.expandMode) {
                 // Today's event: its picture and a word or two, never wider than the chip.
                 val e = waitingEvent.event
@@ -480,7 +460,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                     ) {
                         SpriteIcon(e.art, Modifier.size(IconSize.lg))
                         Text(
-                            tr("今日事件・${e.short}", "Today・${e.short}") + if (vm.eventsWaiting > 1) " +${vm.eventsWaiting - 1}" else "",
+                            tr("今日事件・${e.short}", "Today・${e.short}"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             maxLines = 1,

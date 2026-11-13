@@ -397,7 +397,10 @@ data class EventSlot(val n: Int, val atMinute: Int, val event: IslandEvent)
 /**
  * 0.80.18: the island has 3–5 events a day, at random times (the same for everyone that day),
  * all different. The first is out at midnight, the rest between 09:00 and 22:00, at least an
- * hour apart. Each is played once; ones that came out while the player was away wait for them.
+ * hour apart. Each is played once.
+ *
+ * 0.81.6: they don't pile up any more. Each is out only until the next one comes out (the last
+ * until midnight); missed by then, it's gone.
  */
 object EventSchedule {
     const val MIN = 3
@@ -418,9 +421,15 @@ object EventSchedule {
         return events.mapIndexed { i, e -> EventSlot(i, times[i], e) }
     }
 
-    /** Out by [minute] and not [played] yet, first out first. */
+    /** The one out at [minute]: from its time until the next one's (the last until midnight). */
+    fun current(date: LocalDate, minute: Int): EventSlot? = slots(date).lastOrNull { it.atMinute <= minute }
+
+    /** Until when (minutes after midnight) [slot] is out. */
+    fun endsAt(date: LocalDate, slot: EventSlot): Int = slots(date).firstOrNull { it.atMinute > slot.atMinute }?.atMinute ?: 24 * 60
+
+    /** What can be played at [minute]: the one out now, if not [played] yet (none or one). */
     fun waiting(date: LocalDate, minute: Int, played: Set<Int>): List<EventSlot> =
-        slots(date).filter { it.atMinute <= minute && it.n !in played }
+        listOfNotNull(current(date, minute)?.takeIf { it.n !in played })
 
     /** The next one still to come out after [minute], if any today. */
     fun next(date: LocalDate, minute: Int): EventSlot? = slots(date).firstOrNull { it.atMinute > minute }

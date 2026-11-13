@@ -675,12 +675,8 @@ class AppFlowTest : FlowTestBase("") {
         shotDialog("33_fishing")
         rule.runOnUiThread { vm.closeFishing() }
 
-        // 小燈 at the lighthouse has suggestions; today's island event pays once.
-        rule.onNodeWithTag("open-guide").performClick()
-        waitTag("guide-sheet")
-        waitTag("guide-tip-0")
-        shotDialog("34_guide")
-        rule.runOnUiThread { vm.guideOpen = false }
+        // 0.81.6: 露米 is not on the map any more; today's island event pays once.
+        assertTrue(rule.onAllNodesWithTag("open-guide").fetchSemanticsNodes().isEmpty())
         waitTag("island-event-chip")
         val waitingBefore = vm.eventsWaiting
         rule.onNodeWithTag("island-event-chip").performClick()

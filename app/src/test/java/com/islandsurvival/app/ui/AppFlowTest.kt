@@ -1579,6 +1579,7 @@ class MineFlowTest : FlowTestBase("mine_") {
         waitText("已挖到 4 顆")
         waitText("02:00")
         assertTrue(rule.onAllNodesWithTag("btn-abandon").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("btn-emergency").fetchSemanticsNodes().isEmpty())
         shot("47_mine_running")
         rule.onNodeWithTag("mine-finish").performClick()
         waitText("結束這次挖礦？")

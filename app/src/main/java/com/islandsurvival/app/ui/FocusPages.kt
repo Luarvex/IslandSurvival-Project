@@ -195,7 +195,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         Spacer(Modifier.weight(1f))
 
         if (mine) {
-            HelpText(tr("暫停或緊急退出都會直接結算目前挖到的鑽石。", "Pausing or the emergency exit end the run and pay the diamonds dug so far."), modifier = Modifier.fillMaxWidth())
+            HelpText(tr("暫停就會直接結算目前挖到的鑽石。", "Pausing ends the run and pays the diamonds dug so far."), modifier = Modifier.fillMaxWidth())
             Button(onClick = { confirmFinish = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("mine-finish")) {
                 Text(tr("暫停並結算（帶走 $dug 顆鑽石）", "Stop and collect ($dug diamonds)"), style = MaterialTheme.typography.titleMedium)
             }
@@ -216,11 +216,12 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
                 Text(tr("暫停（剩 ${FocusRules.MAX_PAUSES - session.pauseCount} 次）", "Pause (${FocusRules.MAX_PAUSES - session.pauseCount} left)"), style = MaterialTheme.typography.titleMedium)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            if (!mine) OutlinedButton(onClick = { confirmAbandon = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-abandon")) {
+        // A mine run has only 暫停並結算: giving up and the emergency exit would do the same (0.80.24).
+        if (!mine) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            OutlinedButton(onClick = { confirmAbandon = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-abandon")) {
                 Text(tr("放棄", "Give up"))
             }
-            OutlinedButton(onClick = { showEmergency = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget)) {
+            OutlinedButton(onClick = { showEmergency = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-emergency")) {
                 Text(tr("緊急退出（$emergencyLeft）", "Emergency exit ($emergencyLeft)"))
             }
         }

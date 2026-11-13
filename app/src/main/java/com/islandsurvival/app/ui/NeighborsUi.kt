@@ -67,7 +67,7 @@ fun NeighborHandle(vm: GameViewModel, modifier: Modifier = Modifier) {
         onClick = { vm.openNeighbor(0) },
         color = LocalGameTokens.current.mapScrim,
         shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
-        modifier = modifier.heightIn(min = TouchTarget).testTag("neighbor-handle"),
+        modifier = modifier.heightIn(min = TouchTarget).coachMark("neighbor-handle").testTag("neighbor-handle"),
     ) {
         Column(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
             NeighborFace(first, Modifier.size(28.dp))
@@ -130,7 +130,7 @@ fun NeighborBar(vm: GameViewModel) {
                     Text("${(vm.neighborIndex ?: 0) + 1}/$count", style = MaterialTheme.typography.labelMedium)
                     IconButton(onClick = { vm.openNeighbor((vm.neighborIndex ?: 0) + 1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
                 }
-                TextButton(onClick = vm::closeNeighbor, modifier = Modifier.heightIn(min = TouchTarget).testTag("neighbor-home")) {
+                TextButton(onClick = vm::closeNeighbor, modifier = Modifier.heightIn(min = TouchTarget).coachMark("neighbor-home").testTag("neighbor-home")) {
                     Text(tr("‹ 我的島", "‹ My island"))
                 }
             }

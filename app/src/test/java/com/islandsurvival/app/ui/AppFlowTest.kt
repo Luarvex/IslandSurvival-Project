@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import com.islandsurvival.app.ui.CoachMarks
 import androidx.test.core.app.ApplicationProvider
 import com.islandsurvival.app.MainActivity
 import org.junit.Rule
@@ -816,21 +817,41 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         waitText("我是露米")
         shot("0b_tutorial")
         rule.onNodeWithTag("tutorial-next").performClick()
-        // 1. Buy: 帶我去 opens the palm's page in the shop; buying it moves on by itself.
-        waitText("買第一個建築")
-        rule.onNodeWithTag("tutorial-skip").assertExists()
-        rule.onNodeWithTag("tutorial-go").performClick()
+        // 1. Buy (0.80.9): the arrow leads one tap at a time — 商店, the palm, 購買.
+        waitTag("coach")
+        waitText("點下面的「商店」")
+        rule.onNodeWithTag("coach-skip").assertExists()
+        shot("0b_tutorial_coach_shop")
+        // Everything outside the hole is swallowed: the build button does nothing now.
+        rule.onNodeWithTag("btn-build").performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertFalse(vm.buildMode)
+        rule.onNodeWithTag("tab-shop").performClick()
+        waitText("點「椰子樹」")
+        shot("0b_tutorial_coach_palm")
+        rule.onNodeWithTag("card-PALM").performClick()
         waitTag("building-detail")
+        waitTag("coach-sheet-hint")
         rule.onNodeWithTag("buy-building").performSemanticsAction(SemanticsActions.OnClick)
-        // 2. Place it: 帶我去 opens build mode with it picked; a tap on free land places it.
-        waitText("蓋到島上")
+        // 2. Place it: 島嶼, 建造, the palm from the bag, then the free tile the arrow points at.
+        waitText("回到「島嶼」")
+        rule.onNodeWithTag("tab-island").performClick()
+        waitText("點「建造」")
         shot("0b_tutorial_place")
-        rule.onNodeWithTag("tutorial-go").performClick()
-        rule.waitUntil(5_000) { vm.buildMode && vm.selectedType == com.islandsurvival.app.domain.BuildingType.PALM }
-        rule.runOnUiThread { vm.onTileTap(2, 2) }
+        rule.onNodeWithTag("btn-build").performClick()
+        waitText("選背包裡的椰子樹")
+        rule.onNodeWithTag("palette-PALM").performClick()
+        waitText("點這塊空地")
+        shot("0b_tutorial_coach_tile")
+        // A tap in the middle of the hole lands on that tile of the map.
+        val hole = CoachMarks.bounds.getValue("tile")
+        val map = rule.onNodeWithTag("island-map").fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithTag("island-map").performTouchInput { click(hole.center - map.topLeft) }
+        // (Placing it is what moves the tour on to the next step.)
         // 3. The practice focus says plainly it doesn't wait, and settles at once with real rewards.
         waitText("練習一次專注")
-        rule.onNodeWithTag("tutorial-go").performClick()
+        waitText("點「專注」")
+        rule.onNodeWithTag("btn-focus").performClick()
         waitTag("tutorial-practice-note")
         waitText("不會真的要你等 5 分鐘")
         shot("0b_tutorial_practice")
@@ -846,7 +867,12 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         rule.onNodeWithTag("tutorial-next").performClick()
         // 4. Next door: with no 摯友 it is the NPC 阿潮, at the player's level.
         waitText("去鄰居家")
-        rule.onNodeWithTag("tutorial-go").performClick()
+        // The quests page came last, so the arrow first leads back to the island.
+        waitText("先回到「島嶼」")
+        rule.onNodeWithTag("tab-island").performClick()
+        waitText("到隔壁看看")
+        shot("0b_tutorial_coach_neighbor")
+        rule.onNodeWithTag("neighbor-handle").performClick()
         waitTag("neighbor-bar")
         waitText("潮汐島")
         shot("0b_tutorial_neighbor")

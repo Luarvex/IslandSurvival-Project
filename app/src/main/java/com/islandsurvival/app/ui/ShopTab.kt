@@ -104,7 +104,7 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     selected = vm.shopSection == s,
                     onClick = { vm.shopSection = s },
                     text = { Text(s.label, maxLines = 1) },
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("shop-tab-${s.name}"),
+                    modifier = Modifier.heightIn(min = TouchTarget).coachMark("shop-tab-${s.name}").testTag("shop-tab-${s.name}"),
                 )
             }
         }
@@ -191,6 +191,13 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     // A new category or filter starts from the top of the list.
     val grid = rememberLazyGridState()
     LaunchedEffect(filter, vm.onlyAffordable, vm.onlyNotOwned) { grid.scrollToItem(0) }
+    // The tour's buy step: bring the palm into view for the arrow (0.80.9).
+    val buyStep = vm.tutorialStep == TutorialStep.BUY
+    LaunchedEffect(buyStep, list) {
+        if (!buyStep) return@LaunchedEffect
+        val i = list.indexOf(BuildingType.PALM)
+        if (i >= 0) grid.scrollToItem(i)
+    }
     var pickAll by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         val chips = rememberLazyListState()
@@ -256,9 +263,11 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             items(list, key = { it.name }) { t ->
                 val n = owned(t)
                 val reveal = if (t.purchasable) com.islandsurvival.app.domain.ShopReveal.of(t.unlockLevel, level, owned = n > 0) else com.islandsurvival.app.domain.ShopReveal.OPEN
-                BuildingCard(t, level, p, owned = n, reveal = reveal) {
-                    if (reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN) vm.message = tr("升到 Lv${t.unlockLevel} 就會揭曉", "Revealed at Lv${t.unlockLevel}")
-                    else vm.detailBuilding = t
+                Box(Modifier.coachMark("shop-${t.name}")) {
+                    BuildingCard(t, level, p, owned = n, reveal = reveal) {
+                        if (reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN) vm.message = tr("升到 Lv${t.unlockLevel} 就會揭曉", "Revealed at Lv${t.unlockLevel}")
+                        else vm.detailBuilding = t
+                    }
                 }
             }
         }
@@ -431,11 +440,12 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                         )
                     }
                 }
+                CoachSheetHint(vm, "buy-building")
                 Button(
                     onClick = { vm.buyBuilding(t, qty) },
                     enabled = reason == null && !vm.buyingBuilding,
                     shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-building"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).coachMark("buy-building").testTag("buy-building"),
                 ) {
                     val where = if (t.isAnimal) tr("直接放到島上", "straight onto the island") else tr("放進背包", "into your bag")
                     Text(if (qty > 1) tr("購買 ×$qty（$where）", "Buy ×$qty ($where)") else tr("購買（$where）", "Buy ($where)"))

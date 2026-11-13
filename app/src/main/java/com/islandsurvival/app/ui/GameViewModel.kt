@@ -545,6 +545,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun showTutorialStep(step: TutorialStep) {
         tutorialStep = step
         tutorialCollapsed = false
+        if (step == TutorialStep.BUY) {
+            // The palm has to be in the list the arrow points into.
+            buildingFilter = BuildingFilter.All
+            onlyAffordable = false
+            onlyNotOwned = false
+        }
         // Steps the player does themselves open on their page once they press 帶我去.
         if (step.goal == null) {
             if (step.tab != Tab.ISLAND) closeNeighbor()

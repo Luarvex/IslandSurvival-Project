@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -272,6 +273,25 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                 }
                 .testTag("island-map"),
         )
+        // The tour's place step points at a free tile near the middle (0.80.9). The mark has no
+        // tap handling of its own, so a tap on it lands on the map underneath.
+        if (shown == null && vm.buildMode && vm.coach()?.key == "tile") {
+            val free = remember(owned, buildings, damaged) { freeTileFor(com.islandsurvival.app.domain.BuildingType.PALM, owned, buildings, damaged) }
+            val w = camera.viewport.width / IsoCameraState.VIEW_TILES
+            if (free != null && camera.scale > 0f && w > 0f) {
+                // The middle of the tile's top (IsoGeometry.center, on raised land).
+                val mid = androidx.compose.ui.geometry.Offset((free.x - free.y) * w / 2f, (free.x + free.y) * w / 4f - w * 0.22f)
+                val c = camera.pan + mid * camera.scale
+                val tw = w * camera.scale
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                Box(
+                    Modifier
+                        .offset { androidx.compose.ui.unit.IntOffset((c.x - tw / 2f).toInt(), (c.y - tw / 4f).toInt()) }
+                        .size(with(d) { tw.toDp() }, with(d) { (tw / 2f).toDp() })
+                        .coachMark("tile"),
+                )
+            }
+        }
         // The sea crossing between islands.
         if (cover.value > 0f) {
             Box(
@@ -506,7 +526,7 @@ private fun ToolbarAction(label: String, icon: @Composable () -> Unit, tag: Stri
         shapes = ButtonDefaults.shapes(),
         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
         contentPadding = PaddingValues(horizontal = Spacing.md),
-        modifier = Modifier.heightIn(min = TouchTarget).testTag(tag),
+        modifier = Modifier.heightIn(min = TouchTarget).coachMark(tag).testTag(tag),
     ) {
         icon()
         Spacer(Modifier.width(Spacing.sm))
@@ -599,7 +619,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
                     selected = vm.buildTool == tool,
                     onClick = { vm.selectTool(tool) },
                     label = { Text(tool.label) },
-                    modifier = Modifier.testTag("tool-${tool.name}"),
+                    modifier = Modifier.coachMark("tool-${tool.name}").testTag("tool-${tool.name}"),
                 )
             }
         }
@@ -668,8 +688,10 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
                 if (shown.isEmpty()) HelpText(tr("背包裡沒有這一類的建築", "No buildings of this kind in your bag"))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     items(shown, key = { "c-${it.name}" }) { type ->
-                        PaletteTile(type, vm.selectedType == type && vm.selectedFromBag, false, tr("背包 ×${inventory[type] ?: 0}", "Bag ×${inventory[type] ?: 0}")) {
-                            vm.selectBuilding(type)
+                        Box(Modifier.coachMark("palette-${type.name}").testTag("palette-${type.name}")) {
+                            PaletteTile(type, vm.selectedType == type && vm.selectedFromBag, false, tr("背包 ×${inventory[type] ?: 0}", "Bag ×${inventory[type] ?: 0}")) {
+                                vm.selectBuilding(type)
+                            }
                         }
                     }
                 }
@@ -704,7 +726,7 @@ private fun BuildActions(vm: GameViewModel, expanding: Boolean, leading: @Compos
         Button(
             onClick = vm::exitBuildMode,
             shapes = ButtonDefaults.shapes(),
-            modifier = Modifier.heightIn(min = TouchTarget).testTag("build-done"),
+            modifier = Modifier.heightIn(min = TouchTarget).coachMark("build-done").testTag("build-done"),
         ) { Text(tr("完成", "Done")) }
     }
 }
@@ -740,7 +762,7 @@ private fun CollapsedPlaceBar(vm: GameViewModel, left: Int) {
             Button(
                 onClick = vm::exitBuildMode,
                 shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("build-done"),
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).coachMark("build-done").testTag("build-done"),
             ) { Text(tr("完成", "Done"), maxLines = 1) }
         }
     }

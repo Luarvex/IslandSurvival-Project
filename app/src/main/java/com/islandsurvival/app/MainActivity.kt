@@ -68,6 +68,7 @@ import com.islandsurvival.app.ui.IconSize
 import com.islandsurvival.app.ui.IslandTab
 import com.islandsurvival.app.ui.IslandTheme
 import com.islandsurvival.app.ui.LocalReducedMotion
+import com.islandsurvival.app.ui.coachMark
 import com.islandsurvival.app.ui.OnboardingScreen
 import com.islandsurvival.app.ui.ResultScreen
 import com.islandsurvival.app.ui.Route
@@ -402,7 +403,7 @@ private fun TabBar(vm: GameViewModel) {
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
                 ),
-                modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
+                modifier = Modifier.coachMark("tab-${t.name}").testTag("tab-${t.name.lowercase()}"),
             )
         }
     }
@@ -427,7 +428,7 @@ private fun TabRail(vm: GameViewModel) {
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
                 ),
-                modifier = Modifier.padding(vertical = Spacing.xs).testTag("tab-${t.name.lowercase()}"),
+                modifier = Modifier.padding(vertical = Spacing.xs).coachMark("tab-${t.name}").testTag("tab-${t.name.lowercase()}"),
             )
         }
         Spacer(Modifier.weight(1f))

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.Guide
 
 /** What the player has to do for a step to move on by itself. */
@@ -120,7 +121,30 @@ enum class TutorialStep(val tab: Tab, val goal: TutorialGoal?, private val title
 /** The tour card while [GameViewModel.tutorialStep] is set: 小燈 says what to do, with 帶我去 and 跳過教學. */
 @Composable
 fun TutorialOverlay(vm: GameViewModel) {
-    val step = vm.tutorialStep ?: return
+    val step = vm.tutorialStep
+    val coach = if (step != null) vm.coach() else null
+    val target = coach?.let { CoachMarks.bounds[it.key] }
+    val pointing = coach != null && (coach.inSheet || target != null)
+    androidx.compose.runtime.SideEffect {
+        CoachMarks.enabled = step != null
+        CoachMarks.active = if (pointing) coach!!.key else null
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            CoachMarks.active = null
+            CoachMarks.enabled = false
+        }
+    }
+    if (step == null) return
+    // 0.80.9: point at the one thing to tap; the card stays for talking steps and as the fallback.
+    if (coach != null && coach.inSheet) return // the sheet shows the ring and the hint
+    if (coach != null && target != null) {
+        CoachOverlay(
+            coach, target, onSkip = vm::finishTutorial,
+            title = tr("新手教學 ${step.number}/${TutorialStep.entries.size}・${step.title}", "Tutorial ${step.number}/${TutorialStep.entries.size} · ${step.title}"),
+        )
+        return
+    }
     val last = step.ordinal == TutorialStep.entries.lastIndex
     // On the island the card sits at the top (the build panel and toolbar are at the bottom);
     // elsewhere above the bottom bar on a phone (a tablet's rail leaves the bottom free).
@@ -230,4 +254,64 @@ private fun PracticeFocus(vm: GameViewModel) {
         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("tutorial-practice"),
     ) { Text(tr("練習專注 ${TutorialRules.PRACTICE_MINUTES} 分鐘（立刻完成）", "Practise ${TutorialRules.PRACTICE_MINUTES} minutes (done instantly)")) }
     HelpText(tr("也可以直接在專注頁開始一場真的專注，完成後一樣會進到下一步。", "Or start a real session on the focus page; finishing it moves on too."), color = onCard)
+}
+
+/**
+ * What the tour points at now (0.80.9), worked out from where the player is, so a wrong turn
+ * just changes the arrow: one tap at a time towards the step's goal. Null on talking steps and
+ * where the step's own card does the job (the practice focus).
+ */
+fun GameViewModel.coach(): Coach? {
+    val step = tutorialStep ?: return null
+    val onIsland = tab == Tab.ISLAND
+    fun home(): Coach? = when {
+        !onIsland -> Coach("tab-ISLAND", tr("先回到「島嶼」", "Go back to “Island”"))
+        neighborIndex != null -> Coach("neighbor-home", tr("先回到自己的島", "Go back to your own island"))
+        else -> null
+    }
+    return when (step) {
+        TutorialStep.BUY -> when {
+            detailBuilding == BuildingType.PALM -> Coach("buy-building", tr("按「購買」，買到的會放進背包", "Tap “Buy”; it goes into your bag"), inSheet = true)
+            detailBuilding != null -> null
+            tab != Tab.SHOP -> Coach("tab-SHOP", tr("點下面的「商店」", "Tap “Shop” below"))
+            shopSection != ShopSection.BUILDINGS -> Coach("shop-tab-BUILDINGS", tr("切到「建築」", "Switch to “Buildings”"))
+            else -> Coach("shop-PALM", tr("點「椰子樹」（20 金幣）", "Tap the Coconut Palm (20 coins)"))
+        }
+        TutorialStep.PLACE -> home() ?: when {
+            expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
+            !buildMode -> Coach("btn-build", tr("點「建造」", "Tap “Build”"))
+            buildTool != BuildTool.PLACE -> Coach("tool-PLACE", tr("選「放置」", "Pick “Place”"))
+            !(selectedFromBag && selectedType == BuildingType.PALM) -> Coach("palette-PALM", tr("選背包裡的椰子樹", "Pick the palm from your bag"))
+            else -> Coach("tile", tr("點這塊空地，把椰子樹種下去", "Tap this free tile to plant the palm"))
+        }
+        TutorialStep.FOCUS -> if (tab == Tab.FOCUS) null else home() ?: when {
+            buildMode || expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
+            else -> Coach("btn-focus", tr("點「專注」", "Tap “Focus”"))
+        }
+        TutorialStep.NEIGHBOR -> when {
+            !onIsland -> Coach("tab-ISLAND", tr("先回到「島嶼」", "Go back to “Island”"))
+            neighborIndex != null -> null
+            buildMode || expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
+            else -> Coach("neighbor-handle", tr("點右邊的「鄰居」，到隔壁看看", "Tap “Next door” on the right"))
+        }
+        else -> null
+    }
+}
+
+/** A free tile for [type] near the middle of [owned] land, for the tour to point at. */
+internal fun freeTileFor(
+    type: BuildingType,
+    owned: Set<com.islandsurvival.app.domain.Tile>,
+    buildings: List<com.islandsurvival.app.domain.PlacedBuilding>,
+    damaged: Set<com.islandsurvival.app.domain.Tile>,
+): com.islandsurvival.app.domain.Tile? {
+    if (owned.isEmpty()) return null
+    val cx = owned.map { it.x }.average()
+    val cy = owned.map { it.y }.average()
+    return owned
+        .sortedWith(compareBy({ (it.x - cx) * (it.x - cx) + (it.y - cy) * (it.y - cy) }, { it.x }, { it.y }))
+        .firstOrNull {
+            com.islandsurvival.app.domain.IslandRules.checkPlaceCollected(type, it.x, it.y, buildings, damaged, owned = 1, land = owned) ==
+                com.islandsurvival.app.domain.PlaceCheck.OK
+        }
 }

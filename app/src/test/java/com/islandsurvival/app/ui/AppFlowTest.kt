@@ -682,6 +682,7 @@ class AppFlowTest : FlowTestBase("") {
         shotDialog("34_guide")
         rule.runOnUiThread { vm.guideOpen = false }
         waitTag("island-event-chip")
+        val waitingBefore = vm.eventsWaiting
         rule.onNodeWithTag("island-event-chip").performClick()
         waitTag("island-event")
         shotDialog("34b_event")
@@ -695,7 +696,9 @@ class AppFlowTest : FlowTestBase("") {
         if (got.coins > 0) settle { vm.player.value!!.coins == coinsBefore + got.coins }
         rule.onNodeWithTag("event-ok").performClick()
         settle { !vm.islandEventOpen }
-        assertTrue(rule.onAllNodesWithTag("island-event-chip").fetchSemanticsNodes().isEmpty())
+        // One fewer waiting; the chip goes unless a later one is already out (after 09:00 it can be).
+        settle { vm.eventsWaiting == waitingBefore - 1 }
+        if (vm.eventsWaiting == 0) assertTrue(rule.onAllNodesWithTag("island-event-chip").fetchSemanticsNodes().isEmpty())
     }
 
     /** Waits for [done], letting the main looper run between checks (database work resumes there). */

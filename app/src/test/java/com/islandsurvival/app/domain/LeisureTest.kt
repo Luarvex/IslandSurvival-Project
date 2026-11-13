@@ -172,18 +172,41 @@ class LeisureTest {
         assertTrue(far.count { it == Fish.OLD_BOOT } < near.count { it == Fish.OLD_BOOT })
     }
 
-    /** A player tapping [perSecond] times a second: [careful] ones stop while the fish struggles. */
-    private fun play(fish: Fish, seed: Long, careful: Boolean?, perSecond: Int = 7): Pair<CatchResult, Long> {
+    /**
+     * A player tapping [perSecond] times a second: [careful] ones stop while the fish struggles,
+     * noticing the warning (or the struggle) [reactMs] late and starting again as late.
+     */
+    private fun play(fish: Fish, seed: Long, careful: Boolean?, perSecond: Int = 7, reactMs: Long = 0): Pair<CatchResult, Long> {
         val fight = FishFight(fish, kotlin.random.Random(seed))
         var t = 0L
         val every = 1000L / perSecond
+        val seen = ArrayDeque<Pair<Long, Boolean>>() // (when, whether to hold off), as the player sees it
+        var holdOff = false
         while (fight.result == null && t < 120_000) {
             fight.step(16)
             t += 16
+            seen.addLast(t to (fight.warning || fight.struggling))
+            while (seen.isNotEmpty() && seen.first().first <= t - reactMs) holdOff = seen.removeFirst().second
             val tapNow = t % every < 16
-            if (careful != null && tapNow && !(careful && fight.struggling)) fight.tap()
+            if (careful != null && tapNow && !(careful && holdOff)) fight.tap()
         }
         return (fight.result ?: CatchResult.ESCAPED) to t
+    }
+
+    @Test
+    fun `a real player reacting a third of a second late still lands nearly everything`() {
+        for (fish in Fish.entries) {
+            val human = (1L..40L).map { play(fish, it, careful = true, perSecond = 6, reactMs = 330) }
+            assertTrue("${fish.name} human ${human.count { it.first == CatchResult.CAUGHT }}", human.count { it.first == CatchResult.CAUGHT } >= 38)
+            val slow = (1L..40L).map { play(fish, it, careful = true, perSecond = 4, reactMs = 450) }
+            assertTrue("${fish.name} slow ${slow.count { it.first == CatchResult.CAUGHT }}", slow.count { it.first == CatchResult.CAUGHT } >= 34)
+        }
+    }
+
+    @Test
+    fun `bites last long enough to notice, and still shorter for rarer fish`() {
+        assertTrue(Fish.entries.all { it.windowMs >= 900 })
+        assertTrue(Fish.entries.zipWithNext().all { (a, b) -> a.windowMs > b.windowMs })
     }
 
     @Test

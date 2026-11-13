@@ -11,15 +11,16 @@ import kotlin.random.Random
 
 /** What can bite. [weight]: how often; [windowMs]: how long the bite lasts (shorter is harder). */
 enum class Fish(private val labelText: Txt, val weight: Int, val windowMs: Long, val coins: Int, val diamonds: Int = 0) {
-    OLD_BOOT(Txt("舊靴子", "Old boot"), 8, 1_400, 2),
-    SARDINE(Txt("沙丁魚", "Sardine"), 26, 1_200, 8),
-    MACKEREL(Txt("鯖魚", "Mackerel"), 20, 1_050, 12),
-    CLOWNFISH(Txt("小丑魚", "Clownfish"), 14, 950, 16),
-    SQUID(Txt("魷魚", "Squid"), 12, 850, 20),
-    PUFFER(Txt("河豚", "Pufferfish"), 9, 750, 28),
-    TUNA(Txt("鮪魚", "Tuna"), 6, 620, 45),
-    GOLDEN_BREAM(Txt("黃金鯛", "Golden bream"), 3, 520, 80),
-    DIAMOND_CRAB(Txt("鑽石蟹", "Diamond crab"), 2, 450, 10, diamonds = 3),
+    // 0.81.3: the bites last longer (were 1.4 s down to 0.45 s), so a strike is about noticing.
+    OLD_BOOT(Txt("舊靴子", "Old boot"), 8, 1_800, 2),
+    SARDINE(Txt("沙丁魚", "Sardine"), 26, 1_650, 8),
+    MACKEREL(Txt("鯖魚", "Mackerel"), 20, 1_550, 12),
+    CLOWNFISH(Txt("小丑魚", "Clownfish"), 14, 1_450, 16),
+    SQUID(Txt("魷魚", "Squid"), 12, 1_350, 20),
+    PUFFER(Txt("河豚", "Pufferfish"), 9, 1_250, 28),
+    TUNA(Txt("鮪魚", "Tuna"), 6, 1_150, 45),
+    GOLDEN_BREAM(Txt("黃金鯛", "Golden bream"), 3, 1_050, 80),
+    DIAMOND_CRAB(Txt("鑽石蟹", "Diamond crab"), 2, 950, 10, diamonds = 3),
     ;
 
     val label: String get() = labelText.toString()
@@ -109,12 +110,18 @@ object FishingRules {
  */
 class FishFight(val fish: Fish, private val random: Random) {
     /** Catch bar gained per tap while the fish is calm. */
-    val pull: Float = 0.13f - 0.06f * fish.difficulty
+    val pull: Float = 0.14f - 0.05f * fish.difficulty
     /** 0..1: full is a catch. */
     var progress: Float = START; private set
     /** 0..1: full snaps the line. */
     var tension: Float = 0f; private set
     var struggling: Boolean = false; private set
+
+    /**
+     * 0.81.3: the last [WARN_MS] before a struggle: the fish shakes its head first, so a player
+     * tapping away has time to stop. Taps still reel it in now.
+     */
+    val warning: Boolean get() = !struggling && result == null && phaseEndMs - elapsedMs <= WARN_MS
     private var elapsedMs = 0L
     private var phaseEndMs = 700L + random.nextLong(500)
     val result: CatchResult? get() = when {
@@ -136,23 +143,25 @@ class FishFight(val fish: Fish, private val random: Random) {
         elapsedMs += ms
         val d = fish.difficulty
         tension = (tension - RELAX * dt).coerceAtLeast(0f)
-        progress = (progress - (if (struggling) 0.10f + 0.10f * d else 0.03f) * dt).coerceAtLeast(0f)
+        progress = (progress - (if (struggling) 0.06f + 0.08f * d else 0.02f) * dt).coerceAtLeast(0f)
         if (elapsedMs >= phaseEndMs) {
             struggling = !struggling
             phaseEndMs = elapsedMs + if (struggling) {
-                (500 + 500 * d).toLong() + random.nextLong(400)
+                (400 + 400 * d).toLong() + random.nextLong(300)
             } else {
-                (1_700 - 700 * d).toLong() + random.nextLong(600)
+                (1_900 - 600 * d).toLong() + random.nextLong(600)
             }
         }
     }
 
     companion object {
-        const val START = 0.25f
-        /** Strain added by a tap while it struggles: three in a row snap the line. */
-        const val STRAIN = 0.36f
+        const val START = 0.3f
+        /** Strain added by a tap while it struggles: four in a row snap the line (0.81.3; was three). */
+        const val STRAIN = 0.3f
         /** Strain lost per second. */
-        const val RELAX = 0.6f
+        const val RELAX = 0.7f
+        /** How long the fish warns before it struggles. */
+        const val WARN_MS = 600L
     }
 }
 

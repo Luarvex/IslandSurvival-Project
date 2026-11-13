@@ -200,7 +200,11 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                             // The fish comes in toward the dock as the catch bar fills; it thrashes
                             // (and splashes) while struggling.
                             val fx = farX - (farX - dockW * 1.2f) * fight.progress
-                            val shake = if (fight.struggling) kotlin.math.sin(frame / 15_000_000f) * 6f * u else 0f
+                            val shake = when {
+                                fight.struggling -> kotlin.math.sin(frame / 15_000_000f) * 6f * u
+                                fight.warning -> kotlin.math.sin(frame / 40_000_000f) * 3f * u // shaking its head first
+                                else -> 0f
+                            }
                             val fy = sea + (h - sea) * 0.45f + shake
                             drawLine(if (fight.tension > 0.6f) red else ink, tip, Offset(fx, fy), strokeWidth = (2f + 3f * fight.tension) * u / 2f)
                             drawFish(Offset(fx + shake, fy), 30 * u, fishColor(f.fish))
@@ -215,11 +219,11 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                         f.caught != null -> drawFish(Offset(w * 0.55f, h * 0.25f), 44 * u, fishColor(f.caught))
                     }
                 }
-                if (biting || fight?.struggling == true) {
+                if (biting || fight?.struggling == true || fight?.warning == true) {
                     Text(
                         "!",
                         style = MaterialTheme.typography.displaySmall,
-                        color = red,
+                        color = if (fight?.warning == true) WARN else red,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = Spacing.sm),
                     )
                 }
@@ -247,6 +251,7 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                     biting -> tr("咬餌了！快收竿！", "A bite! Strike!")
                     f.inWater -> tr("等魚上鉤……浮標沉下去就收竿", "Waiting… strike when the float goes under")
                     fight != null && fight.struggling -> tr("魚在掙扎！先停手，別把線拉斷", "It’s fighting! Stop, or the line snaps")
+                    fight != null && fight.warning -> tr("牠在甩頭，快要掙扎了，準備停手！", "It’s shaking its head: get ready to stop!")
                     fight != null -> tr("上鉤了！連續點「收線」把牠拉上來", "Hooked! Keep tapping “Reel in”")
                     f.result == CatchResult.CAUGHT && f.caught != null ->
                         tr("釣到${f.caught.label}！", "Caught a ${f.caught.label}!") + tr("金幣 +${f.coins}", " Coins +${f.coins}") +
@@ -254,11 +259,12 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                     f.result == CatchResult.TOO_EARLY -> tr("太早收竿，魚嚇跑了", "Too early. The fish got scared off")
                     f.result == CatchResult.TOO_LATE -> tr("太慢了，魚把餌吃掉溜走了", "Too slow. It took the bait and swam off")
                     f.result == CatchResult.ESCAPED -> tr("線斷了，魚逃走了……下次掙扎時先停手！", "The line snapped… next time, stop while it fights!")
-                    else -> tr("拋竿後等浮標沉下去收竿，再連續點收線；魚掙扎時先停手。", "Cast, strike when the float dips, then tap to reel in; stop while it fights.")
+                    else -> tr("拋竿後等浮標沉下去收竿，再連續點收線；魚甩頭（按鈕變橘色）就準備停手，掙扎（變紅色）時別點。", "Cast, strike when the float dips, then tap to reel in. When it shakes its head (orange), get ready; while it fights (red), stop.")
                 },
                 style = if (biting || f.fighting) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
                 color = when {
                     fight?.struggling == true -> red
+                    fight?.warning == true -> WARN
                     biting || f.fighting -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurface
                 },
@@ -269,9 +275,22 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
             when {
                 fight != null -> Button(
                     onClick = { fight.tap(); frame++ },
-                    colors = if (fight.struggling) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = red) else androidx.compose.material3.ButtonDefaults.buttonColors(),
+                    colors = when {
+                        fight.struggling -> androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = red)
+                        fight.warning -> androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = WARN)
+                        else -> androidx.compose.material3.ButtonDefaults.buttonColors()
+                    },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fishing-reel"),
-                ) { Text(if (fight.struggling) tr("等一下！", "Wait!") else tr("收線！", "Reel in!"), style = MaterialTheme.typography.titleLarge) }
+                ) {
+                    Text(
+                        when {
+                            fight.struggling -> tr("等一下！", "Wait!")
+                            fight.warning -> tr("小心……", "Careful…")
+                            else -> tr("收線！", "Reel in!")
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
                 f.inWater -> Button(
                     onClick = { vm.hookFish(elapsed) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fishing-pull"),
@@ -391,3 +410,6 @@ fun GuideSheet(vm: GameViewModel) {
         }
     }
 }
+
+/** 0.81.3: the fish is about to struggle (orange before the red). */
+private val WARN = androidx.compose.ui.graphics.Color(0xFFF59E0B)

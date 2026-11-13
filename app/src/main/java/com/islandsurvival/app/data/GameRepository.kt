@@ -575,11 +575,12 @@ class GameRepository(private val db: GameDatabase) {
         val key = com.islandsurvival.app.domain.DailyWheel.key(today)
         val first = dao.insertLedger(LedgerEntity(currency = "WHEEL", delta = 0, reason = "WHEEL_${prize.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
         if (first == -1L) return@withTransaction null
-        val coins = LevelScale.coins(prize.coins, Progression.levelFor(player().xp))
+        val level = Progression.levelFor(player().xp)
+        val coins = LevelScale.coins(prize.coins, level)
         if (coins > 0) addCoins(coins, "WHEEL_${prize.name}", "$key:c", nowMs)
         if (prize.diamonds > 0) addDiamonds(prize.diamonds, "WHEEL_${prize.name}", "$key:d", nowMs)
         if (prize.flags > 0) addFlags(prize.flags, "WHEEL_${prize.name}", "$key:f", nowMs)
-        prize.item?.let { item ->
+        prize.item(level, today)?.let { item ->
             dao.insertLedger(LedgerEntity(currency = "ITEM", delta = prize.itemCount, reason = "WHEEL_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
             giveItem(item, prize.itemCount)
         }

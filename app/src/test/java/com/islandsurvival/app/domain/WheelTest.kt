@@ -39,7 +39,31 @@ class WheelTest {
         assertTrue(LevelScale.coins(WheelPrize.COINS_S.coins, 50) > 30)
         assertEquals("鑽石 ×15", WheelPrize.DIAMONDS_L.label(1))
         assertEquals("開拓旗 ×1", WheelPrize.FLAG.label(1))
-        assertEquals("飯糰 ×1", WheelPrize.RICEBALL.label(1))
         assertEquals("wheel:2026-11-12", DailyWheel.key(java.time.LocalDate.of(2026, 11, 12)))
+    }
+
+    @Test
+    fun `item slices give only what the level has opened in the shop`() {
+        val day = java.time.LocalDate.of(2026, 11, 13)
+        // Food: the best food opened so far (a small potion before any food opens at Lv2).
+        assertEquals(ShopItem.POTION_SMALL, WheelPrize.FOOD.item(1, day))
+        assertEquals(ShopItem.RICEBALL, WheelPrize.FOOD.item(2, day))
+        assertEquals(ShopItem.BENTO, WheelPrize.FOOD.item(8, day))
+        assertEquals(ShopItem.CAKE, WheelPrize.FOOD.item(40, day))
+        assertEquals("飯糰 ×1", WheelPrize.FOOD.label(2, day))
+        // Item: a useful item opened at the level, a different one as the days go by.
+        for (level in 1..40) {
+            val seen = (0L until 60L).map { WheelPrize.ITEM.item(level, day.plusDays(it))!! }
+            assertTrue(seen.all { it.unlockLevel <= level })
+            assertTrue(seen.none { it.kind == ItemKind.FOOD || it.kind == ItemKind.FLAG || it.kind == ItemKind.REST || it.kind == ItemKind.VACATION })
+            val open = ShopItem.entries.count { it.unlockLevel <= level && it.kind !in setOf(ItemKind.FOOD, ItemKind.FLAG, ItemKind.REST, ItemKind.VACATION) }
+            assertEquals("Lv$level", open, seen.toSet().size)
+            assertEquals(seen[0], WheelPrize.ITEM.item(level, day)) // the same all day
+        }
+        assertEquals(ShopItem.POTION_SMALL, WheelPrize.ITEM.item(1, day))
+        // Coins, diamonds and flags are as they were.
+        assertEquals(listOf(30, 60, 150), WheelPrize.entries.filter { it.coins > 0 }.map { it.coins })
+        assertEquals(listOf(3, 15), WheelPrize.entries.filter { it.diamonds > 0 }.map { it.diamonds })
+        assertTrue(WheelPrize.entries.filter { it.coins > 0 || it.diamonds > 0 || it.flags > 0 }.all { it.item(30, day) == null })
     }
 }

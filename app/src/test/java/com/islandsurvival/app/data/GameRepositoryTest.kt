@@ -941,9 +941,14 @@ class GameRepositoryTest {
         val flags = repo.player.first().flags
         repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.FLAG))
         assertEquals(flags + 1, repo.player.first().flags)
-        val before = db.dao().inventory(com.islandsurvival.app.domain.ShopItem.RICEBALL.key)?.count ?: 0
-        repo.spinWheel(today.plusDays(1), t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.RICEBALL))
-        assertEquals(before + 1, db.dao().inventory(com.islandsurvival.app.domain.ShopItem.RICEBALL.key)?.count)
+        // 0.81.4: the food slice gives the best food the level has opened (a small potion at Lv1).
+        val level = com.islandsurvival.app.domain.Progression.levelFor(repo.player.first().xp)
+        val day = today.plusDays(1)
+        val food = com.islandsurvival.app.domain.WheelPrize.FOOD.item(level, day)!!
+        assertTrue(food.unlockLevel <= level)
+        val before = db.dao().inventory(food.key)?.count ?: 0
+        repo.spinWheel(day, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.FOOD))
+        assertEquals(before + 1, db.dao().inventory(food.key)?.count)
     }
 
     @Test

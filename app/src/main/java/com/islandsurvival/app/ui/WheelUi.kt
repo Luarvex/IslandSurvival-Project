@@ -54,12 +54,15 @@ private val SLICE = listOf(
 private val RIM = Color(0xFF7A3F12)
 private val BULB = Color(0xFFFFF4C2)
 
-private fun badgeOf(p: WheelPrize): Badge = when {
-    p.coins > 0 -> Badge.COIN
-    p.diamonds > 0 -> Badge.DIAMOND
-    p.flags > 0 -> Badge.FLAG
-    p.item != null -> itemBadge(p.item)
-    else -> Badge.CHEST
+private fun badgeOf(p: WheelPrize, level: Int): Badge {
+    val item = p.item(level, java.time.LocalDate.now())
+    return when {
+        p.coins > 0 -> Badge.COIN
+        p.diamonds > 0 -> Badge.DIAMOND
+        p.flags > 0 -> Badge.FLAG
+        item != null -> itemBadge(item)
+        else -> Badge.CHEST
+    }
 }
 
 /** What the slice says under its picture: "×30", "×1". */
@@ -119,7 +122,7 @@ fun DailyWheelDialog(vm: GameViewModel, w: GameViewModel.WheelUi) {
                             modifier = Modifier.testTag("wheel-prize"),
                         )
                         HelpText(
-                            if (prize.item != null) tr("已經放進背包，明天再來轉！", "It’s in your bag. Spin again tomorrow!")
+                            if (prize.itemCount > 0) tr("已經放進背包，明天再來轉！", "It’s in your bag. Spin again tomorrow!")
                             else tr("已經入帳，明天再來轉！", "Added. Spin again tomorrow!"),
                         )
                         Button(
@@ -192,7 +195,7 @@ private fun WheelFace(vm: GameViewModel, w: GameViewModel.WheelUi) {
                         .graphicsLayer { rotationZ = -turn.value },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    BadgeIcon(badgeOf(p), contentDescription = null, size = 30.dp)
+                    BadgeIcon(badgeOf(p, w.level), contentDescription = null, size = 30.dp)
                     Text(amount(p, w.level), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFF3B2410))
                 }
             }

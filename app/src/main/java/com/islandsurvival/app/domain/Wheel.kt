@@ -8,36 +8,68 @@ import kotlin.random.Random
 
 /**
  * One slice of the wheel. [weight]: how often it comes up (out of [DailyWheel.total]). Coins are
- * the Lv1 amount and grow with the level ([LevelScale]).
+ * the Lv1 amount and grow with the level ([LevelScale]). The two item slices (0.81.4) give what
+ * the player's level has opened in the shop: [item] at that level and day.
  */
 enum class WheelPrize(
     val weight: Int,
     val coins: Int = 0,
     val diamonds: Int = 0,
     val flags: Int = 0,
-    val item: ShopItem? = null,
-    val itemCount: Int = 0,
+    private val slot: WheelItemSlot? = null,
 ) {
     COINS_S(24, coins = 30),
-    RICEBALL(13, item = ShopItem.RICEBALL, itemCount = 1),
+    /** The best food the level has opened (飯糰 → 便當 → 蛋糕); a small potion before Lv2. */
+    FOOD(13, slot = WheelItemSlot.FOOD),
     DIAMONDS_S(14, diamonds = 3),
     COINS_M(17, coins = 60),
     FLAG(10, flags = 1),
-    POTION(10, item = ShopItem.POTION_SMALL, itemCount = 1),
+    /** One of the useful items the level has opened (potions, tonics, buffs...), a different one each day. */
+    ITEM(10, slot = WheelItemSlot.ITEM),
     COINS_L(9, coins = 150),
     DIAMONDS_L(3, diamonds = 15),
     ;
 
+    /** The item this slice gives at [level] on [date] (null for coins, diamonds, flags). */
+    fun item(level: Int, date: LocalDate): ShopItem? = slot?.pick(level, date)
+
+    /** How many of [item]. */
+    val itemCount: Int get() = if (slot != null) 1 else 0
+
     /** The big ones, worth a fanfare. */
     val jackpot: Boolean get() = this == DIAMONDS_L || this == COINS_L
 
-    /** What it says on the slice, at [level]. */
-    fun label(level: Int): String = when {
-        coins > 0 -> tr("金幣 ×${LevelScale.coins(coins, level)}", "${LevelScale.coins(coins, level)} coins")
-        diamonds > 0 -> tr("鑽石 ×$diamonds", "$diamonds diamonds")
-        flags > 0 -> tr("開拓旗 ×$flags", "$flags flag")
-        item != null -> tr("${item.label} ×$itemCount", "${item.label} ×$itemCount")
-        else -> ""
+    /** What it says on the slice, at [level] on [date]. */
+    fun label(level: Int, date: LocalDate = LocalDate.now()): String {
+        val item = item(level, date)
+        return when {
+            coins > 0 -> tr("金幣 ×${LevelScale.coins(coins, level)}", "${LevelScale.coins(coins, level)} coins")
+            diamonds > 0 -> tr("鑽石 ×$diamonds", "$diamonds diamonds")
+            flags > 0 -> tr("開拓旗 ×$flags", "$flags flag")
+            item != null -> tr("${item.label} ×$itemCount", "${item.label} ×$itemCount")
+            else -> ""
+        }
+    }
+}
+
+/** Where a wheel item comes from: only what the shop sells at the player's level. */
+enum class WheelItemSlot {
+    FOOD, ITEM;
+
+    fun pick(level: Int, date: LocalDate): ShopItem {
+        val open = ShopItem.entries.filter { it.unlockLevel <= level.coerceAtLeast(1) }
+        return when (this) {
+            FOOD -> open.filter { it.kind == ItemKind.FOOD }.maxByOrNull { it.unlockLevel } ?: ShopItem.POTION_SMALL
+            ITEM -> {
+                val pool = open.filter { it.kind in USEFUL }
+                pool[Math.floorMod(date.toEpochDay(), pool.size.toLong()).toInt()]
+            }
+        }
+    }
+
+    private companion object {
+        /** Not food (its own slice), flags (their own slice) or the rest / day-off tickets. */
+        val USEFUL = setOf(ItemKind.HEAL, ItemKind.FERTILIZE, ItemKind.BUFF, ItemKind.FULL, ItemKind.CHARM, ItemKind.BOOST, ItemKind.ELIXIR)
     }
 }
 

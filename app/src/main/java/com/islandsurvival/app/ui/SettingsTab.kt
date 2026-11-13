@@ -701,3 +701,47 @@ private fun PalettePicker(selected: ThemePalette?, onSelect: (ThemePalette) -> U
     }
 }
 
+/**
+ * 0.80.11: sleep mode's guard only runs at night now, but on Android 15+ that needs
+ * 「鬧鐘與提醒」. Asked once after updating (sleep mode already on) and whenever it is turned on.
+ */
+@Composable
+fun SleepAlarmDialog(vm: GameViewModel) {
+    val context = LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        modifier = Modifier.buttonSounds().testTag("sleep-alarm-ask"),
+        onDismissRequest = vm::laterSleepAlarms,
+        title = { Text(tr("讓睡眠模式白天不打擾你", "Keep sleep mode quiet during the day")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    tr(
+                        "現在睡眠模式只在睡覺前 10 分鐘才開始守護，白天不會一直掛著「睡眠模式待命中」的通知。",
+                        "Sleep mode now starts guarding 10 minutes before bedtime, so the “Sleep mode on standby” notification doesn’t sit there all day.",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    tr(
+                        "這支手機要先允許「鬧鐘與提醒」，孤島求生才能準時叫醒守護。按「去允許」，在下一頁打開開關再回來就好。",
+                        "This phone needs “Alarms & reminders” allowed so Island Survival can wake the guard on time. Tap “Allow”, switch it on on the next page and come back.",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                HelpText(tr("不允許也沒關係：睡眠模式照常運作，只是白天會一直有那則通知。之後也可以到「設定 → 睡眠模式」開。", "It’s fine to skip: sleep mode works as before, with that notification all day. You can allow it later in Settings → Sleep mode."))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { vm.allowSleepAlarms(context) },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("sleep-alarm-allow"),
+            ) { Text(tr("去允許", "Allow")) }
+        },
+        dismissButton = {
+            TextButton(onClick = vm::laterSleepAlarms, modifier = Modifier.heightIn(min = TouchTarget).testTag("sleep-alarm-later")) {
+                Text(tr("以後再說", "Later"))
+            }
+        },
+    )
+}

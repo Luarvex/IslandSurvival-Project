@@ -420,6 +420,11 @@ class UiPrefs(context: Context) {
         set(v) = prefs.edit().putBoolean("hunger_reminder", v).apply()
 
     /** The first-time tour has been seen (or skipped). */
+    /** 0.80.11: already asked for 「鬧鐘與提醒」 for sleep mode (asked once, then only on request). */
+    var sleepAlarmAsked: Boolean
+        get() = prefs.getBoolean("sleep_alarm_asked", false)
+        set(v) = prefs.edit().putBoolean("sleep_alarm_asked", v).apply()
+
     var tutorialDone: Boolean
         get() = prefs.getBoolean("tutorial_done", false)
         set(v) = prefs.edit().putBoolean("tutorial_done", v).apply()

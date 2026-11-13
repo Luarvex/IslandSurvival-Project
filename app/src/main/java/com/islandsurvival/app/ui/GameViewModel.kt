@@ -770,9 +770,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Android 15+ without 「鬧鐘與提醒」: sleep mode's guard has to wait all day (with a notification). */
     var sleepNeedsAlarms by mutableStateOf(com.islandsurvival.app.platform.BedtimeAlarm.needsExactPermission(getApplication())); private set
 
+    /** The 「鬧鐘與提醒」 question is open (once after updating, and when sleep mode is turned on). */
+    var sleepAlarmAsk by mutableStateOf(false); private set
+    /** The player went to the system page from that question; a grant is thanked on return. */
+    private var sleepAlarmSent = false
+
+    /** 去允許: the system's 「鬧鐘與提醒」 page for this app. */
+    fun allowSleepAlarms(context: android.content.Context) {
+        uiPrefs.sleepAlarmAsked = true
+        sleepAlarmAsk = false
+        sleepAlarmSent = true
+        runCatching { context.startActivity(com.islandsurvival.app.platform.BedtimeAlarm.permissionIntent(context)) }
+    }
+
+    /** 以後再說: not asked again; the button stays in 設定 → 睡眠模式 and on the notification. */
+    fun laterSleepAlarms() {
+        uiPrefs.sleepAlarmAsked = true
+        sleepAlarmAsk = false
+    }
+
     fun toggleSleep(on: Boolean) {
         sleepStore.enabled = on
         sleepEnabled = on
+        // Turning it on where only 「鬧鐘與提醒」 keeps the day free of its notification: ask now.
+        if (on && blockerEnabled && sleepNeedsAlarms) sleepAlarmAsk = true
         // The guard runs in the sleep hours; an alarm brings it up at bedtime (BedtimeAlarm).
         FocusGuard.sync(getApplication())
         viewModelScope.launch { loadDaily() }
@@ -1057,7 +1078,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         canNotify = FocusNotifications.canNotify(getApplication())
         blockerPlan = BlockerSetup.plan(getApplication())
         blockerEnabled = blockerPlan.ready
+        val neededAlarms = sleepNeedsAlarms
         sleepNeedsAlarms = com.islandsurvival.app.platform.BedtimeAlarm.needsExactPermission(getApplication())
+        if (!sleepNeedsAlarms) {
+            sleepAlarmAsk = false
+            // Back from the system page with it allowed.
+            if (neededAlarms && sleepAlarmSent) message = tr("已允許：白天不會再顯示睡眠模式的待命通知", "Allowed: the sleep-mode standby notification won’t show during the day")
+            sleepAlarmSent = false
+        } else if (sleepStore.enabled && blockerEnabled && !uiPrefs.sleepAlarmAsked) {
+            // Updated from before 0.80.11 with sleep mode on: ask once.
+            sleepAlarmAsk = true
+        }
         // A permission granted mid-session (or with sleep mode on) switches the guard on right away.
         FocusGuard.sync(getApplication())
     }

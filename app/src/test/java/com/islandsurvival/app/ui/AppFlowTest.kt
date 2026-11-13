@@ -1393,6 +1393,53 @@ class VacationFlowTest : FlowTestBase("vacation_") {
     }
 }
 
+/** 0.80.11: players who updated with sleep mode on are asked once for 「鬧鐘與提醒」 (Android 15+). */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class SleepAlarmFlowTest : FlowTestBase("sleepalarm_") {
+
+    @Test
+    fun updatedPlayersWithSleepModeAreAskedOnce() {
+        waitTag("island-map")
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        // The guard is set up and sleep mode is on, as before the update; no exact alarms yet.
+        org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        com.islandsurvival.app.platform.SleepStore(ctx).enabled = true
+        try {
+            rule.runOnUiThread { vm.onResume() }
+            waitTag("sleep-alarm-ask")
+            waitText("讓睡眠模式白天不打擾你")
+            shotDialog("20_sleep_alarm_ask")
+            rule.onNodeWithTag("sleep-alarm-later").performClick()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("sleep-alarm-ask").fetchSemanticsNodes().isEmpty() }
+            // Asked once: coming back to the app doesn't ask again.
+            rule.runOnUiThread { vm.onResume() }
+            rule.waitForIdle()
+            rule.onAllNodesWithTag("sleep-alarm-ask").assertCountEquals(0)
+            assertTrue(com.islandsurvival.app.platform.UiPrefs(ctx).sleepAlarmAsked)
+            // Turning sleep mode on asks again; 去允許 opens the system page.
+            rule.runOnUiThread { vm.toggleSleep(false); vm.toggleSleep(true) }
+            waitTag("sleep-alarm-ask")
+            rule.onNodeWithTag("sleep-alarm-allow").performClick()
+            val opened = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
+            assertEquals(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, opened?.action)
+            // Allowed on that page: back in the app it says so, and the question is gone.
+            org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            rule.runOnUiThread { vm.onResume() }
+            waitText("白天不會再顯示睡眠模式的待命通知")
+            rule.onAllNodesWithTag("sleep-alarm-ask").assertCountEquals(0)
+        } finally {
+            com.islandsurvival.app.platform.SleepStore(ctx).enabled = false
+            org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        }
+    }
+}
+
 /** 信箱: messages can be deleted (and stay deleted); a scheduled announcement waits for its time. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

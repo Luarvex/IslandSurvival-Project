@@ -92,4 +92,27 @@ class RewardsTest {
         assertTrue(shop.count { it.premium } >= 125)
         assertTrue(shop.count { !it.premium } >= 288)
     }
+
+    @Test
+    fun `the sleep guard runs at night and ten minutes before, and its alarm is the next of those`() {
+        val start = 23 * 60
+        val end = 7 * 60
+        val lead = 10
+        // 0.80.11: off all day (no notification), on from 22:50 until 07:00.
+        assertEquals(false, SleepRules.guardTime(12 * 60, start, end, lead))
+        assertEquals(false, SleepRules.guardTime(22 * 60 + 49, start, end, lead))
+        assertEquals(true, SleepRules.guardTime(22 * 60 + 50, start, end, lead))
+        assertEquals(true, SleepRules.guardTime(2 * 60, start, end, lead))
+        assertEquals(false, SleepRules.guardTime(7 * 60, start, end, lead))
+        assertEquals(false, SleepRules.guardTime(12 * 60, 0, 0, lead)) // no sleep hours at all
+        assertEquals(30, SleepRules.minutesUntilStart(22 * 60 + 30, start))
+        assertEquals(10, SleepRules.minutesUntilStart(23 * 60 + 50, 0)) // across midnight
+        val day = java.time.LocalDate.of(2026, 11, 13)
+        // Midday: tonight at 22:50.
+        assertEquals(day.atTime(22, 50), SleepRules.nextGuardStart(day.atTime(12, 0), start, lead))
+        // Already past 22:50: tomorrow's.
+        assertEquals(day.plusDays(1).atTime(22, 50), SleepRules.nextGuardStart(day.atTime(23, 30), start, lead))
+        // Bedtime at 00:05: the guard comes up at 23:55 the evening before.
+        assertEquals(day.atTime(23, 55), SleepRules.nextGuardStart(day.atTime(20, 0), 5, lead))
+    }
 }

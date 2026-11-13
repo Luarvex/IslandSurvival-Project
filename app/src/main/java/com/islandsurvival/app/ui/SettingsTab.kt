@@ -233,6 +233,14 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 if (vm.sleepEnabled && !vm.blockerEnabled) {
                     HelpText(tr("封印守護還沒設定好，到「設定 → 權限」開啟", "The seal guard isn’t set up yet. Turn it on in Settings → Permissions."), color = error)
                 }
+                // 0.80.11: with 鬧鐘與提醒 the guard only runs at night; without it (Android 15+) it waits all day.
+                if (vm.sleepEnabled && vm.blockerEnabled && vm.sleepNeedsAlarms) {
+                    HelpText(tr("允許「鬧鐘與提醒」後，白天就不會一直顯示「睡眠模式待命中」通知，睡覺前 10 分鐘才自動開始守護。", "Allow “Alarms & reminders” and the “Sleep mode on standby” notification won’t sit there all day; guarding starts by itself 10 minutes before bedtime."))
+                    OutlinedButton(
+                        onClick = { runCatching { context.startActivity(com.islandsurvival.app.platform.BedtimeAlarm.permissionIntent(context)) } },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sleep-allow-alarms"),
+                    ) { Text(tr("允許「鬧鐘與提醒」", "Allow “Alarms & reminders”")) }
+                }
             }
         }
 

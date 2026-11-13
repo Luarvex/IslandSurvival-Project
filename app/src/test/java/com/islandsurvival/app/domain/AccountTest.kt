@@ -49,6 +49,25 @@ class AccountTest {
     }
 
     @Test
+    fun `a cloud save this phone wrote itself is carried on from, without asking`() {
+        // 0.80.11: an upload reached the server but its answer was lost, so the phone still has
+        // the older revision. The newest cloud save is this phone's own: no choice to make.
+        val mine = CloudSave(revision = 5, level = 7, islandName = "海角島", updatedAt = "", data = "{}", deviceId = "phone-1")
+        assertEquals(FirstSync.UPLOAD, SyncRules.afterSignIn(4, cloud = mine, islandOwner = "A", me = "A", thisDevice = "phone-1"))
+        // Another phone saved it: that is a real choice.
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(4, cloud = mine, islandOwner = "A", me = "A", thisDevice = "phone-2"))
+        // A guest island never signed in here, or an older save with no phone recorded: ask.
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(0, cloud = mine, islandOwner = null, me = "A", thisDevice = "phone-1"))
+        assertEquals(FirstSync.ASK, SyncRules.afterSignIn(4, cloud = mine.copy(deviceId = null), islandOwner = "A", me = "A", thisDevice = "phone-1"))
+        // Another account's island stays out of it as before.
+        assertEquals(FirstSync.LOAD_CLOUD, SyncRules.afterSignIn(4, cloud = mine, islandOwner = "B", me = "A", thisDevice = "phone-1"))
+        assertTrue(SyncRules.ownSave("phone-1", "phone-1"))
+        assertFalse(SyncRules.ownSave("phone-1", "phone-2"))
+        assertFalse(SyncRules.ownSave(null, "phone-1"))
+        assertFalse(SyncRules.ownSave(null, null))
+    }
+
+    @Test
     fun `a brand-new island here just takes the account's island, without asking`() {
         val cloud = CloudSave(revision = 4, level = 7, islandName = "海角島", updatedAt = "", data = "{}")
         // Signed out (the phone was cleared), then signed in again: nothing here to keep.

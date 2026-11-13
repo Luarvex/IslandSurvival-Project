@@ -272,7 +272,7 @@ class CloudClient(private val store: CloudStore) {
     suspend fun fetchSave(): CloudSave? {
         val uid = store.userId ?: throw CloudException("not_signed_in")
         val rows = JSONArray(
-            call("GET", "/rest/v1/saves?select=revision,level,island_name,updated_at,data&user_id=eq.$uid", null, auth = true),
+            call("GET", "/rest/v1/saves?select=revision,level,island_name,updated_at,device_id,data&user_id=eq.$uid", null, auth = true),
         )
         if (rows.length() == 0) return null
         val r = rows.getJSONObject(0)
@@ -282,7 +282,17 @@ class CloudClient(private val store: CloudStore) {
             islandName = r.optString("island_name").ifBlank { null },
             updatedAt = r.optString("updated_at"),
             data = r.get("data").toString(),
+            deviceId = r.optString("device_id").ifBlank { null },
         )
+    }
+
+    /** The cloud save's revision and the phone that wrote it, without the island itself. */
+    suspend fun fetchSaveHead(): Pair<Long, String?>? {
+        val uid = store.userId ?: throw CloudException("not_signed_in")
+        val rows = JSONArray(call("GET", "/rest/v1/saves?select=revision,device_id&user_id=eq.$uid", null, auth = true))
+        if (rows.length() == 0) return null
+        val r = rows.getJSONObject(0)
+        return r.getLong("revision") to r.optString("device_id").ifBlank { null }
     }
 
     /**

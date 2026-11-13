@@ -173,16 +173,26 @@ object FocusGuard {
     fun wanted(context: Context): Boolean {
         if (!BlockerSetup.plan(context).ready) return false
         val focus = BlockPolicy.remainingMs(BlockStateStore(context).read(), AndroidTimeSource(context).now()) > 0
-        return focus || SleepStore(context).enabled
+        if (focus) return true
+        val sleep = SleepStore(context)
+        if (!sleep.enabled) return false
+        // 0.80.11: outside the sleep hours the guard is off (no notification all day) and
+        // BedtimeAlarm brings it back; a phone that can't start it from an alarm keeps it waiting.
+        if (!BedtimeAlarm.canWake(context)) return true
+        val t = SleepMode.now()
+        return com.islandsurvival.app.domain.SleepRules.guardTime(t.hour * 60 + t.minute, sleep.startMin, sleep.endMin, BedtimeAlarm.LEAD_MIN)
     }
 
-    fun sync(context: Context) {
+    /** Starts or stops the guard as needed now, and sets the bedtime alarm. [atBedtime]: called by that alarm. */
+    fun sync(context: Context, atBedtime: Boolean = false) {
         val intent = Intent(context, FocusGuardService::class.java)
         if (wanted(context)) {
             runCatching { androidx.core.content.ContextCompat.startForegroundService(context, intent) }
+                .onFailure { if (atBedtime) BedtimeAlarm.notifyMissed(context) }
         } else {
             runCatching { context.stopService(intent) }
         }
+        BedtimeAlarm.schedule(context)
     }
 }
 
@@ -193,7 +203,9 @@ object FocusGuard {
  */
 class GuardBootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        FocusGuard.sync(context)
+        // Also the bedtime alarm (BedtimeAlarm), the clock or time zone changing, and
+        // 「鬧鐘與提醒」 being allowed or taken away: each sets the next alarm again.
+        FocusGuard.sync(context, atBedtime = intent?.action == BedtimeAlarm.ACTION)
     }
 
     companion object {
@@ -291,15 +303,28 @@ class FocusGuardService : Service() {
         val (title, text) = when (state) {
             GuardState.FOCUS -> tr("專注中：封印守護開啟", "Focusing: the seal guard is on") to tr("打開封印的 App 會看到封印畫面", "Sealed apps show the seal screen")
             GuardState.SLEEP -> tr("睡眠時間：封印守護開啟", "Bedtime: the seal guard is on") to tr("好好休息，明天起床再用手機", "Get some rest; the phone can wait until morning")
-            GuardState.STANDBY -> tr("睡眠模式待命中", "Sleep mode on standby") to tr("$window 會封鎖 App", "Apps are sealed $window")
+            GuardState.STANDBY -> when {
+                // Only waits all day on a phone the bedtime alarm can't wake (Android 15+ without 鬧鐘與提醒).
+                BedtimeAlarm.needsExactPermission(this) ->
+                    tr("睡眠模式待命中（$window）", "Sleep mode on standby ($window)") to
+                        tr("點這裡允許「鬧鐘與提醒」，白天就不會再顯示這則通知", "Tap to allow “Alarms & reminders” and this won’t show during the day")
+                else -> tr("睡眠時間快到了", "Bedtime is coming") to tr("$window 會封鎖 App", "Apps are sealed $window")
+            }
+        }
+        // On standby the tap goes to the system page that ends the all-day wait.
+        val tap = if (state == GuardState.STANDBY && BedtimeAlarm.needsExactPermission(this)) {
+            PendingIntent.getActivity(this, 4, BedtimeAlarm.permissionIntent(this), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            open
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(open)
+            .setContentIntent(tap)
             .build()
     }
 
@@ -343,6 +368,8 @@ class FocusGuardService : Service() {
         }
         overlay.hide()
         RecentsGuard.hide(this, false)
+        // Off until the next bedtime (or session): the alarm brings it back.
+        BedtimeAlarm.schedule(this)
         stopSelf()
     }
 

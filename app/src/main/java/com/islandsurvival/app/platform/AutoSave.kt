@@ -86,10 +86,16 @@ class AutoSave(context: Context) {
 
     /**
      * Saves locally, then uploads unless the cloud already has this island. [expectedRevision]:
-     * the cloud revision this phone last saw ([force] uploads even when unchanged, e.g. to keep
-     * this phone's island after a conflict). Offline, a job uploads once the network is back.
+     * the cloud revision this phone last saw (null: the one it last synced, read once the upload
+     * lock is held, so two uploads in a row never both send the same old revision). [force]
+     * uploads even when unchanged, e.g. to keep this phone's island after a conflict. Offline, a
+     * job uploads once the network is back.
+     *
+     * A "save_conflict" whose newer cloud save came from this phone itself (an earlier upload
+     * whose answer was lost) is settled here by uploading again on top of it: only two different
+     * phones are a real conflict for the player to settle (0.80.11).
      */
-    suspend fun upload(expectedRevision: Long = store.syncedRevision, force: Boolean = false, retryJob: Boolean = true): UploadResult {
+    suspend fun upload(expectedRevision: Long? = null, force: Boolean = false, retryJob: Boolean = true): UploadResult {
         if (!CloudConfig.configured || !store.signedIn) return UploadResult.SIGNED_OUT
         // Another account's island never goes into this one (GameViewModel swaps in this
         // account's own island). This also stops the background job.
@@ -101,10 +107,20 @@ class AutoSave(context: Context) {
             try {
                 val stats = GameRepository(GameDatabase.get(app)).achievementStats()
                 val dbVersion = withContext(Dispatchers.IO) { GameDatabase.get(app).openHelper.readableDatabase.version }
-                val rev = CloudClient(store).upload(
-                    json, expectedRevision, dbVersion, BuildConfigInfo.versionName(app),
+                val client = CloudClient(store)
+                suspend fun send(expected: Long) = client.upload(
+                    json, expected, dbVersion, BuildConfigInfo.versionName(app),
                     stats.level, stats.minutes.toLong(), UiPrefs(app).islandName.ifBlank { null },
                 )
+                val rev = try {
+                    send(expectedRevision ?: store.syncedRevision)
+                } catch (e: CloudException) {
+                    if ("save_conflict" !in e.code) throw e
+                    // Our own earlier save? Then carry on from it; else it is a real conflict.
+                    val head = runCatching { client.fetchSaveHead() }.getOrNull() ?: throw e
+                    if (!com.islandsurvival.app.domain.SyncRules.ownSave(head.second, store.deviceId)) throw e
+                    send(head.first)
+                }
                 store.syncedRevision = rev
                 store.lastSyncMs = System.currentTimeMillis()
                 store.islandOwner = store.userId

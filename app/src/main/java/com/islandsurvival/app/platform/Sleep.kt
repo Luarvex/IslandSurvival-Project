@@ -1,7 +1,14 @@
 package com.islandsurvival.app.platform
 
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.telecom.TelecomManager
 import com.islandsurvival.app.domain.SleepRules
 import java.time.LocalDate
@@ -97,5 +104,79 @@ object SleepMode {
         val streakBefore = if (store.lastRewardNight == night.minusDays(1)) store.streak else 0
         val eligible = store.enabled && store.enabledAtMs in 1..began && !store.isBroken(night) && !asleepNow(store, t)
         return SleepNight(night, eligible, store.isBroken(night), SleepRules.reward(store.startMin, store.endMin, streakBefore), streakBefore)
+    }
+}
+
+/**
+ * Brings the seal guard up just before bedtime (0.80.11). Before, the guard waited all day on
+ * standby with sleep mode on, and a foreground service has to show a notification, so players
+ * saw 「睡眠模式待命中」 all day long. Now it is off outside the sleep hours and this alarm
+ * starts it [LEAD_MIN] minutes before them.
+ *
+ * Starting it from an alarm is allowed below Android 12, on 12–14 because the guard already has
+ * "display over other apps", and on 15+ only from an exact alarm (「鬧鐘與提醒」, which players
+ * grant in the system settings). Without that on 15+ the guard keeps waiting on standby as before.
+ */
+object BedtimeAlarm {
+    const val LEAD_MIN = 10
+    const val ACTION = "com.islandsurvival.app.action.BEDTIME_GUARD"
+    private const val MISSED_ID = 1102
+
+    fun exactAllowed(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+
+    /** An alarm can start the guard at bedtime on this phone. */
+    fun canWake(context: Context): Boolean = Build.VERSION.SDK_INT < 35 || exactAllowed(context)
+
+    /** Android 15+ without 「鬧鐘與提醒」: the guard has to wait all day (with its notification). */
+    fun needsExactPermission(context: Context): Boolean = Build.VERSION.SDK_INT >= 35 && !exactAllowed(context)
+
+    /** The system page where the player allows 「鬧鐘與提醒」 for this app. */
+    fun permissionIntent(context: Context): Intent =
+        (if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    private fun pending(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 2,
+        Intent(context, GuardBootReceiver::class.java).setAction(ACTION),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** Sets (or clears) the alarm for the next bedtime. Safe to call any time. */
+    @SuppressLint("ScheduleExactAlarm") // exactAllowed() checks it
+    fun schedule(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = pending(context)
+        val sleep = SleepStore(context)
+        if (!sleep.enabled || !BlockerSetup.plan(context).ready) {
+            am.cancel(pi)
+            return
+        }
+        val zone = ZoneId.systemDefault()
+        val at = SleepRules.nextGuardStart(LocalDateTime.now(zone), sleep.startMin, LEAD_MIN).atZone(zone).toInstant().toEpochMilli()
+        runCatching {
+            if (exactAllowed(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    /** The phone wouldn't let the alarm start the guard: one tap on this opens the app, which starts it. */
+    fun notifyMissed(context: Context) {
+        if (!FocusNotifications.canNotify(context)) return
+        FocusGuardService.createChannel(context)
+        val open = PendingIntent.getActivity(
+            context, 3,
+            Intent(context, com.islandsurvival.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(context, FocusGuardService.CHANNEL_ID)
+            .setSmallIcon(com.islandsurvival.app.R.drawable.ic_notification)
+            .setContentTitle(com.islandsurvival.app.domain.tr("睡眠時間快到了", "Bedtime is coming"))
+            .setContentText(com.islandsurvival.app.domain.tr("點一下打開孤島求生，睡眠模式就會開始守護", "Tap to open Island Survival and sleep mode starts guarding"))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(MISSED_ID, n) }
     }
 }

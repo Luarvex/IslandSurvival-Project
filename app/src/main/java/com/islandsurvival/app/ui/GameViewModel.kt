@@ -767,10 +767,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var sleepNight by mutableStateOf<SleepNight?>(null); private set
     var sleepClaimed by mutableStateOf(true); private set
 
+    /** Android 15+ without 「鬧鐘與提醒」: sleep mode's guard has to wait all day (with a notification). */
+    var sleepNeedsAlarms by mutableStateOf(com.islandsurvival.app.platform.BedtimeAlarm.needsExactPermission(getApplication())); private set
+
     fun toggleSleep(on: Boolean) {
         sleepStore.enabled = on
         sleepEnabled = on
-        // The guard stays on standby while sleep mode is on, so it can seal apps at bedtime.
+        // The guard runs in the sleep hours; an alarm brings it up at bedtime (BedtimeAlarm).
         FocusGuard.sync(getApplication())
         viewModelScope.launch { loadDaily() }
     }
@@ -785,6 +788,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             sleepStore.endMin = ((sleepEnd + deltaMin) % day + day) % day
             sleepEnd = sleepStore.endMin
         }
+        // New hours: the guard may be due (or done) now, and the bedtime alarm moves.
+        FocusGuard.sync(getApplication())
         viewModelScope.launch { loadDaily() }
     }
 
@@ -1052,6 +1057,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         canNotify = FocusNotifications.canNotify(getApplication())
         blockerPlan = BlockerSetup.plan(getApplication())
         blockerEnabled = blockerPlan.ready
+        sleepNeedsAlarms = com.islandsurvival.app.platform.BedtimeAlarm.needsExactPermission(getApplication())
         // A permission granted mid-session (or with sleep mode on) switches the guard on right away.
         FocusGuard.sync(getApplication())
     }
@@ -3180,24 +3186,42 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { autoSave.saveLocal() }
             if (cloudConfigured && cloudStore.signedIn && cloudConflict == null && !autoSave.conflict) {
-                // A job uploads as soon as the phone is online, even if the app is closed by then.
-                if (autoSave.pending) com.islandsurvival.app.platform.AutoSave.scheduleWhenOnline(getApplication())
+                // Upload now; offline, upload() itself leaves a job that uploads once the phone
+                // is online, even if the app is closed by then. (Scheduling the job first as well
+                // ran two uploads at once, and the second one hit a false "save_conflict".)
                 if (!cloudBusy) {
                     val r = runCatching { autoSave.upload() }.getOrNull()
                     if (r == com.islandsurvival.app.platform.UploadResult.UPLOADED) runCatching { shareFocus() }
+                    if (r == null) com.islandsurvival.app.platform.AutoSave.scheduleWhenOnline(getApplication())
+                } else if (autoSave.pending) {
+                    com.islandsurvival.app.platform.AutoSave.scheduleWhenOnline(getApplication())
                 }
             }
             refreshCloudState()
         }
     }
 
-    /** Back in the app: a conflict a background upload ran into opens the choice. */
+    /**
+     * Back in the app: a conflict a background upload ran into opens the choice, but only when
+     * another phone really saved in between. A flag left over from this phone's own crossed
+     * uploads (before 0.80.11) is settled quietly.
+     */
     private fun checkUploadConflict() {
         if (!cloudConfigured || !cloudStore.signedIn || !autoSave.conflict || cloudConflict != null || cloudBusy) return
         viewModelScope.launch {
-            runCatching { cloud.fetchSave() }.getOrNull()?.let { cloudConflict = it }
+            val save = runCatching { cloud.fetchSave() }.getOrNull() ?: return@launch
+            if (!islandIsForeign && com.islandsurvival.app.domain.SyncRules.ownSave(save.deviceId, cloudStore.deviceId)) {
+                autoSave.conflict = false
+                cloudTask { upload(expected = save.revision, quiet = true) }
+            } else {
+                cloudConflict = save
+            }
         }
     }
+
+    /** The cloud save in the choice was written by another phone (null: not known, older save). */
+    fun cloudSaveFromOtherPhone(c: com.islandsurvival.app.domain.CloudSave): Boolean? =
+        c.deviceId?.let { it != cloudStore.deviceId }
 
     /** Runs a cloud call with the busy flag on and errors turned into a message. */
     private fun cloudTask(block: suspend () -> Unit) {
@@ -3368,7 +3392,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         refreshRoleAndNews()
         val save = cloud.fetchSave()
         val localFresh = (repo.currentPlayer()?.xp ?: 0) == 0
-        when (com.islandsurvival.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save, cloudStore.islandOwner, cloudStore.userId, localFresh)) {
+        when (com.islandsurvival.app.domain.SyncRules.afterSignIn(cloudStore.syncedRevision, save, cloudStore.islandOwner, cloudStore.userId, localFresh, cloudStore.deviceId)) {
             com.islandsurvival.app.domain.FirstSync.UPLOAD -> upload(expected = save?.revision ?: 0)
             com.islandsurvival.app.domain.FirstSync.ASK -> cloudConflict = save
             com.islandsurvival.app.domain.FirstSync.NEW_ISLAND -> freshIslandForThisAccount()
@@ -3378,7 +3402,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Uploads this island; a newer cloud save from another phone opens the choice instead. */
-    private suspend fun upload(expected: Long = cloudStore.syncedRevision, quiet: Boolean = false) {
+    private suspend fun upload(expected: Long? = null, quiet: Boolean = false) {
         when (autoSave.upload(expected, force = true)) {
             com.islandsurvival.app.platform.UploadResult.UPLOADED, com.islandsurvival.app.platform.UploadResult.UNCHANGED -> {
                 if (!quiet) message = tr("已上傳到雲端", "Uploaded to the cloud")

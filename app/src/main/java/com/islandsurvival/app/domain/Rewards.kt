@@ -151,6 +151,23 @@ object SleepRules {
     /** Window length in minutes for [startMin]..[endMin] (minutes of the day), crossing midnight if needed. */
     fun durationMinutes(startMin: Int, endMin: Int): Int = ((endMin - startMin) + 24 * 60) % (24 * 60)
 
+    /** Minutes from [minuteOfDay] until the sleep hours next start (0 right at the start). */
+    fun minutesUntilStart(minuteOfDay: Int, startMin: Int): Int = ((startMin - minuteOfDay) % (24 * 60) + 24 * 60) % (24 * 60)
+
+    /**
+     * The seal guard runs in the sleep hours and the [leadMin] minutes before them (0.80.11);
+     * the rest of the day it is off, with no notification, and an alarm brings it back.
+     */
+    fun guardTime(minuteOfDay: Int, startMin: Int, endMin: Int, leadMin: Int): Boolean =
+        isAsleep(minuteOfDay, startMin, endMin) || (startMin != endMin && minutesUntilStart(minuteOfDay, startMin) <= leadMin)
+
+    /** When the guard has to come up next: [leadMin] before the sleep hours, strictly after [now]. */
+    fun nextGuardStart(now: LocalDateTime, startMin: Int, leadMin: Int): LocalDateTime {
+        var t = now.toLocalDate().atStartOfDay().plusMinutes((startMin - leadMin).toLong())
+        while (!t.isAfter(now)) t = t.plusDays(1)
+        return t
+    }
+
     fun isAsleep(minuteOfDay: Int, startMin: Int, endMin: Int): Boolean {
         if (startMin == endMin) return false
         return if (startMin < endMin) minuteOfDay in startMin until endMin

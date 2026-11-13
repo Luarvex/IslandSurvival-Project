@@ -69,7 +69,15 @@ object AccountRules {
 }
 
 /** What a cloud save looks like from the phone. */
-data class CloudSave(val revision: Long, val level: Int, val islandName: String?, val updatedAt: String, val data: String)
+data class CloudSave(
+    val revision: Long,
+    val level: Int,
+    val islandName: String?,
+    val updatedAt: String,
+    val data: String,
+    /** The phone that wrote it (CloudStore.deviceId); null for saves from before it was sent. */
+    val deviceId: String? = null,
+)
 
 /** After signing in: what to do with the island on this phone and the one in the cloud. */
 enum class FirstSync {
@@ -100,16 +108,34 @@ object SyncRules {
      * right after signing out cleared the phone), so there is nothing to choose: the account's
      * island is loaded rather than offering to overwrite it with an empty one.
      */
-    fun afterSignIn(localRevision: Long, cloud: CloudSave?, islandOwner: String? = null, me: String? = null, localFresh: Boolean = false): FirstSync {
+    fun afterSignIn(
+        localRevision: Long,
+        cloud: CloudSave?,
+        islandOwner: String? = null,
+        me: String? = null,
+        localFresh: Boolean = false,
+        thisDevice: String? = null,
+    ): FirstSync {
         val foreign = foreign(islandOwner, me)
         return when {
             foreign -> if (cloud == null) FirstSync.NEW_ISLAND else FirstSync.LOAD_CLOUD
             cloud == null -> FirstSync.UPLOAD
             localRevision == cloud.revision -> FirstSync.NOTHING
             localFresh -> FirstSync.LOAD_CLOUD
+            // 0.80.11: this account's island, and the cloud's newest save came from this very phone
+            // (an upload whose answer never arrived): this phone's island carries on from it.
+            me != null && islandOwner == me && ownSave(cloud.deviceId, thisDevice) -> FirstSync.UPLOAD
             else -> FirstSync.ASK
         }
     }
+
+    /**
+     * The cloud's newest save was written by this phone ([thisDevice]), so a "save_conflict" is
+     * not two phones disagreeing: the island here simply carries on from it. Happens when an
+     * upload reached the server but its answer was lost, or two uploads from this phone crossed.
+     */
+    fun ownSave(cloudDevice: String?, thisDevice: String?): Boolean =
+        cloudDevice != null && thisDevice != null && cloudDevice == thisDevice
 
     /**
      * The island on this phone belongs to another account than the one signed in ([me]), so it

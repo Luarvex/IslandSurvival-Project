@@ -9,6 +9,7 @@
 | `SYSTEM_ALERT_WINDOW`（顯示在其他應用程式上層） | 在封印的 App 上顯示封印畫面 | 無專門表單 |
 | `FOREGROUND_SERVICE` ＋ `FOREGROUND_SERVICE_SPECIAL_USE` | 專注與睡眠模式期間持續守護（封印守護） | **要填「前景服務」聲明，並附示範影片** |
 | `RECEIVE_BOOT_COMPLETED` | 重新開機後恢復提醒與睡眠模式 | 無 |
+| `SCHEDULE_EXACT_ALARM`（0.80.11 起，「鬧鐘與提醒」） | 睡眠模式：睡覺前 10 分鐘準時啟動封印守護，白天就不用一直掛著前景服務通知。玩家自己在系統設定允許，不允許也能用（Android 15 以上會改成整天待命） | 無（不是 `USE_EXACT_ALARM`，不用填鬧鐘聲明） |
 
 - 0.60.8 起**沒有** `REQUEST_INSTALL_PACKAGES`（GitHub 自動更新已刪除，更新只走 Google Play）。
 - 讀取已安裝的 App 只為了讓玩家選擇要封印的 App，用 `<queries>` 只列出有桌面圖示的 App，**沒有使用 `QUERY_ALL_PACKAGES`**，不需要填「所有套件可見度」聲明。

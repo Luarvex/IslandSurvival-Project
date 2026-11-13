@@ -198,10 +198,22 @@ fun CloudChoiceDialog(vm: GameViewModel) {
                 HelpText(tr("這個帳號裡已經有一座島。", "This account already has an island."))
                 Text(tr("帳號的資料", "The account’s island"), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    tr("「${c.islandName ?: "無名島"}」Lv ${c.level}", "“${c.islandName ?: "Nameless Isle"}” Lv ${c.level}") +
-                        (c.updatedAt.take(16).replace('T', ' ').takeIf { it.isNotBlank() }?.let { "・$it UTC" } ?: ""),
+                    tr("「${c.islandName ?: "無名島"}」Lv ${c.level}", "“${c.islandName ?: "Nameless Isle"}” Lv ${c.level}"),
                     style = MaterialTheme.typography.bodyLarge,
                 )
+                // When and where it was saved, in the phone's own time (0.80.11; it said UTC before).
+                val saved = runCatching {
+                    java.time.OffsetDateTime.parse(c.updatedAt).atZoneSameInstant(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("M/d HH:mm"))
+                }.getOrNull()
+                val where = when (vm.cloudSaveFromOtherPhone(c)) {
+                    true -> tr("另一支手機", "another phone")
+                    false -> tr("這支手機", "this phone")
+                    null -> null
+                }
+                listOfNotNull(saved?.let { tr("$it 存的", "saved $it") }, where?.let { tr("來自$it", "from $it") })
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { HelpText(it.joinToString(tr("・", " · "))) }
                 Text(tr("這支手機目前的資料", "This phone’s island"), style = MaterialTheme.typography.titleSmall)
                 Text(vm.localSummary(), style = MaterialTheme.typography.bodyLarge)
                 if (vm.islandIsForeign) {

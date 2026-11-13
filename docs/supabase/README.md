@@ -353,6 +353,10 @@ select p.username, s.prize, s.spun_at from public.daily_wheel_spins s join publi
 
 SQL Editor 執行 [`friend_avatars.sql`](friend_avatars.sql)（要先跑過 `friends.sql`；可重複執行，已在 PostgreSQL 16 實測）。`friend_avatars()` 從好友的雲端存檔讀出島主外觀（`data → prefs → ui → avatar`），只有已經是好友的人讀得到。還沒執行時，好友和隔壁摯友顯示預設的島主外觀。
 
+## 10a-10. 取消送免費禮物的門檻（競賽版 0.80.19）
+
+SQL Editor 執行 [`gift_no_minimum.sql`](gift_no_minimum.sql)（只換掉 `send_gift` 一個函式，不用重跑整份 `friends.sql`）。以前送免費禮物要「註冊滿 3 天、島嶼 Lv5 以上」，現在加了好友就能送；每天 1 次、被標記異常的存檔不能送，都照舊。還沒執行時，新帳號送禮會看到「伺服器還沒更新」。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

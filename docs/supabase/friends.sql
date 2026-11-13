@@ -262,14 +262,10 @@ begin
       p_items := null;
     end if;
     p_token := null;
-    -- Free gifts need an account at least 3 days old with an island of Lv5 or more, so new
-    -- throwaway accounts can't farm them; flagged saves (schema.sql) can't send them at all.
+    -- Flagged saves (schema.sql) can't send free gifts. (Until 0.80.19 the account also had to
+    -- be 3 days old with an island of Lv5+; gift_no_minimum.sql takes that away.)
     if exists (select 1 from public.saves s where s.user_id = me and s.flagged) then
       raise exception 'gift_blocked';
-    end if;
-    if coalesce((select pr.created_at from public.profiles pr where pr.id = me), now()) > now() - interval '3 days'
-       or coalesce((select s.level from public.saves s where s.user_id = me), 1) < 5 then
-      raise exception 'gift_too_new';
     end if;
     -- One free gift a day; the lock keeps two at once from both getting through.
     perform pg_advisory_xact_lock(hashtext('gift:' || me::text));

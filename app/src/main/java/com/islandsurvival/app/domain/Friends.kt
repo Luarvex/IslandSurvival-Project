@@ -80,9 +80,6 @@ object GiftRules {
     const val PACK_SIZE = 5
     /** Free gifts (coins, diamonds, a pack) a day, to all friends together. */
     const val FREE_PER_DAY = 1
-    /** Free gifts only from accounts this many days old with an island of [FREE_MIN_LEVEL]+ (the server checks). */
-    const val FREE_MIN_DAYS = 3
-    const val FREE_MIN_LEVEL = 5
     val COIN_STEPS = listOf(50, 100, 300, 500, 1_000)
     val DIAMOND_STEPS = listOf(5, 10, 30, 50, 100)
 
@@ -127,7 +124,8 @@ object FriendErrors {
         code.contains("bad_kind") -> tr("這個排行榜還沒開放，稍後再試", "This leaderboard isn’t open yet. Try again later")
         code.contains("gift_limit") -> tr("今天的免費禮物送過了，明天再來", "Today’s free gift is sent. Come back tomorrow")
         code.contains("gift_sent") -> tr("這份禮物已經送出了", "This gift has already been sent")
-        code.contains("gift_too_new") -> tr("註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、島嶼 Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送免費禮物", "Free gifts need an account ${GiftRules.FREE_MIN_DAYS}+ days old and an island of Lv${GiftRules.FREE_MIN_LEVEL}+")
+        // The server before gift_no_minimum.sql still had a minimum.
+        code.contains("gift_too_new") -> tr("伺服器還沒更新：請管理員執行 gift_no_minimum.sql", "The server needs updating (gift_no_minimum.sql)")
         code.contains("gift_blocked") -> tr("這個帳號暫時不能送免費禮物", "This account can’t send free gifts for now")
         code.contains("bad_amount") -> tr("數量超過上限", "Over the limit")
         code.contains("not_invited") -> tr("對方還沒有邀請你一起建造", "They haven’t invited you to build yet")

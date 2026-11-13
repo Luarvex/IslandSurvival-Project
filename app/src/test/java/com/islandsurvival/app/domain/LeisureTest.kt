@@ -126,37 +126,41 @@ class LeisureTest {
         assertTrue(far.count { it == Fish.OLD_BOOT } < near.count { it == Fish.OLD_BOOT })
     }
 
-    /** A player who holds whenever the zone's middle is below the fish. */
-    private fun play(fish: Fish, seed: Long, smart: Boolean): Pair<CatchResult, Long> {
+    /** A player tapping [perSecond] times a second: [careful] ones stop while the fish struggles. */
+    private fun play(fish: Fish, seed: Long, careful: Boolean?, perSecond: Int = 7): Pair<CatchResult, Long> {
         val fight = FishFight(fish, kotlin.random.Random(seed))
         var t = 0L
+        val every = 1000L / perSecond
         while (fight.result == null && t < 120_000) {
-            val holding = smart && fight.zone + fight.zoneSize / 2 < fight.fishAt
-            fight.step(16, holding)
+            fight.step(16)
             t += 16
+            val tapNow = t % every < 16
+            if (careful != null && tapNow && !(careful && fight.struggling)) fight.tap()
         }
         return (fight.result ?: CatchResult.ESCAPED) to t
     }
 
     @Test
-    fun `reeling in rewards keeping the fish in the zone`() {
+    fun `reeling in rewards tapping only while the fish is calm`() {
         for (fish in Fish.entries) {
-            val smart = (1L..20L).map { play(fish, it, smart = true) }
-            val idle = (1L..20L).map { play(fish, it, smart = false) }
-            val caught = smart.count { it.first == CatchResult.CAUGHT }
-            // Even the hardest fish can be landed by a careful player most of the time...
-            assertTrue("${fish.name}: $caught/20", caught >= 14)
-            // ...and doing nothing loses it nearly always (an old boot doesn't fight back).
-            if (fish != Fish.OLD_BOOT) assertTrue("${fish.name} idle", idle.count { it.first == CatchResult.ESCAPED } >= 17)
-            // A fight is a few seconds, not a minute.
-            val avg = smart.filter { it.first == CatchResult.CAUGHT }.map { it.second }.average()
-            assertTrue("${fish.name}: ${avg}ms", avg in 2_000.0..15_000.0)
+            val careful = (1L..20L).map { play(fish, it, careful = true) }
+            val reckless = (1L..20L).map { play(fish, it, careful = false) }
+            val idle = (1L..20L).map { play(fish, it, careful = null) }
+            // Careful tapping lands nearly everything...
+            assertTrue("${fish.name} careful", careful.count { it.first == CatchResult.CAUGHT } >= 19)
+            // ...doing nothing never does...
+            assertTrue("${fish.name} idle", idle.all { it.first == CatchResult.ESCAPED })
+            // ...and a few seconds is enough.
+            val avg = careful.filter { it.first == CatchResult.CAUGHT }.map { it.second }.average()
+            assertTrue("${fish.name}: ${avg}ms", avg in 500.0..12_000.0)
+            // Tapping through the struggles snaps the line on the fighters.
+            if (fish.difficulty >= 0.5f) assertTrue("${fish.name} reckless", reckless.count { it.first == CatchResult.ESCAPED } >= 10)
         }
     }
 
     @Test
-    fun `a seeded fight plays the same way`() {
-        assertEquals(play(Fish.TUNA, 7, smart = true), play(Fish.TUNA, 7, smart = true))
-        assertTrue(FishFight(Fish.DIAMOND_CRAB, kotlin.random.Random(1)).zoneSize < FishFight(Fish.SARDINE, kotlin.random.Random(1)).zoneSize)
+    fun `a seeded fight plays the same way, and rare fish take more taps`() {
+        assertEquals(play(Fish.TUNA, 7, careful = true), play(Fish.TUNA, 7, careful = true))
+        assertTrue(FishFight(Fish.DIAMOND_CRAB, kotlin.random.Random(1)).pull < FishFight(Fish.SARDINE, kotlin.random.Random(1)).pull)
     }
 }

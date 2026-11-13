@@ -27,6 +27,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.islandsurvival.app.platform.Sfx
+import com.islandsurvival.app.platform.Sounds
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.semantics
@@ -89,7 +91,7 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
         modifier = Modifier.buttonSounds(),
         onDismissRequest = vm::closeFishing,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // Holding to reel mustn't drag the sheet away.
+        // Tapping fast mustn't drag the sheet away.
         sheetGesturesEnabled = !f.fighting && !f.inWater,
     ) {
         Column(
@@ -109,20 +111,11 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                 }
             }
 
-            // ---- The clock of this cast: charging, waiting for a bite, reeling.
-            var charging by remember { mutableStateOf(false) }
-            var heldMs by remember { mutableLongStateOf(0L) }
+            // ---- The clock of this cast: waiting for a bite, then reeling in.
             var elapsed by remember(f.cast) { mutableLongStateOf(0L) }
-            var holding by remember { mutableStateOf(false) }
             var frame by remember { mutableLongStateOf(0L) }
             val fight = remember(f.cast, f.fighting) {
                 if (f.fighting && f.fish != null) com.islandsurvival.app.domain.FishFight(f.fish, kotlin.random.Random(f.seed)) else null
-            }
-            if (charging) {
-                LaunchedEffect(Unit) {
-                    val start = withFrameNanos { it }
-                    while (true) withFrameNanos { now -> heldMs = (now - start) / 1_000_000 }
-                }
             }
             if (f.inWater) {
                 LaunchedEffect(f.cast) {
@@ -140,26 +133,26 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
             if (fight != null) {
                 LaunchedEffect(fight) {
                     var last = withFrameNanos { it }
+                    var wasStruggling = false
                     while (fight.result == null) {
                         withFrameNanos { now ->
-                            fight.step((now - last) / 1_000_000, holding)
+                            fight.step((now - last) / 1_000_000)
                             last = now
                             frame = now
                         }
+                        if (fight.struggling && !wasStruggling) Sounds.play(Sfx.ERROR)
+                        wasStruggling = fight.struggling
                     }
                     vm.endFight(fight.result == CatchResult.CAUGHT)
                 }
             }
             val biting = f.inWater && elapsed >= f.biteMs && elapsed <= f.biteMs + (f.fish?.windowMs ?: 0)
-            val power = if (charging) FishingRules.power(heldMs) else f.power
 
             // ---- The scene.
             val sky = MaterialTheme.colorScheme.surfaceContainerHigh
             val ink = MaterialTheme.colorScheme.onSurface
             val red = MaterialTheme.colorScheme.error
-            val zoneColor = androidx.compose.ui.graphics.Color(0xFF5BD16B)
-            val gold = androidx.compose.ui.graphics.Color(0xFFFFC928)
-            Box(Modifier.fillMaxWidth().height(200.dp)) {
+            Box(Modifier.fillMaxWidth().height(190.dp)) {
                 Canvas(Modifier.fillMaxSize().testTag("fishing-water")) {
                     @Suppress("UNUSED_EXPRESSION") frame // redraw every fight frame
                     val w = size.width
@@ -169,7 +162,7 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                     drawRect(sky)
                     drawRect(IslandColors.OceanDeep, topLeft = Offset(0f, sea), size = androidx.compose.ui.geometry.Size(w, h - sea))
                     // Waves.
-                    val t = (elapsed + heldMs) / 600f
+                    val t = (elapsed + frame / 1_000_000L) / 600f
                     for (row in 0..3) {
                         val y = sea + (h - sea) * (0.15f + row * 0.22f)
                         var x = (row * 37f + t * 12f) % 60f - 60f
@@ -181,25 +174,14 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                     // The dock and the rod.
                     val dockW = w * 0.2f
                     drawRect(androidx.compose.ui.graphics.Color(0xFF8B5A2B), topLeft = Offset(0f, sea - h * 0.06f), size = androidx.compose.ui.geometry.Size(dockW, h * 0.07f))
-                    for (px in 0..2) drawRect(androidx.compose.ui.graphics.Color(0xFF5E3A17), topLeft = Offset(dockW * (0.15f + px * 0.32f), sea), size = androidx.compose.ui.geometry.Size(6f, h * 0.2f))
+                    for (px in 0..2) drawRect(androidx.compose.ui.graphics.Color(0xFF5E3A17), topLeft = Offset(dockW * (0.15f + px * 0.32f), sea), size = androidx.compose.ui.geometry.Size(6 * u, h * 0.2f))
                     val tip = Offset(dockW * 1.05f, h * 0.1f)
                     drawLine(androidx.compose.ui.graphics.Color(0xFF5E3A17), Offset(dockW * 0.6f, sea - h * 0.12f), tip, strokeWidth = 5f)
-                    val farX = dockW + 30f + power * (w * 0.62f - dockW - 30f) + w * 0.12f
+                    val farX = w * 0.68f
                     when {
-                        charging -> {
-                            // Where it would land: a dotted arc and a marker on the water.
-                            for (i in 1..12) {
-                                val k = i / 12f
-                                val x = tip.x + (farX - tip.x) * k
-                                val y = tip.y + (sea - tip.y) * k - kotlin.math.sin(k * Math.PI).toFloat() * h * 0.12f
-                                drawCircle(ink.copy(alpha = 0.5f), radius = 2 * u, center = Offset(x, y))
-                            }
-                            drawCircle(red.copy(alpha = 0.6f), radius = 7 * u, center = Offset(farX, sea + 2 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2 * u))
-                        }
                         f.inWater -> {
                             val bob = if (biting) sea + h * 0.14f else sea + kotlin.math.sin(elapsed / 220f) * 3f
                             drawLine(ink, tip, Offset(farX, bob), strokeWidth = 2f)
-                            // Ripples while waiting, a splash when it bites.
                             val ring = (elapsed % 1_200) / 1_200f
                             drawCircle(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f * (1 - ring)), radius = 10f + ring * 26f, center = Offset(farX, sea + 3f),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
@@ -215,40 +197,25 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f * u))
                         }
                         fight != null && f.fish != null -> {
-                            // The fish comes in toward the dock as the catch bar fills; it dives and
-                            // rises with the fight.
+                            // The fish comes in toward the dock as the catch bar fills; it thrashes
+                            // (and splashes) while struggling.
                             val fx = farX - (farX - dockW * 1.2f) * fight.progress
-                            val fy = sea + (h - sea) * (0.85f - 0.7f * fight.fishAt)
-                            val shake = if (fight.inZone) 0f else kotlin.math.sin(frame / 20_000_000f) * 4f
-                            drawLine(ink, tip, Offset(fx, fy), strokeWidth = if (fight.inZone) 3f else 2f)
-                            drawFish(Offset(fx + shake * u, fy), 30 * u, fishColor(f.fish))
-                            if (!fight.inZone) drawCircle(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f), radius = 12 * u, center = Offset(fx, sea + 2 * u),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
-                            // The reel meter on the right: the fish, the green zone, the catch bar.
-                            val top = h * 0.06f
-                            val bar = h * 0.88f
-                            val mw = 28 * u
-                            val pw = 10 * u
-                            val mx = w - mw - pw - 14 * u
-                            val frame = androidx.compose.ui.graphics.Color(0xFF0A2236)
-                            drawRoundRect(frame, topLeft = Offset(mx - 3 * u, top - 3 * u), size = androidx.compose.ui.geometry.Size(mw + pw + 12 * u, bar + 6 * u),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(8 * u))
-                            drawRoundRect(androidx.compose.ui.graphics.Color(0xFF1D4A6E), topLeft = Offset(mx, top), size = androidx.compose.ui.geometry.Size(mw, bar),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6 * u))
-                            val zTop = top + bar * (1 - fight.zone - fight.zoneSize)
-                            drawRoundRect(zoneColor.copy(alpha = if (fight.inZone) 0.95f else 0.6f), topLeft = Offset(mx + 2 * u, zTop),
-                                size = androidx.compose.ui.geometry.Size(mw - 4 * u, bar * fight.zoneSize), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5 * u))
-                            drawFish(Offset(mx + mw / 2, top + bar * (1 - fight.fishAt)), 22 * u, fishColor(f.fish))
-                            val px = mx + mw + 5 * u
-                            drawRoundRect(androidx.compose.ui.graphics.Color(0xFF1D4A6E), topLeft = Offset(px, top), size = androidx.compose.ui.geometry.Size(pw, bar),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5 * u))
-                            drawRoundRect(if (fight.progress > 0.75f) gold else zoneColor, topLeft = Offset(px, top + bar * (1 - fight.progress)),
-                                size = androidx.compose.ui.geometry.Size(pw, bar * fight.progress), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5 * u))
+                            val shake = if (fight.struggling) kotlin.math.sin(frame / 15_000_000f) * 6f * u else 0f
+                            val fy = sea + (h - sea) * 0.45f + shake
+                            drawLine(if (fight.tension > 0.6f) red else ink, tip, Offset(fx, fy), strokeWidth = (2f + 3f * fight.tension) * u / 2f)
+                            drawFish(Offset(fx + shake, fy), 30 * u, fishColor(f.fish))
+                            if (fight.struggling) {
+                                for (i in 0..4) {
+                                    val a = i * Math.PI / 4
+                                    drawCircle(androidx.compose.ui.graphics.Color.White, radius = 3 * u,
+                                        center = Offset(fx + kotlin.math.cos(a).toFloat() * 20 * u, sea - kotlin.math.sin(a).toFloat() * 10 * u))
+                                }
+                            }
                         }
                         f.caught != null -> drawFish(Offset(w * 0.55f, h * 0.25f), 44 * u, fishColor(f.caught))
                     }
                 }
-                if (biting) {
+                if (biting || fight?.struggling == true) {
                     Text(
                         "!",
                         style = MaterialTheme.typography.displaySmall,
@@ -257,68 +224,63 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                     )
                 }
             }
-            if (charging) {
-                // The power meter while holding.
-                androidx.compose.material3.LinearProgressIndicator(
-                    progress = { power },
-                    modifier = Modifier.fillMaxWidth().height(10.dp).testTag("fishing-power"),
-                )
+            // The two bars while reeling: how close it is, and how tight the line is.
+            if (fight != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.testTag("fishing-meters")) {
+                    @Suppress("UNUSED_EXPRESSION") frame
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("收線", "Reel"), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(48.dp))
+                        androidx.compose.material3.LinearProgressIndicator(progress = { fight.progress }, modifier = Modifier.weight(1f).height(10.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("拉力", "Strain"), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(48.dp))
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { fight.tension },
+                            color = red,
+                            modifier = Modifier.weight(1f).height(10.dp),
+                        )
+                    }
+                }
             }
             Text(
                 when {
-                    charging -> tr("放開就拋竿！拋得越遠，越容易遇到稀有的魚", "Let go to cast! Further out, rarer fish")
-                    biting -> tr("咬餌了！快收竿！", "A bite! Reel it in!")
-                    f.inWater -> tr("等魚上鉤……浮標沉下去就收竿", "Waiting… pull when the float goes under")
-                    f.fighting && fight != null -> if (fight.inZone) tr("上鉤了！穩住，讓魚待在綠色框裡", "Hooked! Keep the fish in the green zone")
-                    else tr("魚跑出綠框了！按住往上、放開往下", "It’s slipping! Hold to go up, let go to drop")
+                    biting -> tr("咬餌了！快收竿！", "A bite! Strike!")
+                    f.inWater -> tr("等魚上鉤……浮標沉下去就收竿", "Waiting… strike when the float goes under")
+                    fight != null && fight.struggling -> tr("魚在掙扎！先停手，別把線拉斷", "It’s fighting! Stop, or the line snaps")
+                    fight != null -> tr("上鉤了！連續點「收線」把牠拉上來", "Hooked! Keep tapping “Reel in”")
                     f.result == CatchResult.CAUGHT && f.caught != null ->
                         tr("釣到${f.caught.label}！", "Caught a ${f.caught.label}!") + tr("金幣 +${f.coins}", " Coins +${f.coins}") +
                             if (f.caught.diamonds > 0) tr("、鑽石 +${f.caught.diamonds}", ", diamonds +${f.caught.diamonds}") else ""
                     f.result == CatchResult.TOO_EARLY -> tr("太早收竿，魚嚇跑了", "Too early. The fish got scared off")
                     f.result == CatchResult.TOO_LATE -> tr("太慢了，魚把餌吃掉溜走了", "Too slow. It took the bait and swam off")
-                    f.result == CatchResult.ESCAPED -> tr("線一鬆，魚逃走了……再試一次！", "The line went slack and it got away… try again!")
-                    else -> tr("按住下面的按鈕蓄力，放開就拋竿。", "Hold the button below to charge, let go to cast.")
+                    f.result == CatchResult.ESCAPED -> tr("線斷了，魚逃走了……下次掙扎時先停手！", "The line snapped… next time, stop while it fights!")
+                    else -> tr("拋竿後等浮標沉下去收竿，再連續點收線；魚掙扎時先停手。", "Cast, strike when the float dips, then tap to reel in; stop while it fights.")
                 },
                 style = if (biting || f.fighting) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
-                color = if (biting || f.fighting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = when {
+                    fight?.struggling == true -> red
+                    biting || f.fighting -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
                 modifier = Modifier.testTag("fishing-status"),
             )
 
-            // ---- The one big button: hold to cast, tap to hook, hold to reel.
-            val castEnabled = f.left > 0
-            val pressColor = MaterialTheme.colorScheme.primary
+            // ---- One big button: 拋竿, then 收竿！, then 收線 (tap, tap, tap).
             when {
-                f.fighting -> HoldButton(
-                    label = if (holding) tr("收線中……", "Reeling…") else tr("按住收線", "Hold to reel"),
-                    color = pressColor,
-                    pressed = holding,
-                    tag = "fishing-reel",
-                    onPress = { holding = true },
-                    onRelease = { holding = false },
-                )
+                fight != null -> Button(
+                    onClick = { fight.tap(); frame++ },
+                    colors = if (fight.struggling) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = red) else androidx.compose.material3.ButtonDefaults.buttonColors(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fishing-reel"),
+                ) { Text(if (fight.struggling) tr("等一下！", "Wait!") else tr("收線！", "Reel in!"), style = MaterialTheme.typography.titleLarge) }
                 f.inWater -> Button(
                     onClick = { vm.hookFish(elapsed) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fishing-pull"),
                 ) { Text(tr("收竿！", "Strike!"), style = MaterialTheme.typography.titleLarge) }
-                else -> HoldButton(
-                    label = when {
-                        !castEnabled -> tr("今天的魚餌用完了", "Out of bait today")
-                        charging -> tr("放開拋竿", "Let go to cast")
-                        else -> tr("按住蓄力・放開拋竿", "Hold to charge · let go to cast")
-                    },
-                    color = if (castEnabled) pressColor else MaterialTheme.colorScheme.outline,
-                    pressed = charging,
-                    tag = "fishing-cast",
-                    onPress = {
-                        if (castEnabled) { heldMs = 0; charging = true } else vm.castLine(0f)
-                    },
-                    onRelease = {
-                        if (charging) {
-                            charging = false
-                            vm.castLine(FishingRules.power(heldMs))
-                        }
-                    },
-                )
+                else -> Button(
+                    onClick = { vm.castLine() },
+                    enabled = f.left > 0,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fishing-cast"),
+                ) { Text(if (f.left > 0) tr("拋竿", "Cast") else tr("今天的魚餌用完了", "Out of bait today"), style = MaterialTheme.typography.titleLarge) }
             }
             SectionTitle(tr("釣魚圖鑑 ${f.log.size} / ${Fish.entries.size}", "Fish log ${f.log.size} / ${Fish.entries.size}"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -332,37 +294,6 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
     }
 }
 
-/** A big button that does something while held: [onPress] on touch, [onRelease] on letting go. */
-@Composable
-private fun HoldButton(label: String, color: androidx.compose.ui.graphics.Color, pressed: Boolean, tag: String, onPress: () -> Unit, onRelease: () -> Unit) {
-    val press by androidx.compose.runtime.rememberUpdatedState(onPress)
-    val release by androidx.compose.runtime.rememberUpdatedState(onRelease)
-    androidx.compose.material3.Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = if (pressed) color.copy(alpha = 0.75f) else color,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .testTag(tag)
-            .buttonRole(label)
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    press()
-                    tryAwaitRelease()
-                    release()
-                })
-            },
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Spacing.md)) {
-            Text(label, style = MaterialTheme.typography.titleLarge)
-        }
-    }
-}
-
-/** Reads as a button to TalkBack; a plain tap presses and lets go at once. */
-private fun Modifier.buttonRole(label: String): Modifier =
-    this.then(Modifier.semantics { role = Role.Button; contentDescription = label })
 
 /** An islander up close: what they say today, their request, and their hearts. */
 @Composable

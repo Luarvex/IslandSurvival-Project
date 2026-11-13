@@ -101,62 +101,58 @@ object FishingRules {
 }
 
 /**
- * Reeling in (0.80.2): the fish swims up and down the line's bar, the player holds to raise the
- * green catch zone and lets go to drop it. While the fish is in the zone the catch bar fills,
- * outside it drains: full is a catch, empty and it gets away. Harder fish dart more often and
- * faster and the zone is smaller. Positions run 0 (bottom) to 1 (top). [step] is pure apart from
+ * Reeling in (0.80.16, simpler than 0.80.2's zone game): tap 收線 to pull the fish in, but not
+ * while it struggles — a tap then strains the line, and too much strain snaps it. The fish
+ * also creeps back out, faster while struggling, so doing nothing loses it. Harder fish need
+ * more taps and struggle more often and for longer. [step] and [tap] are pure apart from
  * [random], so a seeded fight plays the same way twice.
  */
 class FishFight(val fish: Fish, private val random: Random) {
-    val zoneSize: Float = 0.38f - 0.14f * fish.difficulty
-    /** Bottom of the catch zone. */
-    var zone: Float = 0f; private set
-    private var zoneSpeed = 0f
-    var fishAt: Float = 0.6f; private set
-    private var target = 0.6f
-    private var nextTurnMs = 0L
-    private var elapsedMs = 0L
+    /** Catch bar gained per tap while the fish is calm. */
+    val pull: Float = 0.13f - 0.06f * fish.difficulty
     /** 0..1: full is a catch. */
     var progress: Float = START; private set
-    val inZone: Boolean get() = fishAt >= zone && fishAt <= zone + zoneSize
+    /** 0..1: full snaps the line. */
+    var tension: Float = 0f; private set
+    var struggling: Boolean = false; private set
+    private var elapsedMs = 0L
+    private var phaseEndMs = 700L + random.nextLong(500)
     val result: CatchResult? get() = when {
         progress >= 1f -> CatchResult.CAUGHT
-        progress <= 0f -> CatchResult.ESCAPED
+        tension >= 1f || progress <= 0f -> CatchResult.ESCAPED
         else -> null
     }
 
-    /** [dtMs] later, with the reel [holding] or not. */
-    fun step(dtMs: Long, holding: Boolean) {
+    fun tap() {
         if (result != null) return
-        val dt = dtMs.coerceIn(0, 50) / 1000f
-        elapsedMs += dtMs.coerceIn(0, 50)
-        // The zone: holding lifts it, letting go it sinks; it bumps softly at both ends.
-        zoneSpeed += (if (holding) LIFT else -SINK) * dt
-        zoneSpeed = zoneSpeed.coerceIn(-MAX_ZONE_SPEED, MAX_ZONE_SPEED)
-        zone += zoneSpeed * dt
-        if (zone < 0f) { zone = 0f; zoneSpeed = -zoneSpeed * 0.3f }
-        if (zone > 1f - zoneSize) { zone = 1f - zoneSize; zoneSpeed = -zoneSpeed * 0.3f }
-        // The fish picks somewhere new to swim to, more often the harder it is.
-        if (elapsedMs >= nextTurnMs) {
-            val d = fish.difficulty
-            target = (fishAt + (random.nextFloat() - 0.5f) * (0.5f + 0.7f * d)).coerceIn(LOW, 0.97f)
-            nextTurnMs = elapsedMs + (1_300 - 700 * d).toLong() + random.nextLong(500)
+        if (struggling) tension = (tension + STRAIN).coerceAtMost(1f) else progress = (progress + pull).coerceAtMost(1f)
+    }
+
+    /** [dtMs] later. */
+    fun step(dtMs: Long) {
+        if (result != null) return
+        val ms = dtMs.coerceIn(0, 50)
+        val dt = ms / 1000f
+        elapsedMs += ms
+        val d = fish.difficulty
+        tension = (tension - RELAX * dt).coerceAtLeast(0f)
+        progress = (progress - (if (struggling) 0.10f + 0.10f * d else 0.03f) * dt).coerceAtLeast(0f)
+        if (elapsedMs >= phaseEndMs) {
+            struggling = !struggling
+            phaseEndMs = elapsedMs + if (struggling) {
+                (500 + 500 * d).toLong() + random.nextLong(400)
+            } else {
+                (1_700 - 700 * d).toLong() + random.nextLong(600)
+            }
         }
-        val speed = 0.2f + 0.55f * fish.difficulty
-        val gap = target - fishAt
-        fishAt += gap.coerceIn(-speed * dt, speed * dt)
-        progress = (progress + (if (inZone) GAIN else -LOSS * (0.7f + 0.4f * fish.difficulty)) * dt).coerceIn(0f, 1f)
     }
 
     companion object {
-        const val START = 0.3f
-        /** The fish keeps off the bottom, where the zone rests when nobody holds. */
-        private const val LOW = 0.3f
-        const val GAIN = 0.34f
-        const val LOSS = 0.24f
-        private const val LIFT = 2.8f
-        private const val SINK = 2.2f
-        private const val MAX_ZONE_SPEED = 1.4f
+        const val START = 0.25f
+        /** Strain added by a tap while it struggles: three in a row snap the line. */
+        const val STRAIN = 0.36f
+        /** Strain lost per second. */
+        const val RELAX = 0.6f
     }
 }
 

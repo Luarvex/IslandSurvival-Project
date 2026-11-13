@@ -616,9 +616,17 @@ class AppFlowTest : FlowTestBase("") {
         waitTag("neighbor-bar")
         waitText("晴天島")
         waitText("朋友・林小晴")
-        rule.onNodeWithTag("help-build").assertExists()
         rule.onNodeWithTag("neighbor-board").assertExists()
+        // 0.81.9: helping build needs their yes first.
+        waitText("申請幫忙蓋")
+        waitText("得先經過對方同意")
         shot("31_friend_island")
+        rule.runOnUiThread { vm.buildPermissionsForTest(listOf(com.islandsurvival.app.domain.BuildPermission("u9", mine = false, accepted = false))) }
+        waitText("等對方同意")
+        rule.runOnUiThread { vm.buildPermissionsForTest(listOf(com.islandsurvival.app.domain.BuildPermission("u9", mine = false, accepted = true))) }
+        waitText("你蓋的建築，對方下次打開 App 就會出現在島上")
+        rule.onNodeWithText("申請幫忙蓋").assertDoesNotExist()
+        shot("31b_friend_island_allowed")
         // ‹ 返回 goes home and back to the Friends page it came from.
         rule.onNodeWithTag("neighbor-home").performClick()
         settle { vm.neighborIndex == null && vm.tab == Tab.SETTINGS }
@@ -1696,12 +1704,19 @@ class SocialNewsFlowTest : FlowTestBase("social_") {
                 old + friend("u3", "王大海", status = "pending", incoming = true),
                 listOf(msg(1, "曾毅恩", "早安")),
                 listOf(com.islandsurvival.app.domain.Bond("u2", 25, 0, emptySet())),
+                // 曾毅恩 asks to help build on the player's island; 林小晴 said yes to the player's ask.
+                listOf(
+                    com.islandsurvival.app.domain.BuildPermission("u1", mine = true, accepted = false),
+                    com.islandsurvival.app.domain.BuildPermission("u2", mine = false, accepted = true),
+                ),
             )
         }
         waitTag("home-friends-dot")
         waitTag("home-inbox-dot")
         rule.waitUntil(5_000) { vm.inbox.any { it.title == "王大海 想加你為朋友" } }
         assertTrue(vm.inbox.any { it.title == "和 林小晴 的友誼升到 Lv2" })
+        assertTrue(vm.inbox.any { it.title == "曾毅恩 想幫你蓋建築" })
+        assertTrue(vm.inbox.any { it.title == "林小晴 同意讓你幫忙蓋建築" })
         assertTrue(vm.inbox.none { it.title.contains("早安") || it.body == "早安" || it.title == "你和 曾毅恩 成為朋友了" })
         shot("49_home_dots")
         // Later: a new friend, a new board message; the same news never comes twice.
@@ -1720,10 +1735,13 @@ class SocialNewsFlowTest : FlowTestBase("social_") {
         rule.onNodeWithTag("home-inbox").performClick()
         waitText("林小晴 在你的留言板留言")
         shot("50_inbox_friends")
-        // The friend list shows each friend's island owner.
+        // The friend list shows each friend's island owner, and the ask to help build to answer.
         rule.runOnUiThread { vm.openFriends() }
         waitTag("friend-list")
         waitTag("friend-face")
+        waitTag("build-ask")
+        waitText("曾毅恩 想幫你蓋建築")
+        shot("51_friend_build_ask")
     }
 }
 

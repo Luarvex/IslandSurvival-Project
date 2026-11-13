@@ -1621,6 +1621,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!cloudConfigured || !cloudStore.signedIn) return
         friendTask { friends = cloud.listFriends() }
         loadBonds()
+        loadBuildPermissions()
         syncCofocus(upload = false)
     }
 
@@ -2055,7 +2056,61 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { cloud.listFriends() }.onSuccess { friends = it }
         }
         loadBonds()
+        loadBuildPermissions()
     }
+
+    // ---- 0.81.9: helping build needs the owner's yes (docs/supabase/build_requests.sql) -------
+
+    /** Asks and permissions to help build, both ways. */
+    var buildPermissions by mutableStateOf<List<com.islandsurvival.app.domain.BuildPermission>>(emptyList()); private set
+
+    fun loadBuildPermissions() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            runCatching { cloud.myBuildPermissions() }.onSuccess { buildPermissions = it }
+        }
+    }
+
+    private fun perm(friendId: String, mine: Boolean) = buildPermissions.firstOrNull { it.friendId == friendId && it.mine == mine }
+
+    /** The player may help build on [friendId]'s island. */
+    fun canHelpBuild(friendId: String): Boolean = perm(friendId, mine = false)?.accepted == true
+
+    /** The player asked [friendId] and is waiting for a yes. */
+    fun askedToBuild(friendId: String): Boolean = perm(friendId, mine = false)?.accepted == false
+
+    /** [friendId] asks to help build on the player's island. */
+    fun friendAsksToBuild(friendId: String): Boolean = perm(friendId, mine = true)?.accepted == false
+
+    /** [friendId] may help build on the player's island. */
+    fun friendMayBuild(friendId: String): Boolean = perm(friendId, mine = true)?.accepted == true
+
+    /** 申請幫忙蓋 on a friend's island. */
+    fun askToBuild(f: com.islandsurvival.app.domain.Friend) = friendTask {
+        val st = cloud.requestBuild(f.userId)
+        buildPermissions = buildPermissions.filterNot { it.friendId == f.userId && !it.mine } +
+            com.islandsurvival.app.domain.BuildPermission(f.userId, mine = false, accepted = st == "accepted")
+        message = if (st == "accepted") tr("${f.name} 已經同意了，可以幫忙蓋", "${f.name} already agreed: go ahead")
+        else tr("已經向 ${f.name} 申請，對方同意後就能幫忙蓋", "Asked ${f.name}; you can build once they agree")
+    }
+
+    /** The owner says yes (or lets [f] in without being asked). */
+    fun allowBuild(f: com.islandsurvival.app.domain.Friend) = friendTask {
+        cloud.allowBuild(f.userId)
+        buildPermissions = buildPermissions.filterNot { it.friendId == f.userId && it.mine } +
+            com.islandsurvival.app.domain.BuildPermission(f.userId, mine = true, accepted = true)
+        message = tr("${f.name} 現在可以幫你蓋建築了", "${f.name} can now help build on your island")
+    }
+
+    /** Declines, takes back, withdraws or gives up — whatever is between the player and [f]. */
+    fun revokeBuild(f: com.islandsurvival.app.domain.Friend) = friendTask {
+        cloud.revokeBuild(f.userId)
+        buildPermissions = buildPermissions.filterNot { it.friendId == f.userId }
+    }
+
+    /** Tests: asks and permissions as if read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun buildPermissionsForTest(list: List<com.islandsurvival.app.domain.BuildPermission>) { buildPermissions = list }
 
     private fun neighborError(e: Throwable): String = friendError(e)
 
@@ -2211,6 +2266,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         // (The tour's neighbour step moves on once the player comes back home: closeNeighbor.)
         val n = list[index]
         loadNeighborIsland(n)
+        loadBuildPermissions()
         viewModelScope.launch {
             neighborHelpLeft = when (n) {
                 com.islandsurvival.app.domain.Neighbor.Npc -> com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY - repo.npcHelpsToday(LocalDate.now())
@@ -2250,6 +2306,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startHelpBuild() {
+        val n = currentNeighbor
+        if (n is com.islandsurvival.app.domain.Neighbor.BestFriend && !canHelpBuild(n.friend.userId)) {
+            askToBuild(n.friend)
+            return
+        }
         if ((neighborHelpLeft ?: 1) <= 0) {
             val limit = helpLimit(currentNeighbor)
             message = tr("今天在這座島已經幫忙蓋 $limit 次了，明天再來", "You’ve built $limit times here today. Come back tomorrow")
@@ -3177,6 +3238,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 bonds = bondList.associateBy { it.friendId }
                 bondsReady = true
             }
+            runCatching { cloud.myBuildPermissions() }.onSuccess { buildPermissions = it }
             applySocialNews(list, board, bondList.orEmpty())
         }
     }
@@ -3189,7 +3251,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val news = com.islandsurvival.app.domain.SocialNews
         val friendNotices = news.friends(list)
         val boardNotices = news.board(board, System.currentTimeMillis())
-        val bondNotices = news.bonds(bondList, list.associate { it.userId to it.name })
+        val names = list.filter { it.accepted }.associate { it.userId to it.name }
+        val bondNotices = news.bonds(bondList, names) + news.builds(buildPermissions, names)
         var seen = uiPrefs.noticeSeen
         if (!uiPrefs.socialSeeded) {
             // The first look: friends already made and messages already there aren't news.
@@ -3211,8 +3274,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         list: List<com.islandsurvival.app.domain.Friend>,
         board: List<com.islandsurvival.app.domain.BoardMessage>,
         bondList: List<com.islandsurvival.app.domain.Bond> = emptyList(),
+        perms: List<com.islandsurvival.app.domain.BuildPermission> = buildPermissions,
     ) {
         cloudSignedIn = true
+        buildPermissions = perms
         friends = list
         bonds = bondList.associateBy { it.friendId }
         applySocialNews(list, board, bondList)
@@ -3220,7 +3285,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Something on the Friends page wants the player: a request to answer or a friendship gift to take. */
     val friendsAlert: Boolean
-        get() = friends.any { !it.accepted && it.incoming } || bonds.values.any { it.unclaimed.isNotEmpty() }
+        get() = friends.any { !it.accepted && it.incoming } || bonds.values.any { it.unclaimed.isNotEmpty() } ||
+            buildPermissions.any { it.mine && !it.accepted }
 
     /** Unread messages in the 信箱. */
     val inboxUnread: Int get() = com.islandsurvival.app.domain.Inbox.unread(inbox)

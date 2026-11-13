@@ -244,19 +244,34 @@ fun NeighborBar(vm: GameViewModel) {
                             "汐川跟你同等級，島跟著你一起長大。找個好友互設摯友，對方的島就會出現在這裡。",
                             "Shio is your level and his island grows with yours. Make a friend your best friend and their island appears here.",
                         )
-                        is Neighbor.BestFriend -> tr("你蓋的建築，對方下次打開 App 就會出現在島上。", "What you build shows up on their island next time they open the app.")
+                        is Neighbor.BestFriend -> when {
+                            vm.canHelpBuild(n.friend.userId) -> tr("你蓋的建築，對方下次打開 App 就會出現在島上。", "What you build shows up on their island next time they open the app.")
+                            vm.askedToBuild(n.friend.userId) -> tr("已經申請了，${n.name} 同意後就能幫忙蓋。", "Asked; you can build once ${n.name} agrees.")
+                            else -> tr("要幫 ${n.name} 蓋建築，得先經過對方同意。", "${n.name} has to agree before you can build here.")
+                        }
                     },
                 )
+                // 0.81.9: helping build needs the owner's yes first.
+                val friendId = (n as? Neighbor.BestFriend)?.friend?.userId
+                val allowed = friendId == null || vm.canHelpBuild(friendId)
+                val asked = friendId != null && vm.askedToBuild(friendId)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Button(
                         onClick = vm::startHelpBuild,
-                        enabled = island != null && (vm.neighborHelpLeft ?: 1) > 0,
+                        enabled = island != null && !asked && (!allowed || (vm.neighborHelpLeft ?: 1) > 0),
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("help-build"),
                     ) {
                         GlyphIcon(Glyph.HAMMER, contentDescription = null, size = IconSize.sm)
                         Spacer(Modifier.width(Spacing.xs))
-                        Text(tr("幫忙蓋", "Help build") + (vm.neighborHelpLeft?.let { tr("（剩 $it）", " ($it left)") } ?: ""))
+                        Text(
+                            when {
+                                allowed -> tr("幫忙蓋", "Help build") + (vm.neighborHelpLeft?.let { tr("（剩 $it）", " ($it left)") } ?: "")
+                                asked -> tr("等對方同意", "Waiting for a yes")
+                                else -> tr("申請幫忙蓋", "Ask to help build")
+                            },
+                            maxLines = 1,
+                        )
                     }
                     FilledTonalButton(
                         onClick = vm::openNeighborBoard,

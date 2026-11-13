@@ -26,6 +26,13 @@ sealed interface Neighbor {
     }
 }
 
+/**
+ * 0.81.9: helping build on a friend's island needs the owner's yes (docs/supabase/build_requests.sql).
+ * [mine]: the caller owns the island (the friend asks / may build on it); otherwise the caller
+ * asked / may build on the friend's.
+ */
+data class BuildPermission(val friendId: String, val mine: Boolean, val accepted: Boolean)
+
 /** A 摯友 tie as the server lists it ([status] "pending" or "accepted"). */
 data class BestFriendLink(val userId: String, val status: String, val incoming: Boolean) {
     val accepted: Boolean get() = status == "accepted"

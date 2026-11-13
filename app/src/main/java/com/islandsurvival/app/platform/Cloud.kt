@@ -479,6 +479,24 @@ class CloudClient(private val store: CloudStore) {
     suspend fun claimCofocus(friend: String, day: java.time.LocalDate): Int =
         rpc("claim_cofocus", JSONObject().put("p_friend", friend).put("p_day", day.toString()), auth = true).trim().toIntOrNull() ?: 0
 
+    // ---- 幫忙蓋要先經過同意 (docs/supabase/build_requests.sql, 競賽版 0.81.9) ----------------
+
+    /** Asks [owner] to let the caller help build; "pending" or "accepted". */
+    suspend fun requestBuild(owner: String): String = rpc("request_build", JSONObject().put("p_owner", owner), auth = true).trim().trim('"')
+
+    /** Lets [guest] help build on the caller's island. */
+    suspend fun allowBuild(guest: String) {
+        rpc("allow_build", JSONObject().put("p_guest", guest), auth = true)
+    }
+
+    /** Ends the ask or permission between the caller and [other], either way. */
+    suspend fun revokeBuild(other: String) {
+        rpc("revoke_build", JSONObject().put("p_other", other), auth = true)
+    }
+
+    suspend fun myBuildPermissions(): List<com.islandsurvival.app.domain.BuildPermission> =
+        parseBuildPermissions(rpc("my_build_permissions", JSONObject(), auth = true))
+
     // ---- Tutorial re-issue (docs/supabase/tutorial.sql) --------------------------------
 
     /** The tutorial generation the server has for this player (0 when never re-issued). */
@@ -1007,6 +1025,16 @@ class CloudClient(private val store: CloudStore) {
                 val id = r.str("friend") ?: return@mapNotNull null
                 val claimed = r.optJSONArray("claimed")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: emptySet()
                 com.islandsurvival.app.domain.Bond(id, r.optInt("points"), r.optInt("today"), claimed)
+            }
+        }
+
+        /** my_build_permissions rows: {other, mine, status}. */
+        fun parseBuildPermissions(json: String): List<com.islandsurvival.app.domain.BuildPermission> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = r.str("other") ?: return@mapNotNull null
+                com.islandsurvival.app.domain.BuildPermission(id, r.optBoolean("mine"), r.optString("status") == "accepted")
             }
         }
 

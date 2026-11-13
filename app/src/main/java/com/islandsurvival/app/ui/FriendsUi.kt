@@ -197,6 +197,23 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
             TextButton(onClick = onRemove) { Text(tr("解除", "Remove")) }
         }
         vm.bonds[f.userId]?.let { BondRow(vm, f, it) }
+        // 0.81.9: who may help build on the player's island.
+        when {
+            vm.friendAsksToBuild(f.userId) -> Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().testTag("build-ask")) {
+                Row(Modifier.padding(start = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("${f.name} 想幫你蓋建築", "${f.name} wants to help build"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.revokeBuild(f) }, modifier = Modifier.testTag("build-decline")) { Text(tr("拒絕", "Decline")) }
+                    TextButton(onClick = { vm.allowBuild(f) }, modifier = Modifier.testTag("build-allow")) { Text(tr("同意", "Agree")) }
+                }
+            }
+            vm.friendMayBuild(f.userId) -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("build-allowed")) {
+                HelpText(tr("${f.name} 可以幫你蓋建築", "${f.name} can help build on your island"), modifier = Modifier.weight(1f))
+                TextButton(onClick = { vm.revokeBuild(f) }, modifier = Modifier.testTag("build-revoke")) { Text(tr("取消權限", "Take back")) }
+            }
+            else -> TextButton(onClick = { vm.allowBuild(f) }, modifier = Modifier.testTag("build-allow")) {
+                Text(tr("允許 ${f.name} 幫我蓋建築", "Let ${f.name} build on my island"))
+            }
+        }
         // 0.81.7: focused at the same time today.
         vm.cofocusToday[f.userId]?.let { m ->
             Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.testTag("friend-cofocus")) {

@@ -374,6 +374,14 @@ SQL Editor 執行 [`gift_no_minimum.sql`](gift_no_minimum.sql)（只換掉 `send
 - `best_friends` 資料表留著不動（App 已經不讀它）。
 - 沒跑這支 SQL 時，只有原本的摯友能幫忙蓋，其他朋友按「幫忙蓋」會失敗。
 
+## 10a-13. 幫忙蓋要先經過島主同意（競賽版 0.81.9）
+
+在 SQL Editor 執行 `build_requests.sql`（要先跑過 friends_visit.sql）；可重複執行。
+
+- 朋友要到你的島上幫忙蓋，得先「申請幫忙蓋」，你在朋友頁按「同意」後才能蓋；你也可以直接「允許」某位朋友，或隨時「取消權限」。
+- 資料在新的 `build_permissions` 表（不用舊的 build_invites：重跑 friends.sql 會清空它）。
+- 這支 SQL 會換掉 `help_build`：跑完之後，沒經過同意的朋友就不能幫忙蓋。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

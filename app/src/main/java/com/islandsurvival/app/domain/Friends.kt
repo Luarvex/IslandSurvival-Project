@@ -119,6 +119,8 @@ object FriendErrors {
         code.contains("cannot_add_self") -> tr("不能加自己為好友", "You can’t add yourself")
         code.contains("too_many_friends") -> tr("好友數已達上限", "You’ve reached the friend limit")
         code.contains("not_friends") -> tr("你們還不是好友", "You aren’t friends yet")
+        code.contains("build_not_allowed") -> tr("要先經過島主同意才能幫忙蓋", "The owner has to agree before you can help build")
+        code.contains("not_best_friends") -> tr("伺服器還沒更新：請管理員執行 friends_visit.sql 和 build_requests.sql", "The server needs updating (friends_visit.sql, build_requests.sql)")
         code.contains("no_cloud_save") -> tr("對方還沒有把島嶼備份到雲端", "They haven’t backed up their island to the cloud yet")
         // The server hasn't got leaderboard_land.sql yet.
         code.contains("bad_kind") -> tr("這個排行榜還沒開放，稍後再試", "This leaderboard isn’t open yet. Try again later")

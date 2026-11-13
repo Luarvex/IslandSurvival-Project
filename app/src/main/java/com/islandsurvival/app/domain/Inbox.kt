@@ -104,6 +104,16 @@ object SocialNews {
             Notice("board:${m.id}", tr("${m.author} 在你的留言板留言", "${m.author} wrote on your board"), m.body)
         }
 
+    /** Asks to help build on the player's island, and friends who said yes to the player's ask. */
+    fun builds(perms: List<BuildPermission>, names: Map<String, String>): List<Notice> = perms.mapNotNull { p ->
+        val who = names[p.friendId] ?: return@mapNotNull null
+        when {
+            p.mine && !p.accepted -> Notice("buildreq:${p.friendId}", tr("$who 想幫你蓋建築", "$who wants to help build on your island"), tr("到「朋友」頁同意或拒絕。", "Agree or decline on the Friends page."))
+            !p.mine && p.accepted -> Notice("buildok:${p.friendId}", tr("$who 同意讓你幫忙蓋建築", "$who lets you help build"), tr("到「朋友」頁按「拜訪島嶼」就能去幫忙蓋。", "Tap “Visit island” on the Friends page to go and build."))
+            else -> null
+        }
+    }
+
     /** Friendship levels whose gift is waiting. */
     fun bonds(bonds: Collection<Bond>, names: Map<String, String>): List<Notice> = bonds.flatMap { b ->
         b.unclaimed.map { lv ->

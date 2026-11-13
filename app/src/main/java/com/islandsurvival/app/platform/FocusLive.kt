@@ -207,7 +207,8 @@ object FocusLive {
 class FocusActionReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val app = context.applicationContext
-        val pending = goAsync()
+        // Null when onReceive is called directly (tests), not through a broadcast.
+        val pending: PendingResult? = goAsync()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             try {
                 when (intent?.action) {
@@ -223,7 +224,7 @@ class FocusActionReceiver : android.content.BroadcastReceiver() {
                     FocusLive.ACTION_RESUME -> FocusSync.resumeFromNotification(app)
                 }
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }

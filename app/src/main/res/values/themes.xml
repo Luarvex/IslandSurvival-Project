@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--
+        The bars are see-through from MainActivity.enableEdgeToEdge() on. android:statusBarColor and
+        android:navigationBarColor are deprecated since Android 15 (Play Console flags them), so the
+        launch window's status bar takes the sea colour from colorPrimaryDark instead (0.80.8).
+    -->
     <style name="Theme.IslandSurvival" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#FF0E3A5B</item>
-        <item name="android:statusBarColor">#FF0E3A5B</item>
-        <item name="android:navigationBarColor">#FF0E3A5B</item>
+        <item name="android:colorPrimaryDark">#FF0E3A5B</item>
     </style>
 </resources>

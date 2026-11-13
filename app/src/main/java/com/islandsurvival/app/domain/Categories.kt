@@ -247,6 +247,8 @@ enum class BuildingCategory(private val labelText: Txt) {
         BuildingType.CAMPFIRE to BuildingCategory.COLLECTIBLE,
         BuildingType.LIGHTHOUSE to BuildingCategory.COLLECTIBLE,
         BuildingType.WINDMILL to BuildingCategory.COLLECTIBLE,
+        BuildingType.FRIEND_BENCH to BuildingCategory.COLLECTIBLE,
+        BuildingType.FRIEND_TREE to BuildingCategory.COLLECTIBLE,
         BuildingType.SAND_PATH to BuildingCategory.FLOOR,
         BuildingType.WOOD_FLOOR to BuildingCategory.FLOOR,
         BuildingType.GRASS_MAT to BuildingCategory.FLOOR,

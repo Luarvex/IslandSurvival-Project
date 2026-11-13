@@ -2251,5 +2251,16 @@ object ExtraSprites {
             "AHAHAHAHAHAH", "AHAHAHAHAHAH", ".HAHAHAHAHA.", ".A........A.", ".A.RR.HH.EA.", ".A.Rn.He.EA.",
             "AAAAAAAAAAAA", "AnnnnnnnnnnA", "AnHHnRRnHHnA", "AnnnnnnnnnnA", "AAAAAAAAAAAA", "............",
         ),
+        // 友誼等級 (0.80.10): two hearts over a bench, and a blossom tree with heart fruit.
+        BuildingType.FRIEND_BENCH to listOf(
+            ".R.R...h.h..", "RRRRR.hhhhh.", ".RRR...hhh..", "..R.....h...",
+            "............", "WWWWWWWWWWWW", "WwwwwwwwwwwW", "WWWWWWWWWWWW",
+            "TTTTTTTTTTTT", "TtTTTTTTTTtT", ".t........t.", ".t........t.",
+        ),
+        BuildingType.FRIEND_TREE to listOf(
+            "...hhhhhh...", ".hhLhhhhLhh.", "hhRhhLhhRhhh", "hLhhhRhhhhLh",
+            "hhhRhhhhRhhh", ".hhhhLhhhhh.", "...hhTThh...", ".....TT.....",
+            ".....TT.....", "....TTTT....", "...tT..Tt...", "..GgGgGgGg..",
+        ),
     )
 }

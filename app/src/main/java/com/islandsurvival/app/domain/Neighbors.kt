@@ -111,7 +111,7 @@ object BoardRules {
         code.contains("not_best_friends") -> tr("你們還不是摯友", "You aren’t best friends yet")
         code.contains("too_many_best_friends") -> tr("摯友最多 ${BestFriendRules.MAX} 位（含還沒回覆的邀請）", "You can have up to ${BestFriendRules.MAX} best friends (pending invites count)")
         code.contains("their_best_friends_full") -> tr("對方的摯友已經滿了", "Their best-friend list is full")
-        code.contains("help_limit") -> tr("今天在這座島已經幫忙蓋 ${BestFriendRules.HELP_PER_DAY} 次了，明天再來", "You’ve built ${BestFriendRules.HELP_PER_DAY} times on this island today. Come back tomorrow")
+        code.contains("help_limit") -> tr("今天在這座島能蓋的次數用完了，明天再來", "You’ve used today’s builds on this island. Come back tomorrow")
         (code.contains("PGRST202") || code.contains("Could not find the function")) &&
             Regex("best_friend|help_build|island_message").containsMatchIn(code) ->
             tr("這個功能還沒開放（伺服器還沒更新）", "This isn’t available yet (the server needs updating)")

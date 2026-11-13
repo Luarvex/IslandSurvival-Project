@@ -440,6 +440,19 @@ class CloudClient(private val store: CloudStore) {
         rpc("delete_island_message", JSONObject().put("p_id", id), auth = true)
     }
 
+    // ---- 友誼等級 (docs/supabase/bonds.sql, 競賽版 0.80.10) ------------------------------
+
+    /** Every friend's 友誼值 (the server also counts the week's 一起專注 first). */
+    suspend fun myBonds(): List<com.islandsurvival.app.domain.Bond> = parseBonds(rpc("my_bonds", JSONObject(), auth = true))
+
+    /** Looked at [friend]'s island: 友誼值 given (0 after the first time today). */
+    suspend fun bondVisit(friend: String): Int =
+        rpc("bond_visit", JSONObject().put("p_friend", friend), auth = true).trim().toIntOrNull() ?: 0
+
+    /** Takes [level]'s gift from the friendship with [friend]: true when taken now, false if before. */
+    suspend fun claimBondReward(friend: String, level: Int): Boolean =
+        rpc("claim_bond_reward", JSONObject().put("p_friend", friend).put("p_level", level), auth = true).trim() == "true"
+
     // ---- Tutorial re-issue (docs/supabase/tutorial.sql) --------------------------------
 
     /** The tutorial generation the server has for this player (0 when never re-issued). */
@@ -938,6 +951,16 @@ class CloudClient(private val store: CloudStore) {
                 val r = rows.optJSONObject(i) ?: return@mapNotNull null
                 val id = r.str("user_id") ?: return@mapNotNull null
                 com.islandsurvival.app.domain.BestFriendLink(id, r.optString("status", "pending"), r.optBoolean("incoming"))
+            }
+        }
+
+        fun parseBonds(json: String): List<com.islandsurvival.app.domain.Bond> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = r.str("friend") ?: return@mapNotNull null
+                val claimed = r.optJSONArray("claimed")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: emptySet()
+                com.islandsurvival.app.domain.Bond(id, r.optInt("points"), r.optInt("today"), claimed)
             }
         }
 

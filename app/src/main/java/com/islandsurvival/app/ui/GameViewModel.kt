@@ -1508,6 +1508,84 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun loadFriends() {
         if (!cloudConfigured || !cloudStore.signedIn) return
         friendTask { friends = cloud.listFriends() }
+        loadBonds()
+    }
+
+    // ---- 友誼等級 (競賽版 0.80.10; server side: docs/supabase/bonds.sql) ------------------
+
+    /** Each friend's 友誼值, by user id. Empty until loaded, or when the server hasn't bonds.sql. */
+    var bonds by mutableStateOf<Map<String, com.islandsurvival.app.domain.Bond>>(emptyMap()); private set
+    /** The server has 友誼等級 (bonds.sql ran); the friends page shows it only then. */
+    var bondsReady by mutableStateOf(false); private set
+    var bondInfoOpen by mutableStateOf(false)
+    private var claimingBond = false
+
+    fun loadBonds() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            runCatching { cloud.myBonds() }
+                .onSuccess { list ->
+                    bonds = list.associateBy { it.friendId }
+                    bondsReady = true
+                }
+            // A server without bonds.sql: nothing shows, the rest of the friends page works.
+        }
+    }
+
+    /** Looked at a friend's island: the server gives 友誼值 the first time a day. */
+    private fun noteBondVisit(friendId: String) {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        viewModelScope.launch {
+            val got = runCatching { cloud.bondVisit(friendId) }.getOrDefault(0)
+            if (got > 0) loadBonds()
+        }
+    }
+
+    /** Takes the lowest waiting level gift from the friendship with [f]. */
+    fun claimBond(f: com.islandsurvival.app.domain.Friend) {
+        val bond = bonds[f.userId] ?: return
+        val level = bond.unclaimed.firstOrNull() ?: return
+        if (claimingBond) return
+        claimingBond = true
+        viewModelScope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                val fresh = runCatching { cloud.claimBondReward(f.userId, level) }
+                fresh.exceptionOrNull()?.let {
+                    message = friendError(it)
+                    return@launch
+                }
+                // The server pays each level once per friend; this island also pays it once.
+                val paid = fresh.getOrDefault(false) && repo.grantBondReward(f.userId, level, now)
+                Sounds.play(if (paid) Sfx.CHEST else Sfx.TAP)
+                val r = com.islandsurvival.app.domain.BondRules.reward(level)
+                message = if (paid) {
+                    tr("和 ${f.name} 的友誼到 Lv$level：", "Friendship with ${f.name} at Lv$level: ") + r.lines().joinToString(tr("、", ", "))
+                } else {
+                    tr("這份友誼禮已經領過了", "You’ve already taken this friendship gift")
+                }
+                bonds = bonds + (f.userId to bond.copy(claimed = bond.claimed + level))
+                loadDaily()
+            } finally {
+                claimingBond = false
+            }
+        }
+    }
+
+    /** Buildings a day the player can place on neighbour [n]'s island (more as the friendship grows). */
+    fun helpLimit(n: com.islandsurvival.app.domain.Neighbor?): Int = when (n) {
+        is com.islandsurvival.app.domain.Neighbor.BestFriend ->
+            com.islandsurvival.app.domain.BondRules.helpPerDay(bonds[n.friend.userId]?.level ?: 1)
+        else -> com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY
+    }
+
+    /** Tests: friendship levels given directly (no server). */
+    @androidx.annotation.VisibleForTesting
+    internal fun bondsForTest(list: List<com.islandsurvival.app.domain.Bond>, friendList: List<com.islandsurvival.app.domain.Friend>) {
+        cloudSignedIn = true
+        friends = friendList
+        bonds = list.associateBy { it.friendId }
+        bondsReady = true
     }
 
     fun addFriend(username: String) {
@@ -1742,7 +1820,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route = Route.Visit
         viewModelScope.launch {
             runCatching { cloud.visitIsland(f.userId) }
-                .onSuccess { visitIsland = it }
+                .onSuccess {
+                    visitIsland = it
+                    noteBondVisit(f.userId)
+                }
                 .onFailure { visitError = friendError(it) }
         }
     }
@@ -1783,6 +1864,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { cloud.listBestFriends() }.onSuccess { bestLinks = it }
             refreshNeighborIslands()
         }
+        loadBonds()
     }
 
     private fun neighborError(e: Throwable): String = friendError(e)
@@ -1871,6 +1953,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 com.islandsurvival.app.domain.Neighbor.Npc -> com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY - repo.npcHelpsToday(LocalDate.now())
                 is com.islandsurvival.app.domain.Neighbor.BestFriend -> runCatching { cloud.helpBuildLeft(n.friend.userId) }.getOrNull()
             }
+            if (n is com.islandsurvival.app.domain.Neighbor.BestFriend) noteBondVisit(n.friend.userId)
             repo.noteNeighborVisit(System.currentTimeMillis())
             newbie = repo.newbieProgress()
         }
@@ -1905,7 +1988,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startHelpBuild() {
         if ((neighborHelpLeft ?: 1) <= 0) {
-            message = tr("今天在這座島已經幫忙蓋 ${com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY} 次了，明天再來", "You’ve built ${com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY} times here today. Come back tomorrow")
+            val limit = helpLimit(currentNeighbor)
+            message = tr("今天在這座島已經幫忙蓋 $limit 次了，明天再來", "You’ve built $limit times here today. Come back tomorrow")
             return
         }
         helpBuilding = true
@@ -1965,7 +2049,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     uiPrefs.npcHelped = com.islandsurvival.app.domain.NpcBoard.encodeHelped(helped.takeLast(200))
                 }
                 neighborIslands = neighborIslands + (n.key to island.copy(buildings = island.buildings + PlacedBuilding(-5000L - island.buildings.size, type, x, y)))
-                neighborHelpLeft = (neighborHelpLeft ?: com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY) - 1
+                neighborHelpLeft = (neighborHelpLeft ?: helpLimit(n)) - 1
                 val coins = repo.helpReward(today, type, now)
                 Sounds.play(Sfx.PLACE)
                 message = tr("幫 ${n.name} 蓋好了${type.label}！", "Built a ${type.label} for ${n.name}!") +

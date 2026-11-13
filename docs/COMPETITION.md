@@ -50,6 +50,8 @@
 
 0.80.1～0.80.6（各版說明見 `releases/competition-0.80.*.md`，程式位置見 `HANDOFF.md` 4.16、4.17）：每日幸運轉盤（`domain/Wheel.kt`、`ui/WheelUi.kt`）、釣魚小遊戲（`FishFight`）、專注子分類（`ui/FocusPickerUi.kt`、`domain/Stats.kt`）、管理員回覆回報與處理謝禮（**[`supabase/feedback_replies.sql`](supabase/feedback_replies.sql)**，`domain/Feedback.kt`、`ui/FeedbackUi.kt`）、鄰居一次只看一座島（`IslandTab`）、10 種每日事件小遊戲（`ui/EventUi.kt`）、島民與 NPC 改名、「今日」分頁改名「任務」。全部不碰付費。
 
+0.80.7～0.80.10（見 `releases/competition-0.80.*.md`）：專注通知的分鐘數對齊倒數；拿掉 Play 提醒的已淘汰無邊框設定；新手教學改成聚光燈指引（`ui/Coach.kt`）；友誼等級（`domain/Bonds.kt`、好友頁，**伺服器要執行 [`supabase/bonds.sql`](supabase/bonds.sql)**，新的收藏建築「友誼長椅」「友誼之樹」）。全部不碰付費，合併回 `main` 時整包帶過去。
+
 合併時要特別看：攤位的 `StallRules`／`StallGame`／`runStall` 取代了正式版的 `HarvestRules`／`collectHarvest`（正式版的 `harvestCoins` 收銀台在競賽版只剩一次性的 `cashOldTill`）；`GameRepository.buyAnimal` 呼叫的 `buyBuilding` 在正式版有會員檢查；`MeTab` 的設定分組沿用 `SettingsSection`。
 
 ## 比賽後合併回 `main`

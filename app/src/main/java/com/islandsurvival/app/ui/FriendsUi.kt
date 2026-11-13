@@ -1,6 +1,8 @@
 package com.islandsurvival.app.ui
 
 import com.islandsurvival.app.domain.tr
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -133,6 +135,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
     var removing by remember { mutableStateOf<Friend?>(null) }
     AppCard(Modifier.testTag("friend-list")) {
         SectionTitle(tr("我的好友（${accepted.size}）", "My friends (${accepted.size})")) {
+            if (vm.bondsReady) TextButton(onClick = { vm.bondInfoOpen = true }, modifier = Modifier.testTag("bond-info-open")) { Text(tr("友誼等級", "Friendship")) }
             TextButton(onClick = vm::loadFriends, enabled = !vm.friendsLoading) { Text(tr("重新整理", "Refresh")) }
         }
         if (accepted.isEmpty()) HelpText(tr("還沒有好友", "No friends yet"))
@@ -158,6 +161,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
     acting?.let { f ->
         PlayerActionsDialog(vm, f.username ?: return@let, f.name) { acting = null }
     }
+    if (vm.bondInfoOpen) BondInfoSheet(onDismiss = { vm.bondInfoOpen = false })
     BlockedCard(vm)
 
     removing?.let { f ->
@@ -192,6 +196,7 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
             }
             TextButton(onClick = onRemove) { Text(tr("解除", "Remove")) }
         }
+        vm.bonds[f.userId]?.let { BondRow(vm, f, it) }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Button(
                 onClick = { vm.visitFriend(f) },
@@ -286,4 +291,90 @@ fun VisitScreen(vm: GameViewModel) {
             }
         }
     }
+}
+
+/** 友誼等級 with this friend: the level and its name, the bar to the next, and a waiting gift. */
+@Composable
+private fun BondRow(vm: GameViewModel, f: Friend, b: com.islandsurvival.app.domain.Bond) {
+    val rules = com.islandsurvival.app.domain.BondRules
+    Column(Modifier.fillMaxWidth().testTag("bond-${f.username ?: f.userId}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlyphIcon(Glyph.HEART, contentDescription = null, size = IconSize.sm, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.size(Spacing.xs))
+            Text(
+                tr("友誼 Lv${b.level}・${rules.title(b.level)}", "Friendship Lv${b.level} · ${rules.title(b.level)}"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                b.toNext?.let { tr("再 $it 點升級", "$it to go") } ?: tr("已滿級", "Max level"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        LinearMeter(b.progress, MaterialTheme.colorScheme.primary)
+        HelpText(
+            if (b.todayLeft > 0) tr("今天一起累積了 ${b.today} 點，還能再拿 ${b.todayLeft} 點", "${b.today} points together today; ${b.todayLeft} more to go")
+            else tr("今天的 ${rules.DAILY_CAP} 點拿滿了，明天再一起加油", "Today’s ${rules.DAILY_CAP} points are in. More tomorrow"),
+        )
+        b.unclaimed.firstOrNull()?.let { level ->
+            FilledTonalButton(
+                onClick = { vm.claimBond(f) },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("bond-claim"),
+            ) {
+                Text(
+                    tr("領 Lv$level 友誼禮：", "Take the Lv$level gift: ") + rules.reward(level).lines().joinToString(tr("、", ", ")),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** How friendship grows and what each level gives. */
+@Composable
+private fun BondInfoSheet(onDismiss: () -> Unit) {
+    val rules = com.islandsurvival.app.domain.BondRules
+    AlertDialog(
+        modifier = Modifier.buttonSounds().testTag("bond-info"),
+        onDismissRequest = onDismiss,
+        title = { Text(tr("友誼等級", "Friendship levels")) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                HelpText(tr("你和每位好友各有一條友誼值，兩個人一起累積、看到的一樣。每天最多 ${rules.DAILY_CAP} 點。", "You and each friend share one friendship score, built together. Up to ${rules.DAILY_CAP} a day."))
+                Text(tr("怎麼提升", "How it grows"), style = MaterialTheme.typography.titleSmall)
+                com.islandsurvival.app.domain.BondSource.entries.forEach { src ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(src.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(src.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("+${src.points}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Spacer(Modifier.size(Spacing.xs))
+                Text(tr("升級後", "Each level"), style = MaterialTheme.typography.titleSmall)
+                (2..rules.MAX_LEVEL).forEach { lv ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            tr("Lv$lv ${rules.title(lv)}（${rules.pointsFor(lv)} 點）", "Lv$lv ${rules.title(lv)} (${rules.pointsFor(lv)})"),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Text(
+                            (listOf(tr("兩人各得 ", "Each gets ") + rules.reward(lv).lines().joinToString(tr("、", ", "))) + listOfNotNull(rules.perk(lv))).joinToString(tr("；", "; ")),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("bond-info-close")) { Text(tr("知道了", "Got it")) } },
+    )
 }

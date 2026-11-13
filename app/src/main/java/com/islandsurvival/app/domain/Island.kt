@@ -564,6 +564,10 @@ enum class BuildingType(
     CAMPFIRE(Txt("營火", "Campfire"), 0, purchasable = false),
     LIGHTHOUSE(Txt("燈塔", "Lighthouse"), 0, purchasable = false),
     WINDMILL(Txt("風車", "Windmill"), 0, purchasable = false),
+
+    // 友誼等級 gifts (競賽版 0.80.10, domain/Bonds.kt): Lv5 and Lv10 with a friend
+    FRIEND_BENCH(Txt("友誼長椅", "Friendship Bench"), 0, purchasable = false),
+    FRIEND_TREE(Txt("友誼之樹", "Friendship Tree"), 0, purchasable = false),
     ;
 
     val label: String get() = labelText.toString()

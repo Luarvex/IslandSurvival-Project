@@ -313,6 +313,29 @@ select m.id, f.kind, m.kind, left(m.body, 40), m.coins, m.diamonds, m.retracted_
   from public.feedback_messages m left join public.feedback f on f.id = m.feedback_id order by m.id desc;
 ```
 
+## 10a-7. 友誼等級（競賽版 0.80.10）
+
+SQL Editor 執行 [`bonds.sql`](bonds.sql)（要先跑過 `schema.sql`、`friends.sql`、`social.sql`、`neighbors.sql`；可重複執行，已在 PostgreSQL 16 實測）。**之後如果重跑 `neighbors.sql`，要再跑一次 `bonds.sql`**（它換掉了 `help_build_left`）。還沒執行時，App 的好友頁不會顯示友誼等級，其他功能照常。
+
+| 名稱 | 用途 |
+| --- | --- |
+| `friendships.bond_points` | 兩人共用的友誼值（新欄位）。解除好友就歸零 |
+| `bond_events` | 每次加分一筆：誰做的、哪一種、哪一天（台灣日期）、幾點。只能透過函式寫 |
+| `bond_rewards` | 誰領過和哪位好友的哪一級友誼禮 |
+| 觸發器 `bond_on_gift`、`bond_on_help`、`bond_on_message` | 送免費禮物 +10、幫摯友蓋一棟 +4、在對方留言板留言 +3（每天一次），App 不用多呼叫什麼 |
+| `bond_visit(friend)` | 參觀對方的島 +2（每天一次） |
+| `my_bonds()` | 每位好友的友誼值、等級、今天的點數、領過的等級；順便結算過去 7 天的「一起專注」（兩人同一天都專注 25 分鐘以上，每天 +6） |
+| `claim_bond_reward(friend, level)` | 領某一級的友誼禮，每人每位好友每級一次；回傳 true 時 App 才發獎勵 |
+| `help_build_left(owner)` | 換成看友誼等級：每天 3 棟，Lv3 起 4 棟，Lv6 起 5 棟 |
+
+每對好友每天最多 30 點。等級門檻 0、20、60、120、200、300、420、560、720、900（Lv1～Lv10），和 App 的 `domain/Bonds.kt` 一樣。刪除帳號時這些紀錄會一起刪掉（外鍵 `on delete cascade`）。
+
+```sql
+-- 友誼值最高的 20 對
+select public.player_name(f.requester) a, public.player_name(f.addressee) b, f.bond_points, public.bond_level(f.bond_points)
+  from public.friendships f where f.status = 'accepted' order by f.bond_points desc limit 20;
+```
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

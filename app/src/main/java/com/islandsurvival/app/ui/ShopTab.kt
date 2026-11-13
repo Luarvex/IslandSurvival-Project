@@ -279,7 +279,11 @@ private fun PriceTag(t: BuildingType, p: PlayerState, dim: Boolean = false) {
     val sale = p.saleNow()
     when {
         t.collectible -> Text(
-            if (t in StreakRules.MILESTONES.values) tr("連續里程碑", "Streak milestone") else tr("每日寶箱", "Daily chest"),
+            when {
+                t in StreakRules.MILESTONES.values -> tr("連續里程碑", "Streak milestone")
+                t in com.islandsurvival.app.domain.BondRules.BUILDINGS -> tr("友誼等級", "Friendship level")
+                else -> tr("每日寶箱", "Daily chest")
+            },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -406,6 +410,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             Text(tr("背包 $inBag・島上 $onIsland", "Bag $inBag・island $onIsland"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (t.collectible) {
                 val how = StreakRules.MILESTONES.entries.firstOrNull { it.value == t }?.let { tr("連續 ${it.key} 天完成每日任務取得", "Earned by finishing daily quests ${it.key} days in a row") }
+                    ?: com.islandsurvival.app.domain.BondRules.levelOf(t)?.let { tr("和一位好友的友誼到 Lv$it 時，兩人各得一個", "You and a friend each get one when your friendship reaches Lv$it") }
                     ?: tr("達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得", "Open today’s chest after reaching your daily goal: ${DriftLoot.percent(t)}% chance")
                 HelpText(how)
             } else {

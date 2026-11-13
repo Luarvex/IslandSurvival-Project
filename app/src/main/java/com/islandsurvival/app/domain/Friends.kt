@@ -132,6 +132,7 @@ object FriendErrors {
         code.contains("bad_amount") -> tr("數量超過上限", "Over the limit")
         code.contains("not_invited") -> tr("對方還沒有邀請你一起建造", "They haven’t invited you to build yet")
         code.contains("too_many_waiting") -> tr("對方的島上有太多還沒處理的建築，晚點再試", "Their island has too many buildings waiting. Try later")
+        code.contains("bond_level_low") -> tr("友誼等級還不夠", "Your friendship level isn’t there yet")
         code.contains("not_signed_in") -> tr("請先登入", "Please sign in first")
         code.contains("not_configured") -> tr("雲端功能尚未設定", "Cloud features aren’t set up")
         // The functions aren't on the server yet: friends.sql has not been run.

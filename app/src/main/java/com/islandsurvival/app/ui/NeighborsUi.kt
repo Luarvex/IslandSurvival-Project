@@ -118,7 +118,8 @@ fun NeighborBar(vm: GameViewModel) {
                     )
                     Text(
                         (if (n is Neighbor.Npc) tr("NPC 鄰居・", "NPC neighbour・") else tr("摯友・", "Best friend・")) +
-                            n.name + (island?.let { "・Lv ${it.level}" } ?: ""),
+                            n.name + (island?.let { "・Lv ${it.level}" } ?: "") +
+                            ((n as? Neighbor.BestFriend)?.let { vm.bonds[it.friend.userId] }?.let { tr("・友誼 Lv${it.level}", " · Friendship Lv${it.level}") } ?: ""),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -191,8 +192,9 @@ fun NeighborBar(vm: GameViewModel) {
                         }
                     }
                 }
+                val limit = vm.helpLimit(n)
                 HelpText(
-                    tr("每座島每天 ${BestFriendRules.HELP_PER_DAY} 次；送出的建築從你的背包扣掉，每天前 ${BestFriendRules.HELP_PER_DAY} 次有金幣謝禮。", "${BestFriendRules.HELP_PER_DAY} a day per island; it comes out of your bag, and your first ${BestFriendRules.HELP_PER_DAY} a day earn a coin thank-you."),
+                    tr("這座島每天 $limit 次（友誼等級越高越多）；送出的建築從你的背包扣掉，每天前 ${BestFriendRules.HELP_PER_DAY} 次有金幣謝禮。", "$limit a day on this island (more as your friendship grows); it comes out of your bag, and your first ${BestFriendRules.HELP_PER_DAY} a day earn a coin thank-you."),
                 )
             }
         }

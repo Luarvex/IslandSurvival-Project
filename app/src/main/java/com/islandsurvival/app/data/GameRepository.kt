@@ -715,6 +715,21 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
+    /**
+     * A friendship level's gift ([com.islandsurvival.app.domain.BondRules.reward]), paid once per
+     * friend and level on this island. True when paid now.
+     */
+    suspend fun grantBondReward(friendId: String, level: Int, nowMs: Long): Boolean = db.withTransaction {
+        val key = com.islandsurvival.app.domain.BondRules.key(friendId, level)
+        val first = dao.insertLedger(LedgerEntity(currency = "BOND", delta = 0, reason = "BOND_$level", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        val r = com.islandsurvival.app.domain.BondRules.reward(level)
+        if (r.coins > 0) addCoins(r.coins, "BOND_$level", "$key:c", nowMs)
+        if (r.diamonds > 0) addDiamonds(r.diamonds, "BOND_$level", "$key:d", nowMs)
+        r.building?.let { grantItem(it, "BOND_$level", "$key:b", nowMs) }
+        true
+    }
+
     /** A friend's gift, paid once per gift (its server id is the ledger key). */
     suspend fun receiveGift(g: FriendGift, nowMs: Long): Boolean = db.withTransaction {
         val key = "gift:${g.id}"

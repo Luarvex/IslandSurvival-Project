@@ -9,7 +9,9 @@
 --   list_best_friends()               your 摯友 and requests, both ways
 --   help_build(owner, building, x, y) place a building from your bag on a 摯友's island;
 --                                     their app takes it in (claim_contributions, friends.sql)
---   help_build_left(owner)            how many more you can place there today
+--   help_build_left(owner)            how many more you can place there today (bonds.sql replaces
+--                                     it with one that grows with the 友誼等級: run bonds.sql again
+--                                     after this file)
 --   post_island_message(owner, body)  write on the board of your own or a friend's island
 --   island_messages(owner)            the newest 50 messages on that board
 --   delete_island_message(id)         the author or the island's owner removes one

@@ -43,7 +43,7 @@ class NeighborsTest {
     fun `server board errors are worded`() {
         assertEquals(BoardCheck.BAD_WORDS.message, BoardRules.error("bad_words"))
         assertEquals(BoardCheck.LINK.message, BoardRules.error("has_link"))
-        assertTrue(BoardRules.error("help_limit")!!.contains("${BestFriendRules.HELP_PER_DAY}"))
+        assertTrue(BoardRules.error("help_limit")!!.contains("明天再來")) // the limit grows with the 友誼等級, so no number
         assertEquals(null, BoardRules.error("something_else"))
     }
 

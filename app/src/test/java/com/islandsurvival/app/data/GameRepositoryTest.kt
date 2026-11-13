@@ -946,6 +946,20 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a friendship level gift pays once per friend and level`() = runBlocking {
+        val before = repo.player.first()
+        assertTrue(repo.grantBondReward("friend-a", 5, t0.wallMs))
+        assertFalse(repo.grantBondReward("friend-a", 5, t0.wallMs))
+        // The same level with another friend is its own gift.
+        assertTrue(repo.grantBondReward("friend-b", 5, t0.wallMs))
+        assertEquals(before.coins + 600, repo.player.first().coins)
+        assertEquals(2, repo.inventory.first()[BuildingType.FRIEND_BENCH])
+        assertTrue(repo.grantBondReward("friend-a", 10, t0.wallMs))
+        assertEquals(before.diamonds + 30, repo.player.first().diamonds)
+        assertEquals(1, repo.inventory.first()[BuildingType.FRIEND_TREE])
+    }
+
+    @Test
     fun `a session keeps its subcategory`() = runBlocking {
         val id = repo.insertSession(com.islandsurvival.app.domain.FocusEngine.start(25, t0), com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.STUDY, "數學"))
         assertEquals("STUDY/數學", db.dao().session(id)?.tag)

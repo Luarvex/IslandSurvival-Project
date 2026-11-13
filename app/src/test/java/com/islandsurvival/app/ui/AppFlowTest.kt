@@ -1109,6 +1109,30 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.onNodeWithText("回到我的島").performClick()
         waitTag("island-map")
 
+        // 友誼等級 (0.80.10): each friend shows the level, the bar, today's points and a waiting gift.
+        rule.runOnUiThread {
+            vm.bondsForTest(
+                listOf(com.islandsurvival.app.domain.Bond("b", points = 75, today = 12, claimed = setOf(2))),
+                listOf(friend),
+            )
+            vm.openFriends()
+        }
+        waitTag("friend-list")
+        waitTag("bond-bob")
+        waitText("友誼 Lv3・熟面孔")
+        waitText("再 45 點升級")
+        waitText("還能再拿 18 點")
+        waitText("領 Lv3 友誼禮")
+        shot("16a_friend_bond")
+        rule.onNodeWithTag("bond-info-open").performClick()
+        waitTag("bond-info")
+        waitText("同一天都專注 25 分鐘以上")
+        waitText("Lv10 一生摯友")
+        shotDialog("16a_friend_bond_info")
+        rule.onNodeWithTag("bond-info-close").performClick()
+        tab("island")
+        waitTag("island-map")
+
         // The gift page: one gift a day for a friend, nothing paid.
         rule.runOnUiThread { vm.openGiftForTest(friend) }
         waitTag("gift")

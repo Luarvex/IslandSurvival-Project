@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.islandsurvival.app.domain.EventPlay
 import com.islandsurvival.app.domain.EventReward
+import com.islandsurvival.app.domain.HoldGauge
 import com.islandsurvival.app.domain.IslandEvent
 import com.islandsurvival.app.domain.LevelScale
 import com.islandsurvival.app.domain.Progression
@@ -86,7 +89,7 @@ fun IslandEventDialog(vm: GameViewModel) {
                         EventPlay.TAP -> TapPlay(vm, e)
                         EventPlay.PICK -> PickPlay(vm, e, today, level)
                         EventPlay.COLLECT -> CollectPlay(vm, e)
-                        EventPlay.TIMING -> TimingPlay(vm, e)
+                        EventPlay.HOLD -> HoldPlay(vm, e)
                         EventPlay.MEMORY -> MemoryPlay(vm, e)
                         EventPlay.SEQUENCE -> SequencePlay(vm, e)
                     }
@@ -308,76 +311,103 @@ private fun CollectPlay(vm: GameViewModel, e: IslandEvent) {
     )
 }
 
-/** TIMING: a needle swings across a bar; tap while it's in the green. The zone shrinks each hit. */
+/**
+ * HOLD (0.81.1): press and hold the big button to charge the power gauge, let go inside the
+ * green band. Too early is too weak; holding until it's full overshoots. Three throws, each
+ * faster, with a narrower band somewhere new. Frames only run while the button is held.
+ */
 @Composable
-private fun TimingPlay(vm: GameViewModel, e: IslandEvent) {
+private fun HoldPlay(vm: GameViewModel, e: IslandEvent) {
+    val rounds = IslandEvent.ROUNDS
+    val bands = remember { val rnd = Random.Default; List(rounds) { HoldGauge.bandStart(it, rnd) } }
     var round by remember { mutableIntStateOf(0) }
     var hits by remember { mutableIntStateOf(0) }
-    var t by remember { mutableLongStateOf(0L) }
-    var last by remember { mutableStateOf<Boolean?>(null) }
-    var started by remember { mutableStateOf(false) }
-    // The needle: 0..1..0, a little faster each round.
-    val period = 1_400L - 250L * round
-    val needle = ((t % period).toFloat() / period).let { if (it < 0.5f) it * 2 else (1 - it) * 2 }
-    val zone = 0.24f - 0.05f * round
-    val zoneStart = 0.5f - zone / 2
-    LaunchedEffect(round, started) {
-        if (!started || round >= IslandEvent.ROUNDS) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { now -> t = (now - start) / 1_000_000 }
+    var fill by remember { mutableStateOf(0f) }
+    var holding by remember { mutableStateOf(false) }
+    // 0: not yet, 1: hit, 2: too weak, 3: overshot.
+    var last by remember { mutableIntStateOf(0) }
+    val shown = minOf(round, rounds - 1)
+    val level = fill
+    fun judge(over: Boolean) {
+        if (round >= rounds) return
+        holding = false
+        val hit = !over && HoldGauge.hit(fill, bands[round], round)
+        last = when { hit -> 1; over -> 3; else -> 2 }
+        if (hit) { hits++; Sounds.play(Sfx.COIN) } else Sounds.play(Sfx.ERROR)
+        round++
+        vm.eventProgress(hits)
+        if (round >= rounds) vm.claimIslandEvent(hits)
     }
-    EventArt(e, 88.dp)
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest).testTag("event-timing"),
-    ) {
-        Box(
-            Modifier.offset(x = maxWidth * zoneStart).size(maxWidth * zone, 48.dp)
-                .background(androidx.compose.ui.graphics.Color(0xFF5BD16B)),
-        )
-        Box(
-            Modifier.offset(x = maxWidth * needle - 3.dp).size(6.dp, 48.dp)
-                .background(MaterialTheme.colorScheme.error),
-        )
+    LaunchedEffect(holding) {
+        if (!holding) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (holding) {
+            withFrameNanos { now -> fill = HoldGauge.level((now - start) / 1_000_000, round) }
+            if (holding && fill >= 1f) judge(over = true)
+        }
+    }
+    val green = androidx.compose.ui.graphics.Color(0xFF5BD16B)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        EventArt(e, 88.dp)
+        // The power gauge: fills from the bottom; the band is the sweet spot.
+        BoxWithConstraints(
+            Modifier.size(width = 44.dp, height = 168.dp).clip(RoundedCornerShape(22.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest).testTag("event-hold-gauge"),
+        ) {
+            val w = HoldGauge.width(shown)
+            Box(
+                Modifier.offset(y = maxHeight * (1f - bands[shown] - w)).size(44.dp, maxHeight * w)
+                    .background(green.copy(alpha = 0.85f)),
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(maxHeight * level)
+                    .background(
+                        if (level >= 1f) MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    ),
+            )
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(IslandEvent.ROUNDS) { i ->
+        repeat(rounds) { i ->
             Box(
                 Modifier.size(14.dp).clip(CircleShape).background(
-                    when {
-                        i >= round -> MaterialTheme.colorScheme.outlineVariant
-                        else -> MaterialTheme.colorScheme.primary
-                    },
+                    if (i >= round) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary,
                 ),
             )
         }
     }
     Text(
         when (last) {
-            true -> tr("漂亮！", "Nice!")
-            false -> tr("差一點……", "Just missed…")
-            null -> tr("準備好了就點！", "Tap when ready!")
-        } + tr("（命中 $hits / ${IslandEvent.ROUNDS}）", " ($hits / ${IslandEvent.ROUNDS} hits)"),
+            1 -> tr("漂亮！", "Nice!")
+            2 -> tr("太輕了……", "Too soft…")
+            3 -> tr("太用力，衝過頭了！", "Too hard, overshot!")
+            else -> tr("準備好就按住！", "Hold when ready!")
+        } + tr("（命中 $hits / $rounds）", " ($hits / $rounds hits)"),
         style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
     )
-    if (!started) {
-        Button(onClick = { started = true; vm.eventProgress(0) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("event-start")) {
-            Text(tr("開始！", "Start!"), style = MaterialTheme.typography.titleMedium)
-        }
-        return
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(32.dp))
+            .background(if (holding) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary)
+            .pointerInput(round) {
+                detectTapGestures(onPress = {
+                    if (round >= rounds) return@detectTapGestures
+                    fill = 0f
+                    holding = true
+                    tryAwaitRelease()
+                    if (holding) judge(over = false)
+                })
+            }
+            .testTag("event-hold"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (holding) tr("蓄力中……放開！", "Charging… let go!") else tr("按住", "Hold"),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (holding) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary,
+        )
     }
-    Button(
-        onClick = {
-            if (round >= IslandEvent.ROUNDS) return@Button
-            val hit = needle in zoneStart..(zoneStart + zone)
-            last = hit
-            if (hit) { hits++; Sounds.play(Sfx.COIN) } else Sounds.play(Sfx.ERROR)
-            round++
-            vm.eventProgress(hits)
-            if (round >= IslandEvent.ROUNDS) vm.claimIslandEvent(hits)
-        },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("event-timing-tap"),
-    ) { Text(tr("就是現在！", "Now!"), style = MaterialTheme.typography.titleMedium) }
 }
 
 /** MEMORY: six cards, three pairs; two at a time, [IslandEvent.MEMORY_TURNS] turns. */

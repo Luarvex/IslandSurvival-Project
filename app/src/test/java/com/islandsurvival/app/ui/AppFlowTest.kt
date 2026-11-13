@@ -1685,15 +1685,20 @@ class IslandEventFlowTest : FlowTestBase("event_") {
         shotDialog("40b_event_collect_running")
         rule.mainClock.autoAdvance = true
         rule.runOnUiThread { vm.closeIslandEvent() }
-        // 0.80.18: TIMING (the needle swings after 開始), MEMORY (three pairs), SEQUENCE (lamps).
+        // 0.81.1: HOLD (hold to charge the gauge, let go in the green), MEMORY (three pairs), SEQUENCE (lamps).
         rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.SKIP_STONES; vm.openIslandEvent() }
-        waitTag("event-timing")
-        rule.onNodeWithTag("event-start").performClick()
+        waitTag("event-hold-gauge")
+        waitText("按住")
         rule.mainClock.autoAdvance = false
-        repeat(20) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
-        rule.onNodeWithTag("event-timing-tap").assertExists()
-        shotDialog("44_event_timing")
+        rule.onNodeWithTag("event-hold").performTouchInput { down(center) }
+        repeat(5) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        rule.onNodeWithText("蓄力中……放開！").assertExists()
+        shotDialog("44_event_hold") // (advances half a second)
+        // Let go just over half a second in: short of the band (it starts above 40% of 1.5 s).
+        rule.onNodeWithTag("event-hold").performTouchInput { up() }
+        repeat(3) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
         rule.mainClock.autoAdvance = true
+        waitText("太輕了……（命中 0 / 3）")
         rule.runOnUiThread { vm.closeIslandEvent() }
         rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.TIDE_POOL; vm.openIslandEvent() }
         waitTag("event-card-0")

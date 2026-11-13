@@ -1,6 +1,7 @@
 package com.islandsurvival.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -104,6 +105,27 @@ class LeisureTest {
         assertTrue(IslandEvent.entries.filter { it.play == EventPlay.MEMORY }.all { it.cards.size >= IslandEvent.ROUNDS })
         assertEquals("金幣 ×30、鑽石 ×2", EventReward(coins = 30, diamonds = 2).label())
         assertEquals(EventReward(coins = LevelScale.coins(40, 30)), EventReward(coins = 40).scaled(30))
+    }
+
+    @Test
+    fun `hold gauge fills faster and the band narrows and never reaches full`() {
+        val rnd = kotlin.random.Random(5)
+        repeat(IslandEvent.ROUNDS) { r ->
+            if (r > 0) {
+                assertTrue(HoldGauge.fillMs(r) < HoldGauge.fillMs(r - 1))
+                assertTrue(HoldGauge.width(r) < HoldGauge.width(r - 1))
+            }
+            repeat(200) {
+                val start = HoldGauge.bandStart(r, rnd)
+                assertTrue(start >= 0.40f && start + HoldGauge.width(r) <= 0.92f + 1e-6f)
+                // Let go in the middle of the band: a hit; too early: a miss; held until full: overshoot.
+                assertTrue(HoldGauge.hit(start + HoldGauge.width(r) / 2, start, r))
+                assertFalse(HoldGauge.hit(start - 0.01f, start, r))
+                assertFalse(HoldGauge.hit(HoldGauge.level(HoldGauge.fillMs(r), r), start, r))
+            }
+        }
+        assertEquals(0.5f, HoldGauge.level(750, 0), 1e-6f)
+        assertEquals(1f, HoldGauge.level(99_999, 2), 1e-6f)
     }
 
     @Test

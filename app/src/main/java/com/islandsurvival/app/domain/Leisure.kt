@@ -166,8 +166,11 @@ enum class EventPlay {
     PICK,
     /** Catch what pops up for [IslandEvent.COLLECT_MS]: more caught, more coins. */
     COLLECT,
-    /** 0.80.18: tap when the swinging marker is in the zone, [IslandEvent.ROUNDS] times. */
-    TIMING,
+    /**
+     * 0.81.1: hold to charge the power gauge and let go inside the band, [IslandEvent.ROUNDS] times
+     * (see [HoldGauge]). Took the place of 0.80.18's swinging needle, which played like the stall's serving game.
+     */
+    HOLD,
     /** 0.80.18: turn cards two at a time and find the [IslandEvent.ROUNDS] pairs within [IslandEvent.MEMORY_TURNS] turns. */
     MEMORY,
     /** 0.80.18: watch the lamps light up and repeat them; each round one longer. */
@@ -211,7 +214,7 @@ enum class IslandEvent(
     val base: EventReward = EventReward(),
     /** PICK: the three prizes (the order on screen changes every day). */
     val prizes: List<EventReward> = emptyList(),
-    /** COLLECT / TIMING / MEMORY / SEQUENCE: coins for each point scored, and a bonus from [bonusAt]. */
+    /** COLLECT / HOLD / MEMORY / SEQUENCE: coins for each point scored, and a bonus from [bonusAt]. */
     val perCatch: Int = 0,
     val bonusAt: Int = 0,
     val bonus: EventReward = EventReward(),
@@ -284,15 +287,15 @@ enum class IslandEvent(
     ),
     SKIP_STONES(
         Txt("海面平靜，適合打水漂", "A calm sea for skipping stones"), Txt("打水漂", "Skipping"),
-        Txt("撿起扁扁的石頭，看準時機甩出去，跳得越多次越好！", "Pick a flat stone and flick it at the right moment. The more skips, the better!"),
-        Txt("指針到綠色區域時點一下，共 3 顆石頭", "Tap when the needle is in the green: 3 stones"),
-        EventPlay.TIMING, BuildingType.ROCK, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(diamonds = 2),
+        Txt("撿起扁扁的石頭，按住蓄力再甩出去。力道剛剛好，石頭會在海面上一路跳！", "Pick a flat stone, wind up and let it fly. Just the right force and it skips all the way!"),
+        Txt("按住蓄力，力道到綠色區時放開，共 3 顆石頭", "Hold to wind up and let go in the green: 3 stones"),
+        EventPlay.HOLD, BuildingType.ROCK, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(diamonds = 2),
     ),
     BELL(
         Txt("鐘樓要報時了", "The bell tower strikes the hour"), Txt("鐘樓", "Bell"),
-        Txt("鐘擺晃來晃去，在正中間敲下去，鐘聲才會又響又亮。", "The pendulum swings. Strike it right in the middle for a loud, clear ring."),
-        Txt("指針到綠色區域時點一下，共敲 3 下", "Tap when the needle is in the green: 3 strikes"),
-        EventPlay.TIMING, BuildingType.BELL_TOWER, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(flags = 1),
+        Txt("拉住鐘繩慢慢使力，力道剛剛好再放手，鐘聲才會又響又亮。", "Pull the bell rope steadily and let go at just the right force for a loud, clear ring."),
+        Txt("按住拉繩，力道到綠色區時放開，共敲 3 下", "Hold to pull and let go in the green: 3 rings"),
+        EventPlay.HOLD, BuildingType.BELL_TOWER, base = EventReward(coins = 10), perCatch = 15, bonusAt = 3, bonus = EventReward(flags = 1),
     ),
     TIDE_POOL(
         Txt("潮池裡藏著小生物", "Little creatures in the tide pool"), Txt("潮池", "Tide pool"),
@@ -343,14 +346,14 @@ enum class IslandEvent(
         }
     }
 
-    /** The best score that counts (COLLECT: catches; TIMING / MEMORY / SEQUENCE: rounds). */
+    /** The best score that counts (COLLECT: catches; HOLD / MEMORY / SEQUENCE: rounds). */
     val maxScore: Int get() = if (play == EventPlay.COLLECT) COLLECT_MAX else ROUNDS
 
     companion object {
         /** How long a COLLECT round lasts, and the most that count. */
         const val COLLECT_MS = 8_000L
         const val COLLECT_MAX = 15
-        /** TIMING throws, MEMORY pairs, SEQUENCE rounds. */
+        /** HOLD throws, MEMORY pairs, SEQUENCE rounds. */
         const val ROUNDS = 3
         /** MEMORY: turns (two cards each) to find the pairs in. */
         const val MEMORY_TURNS = 5
@@ -481,4 +484,22 @@ object Guide {
         )
         return lines[Math.floorMod(date.toEpochDay(), lines.size.toLong()).toInt()]
     }
+}
+
+/**
+ * 0.81.1: the HOLD event play. Holding fills the gauge from 0 to 1 in [fillMs]; letting go inside
+ * the band scores, too early is a miss, and holding until it is full overshoots (also a miss).
+ * Each round fills faster, and the band is narrower and somewhere new.
+ */
+object HoldGauge {
+    fun fillMs(round: Int): Long = 1_500L - 250L * round
+
+    fun width(round: Int): Float = 0.24f - 0.05f * round
+
+    /** Where the band starts: random, always above 0.40 and ending by 0.92 (so a full gauge is never in it). */
+    fun bandStart(round: Int, rnd: Random): Float = 0.40f + rnd.nextFloat() * (0.92f - width(round) - 0.40f)
+
+    fun level(heldMs: Long, round: Int): Float = (heldMs.toFloat() / fillMs(round)).coerceIn(0f, 1f)
+
+    fun hit(level: Float, start: Float, round: Int): Boolean = level < 1f && level >= start && level <= start + width(round)
 }

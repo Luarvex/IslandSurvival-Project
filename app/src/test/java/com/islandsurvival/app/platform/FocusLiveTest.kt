@@ -37,6 +37,21 @@ class FocusLiveTest {
     }
 
     @Test
+    fun `the label changes exactly when the minutes left change`() {
+        // 25 min session: 2:52 left reads 3 minutes (as the chronometer's 02:52 suggests), not 4.
+        val at252 = FocusLive.Snapshot.of(running(25), later(25 * 60_000L - 172_000L))!!
+        assertEquals(3, at252.minutesLeft)
+        // Same label all through one minute, a new one the moment it ticks over.
+        val at301 = FocusLive.Snapshot.of(running(25), later(25 * 60_000L - 181_000L))!!
+        val at359 = FocusLive.Snapshot.of(running(25), later(25 * 60_000L - 239_000L))!!
+        val at300 = FocusLive.Snapshot.of(running(25), later(25 * 60_000L - 180_000L))!!
+        assertEquals(4, at301.minutesLeft)
+        assertEquals(at301.label, at359.label)
+        assertTrue(at300.label != at301.label)
+        assertEquals(at252.label, at300.label)
+    }
+
+    @Test
     @Config(sdk = [35]) // the newest Robolectric 4.14 runs; the request is stored the same way
     fun `it asks to be a live update with a countdown`() {
         val n = FocusLive.build(ctx, FocusLive.Snapshot.of(running(25), later(5 * 60_000L))!!, timeoutMs = 60_000L)

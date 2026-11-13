@@ -29,8 +29,10 @@ import kotlinx.coroutines.launch
  * versions show the same countdown and bar in the shade.
  *
  * The countdown is the system's own chronometer, so it ticks without the app. The bar is
- * redrawn when the session changes and, while the seal guard runs, once a minute from the guard
- * (the guard then shows this notification as its own instead of posting a second one).
+ * redrawn when the session changes and, while the seal guard runs, by the guard each time the
+ * minutes left change ([Snapshot.label], 0.80.7; it used to be every 60 s from the last redraw,
+ * so the title could lag the chronometer by up to a minute). The guard then shows this
+ * notification as its own instead of posting a second one.
  */
 object FocusLive {
     const val CHANNEL_ID = "focus_live"
@@ -54,6 +56,15 @@ object FocusLive {
     ) {
         val paused: Boolean get() = pausedUntilWallMs > 0
         val percent: Int get() = if (targetMs <= 0) 0 else (100 * (targetMs - focusLeftMs) / targetMs).toInt().coerceIn(0, 100)
+        /** Whole minutes of focus left, rounded up: what the title says (02:52 → 3). */
+        val minutesLeft: Int get() = ((focusLeftMs + 59_999) / 60_000).toInt()
+        /**
+         * Changes exactly when the notification would read differently: the minutes in the
+         * title, paused or not, the buttons, and the clock times in the text. The guard redraws
+         * on every change, so the status-bar pill (which some skins, e.g. ColorOS, fill from
+         * the title) is never a minute behind the countdown.
+         */
+        val label: List<Any> get() = listOf(paused, minutesLeft, canPause, endWallMs / 60_000, pausedUntilWallMs / 60_000)
 
         companion object {
             fun of(s: FocusSession?, now: TimeReading): Snapshot? {
@@ -128,7 +139,7 @@ object FocusLive {
         // Always a countdown to the end (a pause's rest included), so it stays right even when
         // a pause runs out on its own while nothing redraws the notification.
         val end = clock.format(Date(snap.endWallMs))
-        val minutes = ((snap.focusLeftMs + 59_999) / 60_000).toInt()
+        val minutes = snap.minutesLeft
         b.setContentTitle(
             when {
                 snap.paused -> tr("專注暫停中", "Focus paused")

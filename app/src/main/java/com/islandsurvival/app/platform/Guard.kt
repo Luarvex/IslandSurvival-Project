@@ -250,6 +250,7 @@ class FocusGuardService : Service() {
     private var started = false
     private var shownState: GuardState? = null
     private var shownAt = 0L
+    private var shownLabel: Any? = null
     private var polls = 0
 
     private enum class GuardState { FOCUS, SLEEP, STANDBY }
@@ -313,15 +314,20 @@ class FocusGuardService : Service() {
         while (scope.isActive) {
             if (!FocusGuard.wanted(this)) break
             val state = currentState()
-            // In focus, also once a minute so the progress bar moves (the countdown ticks by itself).
+            // In focus, also as soon as the minutes left change (checked every poll, so at most
+            // half a second late), so the title, the status-bar pill and the bar never lag the
+            // chronometer; the once-a-minute redraw stays as a backstop.
             val now = SystemClock.elapsedRealtime()
-            if (state != shownState || (state == GuardState.FOCUS && now - shownAt >= LIVE_REFRESH_MS)) {
+            val label = if (state == GuardState.FOCUS) FocusLive.Snapshot.of(store.read(), time.now())?.label else null
+            val stale = state == GuardState.FOCUS && (label != shownLabel || now - shownAt >= LIVE_REFRESH_MS)
+            if (state != shownState || stale) {
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state)) }
                 // The widgets' bars move once a minute too, and say 完成！ as soon as the time is up
                 // (their countdown would otherwise run on below zero until the completion alarm).
                 if (state == GuardState.FOCUS || shownState == GuardState.FOCUS) IslandWidget.updateAll(this)
                 shownState = state
                 shownAt = now
+                shownLabel = label
             }
             // Re-applied now and then: opening the app from its icon may start a fresh task.
             if (polls++ % RECENTS_EVERY == 0) RecentsGuard.hide(this, state != GuardState.STANDBY)

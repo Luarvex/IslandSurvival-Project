@@ -822,13 +822,28 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         org.junit.Assert.assertTrue(prefs.getBoolean("onboarded", false))
         org.junit.Assert.assertTrue(prefs.getBoolean("crash_upload", false))
 
-        // ... then the first-time tour: the player does each thing once (競賽版 0.80.0).
+        // ... then the tour (0.81.5): 露米 tells it in four chapters, each done hands-on and
+        // closed with a gift.
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        fun settle(done: () -> Boolean) {
+            repeat(200) {
+                if (done()) return
+                rule.waitForIdle()
+                Thread.sleep(50)
+            }
+            org.junit.Assert.assertTrue("condition not met", done())
+        }
+        fun chapterDone(n: Int, gift: String) {
+            waitTag("tutorial-chapter")
+            waitText("第 $n 章完成！")
+            waitText(gift)
+        }
         waitTag("tutorial")
         waitText("我是露米")
+        waitText("第 1 章・島醒了")
         shot("0b_tutorial")
         rule.onNodeWithTag("tutorial-next").performClick()
-        // 1. Buy (0.80.9): the arrow leads one tap at a time — 商店, the palm, 購買.
+        // Chapter 1. Buy: the arrow leads one tap at a time — 商店, the palm, 購買.
         waitTag("coach")
         waitText("點下面的「商店」")
         rule.onNodeWithTag("coach-skip").assertExists()
@@ -844,7 +859,7 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         waitTag("building-detail")
         waitTag("coach-sheet-hint")
         rule.onNodeWithTag("buy-building").performSemanticsAction(SemanticsActions.OnClick)
-        // 2. Place it: 島嶼, 建造, the palm from the bag, then the free tile the arrow points at.
+        // Plant it: 島嶼, 建造, the palm from the bag, then the free tile the arrow points at.
         waitText("回到「島嶼」")
         rule.onNodeWithTag("tab-island").performClick()
         waitText("點「建造」")
@@ -858,8 +873,7 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         val hole = CoachMarks.bounds.getValue("tile")
         val map = rule.onNodeWithTag("island-map").fetchSemanticsNode().boundsInRoot
         rule.onNodeWithTag("island-map").performTouchInput { click(hole.center - map.topLeft) }
-        // (Placing it is what moves the tour on to the next step.)
-        // 3. The practice focus says plainly it doesn't wait, and settles at once with real rewards.
+        // The practice focus says plainly it doesn't wait, and settles at once with real rewards.
         waitText("練習一次專注")
         waitText("點「專注」")
         rule.onNodeWithTag("btn-focus").performClick()
@@ -873,27 +887,93 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         org.junit.Assert.assertTrue((vm.player.value?.xp ?: 0) > xpBefore)
         rule.onNodeWithTag("btn-back-island").performClick()
         waitText("島吃飽了")
+        val coins1 = vm.player.value!!.coins
         rule.onNodeWithTag("tutorial-next").performClick()
-        waitText("每天回來看看")
+        // The end of chapter 1: its gift, paid once.
+        chapterDone(1, "露米送你：金幣 ×80")
+        settle { vm.player.value!!.coins == coins1 + 80 }
+        shotDialog("0b_tutorial_chapter")
+        rule.onNodeWithTag("tutorial-chapter-next").performClick()
+
+        // Chapter 2. The wheel opens from the card and is spun for real.
+        waitText("第 2 章・每天的小驚喜")
+        waitText("每日幸運轉盤")
+        shot("0b_tutorial_wheel_card")
+        rule.onNodeWithTag("tutorial-go").performClick()
+        waitTag("daily-wheel")
+        rule.onNodeWithTag("wheel-spin").performClick()
+        settle { vm.wheel?.prize != null }
+        rule.mainClock.advanceTimeBy(5_000)
+        settle { vm.wheel?.landed == true }
+        rule.onNodeWithTag("wheel-ok").performClick()
+        // The quests page, said on that page.
+        waitText("每天的任務")
+        org.junit.Assert.assertEquals(Tab.TODAY, vm.tab)
         rule.onNodeWithTag("tutorial-next").performClick()
-        // 4. Next door: with no 摯友 it is the NPC 阿潮, at the player's level.
-        waitText("去鄰居家")
-        // The quests page came last, so the arrow first leads back to the island.
-        waitText("先回到「島嶼」")
-        rule.onNodeWithTag("tab-island").performClick()
+        // Today's event: the arrow points at its chip; played (whichever way), the step is done.
+        waitText("點「今日事件」")
+        shot("0b_tutorial_coach_event")
+        rule.onNodeWithTag("island-event-chip").performClick()
+        waitTag("island-event")
+        rule.runOnUiThread { vm.claimIslandEvent(2) }
+        waitTag("event-reward")
+        rule.onNodeWithTag("event-ok").performClick()
+        chapterDone(2, "露米送你：鑽石 ×3")
+        rule.onNodeWithTag("tutorial-chapter-next").performClick()
+
+        // Chapter 3. Fishing: a practice cast that doesn't use one of today's.
+        waitText("第 3 章・海邊時光")
+        waitText("點「釣魚」")
+        rule.onNodeWithTag("btn-fish").performClick()
+        waitTag("fishing-tutorial")
+        waitText("拋竿（練習）")
+        waitText("今天還能拋 2 次")
+        shotDialog("0b_tutorial_fishing")
+        rule.onNodeWithTag("fishing-cast").performClick()
+        settle { vm.fishing?.inWater == true }
+        rule.runOnUiThread { vm.hookFish(0) } // too early: it still counts as the practice
+        waitText("做得好！")
+        waitText("今天還能拋 2 次")
+        org.junit.Assert.assertEquals(false, vm.fishing?.practice) // the next cast is a real one
+        rule.onNodeWithTag("fishing-close").performClick()
+        chapterDone(3, "露米送你：金幣 ×50")
+        rule.onNodeWithTag("tutorial-chapter-next").performClick()
+
+        // Chapter 4. Next door: with no 摯友 it is the NPC's island; look round, then come home.
+        waitText("第 4 章・鄰居和朋友")
         waitText("到隔壁看看")
         shot("0b_tutorial_coach_neighbor")
         rule.onNodeWithTag("neighbor-handle").performClick()
         waitTag("neighbor-bar")
         waitText("潮汐島")
+        waitText("看完了點這裡回家")
         shot("0b_tutorial_neighbor")
+        rule.onNodeWithTag("neighbor-home").performClick()
+        // Friends: on the friends page, then the last word back on the island.
+        waitText("好友與摯友")
+        org.junit.Assert.assertEquals(Tab.SETTINGS, vm.tab)
+        rule.onNodeWithTag("tutorial-next").performClick()
         waitText("接下來交給你了")
         rule.onNodeWithTag("tutorial-next").performClick()
+        chapterDone(4, "露米送你：鑽石 ×5、開拓旗 ×1")
+        rule.onNodeWithTag("tutorial-chapter-next").performClick()
         rule.waitUntil(5_000) { prefs.getBoolean("tutorial_done", false) }
-        // The practice is paid once per tutorial: replaying it from settings offers 下一步 instead.
         org.junit.Assert.assertTrue(vm.tutorialPracticeUsed)
-        rule.runOnUiThread { vm.closeNeighbor() }
         waitTag("island-map")
+
+        // Replayed (from 我的 or 露米): the gifts were received already, and say so.
+        rule.runOnUiThread { vm.startTutorial(force = true) }
+        waitText("我是露米")
+        rule.onNodeWithTag("tutorial-next").performClick()
+        rule.runOnUiThread { repeat(4) { vm.nextTutorialStep() } }
+        chapterDone(1, "這一章的禮物之前已經領過了")
+        rule.onNodeWithTag("tutorial-chapter-next").performClick()
+        waitText("每日幸運轉盤")
+        // Spun today: the card says so and offers 下一步.
+        waitTag("tutorial-blocked")
+        waitText("今天的轉盤已經轉過了")
+        rule.onNodeWithTag("tutorial-skip").performClick()
+        rule.waitUntil(5_000) { vm.tutorialStep == null }
     }
 
     @Test

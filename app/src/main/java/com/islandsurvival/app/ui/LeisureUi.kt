@@ -18,6 +18,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -108,6 +109,22 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                             (f.minutesToNext?.let { tr("・再專注 $it 分鐘多一次", "・focus $it more min for another") } ?: ""),
                         modifier = Modifier.testTag("fishing-left"),
                     )
+                }
+            }
+
+            // 0.81.5: the tutorial's practice cast.
+            if (f.practice || vm.tutorialFishDone) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("fishing-tutorial")) {
+                    Row(Modifier.padding(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        PixelArt(com.islandsurvival.app.domain.Guide.art, Modifier.size(32.dp))
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(
+                            if (f.practice) tr("練習拋竿：不會用掉今天的次數。按「拋竿」把線拋出去，浮標沉下去就收竿！", "Practice cast: it doesn’t use today’s casts. Tap “Cast”, then strike when the float goes under!")
+                            else tr("做得好！按下面的「收工」回到教學。", "Well done! Tap “Done” below to go back to the tour."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                 }
             }
 
@@ -297,9 +314,18 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                 ) { Text(tr("收竿！", "Strike!"), style = MaterialTheme.typography.titleLarge) }
                 else -> Button(
                     onClick = { vm.castLine() },
-                    enabled = f.left > 0,
+                    enabled = f.left > 0 || f.practice,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fishing-cast"),
-                ) { Text(if (f.left > 0) tr("拋竿", "Cast") else tr("今天的魚餌用完了", "Out of bait today"), style = MaterialTheme.typography.titleLarge) }
+                ) {
+                    Text(
+                        when {
+                            f.practice -> tr("拋竿（練習）", "Cast (practice)")
+                            f.left > 0 -> tr("拋竿", "Cast")
+                            else -> tr("今天的魚餌用完了", "Out of bait today")
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
             }
             SectionTitle(tr("釣魚圖鑑 ${f.log.size} / ${Fish.entries.size}", "Fish log ${f.log.size} / ${Fish.entries.size}"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

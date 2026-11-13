@@ -75,6 +75,9 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlin.random.Random
 
+/** 0.81.5: the ledger key of the tutorial's practice cast (never one of a day's "fish:<day>:<n>" casts). */
+private const val PRACTICE_CAST_KEY = "fish:practice"
+
 class GameRepository(private val db: GameDatabase) {
     private val dao = db.dao()
 
@@ -530,6 +533,37 @@ class GameRepository(private val db: GameDatabase) {
         if (!addCoins(coins, "FISH_${fish.name}", key, nowMs)) return@withTransaction null
         if (fish.diamonds > 0) addDiamonds(fish.diamonds, "FISH_DIAMONDS", "$key:d", nowMs)
         coins
+    }
+
+    /**
+     * 0.81.5: the tutorial's practice cast — not one of today's casts. A catch pays its coins
+     * (and goes in the fish log) the first time ever; later practice casts pay nothing. Returns
+     * the coins paid.
+     */
+    suspend fun finishPracticeCast(fish: com.islandsurvival.app.domain.Fish?, nowMs: Long): Int = db.withTransaction {
+        if (fish == null) return@withTransaction 0
+        val coins = com.islandsurvival.app.domain.FishingRules.coins(fish, Progression.levelFor(player().xp))
+        if (!addCoins(coins, "FISH_${fish.name}", PRACTICE_CAST_KEY, nowMs)) return@withTransaction 0
+        if (fish.diamonds > 0) addDiamonds(fish.diamonds, "FISH_DIAMONDS", "$PRACTICE_CAST_KEY:d", nowMs)
+        coins
+    }
+
+    /**
+     * 0.81.5: the gift for finishing tutorial chapter [n] — once per save, so replaying the
+     * tutorial doesn't pay again. True if paid now.
+     */
+    suspend fun grantTutorialChapter(n: Int, reward: com.islandsurvival.app.domain.EventReward, nowMs: Long): Boolean = db.withTransaction {
+        val key = "tutorial:chapter:$n"
+        val first = dao.insertLedger(LedgerEntity(currency = "TUTORIAL", delta = 0, reason = "TUTORIAL_CHAPTER_$n", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        if (reward.coins > 0) addCoins(reward.coins, "TUTORIAL_CHAPTER_$n", "$key:c", nowMs)
+        if (reward.diamonds > 0) addDiamonds(reward.diamonds, "TUTORIAL_CHAPTER_$n", "$key:d", nowMs)
+        if (reward.flags > 0) addFlags(reward.flags, "TUTORIAL_CHAPTER_$n", "$key:f", nowMs)
+        reward.item?.let { item ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = reward.itemCount, reason = "TUTORIAL_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
+            giveItem(item, reward.itemCount)
+        }
+        true
     }
 
     private suspend fun addDiamonds(amount: Int, reason: String, key: String, nowMs: Long): Boolean {

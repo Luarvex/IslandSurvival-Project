@@ -521,6 +521,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---- First-time tour ------------------------------------------------------------------
 
     var tutorialStep by mutableStateOf<TutorialStep?>(null); private set
+    /** 0.81.5: a chapter just finished: its gift card is up (the next step waits in [tutorialAfterChapter]). */
+    var tutorialChapterDone by mutableStateOf<TutorialChapterDone?>(null); private set
+    private var tutorialAfterChapter: TutorialStep? = null
+    /** The wheel was already spun today when the wheel step came up (the card then says so). */
+    private var tutorialWheelSpun by mutableStateOf(false)
+    /** The fishing step's practice cast has been made (closing the sheet then moves on). */
+    private var tutorialFishCast by mutableStateOf(false)
+
+    /**
+     * Why a hands-on step can't be done right now (and the card offers 下一步 instead), or null:
+     * the wheel already spun today, or no event out at the moment.
+     */
+    val tutorialBlockedNote: String?
+        get() = when (tutorialStep) {
+            TutorialStep.WHEEL -> if (tutorialWheelSpun && wheel == null) tr("今天的轉盤已經轉過了，明天第一次打開 App 時會再出現。", "Today’s spin is used; it comes back the first time you open the app tomorrow.") else null
+            TutorialStep.EVENT -> if (eventSlot == null && !islandEventOpen) tr("現在沒有等著玩的事件（今天的玩過了，或下一個還沒出現）。之後看到左上角的「今日事件」再玩吧。", "No event is waiting right now (today’s are played, or the next isn’t out yet). Play it when “Today on the island” shows up at the top left.") else null
+            else -> null
+        }
     /** The tour card folded down to one line (so it doesn't cover what the step asks for). */
     var tutorialCollapsed by mutableStateOf(false)
 
@@ -539,6 +557,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         expandMode = false
         closeNeighbor()
         route = Route.Tabs
+        tutorialChapterDone = null
+        tutorialAfterChapter = null
+        tutorialFishCast = false
         showTutorialStep(TutorialStep.WELCOME)
     }
 
@@ -554,13 +575,49 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         // Steps the player does themselves open on their page once they press 帶我去.
         if (step.goal == null) {
             if (step.tab != Tab.ISLAND) closeNeighbor()
-            selectTab(step.tab)
+            if (step == TutorialStep.FRIENDS_PAGE) openFriends() else selectTab(step.tab)
+        }
+        // The daily things all start from the island: go there straight away.
+        if (step == TutorialStep.WHEEL || step == TutorialStep.EVENT || step == TutorialStep.FISH) {
+            closeNeighbor()
+            selectTab(Tab.ISLAND)
+        }
+        when (step) {
+            TutorialStep.WHEEL -> viewModelScope.launch { tutorialWheelSpun = repo.wheelSpun(LocalDate.now()) }
+            TutorialStep.EVENT -> refreshEvents()
+            TutorialStep.FISH -> tutorialFishCast = false
+            else -> Unit
         }
     }
 
+    /**
+     * On to the next step; at the end of a chapter (or of the tour) its gift card comes first
+     * ([closeChapterDone] goes on from there).
+     */
     fun nextTutorialStep() {
         val s = tutorialStep ?: return
+        if (tutorialChapterDone != null) return
         val next = TutorialStep.entries.getOrNull(s.ordinal + 1)
+        if (next != null && next.chapter == s.chapter) {
+            showTutorialStep(next)
+            return
+        }
+        tutorialAfterChapter = next
+        val chapter = s.chapter
+        viewModelScope.launch {
+            val paid = repo.grantTutorialChapter(chapter.number, chapter.reward, System.currentTimeMillis())
+            if (paid) Sounds.play(Sfx.CHEST)
+            tutorialChapterDone = TutorialChapterDone(chapter, paid)
+            refresh()
+        }
+    }
+
+    /** 繼續 on a chapter's gift card: the next chapter, or the end of the tour. */
+    fun closeChapterDone() {
+        if (tutorialChapterDone == null) return
+        tutorialChapterDone = null
+        val next = tutorialAfterChapter
+        tutorialAfterChapter = null
         if (next == null) finishTutorial() else showTutorialStep(next)
     }
 
@@ -597,6 +654,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             TutorialStep.NEIGHBOR -> {
                 selectTab(Tab.ISLAND)
                 openNeighbor(0)
+            }
+            TutorialStep.WHEEL -> {
+                closeNeighbor()
+                selectTab(Tab.ISLAND)
+                viewModelScope.launch {
+                    if (repo.wheelSpun(LocalDate.now())) tutorialWheelSpun = true
+                    else if (wheel == null) wheel = WheelUi(level = player.value?.let { Progression.levelFor(it.xp) } ?: 1)
+                }
+            }
+            TutorialStep.EVENT -> {
+                closeNeighbor()
+                selectTab(Tab.ISLAND)
+                if (eventSlot != null) openIslandEvent()
+            }
+            TutorialStep.FISH -> {
+                closeNeighbor()
+                selectTab(Tab.ISLAND)
+                openFishing()
             }
             else -> Unit
         }
@@ -635,6 +710,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun finishTutorial() {
         uiPrefs.tutorialDone = true
         tutorialStep = null
+        tutorialChapterDone = null
+        tutorialAfterChapter = null
         tutorialCollapsed = false
         selectTab(Tab.ISLAND)
     }
@@ -2038,7 +2115,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         neighborHelpLeft = null
         helpBuilding = false
         helpType = null
-        tutorialDid(TutorialGoal.VISITED)
+        // (The tour's neighbour step moves on once the player comes back home: closeNeighbor.)
         val n = list[index]
         if (n.key !in neighborIslands || n == com.islandsurvival.app.domain.Neighbor.Npc) refreshNeighborIslands()
         viewModelScope.launch {
@@ -2062,9 +2139,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Back to the player's own island (the camera goes home). */
     fun closeNeighbor() {
+        val visiting = neighborIndex != null
         neighborIndex = null
         helpBuilding = false
         helpType = null
+        // 0.81.5: the tour's neighbour step is done once the player has looked round and come home.
+        if (visiting) tutorialDid(TutorialGoal.VISITED)
     }
 
     /** 阿潮's island, at the player's level and about their size, with what they built there. */
@@ -2314,6 +2394,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val result: com.islandsurvival.app.domain.CatchResult? = null,
         val caught: com.islandsurvival.app.domain.Fish? = null,
         val coins: Int = 0,
+        /** 0.81.5: the tutorial's practice cast is up: it doesn't use one of today's casts. */
+        val practice: Boolean = false,
     ) {
         val left: Int get() = (casts - used).coerceAtLeast(0)
         val inWater: Boolean get() = cast != null && !fighting
@@ -2333,20 +2415,25 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             used = repo.fishCastsUsed(today),
             minutesToNext = com.islandsurvival.app.domain.FishingRules.minutesToNext(minutes),
             log = repo.fishLog(),
+            practice = tutorialStep == TutorialStep.FISH && !tutorialFishCast,
         )
     }
+
+    /** The tutorial's fishing step: the practice cast has been made. */
+    val tutorialFishDone: Boolean get() = tutorialStep == TutorialStep.FISH && tutorialFishCast
 
     /** 拋竿 at [power] (0 at the shore .. 1 far out): something will bite after a moment. */
     fun castLine(power: Float = 0.5f) {
         val f = fishing ?: return
         if (f.cast != null) return
-        if (f.left <= 0) {
+        if (f.left <= 0 && !f.practice) {
             message = f.minutesToNext?.let { tr("今天的魚餌用完了：再專注 $it 分鐘多一次", "Out of bait today: focus $it more minutes for another cast") }
                 ?: tr("今天的魚餌用完了，明天再來", "Out of bait today. Come back tomorrow")
             return
         }
         val today = LocalDate.now()
-        val n = f.used
+        // The practice cast is number −1: never one of today's.
+        val n = if (f.practice) -1 else f.used
         // The salt keeps a re-opened sheet from replaying the same bite (it is still one cast).
         val salt = System.nanoTime() % 997
         val p = power.coerceIn(0f, 1f)
@@ -2389,7 +2476,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         fishing = f.copy(cast = null, fighting = false)
         viewModelScope.launch {
             val caught = result == com.islandsurvival.app.domain.CatchResult.CAUGHT
-            val coins = repo.finishCast(LocalDate.now(), n, fish.takeIf { caught }, System.currentTimeMillis(), bondBuff.extraCasts)
+            val coins = if (f.practice) {
+                tutorialFishCast = true
+                repo.finishPracticeCast(fish.takeIf { caught }, System.currentTimeMillis())
+            } else {
+                repo.finishCast(LocalDate.now(), n, fish.takeIf { caught }, System.currentTimeMillis(), bondBuff.extraCasts)
+            }
             Sounds.play(if (caught) (if (fish.rare) Sfx.CHEST else Sfx.COIN) else Sfx.ERROR)
             newbie = repo.newbieProgress()
             fishing = fishingState().copy(
@@ -2405,7 +2497,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val f = fishing
         fishing = null
         // A line left in the water (or a fish left on it) counts as a miss.
-        if (f?.cast != null) viewModelScope.launch { repo.finishCast(LocalDate.now(), f.cast, null, System.currentTimeMillis(), bondBuff.extraCasts) }
+        if (f?.cast != null && !f.practice) viewModelScope.launch { repo.finishCast(LocalDate.now(), f.cast, null, System.currentTimeMillis(), bondBuff.extraCasts) }
+        if (f?.cast != null && f.practice) tutorialFishCast = true
+        if (tutorialFishCast) tutorialDid(TutorialGoal.FISHED)
     }
 
     // ---- The daily login wheel (競賽版 0.80.2) ----------------------------------------------
@@ -2515,6 +2609,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val w = wheel ?: return
         if (w.prize != null && !w.landed) return // still turning
         wheel = null
+        if (w.prize != null) tutorialDid(TutorialGoal.SPUN)
     }
 
     // ---- The island's event of the day (競賽版 0.80.0) ---------------------------------
@@ -2612,8 +2707,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeIslandEvent() {
+        val played = islandEventReward != null || eventScoreSoFar != null
         // Closed mid-game: it counts as it stands (no starting over for a better score).
         eventScoreSoFar?.let { if (islandEventReward == null) claimIslandEvent(it) }
+        if (played && playingEvent != null) tutorialDid(TutorialGoal.EVENT_PLAYED)
         eventScoreSoFar = null
         islandEventOpen = false
         playingEvent = null

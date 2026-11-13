@@ -299,7 +299,8 @@ private fun AppRoot(vm: GameViewModel) {
         if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
         // The daily wheel waits for the announcements and the tour.
         if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
-            vm.popupAnnouncement == null && vm.tutorialStep == null
+            vm.popupAnnouncement == null && (vm.tutorialStep == null || vm.tutorialStep == com.islandsurvival.app.ui.TutorialStep.WHEEL) &&
+            vm.tutorialChapterDone == null
         ) vm.wheel?.let { com.islandsurvival.app.ui.DailyWheelDialog(vm, it) }
         // 「鬧鐘與提醒」 for sleep mode (0.80.11): after the celebrations, the news, the tour and the wheel.
         if (vm.sleepAlarmAsk && vm.onboarded && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null &&

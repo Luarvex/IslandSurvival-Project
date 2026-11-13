@@ -471,7 +471,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                     shape = RoundedCornerShape(50),
                     // Up by the invisible part of the touch area ((48 − 32) / 2), so the gap above it
                     // matches the gaps between the other rows of the HUD.
-                    modifier = Modifier.offset(y = -(TouchTarget - 32.dp) / 2).widthIn(max = 240.dp).testTag("island-event-chip"),
+                    modifier = Modifier.offset(y = -(TouchTarget - 32.dp) / 2).widthIn(max = 240.dp).coachMark("island-event-chip").testTag("island-event-chip"),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

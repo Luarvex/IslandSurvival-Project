@@ -33,7 +33,9 @@ data class Bond(
 
 /** One way to raise it (the server's bond_events kinds). */
 enum class BondSource(private val labelText: Txt, val points: Int, private val noteText: Txt) {
-    COFOCUS(Txt("同一天都專注 25 分鐘以上", "Both focus 25+ minutes on the same day"), 6, Txt("一起專注，每天一次", "Focusing together, once a day")),
+    /** 0.81.7: focus sessions that overlapped by 20+ minutes (docs/supabase/cofocus.sql). */
+    TOGETHER(Txt("同一段時間一起專注 20 分鐘以上", "Focus at the same time for 20+ minutes"), 10, Txt("每天一次，兩人都有獎勵", "Once a day, both get a reward")),
+    COFOCUS(Txt("同一天都專注 25 分鐘以上", "Both focus 25+ minutes on the same day"), 6, Txt("每天一次", "Once a day")),
     GIFT(Txt("送對方免費禮物", "Send them a free gift"), 10, Txt("每天全部好友合計 1 份", "One a day across all friends")),
     HELP(Txt("幫摯友蓋建築", "Build on a best friend’s island"), 4, Txt("每蓋一棟", "Per building")),
     BOARD(Txt("在對方的留言板留言", "Write on their message board"), 3, Txt("每天一次", "Once a day")),

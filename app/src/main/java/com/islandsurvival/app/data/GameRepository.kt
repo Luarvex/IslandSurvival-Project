@@ -566,6 +566,22 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
+    /**
+     * 0.81.7: the reward for focusing together with [friendId] on [day] (the server said it's
+     * theirs to take). Once per friend and day; returns what it paid (coins scaled to the
+     * level), or null if already paid.
+     */
+    suspend fun grantCofocus(friendId: String, day: LocalDate, nowMs: Long): com.islandsurvival.app.domain.EventReward? = db.withTransaction {
+        val rules = com.islandsurvival.app.domain.CoFocusRules
+        val key = rules.key(friendId, day)
+        val first = dao.insertLedger(LedgerEntity(currency = "COFOCUS", delta = 0, reason = "COFOCUS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        val r = rules.REWARD.scaled(Progression.levelFor(player().xp))
+        if (r.coins > 0) addCoins(r.coins, "COFOCUS", "$key:c", nowMs)
+        if (r.diamonds > 0) addDiamonds(r.diamonds, "COFOCUS", "$key:d", nowMs)
+        r
+    }
+
     private suspend fun addDiamonds(amount: Int, reason: String, key: String, nowMs: Long): Boolean {
         val id = dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
         if (id == -1L) return false

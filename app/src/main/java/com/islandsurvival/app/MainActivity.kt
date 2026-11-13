@@ -306,6 +306,10 @@ private fun AppRoot(vm: GameViewModel) {
         if (vm.sleepAlarmAsk && vm.onboarded && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
             vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null
         ) com.islandsurvival.app.ui.SleepAlarmDialog(vm)
+        // 一起專注 (0.81.7): after the celebrations, the news, the tour and the wheel.
+        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+            vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null
+        ) vm.cofocusNews.firstOrNull()?.let { com.islandsurvival.app.ui.CoFocusDialog(vm, it) }
         if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }

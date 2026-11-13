@@ -357,6 +357,15 @@ SQL Editor 執行 [`friend_avatars.sql`](friend_avatars.sql)（要先跑過 `fri
 
 SQL Editor 執行 [`gift_no_minimum.sql`](gift_no_minimum.sql)（只換掉 `send_gift` 一個函式，不用重跑整份 `friends.sql`）。以前送免費禮物要「註冊滿 3 天、島嶼 Lv5 以上」，現在加了好友就能送；每天 1 次、被標記異常的存檔不能送，都照舊。還沒執行時，新帳號送禮會看到「伺服器還沒更新」。
 
+## 10a-11. 一起專注（競賽版 0.81.7）
+
+在 SQL Editor 執行 `cofocus.sql`（要先跑過 friends.sql、social.sql、neighbors.sql、bonds.sql）；可重複執行。
+
+- App 每次專注完成、上傳雲端存檔後，會把最近 2 天完成的專注（開始時間和分鐘數）上傳到 `focus_sessions`。
+- 兩位好友的專注時間重疊 **20 分鐘以上**，就算「一起專注」：兩人各領一次獎勵（每位好友每天一次，一天最多 3 位好友），友誼值 +10（每對每天一次）。
+- 不需要即時連線：後上傳的人當下就會看到，先完成的人下次同步時看到。
+- 沒跑這支 SQL 時，App 不會出錯，只是不會出現一起專注。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

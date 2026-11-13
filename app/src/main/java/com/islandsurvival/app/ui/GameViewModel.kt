@@ -1623,6 +1623,66 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!cloudConfigured || !cloudStore.signedIn) return
         friendTask { friends = cloud.listFriends() }
         loadBonds()
+        syncCofocus(upload = false)
+    }
+
+    // ---- 一起專注 (競賽版 0.81.7; server side: docs/supabase/cofocus.sql) ---------------------
+
+    /** Minutes focused together today, by friend id (only the ones that counted). */
+    var cofocusToday by mutableStateOf<Map<String, Int>>(emptyMap()); private set
+    /** Co-focus rewards just paid, shown one card at a time. */
+    var cofocusNews by mutableStateOf<List<com.islandsurvival.app.domain.CoFocusNews>>(emptyList()); private set
+    private var cofocusBusy = false
+
+    /**
+     * Uploads the recent completed sessions ([upload]), then asks which overlapped with a
+     * friend's and takes the rewards not taken yet. Quiet when the server has no cofocus.sql.
+     */
+    fun syncCofocus(upload: Boolean = true) {
+        if (!cloudConfigured || !cloudStore.signedIn || cofocusBusy) return
+        cofocusBusy = true
+        viewModelScope.launch {
+            try {
+                if (upload) {
+                    val list = com.islandsurvival.app.domain.CoFocusRules.uploads(repo.sessionRecords.first(), System.currentTimeMillis())
+                    if (list.isNotEmpty()) runCatching { cloud.shareFocusSessions(list) }
+                }
+                val found = runCatching { cloud.myCofocus() }.getOrNull() ?: return@launch
+                applyCofocus(found) { c -> runCatching { cloud.claimCofocus(c.friendId, c.day) }.getOrDefault(0) }
+            } finally {
+                cofocusBusy = false
+            }
+        }
+    }
+
+    /** What the server found: today's minutes per friend, and the rewards still to take ([claim] asks the server). */
+    private suspend fun applyCofocus(found: List<com.islandsurvival.app.domain.CoFocus>, claim: suspend (com.islandsurvival.app.domain.CoFocus) -> Int) {
+        val today = LocalDate.now(java.time.ZoneId.of("Asia/Taipei"))
+        cofocusToday = found.filter { it.day == today }.groupBy { it.friendId }.mapValues { (_, v) -> v.maxOf { it.minutes } }
+        val news = mutableListOf<com.islandsurvival.app.domain.CoFocusNews>()
+        for (c in found.filter { !it.claimed }) {
+            val minutes = claim(c)
+            if (minutes <= 0) continue
+            val r = repo.grantCofocus(c.friendId, c.day, System.currentTimeMillis()) ?: continue
+            val name = friends.firstOrNull { it.userId == c.friendId }?.name ?: tr("好友", "A friend")
+            news += com.islandsurvival.app.domain.CoFocusNews(name, c.friendId, minutes, r, com.islandsurvival.app.domain.CoFocusRules.BOND)
+        }
+        if (news.isNotEmpty()) {
+            cofocusNews = cofocusNews + news
+            Sounds.play(Sfx.CHEST)
+            refresh()
+            loadBonds()
+        }
+    }
+
+    /** Tests: as if the server found [found] and let every reward be taken. */
+    @androidx.annotation.VisibleForTesting
+    internal fun cofocusForTest(found: List<com.islandsurvival.app.domain.CoFocus>) = viewModelScope.launch {
+        applyCofocus(found) { it.minutes }
+    }
+
+    fun dismissCofocusNews() {
+        cofocusNews = cofocusNews.drop(1)
     }
 
     // ---- 友誼等級 (競賽版 0.80.10; server side: docs/supabase/bonds.sql) ------------------
@@ -1873,6 +1933,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             sessionRecords.value, LocalDate.now(), java.time.ZoneId.systemDefault(), daily?.goal ?: com.islandsurvival.app.domain.DailyRules.DEFAULT_GOAL,
         )
         runCatching { cloud.shareFocus(share) }
+        syncCofocus()
     }
 
     // ---- Gifts (0.52.0): one a day ------------------------
@@ -3957,7 +4018,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         IslandWidget.updateAll(getApplication())
         loadDaily() // before showing the result, so "today's progress" is already up to date
         if (showResult) route = Route.Result(s.id)
-        if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) tutorialDid(TutorialGoal.FOCUSED)
+        if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) {
+            tutorialDid(TutorialGoal.FOCUSED)
+            syncCofocus() // a friend may have been focusing at the same time
+        }
     }
 
     fun observeSession(id: Long) = repo.observeSession(id)

@@ -463,6 +463,22 @@ class CloudClient(private val store: CloudStore) {
     suspend fun claimBondReward(friend: String, level: Int): Boolean =
         rpc("claim_bond_reward", JSONObject().put("p_friend", friend).put("p_level", level), auth = true).trim() == "true"
 
+    // ---- 一起專注 (docs/supabase/cofocus.sql, 競賽版 0.81.7) ------------------------------
+
+    /** Uploads this player's recent completed sessions: (start epoch ms, minutes). */
+    suspend fun shareFocusSessions(sessions: List<Pair<Long, Int>>) {
+        val arr = JSONArray()
+        sessions.forEach { (s, m) -> arr.put(JSONObject().put("s", s).put("m", m)) }
+        rpc("share_focus_sessions", JSONObject().put("p_sessions", arr), auth = true)
+    }
+
+    /** Overlaps with friends in the last 2 days. */
+    suspend fun myCofocus(): List<com.islandsurvival.app.domain.CoFocus> = parseCofocus(rpc("my_cofocus", JSONObject(), auth = true))
+
+    /** Takes [day]'s co-focus reward with [friend]: the minutes together, or 0. */
+    suspend fun claimCofocus(friend: String, day: java.time.LocalDate): Int =
+        rpc("claim_cofocus", JSONObject().put("p_friend", friend).put("p_day", day.toString()), auth = true).trim().toIntOrNull() ?: 0
+
     // ---- Tutorial re-issue (docs/supabase/tutorial.sql) --------------------------------
 
     /** The tutorial generation the server has for this player (0 when never re-issued). */
@@ -991,6 +1007,19 @@ class CloudClient(private val store: CloudStore) {
                 val id = r.str("friend") ?: return@mapNotNull null
                 val claimed = r.optJSONArray("claimed")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: emptySet()
                 com.islandsurvival.app.domain.Bond(id, r.optInt("points"), r.optInt("today"), claimed)
+            }
+        }
+
+        /** my_cofocus rows: {friend, day, minutes, started, claimed}. */
+        fun parseCofocus(json: String): List<com.islandsurvival.app.domain.CoFocus> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = r.str("friend") ?: return@mapNotNull null
+                val day = r.str("day")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
+                val minutes = r.optInt("minutes")
+                if (minutes <= 0) return@mapNotNull null
+                com.islandsurvival.app.domain.CoFocus(id, day, minutes, r.optBoolean("claimed"))
             }
         }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -222,6 +223,17 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
             TextButton(onClick = onRemove) { Text(tr("解除", "Remove")) }
         }
         vm.bonds[f.userId]?.let { BondRow(vm, f, it) }
+        // 0.81.7: focused at the same time today.
+        vm.cofocusToday[f.userId]?.let { m ->
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.testTag("friend-cofocus")) {
+                Text(
+                    tr("今天一起專注了 $m 分鐘 ✓", "Focused together for $m min today ✓"),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Button(
                 onClick = { vm.visitFriend(f) },
@@ -409,4 +421,45 @@ private fun BondInfoSheet(onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("bond-info-close")) { Text(tr("知道了", "Got it")) } },
     )
+}
+
+/** 0.81.7: 一起專注 paid — the two island owners side by side, the minutes and the reward. */
+@Composable
+fun CoFocusDialog(vm: GameViewModel, news: com.islandsurvival.app.domain.CoFocusNews) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = vm::dismissCofocusNews) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.widthIn(max = 420.dp).testTag("cofocus").buttonSounds(),
+        ) {
+            Column(
+                Modifier.padding(Spacing.lg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                Text(tr("一起專注！", "Focused together!"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    OwnerFace(vm.avatar, Modifier.size(56.dp))
+                    GlyphIcon(Glyph.HEART, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.error)
+                    OwnerFace(vm.friendAvatars[news.friendId], Modifier.size(56.dp))
+                }
+                Text(
+                    tr("你和 ${news.friendName} 同時專注了 ${news.minutes} 分鐘", "You and ${news.friendName} focused at the same time for ${news.minutes} minutes"),
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                Text(
+                    tr("獲得 ${news.reward.label()}，友誼 +${news.bond}", "You got ${news.reward.label()}, friendship +${news.bond}"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.testTag("cofocus-reward"),
+                )
+                HelpText(tr("${news.friendName} 那邊也會收到一樣的獎勵。", "${news.friendName} gets the same reward too."))
+                Button(onClick = vm::dismissCofocusNews, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("cofocus-ok")) {
+                    Text(tr("太棒了", "Great"))
+                }
+            }
+        }
+    }
 }

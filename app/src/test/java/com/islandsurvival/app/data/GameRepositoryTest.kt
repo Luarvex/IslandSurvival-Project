@@ -937,6 +937,30 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `focusing together pays once per friend and day`() = runBlocking {
+        val before = repo.player.first()
+        val r = repo.grantCofocus("u1", today, t0.wallMs)!!
+        assertEquals(before.coins + r.coins, repo.player.first().coins)
+        assertEquals(before.diamonds + 1, repo.player.first().diamonds)
+        assertNull(repo.grantCofocus("u1", today, t0.wallMs))
+        assertNotNull(repo.grantCofocus("u2", today, t0.wallMs))
+        assertNotNull(repo.grantCofocus("u1", today.plusDays(1), t0.wallMs))
+    }
+
+    @Test
+    fun `tutorial chapter gifts are paid once a save, and the practice cast is not one of today's`() = runBlocking {
+        val before = repo.player.first()
+        assertTrue(repo.grantTutorialChapter(1, com.islandsurvival.app.domain.EventReward(coins = 80), t0.wallMs))
+        assertFalse(repo.grantTutorialChapter(1, com.islandsurvival.app.domain.EventReward(coins = 80), t0.wallMs))
+        assertEquals(before.coins + 80, repo.player.first().coins)
+        val used = repo.fishCastsUsed(today)
+        assertTrue(repo.finishPracticeCast(com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs) > 0)
+        assertEquals(0, repo.finishPracticeCast(com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs)) // pays the first time only
+        assertEquals(0, repo.finishPracticeCast(null, t0.wallMs))
+        assertEquals(used, repo.fishCastsUsed(today))
+    }
+
+    @Test
     fun `wheel flags go to the player and items into the bag`() = runBlocking {
         val flags = repo.player.first().flags
         repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.FLAG))

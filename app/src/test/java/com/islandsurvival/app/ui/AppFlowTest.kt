@@ -1736,6 +1736,45 @@ class NeighborPickerFlowTest : FlowTestBase("picker_") {
     }
 }
 
+/** 0.81.7: focused at the same time as a friend: a card with the reward, and a line on their row. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class CoFocusFlowTest : FlowTestBase("cofocus_") {
+
+    @Test
+    fun focusingTogetherPaysAndShowsOnTheFriend() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val friend = com.islandsurvival.app.domain.Friend("u1", "u1", "林小晴", "晴天島", 12, "accepted", false, false, false, null)
+        val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei"))
+        rule.runOnUiThread {
+            vm.bestFriendsForTest(listOf(friend), emptyList())
+            vm.friendAvatarsForTest(mapOf("u1" to com.islandsurvival.app.domain.Avatar.decode("LONG,H,o,R,N,BLUSH")))
+        }
+        val coins = vm.player.value!!.coins
+        rule.runOnUiThread {
+            vm.cofocusForTest(listOf(
+                com.islandsurvival.app.domain.CoFocus("u1", today, 35, claimed = false),
+                com.islandsurvival.app.domain.CoFocus("u1", today.minusDays(1), 20, claimed = true), // taken before
+            ))
+        }
+        waitTag("cofocus")
+        waitText("你和 林小晴 同時專注了 35 分鐘")
+        waitText("友誼 +10")
+        rule.waitUntil(5_000) { vm.player.value!!.coins > coins }
+        shotDialog("47_cofocus")
+        rule.onNodeWithTag("cofocus-ok").performClick()
+        rule.waitUntil(5_000) { vm.cofocusNews.isEmpty() }
+        assertTrue(rule.onAllNodesWithTag("cofocus").fetchSemanticsNodes().isEmpty())
+        // The friend's row says so too.
+        rule.runOnUiThread { vm.openFriends() }
+        waitTag("friend-cofocus")
+        waitText("今天一起專注了 35 分鐘")
+        shot("48_friend_cofocus")
+    }
+}
+
 /** 0.80.5: the three ways to play an island event (TAP, COLLECT shown here; PICK in the neighbour test). */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

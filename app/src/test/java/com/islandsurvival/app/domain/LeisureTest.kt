@@ -79,8 +79,17 @@ class LeisureTest {
         for (e in IslandEvent.entries) {
             when (e.play) {
                 EventPlay.TAP -> {
-                    assertTrue(e.taps in 3..10)
+                    // 0.81.2: enough taps to need a quick finger in the time (3–4.5 a second).
+                    assertTrue(e.taps * 1000L in IslandEvent.TAP_MS * 2..IslandEvent.TAP_MS * 9 / 2)
                     assertTrue(e.base.label().isNotEmpty())
+                    assertEquals(e.base, e.reward(day, e.taps))
+                    // Out of time: a little for the taps made, coins only.
+                    val half = e.reward(day, e.taps / 2)
+                    assertTrue(half.coins in 5 until e.base.coins.coerceAtLeast(6))
+                    assertEquals(0, half.diamonds)
+                    assertNull(half.item)
+                    assertTrue(e.reward(day, e.taps - 1).coins >= half.coins)
+                    assertEquals(5, e.reward(day, 0).coins)
                 }
                 EventPlay.PICK -> {
                     assertEquals(3, e.prizes.size)

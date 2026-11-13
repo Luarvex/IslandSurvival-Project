@@ -83,8 +83,9 @@ fun IslandEventDialog(vm: GameViewModel) {
                 if (e == IslandEvent.BOTTLE && done) {
                     Text(IslandEvent.note(today), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.testTag("event-note"))
                 }
-                if (!done) {
-                    HelpText(e.action)
+                // TAP stays up once paid, so it shows whether the taps were made in time.
+                if (!done || e.play == EventPlay.TAP) {
+                    if (!done) HelpText(e.action)
                     when (e.play) {
                         EventPlay.TAP -> TapPlay(vm, e)
                         EventPlay.PICK -> PickPlay(vm, e, today, level)
@@ -133,30 +134,59 @@ private fun EventArt(e: IslandEvent, size: androidx.compose.ui.unit.Dp, modifier
 @Composable
 private fun TapPlay(vm: GameViewModel, e: IslandEvent) {
     var taps by remember { mutableIntStateOf(0) }
+    // 0.81.2: the clock starts on the first tap; [IslandEvent.TAP_MS] to make them all.
+    var started by remember { mutableStateOf(false) }
+    var elapsed by remember { mutableLongStateOf(0L) }
+    var timeUp by remember { mutableStateOf(false) }
+    val over = taps >= e.taps || timeUp
     val bounce by animateFloatAsState(if (taps % 2 == 1) 1.12f else 1f, spring(dampingRatio = 0.35f), label = "tap")
+    LaunchedEffect(started) {
+        if (!started) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (taps < e.taps && elapsed < IslandEvent.TAP_MS) {
+            withFrameNanos { now -> elapsed = (now - start) / 1_000_000 }
+        }
+        if (taps < e.taps) {
+            timeUp = true
+            Sounds.play(Sfx.ERROR)
+            vm.claimIslandEvent(taps)
+        }
+    }
     EventArt(
         e, 128.dp,
         Modifier
             .scale(bounce)
-            .clickable {
-                if (taps >= e.taps) return@clickable
+            .clickable(enabled = !over) {
+                if (taps >= e.taps || timeUp) return@clickable
                 taps++
                 Sounds.play(Sfx.TAP)
+                if (!started) started = true
+                vm.eventProgress(taps)
                 if (taps >= e.taps) vm.claimIslandEvent(taps)
             }
             .testTag("event-tap"),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(e.taps) { i ->
-            Box(
-                Modifier.size(12.dp).clip(CircleShape)
-                    .background(if (i < taps) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-            )
-        }
-    }
+    // How far along, and the time left.
+    LinearProgressIndicator(
+        progress = { taps.toFloat() / e.taps },
+        modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
+    )
+    val left = (IslandEvent.TAP_MS - elapsed).coerceAtLeast(0L)
+    LinearProgressIndicator(
+        progress = { left.toFloat() / IslandEvent.TAP_MS },
+        color = if (left < 2_000L) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color(0xFF4CAF50),
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).testTag("event-tap-clock"),
+    )
     Text(
-        if (taps < e.taps) tr("再 ${e.taps - taps} 下！", "${e.taps - taps} more!") else tr("成功了！", "Done!"),
+        when {
+            taps >= e.taps -> tr("成功了！", "Done!")
+            timeUp -> tr("時間到！點了 $taps / ${e.taps} 下", "Time’s up! $taps / ${e.taps} taps")
+            !started -> tr("點一下就開始計時（${IslandEvent.TAP_MS / 1000} 秒）", "The clock starts on your first tap (${IslandEvent.TAP_MS / 1000} s)")
+            else -> tr("再 ${e.taps - taps} 下！剩 ${"%.1f".format(left / 1000f)} 秒", "${e.taps - taps} more! ${"%.1f".format(left / 1000f)} s left")
+        },
         style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
     )
 }
 

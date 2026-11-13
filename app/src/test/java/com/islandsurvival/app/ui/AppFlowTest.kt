@@ -1670,9 +1670,29 @@ class IslandEventFlowTest : FlowTestBase("event_") {
         // TAP: the coconut palm bounces with each tap and the dots fill.
         rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.COCONUT; vm.openIslandEvent() }
         waitTag("event-tap")
+        waitText("點一下就開始計時（6 秒）")
+        // 0.81.2: the first tap starts a 6-second clock; 24 taps to finish.
+        rule.mainClock.autoAdvance = false
         repeat(3) { rule.onNodeWithTag("event-tap").performClick() }
-        waitText("再 5 下！")
-        shotDialog("39_event_tap")
+        repeat(30) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        rule.onNodeWithText("再 21 下！", substring = true).assertExists()
+        shotDialog("39_event_tap") // (advances half a second)
+        // Out of time: a few coins for the taps made, and no more tapping.
+        repeat(400) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        rule.mainClock.autoAdvance = true
+        waitText("時間到！點了 3 / 24 下")
+        waitTag("event-reward")
+        rule.onNodeWithText("獲得 金幣 ×5！").assertExists()
+        rule.runOnUiThread { vm.closeIslandEvent() }
+        rule.waitForIdle() // the card goes away before the next one opens
+        // In time: all 24 and the full reward (the rice ball too).
+        rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.COCONUT; vm.openIslandEvent() }
+        waitTag("event-tap")
+        rule.mainClock.autoAdvance = false
+        repeat(24) { rule.onNodeWithTag("event-tap").performClick(); rule.mainClock.advanceTimeByFrame() }
+        rule.mainClock.autoAdvance = true
+        waitText("成功了！")
+        rule.onNodeWithText("飯糰", substring = true).assertExists()
         rule.runOnUiThread { vm.closeIslandEvent() }
         // COLLECT: meteors pop up across the sky after 開始.
         rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.METEOR; vm.openIslandEvent() }

@@ -208,7 +208,7 @@ enum class IslandEvent(
     val play: EventPlay,
     /** The picture: a sprite from the game. */
     val art: BuildingType,
-    /** TAP: taps needed. */
+    /** TAP: taps needed within [IslandEvent.TAP_MS]. */
     val taps: Int = 0,
     /** TAP: the reward. COLLECT: the least it gives. PICK: unused. */
     val base: EventReward = EventReward(),
@@ -224,20 +224,20 @@ enum class IslandEvent(
     BOTTLE(
         Txt("漂流瓶被沖上岸了", "A bottle washed ashore"), Txt("漂流瓶", "Bottle"),
         Txt("瓶塞卡得好緊，裡面好像有紙條，還有金幣在叮噹響。", "The cork is stuck fast. There’s a note inside, and coins rattling."),
-        Txt("點瓶子，把瓶塞拔出來", "Tap the bottle to pull the cork"),
-        EventPlay.TAP, BuildingType.BOTTLE, taps = 4, base = EventReward(coins = 40),
+        Txt("6 秒內連點瓶子 16 下，把瓶塞拔出來", "Tap the bottle 16 times in 6 seconds to pull the cork"),
+        EventPlay.TAP, BuildingType.BOTTLE, taps = 16, base = EventReward(coins = 40),
     ),
     TURTLE(
         Txt("海龜擱淺在沙灘上", "A sea turtle is stuck on the beach"), Txt("海龜", "Turtle"),
         Txt("退潮後牠回不去了，幫牠一把！牠游走前會留下一點謝禮。", "The tide went out and left it behind. Give it a push! It leaves a thank-you."),
-        Txt("點海龜，把牠推回海裡", "Tap the turtle to push it back to sea"),
-        EventPlay.TAP, BuildingType.TURTLE, taps = 6, base = EventReward(coins = 15, diamonds = 2),
+        Txt("6 秒內連點海龜 20 下，把牠推回海裡", "Tap the turtle 20 times in 6 seconds to push it back to sea"),
+        EventPlay.TAP, BuildingType.TURTLE, taps = 20, base = EventReward(coins = 15, diamonds = 2),
     ),
     COCONUT(
         Txt("椰子成熟了", "The coconuts are ripe"), Txt("椰子樹", "Coconuts"),
         Txt("椰子樹上掛滿了椰子，搖一搖就會掉下來，拿去市場賣吧。", "The palm is heavy with coconuts. Shake it and sell them at the market."),
-        Txt("點椰子樹，用力搖", "Tap the palm to shake it"),
-        EventPlay.TAP, BuildingType.PALM, taps = 8, base = EventReward(coins = 45, item = ShopItem.RICEBALL, itemCount = 1),
+        Txt("6 秒內連點椰子樹 24 下，用力搖", "Tap the palm 24 times in 6 seconds to shake it"),
+        EventPlay.TAP, BuildingType.PALM, taps = 24, base = EventReward(coins = 45, item = ShopItem.RICEBALL, itemCount = 1),
     ),
     TREASURE(
         Txt("撿到一張藏寶圖", "You found a treasure map"), Txt("藏寶圖", "Treasure"),
@@ -329,12 +329,13 @@ enum class IslandEvent(
     fun prizesOn(date: LocalDate): List<EventReward> = prizes.shuffled(Random(date.toEpochDay() * 31 + ordinal))
 
     /**
-     * The (Lv1) reward for [score]: TAP gives [base] once the taps are done; PICK the prize
+     * The (Lv1) reward for [score]: TAP gives [base] once the taps are done in time (or a
+     * little for the taps made when time ran out); PICK the prize
      * behind card [score]; COLLECT [base] plus [perCatch] for each caught (at most
      * [COLLECT_MAX]) and [bonus] from [bonusAt].
      */
     fun reward(date: LocalDate, score: Int): EventReward = when (play) {
-        EventPlay.TAP -> base
+        EventPlay.TAP -> if (score >= taps) base else tapConsolation(score)
         EventPlay.PICK -> prizesOn(date)[score.coerceIn(0, prizes.size - 1)]
         else -> {
             val n = score.coerceIn(0, maxScore)
@@ -349,7 +350,16 @@ enum class IslandEvent(
     /** The best score that counts (COLLECT: catches; HOLD / MEMORY / SEQUENCE: rounds). */
     val maxScore: Int get() = if (play == EventPlay.COLLECT) COLLECT_MAX else ROUNDS
 
+    /**
+     * TAP, time ran out at [score] of [taps]: a share of the coins for the taps made (at least 5),
+     * nothing else.
+     */
+    private fun tapConsolation(score: Int): EventReward =
+        EventReward(coins = maxOf(5, base.coins * score.coerceIn(0, taps) / taps / 2))
+
     companion object {
+        /** 0.81.2: the time a TAP event allows for its taps (the clock starts on the first tap). */
+        const val TAP_MS = 6_000L
         /** How long a COLLECT round lasts, and the most that count. */
         const val COLLECT_MS = 8_000L
         const val COLLECT_MAX = 15

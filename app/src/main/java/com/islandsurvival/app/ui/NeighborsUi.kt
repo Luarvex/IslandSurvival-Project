@@ -43,6 +43,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,33 +63,94 @@ import com.islandsurvival.app.domain.Neighbor
 import com.islandsurvival.app.domain.NpcNeighbor
 import com.islandsurvival.app.domain.isAnimal
 
-/** The tab on the right edge of the player's island that slides over to the neighbours. */
+/**
+ * 鄰居 (0.80.17): a round button on the left of the island page, with the neighbours' faces.
+ * One neighbour: straight there. Several 摯友: a list to pick whose island to visit.
+ */
 @Composable
-fun NeighborHandle(vm: GameViewModel, modifier: Modifier = Modifier) {
-    val first = vm.neighbors.firstOrNull() ?: return
+fun NeighborButton(vm: GameViewModel, modifier: Modifier = Modifier) {
+    val list = vm.neighbors
+    if (list.isEmpty()) return
     Surface(
-        onClick = { vm.openNeighbor(0) },
+        onClick = vm::openNeighbors,
         color = LocalGameTokens.current.mapScrim,
-        shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier.heightIn(min = TouchTarget).coachMark("neighbor-handle").testTag("neighbor-handle"),
     ) {
         Column(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-            NeighborFace(first, Modifier.size(28.dp))
-            Text(tr("鄰居 ›", "Next door ›"), style = MaterialTheme.typography.labelSmall, color = Color.White)
+            // Up to three faces, overlapping a little.
+            Box {
+                list.take(3).forEachIndexed { i, n ->
+                    NeighborFace(vm, n, Modifier.padding(start = (i * 18).dp).size(32.dp).border(2.dp, Color.White, CircleShape))
+                }
+            }
+            Spacer(Modifier.size(2.dp))
+            Text(
+                if (list.size > 1) tr("鄰居 ${list.size}", "Next door ${list.size}") else tr("鄰居", "Next door"),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+            )
         }
     }
 }
 
+/** Whose island to visit, when there are several 摯友. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NeighborFace(n: Neighbor, modifier: Modifier = Modifier) {
-    when (n) {
-        Neighbor.Npc -> PixelArt(NpcNeighbor.art, modifier.semantics { contentDescription = n.name })
-        is Neighbor.BestFriend -> Box(
-            modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
+fun NeighborPicker(vm: GameViewModel) {
+    ModalBottomSheet(
+        onDismissRequest = { vm.neighborPickerOpen = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.buttonSounds(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl).testTag("neighbor-picker"),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Text(n.name.take(1), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(tr("要去誰的島？", "Whose island?"), style = MaterialTheme.typography.titleLarge)
+            HelpText(tr("你的摯友住在隔壁，可以幫忙蓋建築、在留言板留言。", "Your best friends live next door: help them build and write on their board."))
+            vm.neighbors.forEachIndexed { i, n ->
+                val island = vm.neighborIslands[n.key]
+                val bond = (n as? Neighbor.BestFriend)?.let { vm.bonds[it.friend.userId] }
+                Surface(
+                    onClick = { vm.neighborPickerOpen = false; vm.openNeighbor(i) },
+                    shape = MaterialTheme.shapes.large,
+                    color = if (vm.neighborIndex == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().testTag("neighbor-pick-$i"),
+                ) {
+                    Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                        NeighborFace(vm, n, Modifier.size(48.dp))
+                        Spacer(Modifier.width(Spacing.md))
+                        Column(Modifier.weight(1f)) {
+                            Text(n.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(
+                                    island?.islandName?.let { tr("「$it」", "“$it”") },
+                                    island?.let { "Lv ${it.level}" },
+                                    bond?.let { tr("友誼 Lv${it.level}", "Friendship Lv${it.level}") },
+                                ).joinToString(tr("・", " · ")).ifEmpty { if (n is Neighbor.Npc) tr("NPC 鄰居", "NPC neighbour") else tr("摯友", "Best friend") },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(tr("前往 ›", "Go ›"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
         }
+    }
+}
+
+/** A neighbour's face: the 摯友's own island owner, or 汐川's portrait. */
+@Composable
+private fun NeighborFace(vm: GameViewModel, n: Neighbor, modifier: Modifier = Modifier) {
+    when (n) {
+        Neighbor.Npc -> Box(modifier.clip(CircleShape).background(Color(0xFFDCEFC8)), contentAlignment = Alignment.Center) {
+            PixelArt(NpcNeighbor.art, Modifier.fillMaxSize().padding(3.dp).semantics { contentDescription = n.name })
+        }
+        is Neighbor.BestFriend -> OwnerFace(vm.friendAvatars[n.friend.userId], modifier.semantics { contentDescription = n.name })
     }
 }
 
@@ -106,7 +171,7 @@ fun NeighborBar(vm: GameViewModel) {
     ) {
         Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NeighborFace(n, Modifier.size(36.dp))
+                NeighborFace(vm, n, Modifier.size(40.dp))
                 Spacer(Modifier.width(Spacing.sm))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -127,9 +192,9 @@ fun NeighborBar(vm: GameViewModel) {
                     )
                 }
                 if (count > 1) {
-                    IconButton(onClick = { vm.openNeighbor((vm.neighborIndex ?: 0) - 1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
-                    Text("${(vm.neighborIndex ?: 0) + 1}/$count", style = MaterialTheme.typography.labelMedium)
-                    IconButton(onClick = { vm.openNeighbor((vm.neighborIndex ?: 0) + 1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
+                    TextButton(onClick = { vm.neighborPickerOpen = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("neighbor-switch")) {
+                        Text(tr("換一位", "Switch"))
+                    }
                 }
                 TextButton(onClick = vm::closeNeighbor, modifier = Modifier.heightIn(min = TouchTarget).coachMark("neighbor-home").testTag("neighbor-home")) {
                     Text(tr("‹ 我的島", "‹ My island"))

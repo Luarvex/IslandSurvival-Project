@@ -1560,6 +1560,50 @@ class DailyWheelFlowTest : FlowTestBase("wheel_") {
     }
 }
 
+/** 0.80.17: 鄰居 on the left; with several 摯友 a picker; friends show their own island owner. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class NeighborPickerFlowTest : FlowTestBase("picker_") {
+
+    @Test
+    fun severalBestFriendsArePickedFromAList() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        fun friend(id: String, name: String, island: String) = com.islandsurvival.app.domain.Friend(id, id, name, island, 12, "accepted", false, false, false, null)
+        val friends = listOf(friend("u1", "曾毅恩", "黃龍島"), friend("u2", "林小晴", "晴天島"), friend("u3", "王大海", "海風島"))
+        rule.runOnUiThread {
+            vm.bestFriendsForTest(friends, friends.map { com.islandsurvival.app.domain.BestFriendLink(it.userId, "accepted", false) })
+            vm.friendAvatarsForTest(mapOf(
+                "u1" to com.islandsurvival.app.domain.Avatar.decode("LONG,H,o,R,N,BLUSH"),
+                "u2" to com.islandsurvival.app.domain.Avatar.decode("SHORT,k,u,G,K,NONE"),
+            ))
+        }
+        // The button says how many live next door; it opens a list to pick from.
+        waitText("鄰居 3")
+        shot("41_neighbor_button")
+        rule.onNodeWithTag("neighbor-handle").performClick()
+        waitTag("neighbor-picker")
+        waitText("要去誰的島？")
+        waitText("林小晴")
+        shotDialog("42_neighbor_picker")
+        rule.onNodeWithTag("neighbor-pick-1").performClick()
+        rule.waitUntil(5_000) { vm.neighborIndex == 1 && !vm.neighborPickerOpen }
+        // 換一位 opens the same list from next door.
+        waitTag("neighbor-switch")
+        rule.onNodeWithTag("neighbor-switch").performClick()
+        waitTag("neighbor-picker")
+        rule.onNodeWithTag("neighbor-pick-2").performClick()
+        rule.waitUntil(5_000) { vm.neighborIndex == 2 }
+        rule.runOnUiThread { vm.closeNeighbor() }
+        // The friends list shows each friend's island owner.
+        rule.runOnUiThread { vm.openFriends() }
+        waitTag("friend-list")
+        waitTag("friend-face")
+        shot("43_friend_faces")
+    }
+}
+
 /** 0.80.5: the three ways to play an island event (TAP, COLLECT shown here; PICK in the neighbour test). */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

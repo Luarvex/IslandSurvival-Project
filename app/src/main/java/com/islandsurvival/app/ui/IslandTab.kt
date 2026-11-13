@@ -484,7 +484,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
 
         // The neighbours are to the right on the same map: a handle glides the camera there.
         if (!vm.buildMode && !vm.expandMode && vm.fertilizing == null && vm.neighborIndex == null) {
-            NeighborHandle(vm, Modifier.align(Alignment.BottomEnd).padding(bottom = 132.dp))
+            NeighborButton(vm, Modifier.align(Alignment.BottomStart).padding(start = Spacing.md, bottom = 132.dp))
+            LaunchedEffect(vm.friends) { vm.loadFriendAvatars() }
         }
 
         // Bottom: mode buttons, or the build / expand panel. They share one spot (a Box, not a

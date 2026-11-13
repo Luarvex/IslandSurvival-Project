@@ -118,3 +118,19 @@ fun AvatarPreview(a: Avatar, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * Someone's island owner as a round portrait (0.80.17): friends and neighbours show the look
+ * they chose instead of a letter. Null = the default look (their save isn't readable yet).
+ */
+@Composable
+fun OwnerFace(a: Avatar?, modifier: Modifier = Modifier, background: Color = Color(0xFFDCEFC8)) {
+    val rows = Avatar.rows(a ?: Avatar())
+    Box(modifier.clip(androidx.compose.foundation.shape.CircleShape).background(background), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxWidth().padding(2.dp).size(64.dp)) {
+            // Head and shoulders: the figure is drawn big and low, so its top half fills the circle.
+            val px = size.minDimension / (rows.size * 0.62f)
+            drawWalker(rows, Offset(size.width / 2f, size.height + px * rows.size * 0.42f), px, facingRight = true)
+        }
+    }
+}

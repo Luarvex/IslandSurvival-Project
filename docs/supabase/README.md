@@ -349,6 +349,10 @@ select p.username, s.prize, s.spun_at from public.daily_wheel_spins s join publi
  where s.day = current_date order by s.spun_at desc;
 ```
 
+## 10a-9. 好友頭像用島主外觀（競賽版 0.80.17）
+
+SQL Editor 執行 [`friend_avatars.sql`](friend_avatars.sql)（要先跑過 `friends.sql`；可重複執行，已在 PostgreSQL 16 實測）。`friend_avatars()` 從好友的雲端存檔讀出島主外觀（`data → prefs → ui → avatar`），只有已經是好友的人讀得到。還沒執行時，好友和隔壁摯友顯示預設的島主外觀。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

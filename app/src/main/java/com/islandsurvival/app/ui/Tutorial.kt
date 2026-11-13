@@ -97,8 +97,8 @@ enum class TutorialStep(val tab: Tab, val goal: TutorialGoal?, private val title
         Tab.ISLAND, TutorialGoal.VISITED,
         Txt("去鄰居家", "Visit the neighbours"),
         Txt(
-            "在島嶼右邊緣往左滑（或點右邊的「鄰居」），就到隔壁的島。和好友互設「摯友」，對方的島就會在這裡；還沒有摯友時，隔壁住著汐川。",
-            "Swipe left from the island’s right edge (or tap “Neighbours”) to go next door. Make a friend your best friend and their island appears here; until then, Shio lives next door.",
+            "點島嶼頁左邊的「鄰居」，就到隔壁的島。和好友互設「摯友」，對方就會住到隔壁（有好幾位時可以選要去誰家）；還沒有摯友時，隔壁住著汐川。",
+            "Tap “Next door” on the left of the island page to go next door. Make a friend your best friend and they move in next door (with several, pick whose island to visit); until then, Shio lives next door.",
         ),
     ),
     DONE(
@@ -292,7 +292,7 @@ fun GameViewModel.coach(): Coach? {
             !onIsland -> Coach("tab-ISLAND", tr("先回到「島嶼」", "Go back to “Island”"))
             neighborIndex != null -> null
             buildMode || expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
-            else -> Coach("neighbor-handle", tr("點右邊的「鄰居」，到隔壁看看", "Tap “Next door” on the right"))
+            else -> Coach("neighbor-handle", tr("點左邊的「鄰居」，到隔壁看看", "Tap “Next door” on the left"))
         }
         else -> null
     }

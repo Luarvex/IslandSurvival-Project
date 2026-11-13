@@ -113,7 +113,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
     if (bestIncoming.isNotEmpty()) {
         AppCard(Modifier.testTag("best-requests")) {
             SectionTitle(tr("摯友邀請（${bestIncoming.size}）", "Best-friend requests (${bestIncoming.size})"))
-            HelpText(tr("成為摯友後，對方的島會出現在你島嶼頁的右邊，你們可以互相幫忙蓋建築。", "Best friends’ islands sit to the right of yours on the island page, and you can build on each other’s."))
+            HelpText(tr("成為摯友後，對方會住到你的隔壁：點島嶼頁左邊的「鄰居」就能過去，你們可以互相幫忙蓋建築。", "Best friends move in next door: tap “Next door” on the island page to visit, and you can build on each other’s islands."))
             bestIncoming.forEach { f ->
                 ListRow(
                     title = f.name,
@@ -132,6 +132,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
 
     val accepted = vm.friends.filter { it.accepted }
     var removing by remember { mutableStateOf<Friend?>(null) }
+    androidx.compose.runtime.LaunchedEffect(vm.friends) { vm.loadFriendAvatars() }
     AppCard(Modifier.testTag("friend-list")) {
         SectionTitle(tr("我的好友（${accepted.size}）", "My friends (${accepted.size})")) {
             if (vm.bondsReady) TextButton(onClick = { vm.bondInfoOpen = true }, modifier = Modifier.testTag("bond-info-open")) { Text(tr("友誼等級", "Friendship")) }
@@ -178,6 +179,9 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
 private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove: () -> Unit, onReport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("friend-${f.username ?: f.userId}"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Their island owner, as they dressed them (0.80.17).
+            OwnerFace(vm.friendAvatars[f.userId], Modifier.size(44.dp).testTag("friend-face"))
+            Spacer(Modifier.size(Spacing.sm))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

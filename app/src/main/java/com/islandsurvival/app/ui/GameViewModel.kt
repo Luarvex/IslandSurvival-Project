@@ -1970,6 +1970,47 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Friends' island-owner looks, by user id (0.80.17); missing = not read (yet). */
+    var friendAvatars by mutableStateOf<Map<String, com.islandsurvival.app.domain.Avatar>>(emptyMap()); private set
+    private var friendAvatarsLoadedFor: Set<String> = emptySet()
+
+    /** Reads the looks of friends not read yet (no-op on a server without friend_avatars.sql). */
+    fun loadFriendAvatars() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        val ids = friends.filter { it.accepted }.map { it.userId }.toSet()
+        if (ids.isEmpty() || ids == friendAvatarsLoadedFor) return
+        friendAvatarsLoadedFor = ids
+        viewModelScope.launch {
+            runCatching { cloud.friendAvatars() }.onSuccess { m ->
+                friendAvatars = m.mapValues { (_, v) -> com.islandsurvival.app.domain.Avatar.decode(v) }
+            }
+        }
+    }
+
+    /** Tests: friends and 摯友 ties given directly (no server). */
+    @androidx.annotation.VisibleForTesting
+    internal fun bestFriendsForTest(friendList: List<com.islandsurvival.app.domain.Friend>, links: List<com.islandsurvival.app.domain.BestFriendLink>) {
+        cloudSignedIn = true
+        friends = friendList
+        bestLinks = links
+    }
+
+    /** Tests: looks as if read. */
+    @androidx.annotation.VisibleForTesting
+    internal fun friendAvatarsForTest(m: Map<String, com.islandsurvival.app.domain.Avatar>) { friendAvatars = m }
+
+    /** The 鄰居 picker (several best friends) is open. */
+    var neighborPickerOpen by mutableStateOf(false)
+
+    /** 鄰居: straight there with one neighbour; with several, a list to pick from. */
+    fun openNeighbors() {
+        when (neighbors.size) {
+            0 -> Unit
+            1 -> openNeighbor(0)
+            else -> neighborPickerOpen = true
+        }
+    }
+
     /** Moves the camera to neighbour [i] (wrapping) and opens its bar. */
     fun openNeighbor(i: Int) {
         val list = neighbors

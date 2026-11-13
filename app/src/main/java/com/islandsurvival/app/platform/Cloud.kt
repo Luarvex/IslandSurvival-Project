@@ -540,6 +540,17 @@ class CloudClient(private val store: CloudStore) {
         rpc("admin_set_feedback_done", JSONObject().put("p_id", id).put("p_done", done), auth = true)
     }
 
+    /** Friends' island-owner looks (friend_avatars.sql), by user id. */
+    suspend fun friendAvatars(): Map<String, String> {
+        val rows = runCatching { JSONArray(rpc("friend_avatars", JSONObject(), auth = true)) }.getOrNull() ?: return emptyMap()
+        return (0 until rows.length()).mapNotNull { i ->
+            val r = rows.optJSONObject(i) ?: return@mapNotNull null
+            val id = r.optString("user_id").ifBlank { null } ?: return@mapNotNull null
+            val a = r.optString("avatar").ifBlank { null } ?: return@mapNotNull null
+            id to a
+        }.toMap()
+    }
+
     // ---- 0.80.15: the daily wheel, once a day per account (daily_wheel.sql) ----------------
 
     suspend fun wheelSpun(day: java.time.LocalDate): Boolean =

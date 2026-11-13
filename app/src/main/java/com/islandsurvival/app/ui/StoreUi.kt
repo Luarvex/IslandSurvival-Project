@@ -301,21 +301,41 @@ fun NewbieCard(vm: GameViewModel) {
     }
 }
 
+/**
+ * 星期一礦坑 (0.80.21): on Mondays, one stopwatch run — the longer the focus, the more diamonds
+ * (one every [MineRules.MINUTES_PER_DIAMOND] minutes). Other days: when it opens, and last time.
+ */
 @Composable
 fun MineCard(vm: GameViewModel, today: LocalDate) {
     val player by vm.player.collectAsStateWithLifecycle()
     val p = player ?: return
     val open = MineRules.isOpen(today)
-    val minutes = p.mineMinutesOn(today)
-    val layers = MineRules.layers(minutes)
-    AppCard {
+    val tried = p.mineTried(today)
+    val running = vm.active != null && vm.active?.id == vm.mineSessionId
+    AppCard(Modifier.testTag("mine-card")) {
         SectionTitle(tr("星期一礦坑", "Monday mine")) { BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.md) }
-        if (open) {
-            Text(tr("今天開放！已經挖了 $layers 層", "Open today! $layers layers dug so far"), style = MaterialTheme.typography.bodyLarge)
-            LinearProgressIndicator(progress = { layers / MineRules.MAX_LAYERS.toFloat() }, modifier = Modifier.fillMaxWidth())
-            HelpText(tr("專注越久挖越深，有金幣和鑽石", "The longer you focus, the deeper you dig: coins and diamonds"))
-        } else {
-            Text(tr("下次開放：${MineRules.nextMonday(today).format(dateFormat)}（星期一）", "Next opening: ${MineRules.nextMonday(today).format(dateFormat)} (Monday)"), style = MaterialTheme.typography.bodyLarge)
+        HelpText(
+            tr("每星期一一次挑戰：用碼表計時，能連續專注多久就挖多久，每 ${MineRules.MINUTES_PER_DIAMOND} 分鐘挖到 1 顆鑽石（最多 ${MineRules.MAX_DIAMONDS} 顆）。放棄、打開封印的 App 或緊急退出就算失敗。",
+                "One try every Monday: a stopwatch counts how long you focus, and every ${MineRules.MINUTES_PER_DIAMOND} minutes digs out a diamond (up to ${MineRules.MAX_DIAMONDS}). Giving up, opening a sealed app or the emergency exit end it with nothing."),
+        )
+        when {
+            open && running -> Text(tr("挖礦中……回到計時畫面看看挖了幾顆", "Digging… see the timer for how many so far"), style = MaterialTheme.typography.bodyLarge)
+            open && !tried -> Button(
+                onClick = vm::startMine,
+                enabled = vm.active == null,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("mine-start"),
+            ) { Text(tr("進入礦坑（開始計時）", "Enter the mine (start the clock)"), style = MaterialTheme.typography.titleMedium) }
+            open -> Text(
+                tr("今天挖了 ${p.mineMinutes} 分鐘，得到 ${MineRules.diamonds(p.mineMinutes)} 顆鑽石。下星期一再來！", "Today: ${p.mineMinutes} minutes, ${MineRules.diamonds(p.mineMinutes)} diamonds. See you next Monday!"),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.testTag("mine-done"),
+            )
+            else -> {
+                Text(tr("下次開放：${MineRules.nextMonday(today).format(dateFormat)}（星期一）", "Next opening: ${MineRules.nextMonday(today).format(dateFormat)} (Monday)"), style = MaterialTheme.typography.bodyLarge)
+                p.mineDate?.let { d ->
+                    HelpText(tr("上次（${d.format(dateFormat)}）挖了 ${p.mineMinutes} 分鐘、${MineRules.diamonds(p.mineMinutes)} 顆鑽石", "Last time (${d.format(dateFormat)}): ${p.mineMinutes} minutes, ${MineRules.diamonds(p.mineMinutes)} diamonds"))
+                }
+            }
         }
     }
 }

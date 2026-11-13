@@ -40,8 +40,14 @@ class StoreTest {
         assertTrue(MineRules.isOpen(LocalDate.of(2026, 11, 2)))
         assertFalse(MineRules.isOpen(LocalDate.of(2026, 11, 3)))
         assertEquals(LocalDate.of(2026, 11, 9), MineRules.nextMonday(LocalDate.of(2026, 11, 2)))
-        assertEquals(20, MineRules.MAX_DIAMONDS)
-        assertEquals(20, MineRules.dig(0, 500).diamonds)
+        // One diamond every 5 minutes, up to the longest session (180 minutes, 36 diamonds).
+        assertEquals(0, MineRules.diamonds(4))
+        assertEquals(1, MineRules.diamonds(5))
+        assertEquals(9, MineRules.diamonds(47))
+        assertEquals(36, MineRules.MAX_DIAMONDS)
+        assertEquals(36, MineRules.diamonds(500))
+        assertEquals(5 * 60_000L, MineRules.toNextMs(0))
+        assertEquals(60_000L, MineRules.toNextMs(4 * 60_000L))
     }
 
     @Test

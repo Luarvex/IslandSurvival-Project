@@ -179,6 +179,12 @@ object FocusEngine {
     fun failForSealedApp(s: FocusSession, now: TimeReading, appLabel: String): FocusSession =
         end(s, now, FocusStatus.ABANDONED, FocusRules.SEALED_PREFIX + appLabel)
 
+    /** A stopwatch run (星期一礦坑) stopped by the player: done, with the time focused so far. */
+    fun finish(s: FocusSession, now: TimeReading): FocusSession {
+        val n = normalize(s, now)
+        return end(n, now, if (n.crossedReboot) FocusStatus.UNVERIFIED else FocusStatus.COMPLETED, null)
+    }
+
     fun emergencyExit(s: FocusSession, now: TimeReading, reason: String): FocusSession =
         end(s, now, FocusStatus.EMERGENCY, reason)
 

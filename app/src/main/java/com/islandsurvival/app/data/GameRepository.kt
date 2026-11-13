@@ -134,7 +134,16 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun unsettledSessions(): List<FocusSession> = dao.unsettledSessions().map { it.toDomain() }
 
-    suspend fun insertSession(s: FocusSession, label: com.islandsurvival.app.domain.FocusLabel? = null): Long = dao.insertSession(s.toEntity().copy(tag = label?.key))
+    suspend fun insertSession(s: FocusSession, label: com.islandsurvival.app.domain.FocusLabel? = null, tag: String? = null): Long =
+        dao.insertSession(s.toEntity().copy(tag = tag ?: label?.key))
+
+    /** Starts this Monday's one mine run: the try is used from now on, whatever happens. */
+    suspend fun startMine(s: FocusSession, today: LocalDate): Long? = db.withTransaction {
+        val p = player().toDomain()
+        if (!com.islandsurvival.app.domain.MineRules.isOpen(today) || p.mineTried(today)) return@withTransaction null
+        dao.updatePlayer(p.copy(mineDate = today, mineMinutes = 0).toEntity())
+        dao.insertSession(s.toEntity().copy(tag = com.islandsurvival.app.domain.MineRules.TAG))
+    }
 
     /** Every settled session for the statistics page; minutes only count for completed ones. */
     val sessionRecords: Flow<List<SessionRecord>> = dao.observeStatsRows().map { rows ->
@@ -199,6 +208,7 @@ class GameRepository(private val db: GameDatabase) {
             lights = dao.buildings().mapNotNull { it.toDomain() }.count { BuildingCategory.of(it.type) == BuildingCategory.LIGHT },
             zone = zone,
             bond = com.islandsurvival.app.domain.BondRules.buff(bondLevel),
+            mine = entity.tag == com.islandsurvival.app.domain.MineRules.TAG,
         )
 
         val marker = dao.insertLedger(

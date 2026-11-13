@@ -393,6 +393,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("avatar", "") ?: ""
         set(v) = prefs.edit().putString("avatar", v).apply()
 
+    /** The session that is a 星期一礦坑 run (0.80.21), so the running screen shows it as one; 0 = none. */
+    var mineSessionId: Long
+        get() = prefs.getLong("mine_session_id", 0L)
+        set(v) = prefs.edit().putLong("mine_session_id", v).apply()
+
     /** The highest friendship level among the player's friends, as last read (0.80.20: 友誼加成 offline too). */
     var bestBondLevel: Int
         get() = prefs.getInt("best_bond_level", 0)

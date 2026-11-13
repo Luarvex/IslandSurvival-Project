@@ -3753,6 +3753,41 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The running session is a 星期一礦坑 run (a stopwatch). */
+    var mineSessionId by mutableStateOf(uiPrefs.mineSessionId); private set
+
+    /** 進入礦坑: this Monday's one stopwatch run starts. */
+    fun startMine() = startMineOn(LocalDate.now())
+
+    /** Tests: a mine run as if [day] were today. */
+    @androidx.annotation.VisibleForTesting
+    internal fun startMineForTest(day: LocalDate) = startMineOn(day)
+
+    private fun startMineOn(today: LocalDate) = viewModelScope.launch {
+        sessionLock.withLock {
+            if (repo.activeSession() != null) return@withLock
+            val now = time.now()
+            val s = FocusEngine.start(com.islandsurvival.app.domain.MineRules.MAX_MINUTES, now)
+            val id = repo.startMine(s, today)
+            if (id == null) {
+                message = if (com.islandsurvival.app.domain.MineRules.isOpen(today)) tr("這星期一的礦坑已經挖過了，下星期一再來", "You’ve had this Monday’s mine run. Come back next Monday")
+                else tr("礦坑星期一才開放", "The mine opens on Mondays")
+                return@withLock
+            }
+            uiPrefs.mineSessionId = id
+            mineSessionId = id
+            publish(s.copy(id = id))
+            Reminders.cancelHunger(getApplication())
+            Sounds.play(Sfx.FOCUS_START)
+            buildMode = false
+            expandMode = false
+            route = Route.Tabs
+        }
+    }
+
+    /** 結束挖礦: stops the stopwatch; the minutes so far are dug out. */
+    fun finishMine() = mutate { s, now -> FocusEngine.finish(s, now) }
+
     fun pause() = mutate { s, now -> FocusEngine.pause(s, now) }
 
     fun resume() = mutate { s, now -> FocusEngine.resume(s, now) }

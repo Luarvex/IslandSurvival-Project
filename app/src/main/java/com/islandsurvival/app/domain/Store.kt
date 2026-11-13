@@ -150,20 +150,19 @@ object ItemRules {
 // ---- Monday mine: the only free source of diamonds ---------------------------------------
 
 /**
- * Every Monday the mine opens. Focused minutes that day dig it: one layer per 15 minutes, up
- * to 8 layers (120 minutes). Each layer pays coins and diamonds; at most 20 diamonds per
- * Monday. Levelling up gives no diamonds.
+ * 星期一礦坑 (reworked in 0.80.21): once each Monday, a stopwatch focus — no target, the clock
+ * counts up — and every [MINUTES_PER_DIAMOND] minutes focused digs out a diamond, up to the
+ * longest session ([FocusRules.MAX_MINUTES]). The player stops it when they like; giving up,
+ * opening a sealed app or the emergency exit end it with nothing dug. One try a Monday.
  */
 object MineRules {
-    const val LAYER_MINUTES = 15
-    val DIAMONDS_BY_LAYER = listOf(2, 2, 3, 2, 3, 2, 3, 3)
-    const val COINS_PER_LAYER = 50
-    val MAX_LAYERS: Int get() = DIAMONDS_BY_LAYER.size
-    val MAX_DIAMONDS: Int get() = DIAMONDS_BY_LAYER.sum()
+    const val MINUTES_PER_DIAMOND = 5
+    val MAX_MINUTES: Int get() = FocusRules.MAX_MINUTES
+    val MAX_DIAMONDS: Int get() = MAX_MINUTES / MINUTES_PER_DIAMOND
+    /** focus_session.tag of a mine run. */
+    const val TAG = "MINE"
 
     fun isOpen(day: LocalDate): Boolean = day.dayOfWeek == DayOfWeek.MONDAY
-
-    fun layers(minutes: Int): Int = (minutes / LAYER_MINUTES).coerceIn(0, MAX_LAYERS)
 
     fun nextMonday(day: LocalDate): LocalDate {
         var d = day.plusDays(1)
@@ -171,15 +170,13 @@ object MineRules {
         return d
     }
 
-    data class Dig(val minutesToday: Int, val newLayers: Int, val diamonds: Int, val coins: Int)
+    /** Diamonds for [minutes] focused in one run. */
+    fun diamonds(minutes: Int): Int = minutes.coerceIn(0, MAX_MINUTES) / MINUTES_PER_DIAMOND
 
-    /** Digging with [minutes] more on a Monday when [before] minutes were already dug. */
-    fun dig(before: Int, minutes: Int): Dig {
-        val after = (before + minutes).coerceAtMost(MAX_LAYERS * LAYER_MINUTES)
-        val from = layers(before)
-        val to = layers(after)
-        val diamonds = (from until to).sumOf { DIAMONDS_BY_LAYER[it] }
-        return Dig(after, to - from, diamonds, (to - from) * COINS_PER_LAYER)
+    /** Milliseconds of focus still needed for the next diamond, after [activeMs]. */
+    fun toNextMs(activeMs: Long): Long {
+        val step = MINUTES_PER_DIAMOND * 60_000L
+        return step - activeMs.coerceAtLeast(0) % step
     }
 }
 

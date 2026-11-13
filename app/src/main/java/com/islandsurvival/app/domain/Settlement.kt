@@ -111,7 +111,7 @@ data class PlayerState(
     val hunger: HungerState = HungerState(),
     /** A rest ticket pauses hunger until this time (the end of the day it was used). */
     val restUntilMs: Long = 0,
-    /** Minutes dug in the mine on [mineDate] (a Monday). */
+    /** The Monday of the last mine run ([mineMinutes] focused in it). */
     val mineDate: LocalDate? = null,
     val mineMinutes: Int = 0,
     /** Charges from 雙倍金幣券: the next completed sessions pay double coins. */
@@ -133,6 +133,9 @@ data class PlayerState(
     fun onSale(nowMs: Long): Boolean = buff(BuffType.SHOP_SALE, nowMs)
 
     fun mineMinutesOn(day: LocalDate): Int = if (mineDate == day) mineMinutes else 0
+
+    /** This Monday's one mine run has been used (started). */
+    fun mineTried(day: LocalDate): Boolean = mineDate == day
 
     fun emergencyLeft(today: LocalDate): Int =
         EconomyRules.EMERGENCY_PER_DAY - if (emergencyDate == today) emergencyCountToday else 0
@@ -209,6 +212,8 @@ object Settlement {
         lights: Int = 0,
         /** 友誼加成 (0.80.20) from the player's closest friendship. */
         bond: BondBuff = BondBuff(),
+        /** A 星期一礦坑 run (0.80.21): diamonds for the minutes focused. */
+        mine: Boolean = false,
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -390,23 +395,25 @@ object Settlement {
             notes += tr("雙倍金幣券生效：金幣翻倍", "Double coin coupon: double coins")
         }
 
-        // Monday mine: focus digs layers that pay coins and the only free diamonds.
+        // 星期一礦坑: a stopwatch run pays a diamond for every few minutes focused (none when it failed).
         var mineDiamonds = 0
         var mineLayers = 0
-        if (fed && MineRules.isOpen(today) && effectiveMinutes > 0) {
-            val dig = MineRules.dig(p.mineMinutesOn(today), effectiveMinutes)
-            var found = dig.diamonds
+        if (mine) {
+            val day = java.time.Instant.ofEpochMilli(session.wallStartMs).atZone(zone).toLocalDate()
+            val minutes = if (fed) effectiveMinutes.coerceAtMost(MineRules.MAX_MINUTES) else 0
+            var found = MineRules.diamonds(minutes)
             if (found > 0 && p.buff(BuffType.MINER_LAMP, nowMs)) {
                 found = found * 3 / 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.MINER_LAMP))
                 notes += tr("礦工頭燈生效：挖到更多鑽石", "Miner’s lamp: more diamonds dug up")
             }
-            p = p.copy(mineDate = today, mineMinutes = dig.minutesToday, diamonds = p.diamonds + found)
-            coins += dig.coins
+            p = p.copy(mineDate = day, mineMinutes = minutes, diamonds = p.diamonds + found)
             mineDiamonds = found
-            mineLayers = dig.newLayers
-            if (dig.newLayers > 0) {
-                notes += tr("星期一礦坑挖到了寶物：鑽石 +$found、金幣 +${dig.coins}", "The Monday mine turned up treasure: diamonds +$found, coins +${dig.coins}")
+            mineLayers = minutes / MineRules.MINUTES_PER_DIAMOND
+            notes += when {
+                !fed -> tr("礦坑挑戰失敗：這次沒有挖到鑽石，下星期一再來", "The mine run failed: no diamonds this time. Try again next Monday")
+                found > 0 -> tr("礦坑挑戰：連續專注 $minutes 分鐘，挖到鑽石 +$found", "Mine run: $minutes minutes focused, diamonds +$found")
+                else -> tr("礦坑挑戰：專注 $minutes 分鐘，不到 ${MineRules.MINUTES_PER_DIAMOND} 分鐘，沒有挖到鑽石", "Mine run: $minutes minutes, under ${MineRules.MINUTES_PER_DIAMOND}, so no diamonds")
             }
         }
 

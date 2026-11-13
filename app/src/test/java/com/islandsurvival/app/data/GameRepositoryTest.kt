@@ -947,6 +947,27 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `the monday mine is one stopwatch run a monday that pays diamonds`() = runBlocking {
+        val monday = LocalDate.of(2026, 11, 2)
+        val run = com.islandsurvival.app.domain.FocusEngine.start(com.islandsurvival.app.domain.MineRules.MAX_MINUTES, t0)
+        assertNull(repo.startMine(run, monday.plusDays(1))) // not a Monday
+        val id = repo.startMine(run, monday)!!
+        assertNull(repo.startMine(run, monday)) // one try a Monday
+        assertTrue(repo.player.first().mineTried(monday))
+        // Stopped after 32 minutes: 6 diamonds.
+        val stopped = com.islandsurvival.app.domain.FocusEngine.finish(
+            run.copy(id = id), com.islandsurvival.app.domain.TimeReading(t0.wallMs + 32 * 60_000L, t0.elapsedMs + 32 * 60_000L, t0.bootCount),
+        )
+        repo.saveSession(stopped)
+        val before = repo.player.first().diamonds
+        repo.settle(id, emptyList(), true, monday, t0.wallMs + 32 * 60_000L)
+        assertEquals(before + 6, repo.player.first().diamonds)
+        assertEquals(32, repo.player.first().mineMinutes)
+        // Next Monday it opens again.
+        assertNotNull(repo.startMine(com.islandsurvival.app.domain.FocusEngine.start(com.islandsurvival.app.domain.MineRules.MAX_MINUTES, t0), monday.plusDays(7)))
+    }
+
+    @Test
     fun `a feedback thank-you pays once`() = runBlocking {
         val before = repo.player.first()
         assertTrue(repo.grantFeedbackThanks(4, 100, 10, t0.wallMs))

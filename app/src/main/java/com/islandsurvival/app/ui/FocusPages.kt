@@ -91,6 +91,11 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
 
     val remaining = FocusEngine.remainingMs(session, now)
     val paused = session.status == FocusStatus.PAUSED
+    // 星期一礦坑 (0.80.21): a stopwatch; the ring fills toward the next diamond.
+    val mine = session.id != 0L && session.id == vm.mineSessionId
+    val minedMs = FocusEngine.activeMs(session, now)
+    val dug = com.islandsurvival.app.domain.MineRules.diamonds((minedMs / 60_000L).toInt())
+    var confirmFinish by remember { mutableStateOf(false) }
 
     // The logic above ticks twice a second; the ring follows the display's frames instead, so it
     // sweeps smoothly. It interpolates from the last tick and never runs ahead of the next one.
@@ -104,8 +109,14 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         }
     }
     val ringFraction = {
-        val left = if (paused || reduced) remaining else (remaining - (frameElapsed - now.elapsedMs)).coerceIn(0L, remaining)
-        1f - left.toFloat() / session.targetMs
+        if (mine) {
+            val step = com.islandsurvival.app.domain.MineRules.MINUTES_PER_DIAMOND * 60_000L
+            val ms = if (paused || reduced) minedMs else minedMs + (frameElapsed - now.elapsedMs).coerceIn(0L, 1_000L)
+            (ms % step).toFloat() / step
+        } else {
+            val left = if (paused || reduced) remaining else (remaining - (frameElapsed - now.elapsedMs)).coerceIn(0L, remaining)
+            1f - left.toFloat() / session.targetMs
+        }
     }
     val emergencyLeft = player?.emergencyLeft(LocalDate.now()) ?: 0
 
@@ -116,7 +127,11 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
     ) {
         Spacer(Modifier.size(Spacing.lg))
         Text(
-            if (paused) tr("已暫停", "Paused") else tr("專注中", "Focusing"),
+            when {
+                mine -> tr("礦坑挑戰中", "Digging in the mine")
+                paused -> tr("已暫停", "Paused")
+                else -> tr("專注中", "Focusing")
+            },
             style = MaterialTheme.typography.headlineSmall,
             color = if (paused) game.hpWarn else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() },
@@ -129,11 +144,27 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             modifier = Modifier.size(264.dp).semantics { stateDescription = tr("剩餘 ${formatMs(remaining)}", "${formatMs(remaining)} left") },
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(formatMs(remaining), style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
-                Text(tr("目標 ${session.targetMinutes} 分鐘", "Goal: ${session.targetMinutes} minutes"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (mine) {
+                    // Counting up: how long so far, and the diamonds dug.
+                    Text(formatMs(minedMs), style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, modifier = Modifier.testTag("mine-clock"))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.md)
+                        Text(tr(" 已挖到 $dug 顆", " $dug dug"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("mine-dug"))
+                    }
+                } else {
+                    Text(formatMs(remaining), style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
+                    Text(tr("目標 ${session.targetMinutes} 分鐘", "Goal: ${session.targetMinutes} minutes"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        Text(
+        if (mine) {
+            Text(
+                if (dug >= com.islandsurvival.app.domain.MineRules.MAX_DIAMONDS) tr("挖到底了！", "You’ve reached the bottom!")
+                else tr("再專注 ${formatMs(com.islandsurvival.app.domain.MineRules.toNextMs(minedMs))} 挖到下一顆鑽石", "${formatMs(com.islandsurvival.app.domain.MineRules.toNextMs(minedMs))} more for the next diamond"),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+        } else Text(
             if (paused) tr("暫停額度還剩 ${formatMs(FocusEngine.pauseBudgetLeftMs(session) - FocusEngine.openPauseMs(session, now))}，用完會自動繼續", "Pause time left: ${formatMs(FocusEngine.pauseBudgetLeftMs(session) - FocusEngine.openPauseMs(session, now))}; it resumes by itself when used up")
             else tr("放下手機吧，島民正在等你回來", "Put the phone down; the islanders are waiting for you"),
             style = MaterialTheme.typography.bodyLarge,
@@ -163,7 +194,11 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
 
         Spacer(Modifier.weight(1f))
 
-        if (paused) {
+        if (mine) {
+            Button(onClick = { confirmFinish = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("mine-finish")) {
+                Text(tr("結束挖礦（帶走 $dug 顆鑽石）", "Stop digging (take $dug diamonds)"), style = MaterialTheme.typography.titleMedium)
+            }
+        } else if (paused) {
             Button(onClick = vm::resume, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 GlyphIcon(Glyph.PLAY, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
@@ -181,13 +216,34 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            OutlinedButton(onClick = { confirmAbandon = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-abandon")) {
+            if (!mine) OutlinedButton(onClick = { confirmAbandon = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("btn-abandon")) {
                 Text(tr("放棄", "Give up"))
             }
             OutlinedButton(onClick = { showEmergency = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget)) {
                 Text(tr("緊急退出（$emergencyLeft）", "Emergency exit ($emergencyLeft)"))
             }
         }
+    }
+
+    if (confirmFinish) {
+        AlertDialog(
+            modifier = Modifier.buttonSounds(),
+            onDismissRequest = { confirmFinish = false },
+            title = { Text(tr("結束這次挖礦？", "Stop digging?")) },
+            text = {
+                Text(
+                    tr("目前專注 ${minedMs / 60_000} 分鐘，帶走 $dug 顆鑽石。這星期一只有這一次，結束後就不能再挖了。", "${minedMs / 60_000} minutes so far: you take $dug diamonds. It’s this Monday’s only run; once stopped, that’s it."),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmFinish = false; vm.finishMine() }, modifier = Modifier.heightIn(min = TouchTarget).testTag("mine-finish-ok")) {
+                    Text(tr("結束挖礦", "Stop digging"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmFinish = false }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("繼續挖", "Keep digging")) }
+            },
+        )
     }
 
     if (confirmAbandon) {

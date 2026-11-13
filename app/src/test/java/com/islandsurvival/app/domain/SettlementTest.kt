@@ -332,21 +332,26 @@ class SettlementTest {
     }
 
     @Test
-    fun `the monday mine pays at most 20 diamonds a day`() {
-        val monday = LocalDate.of(2026, 11, 2)
-        fun dig(p: PlayerState, minutes: Int) = Settlement.compute(
-            session(FocusStatus.COMPLETED, minutes), emptyList(), true, p, monday, now, emptyList(),
-            IslandRules.allTiles(), Random(1),
+    fun `a mine run pays a diamond every five minutes, nothing when it fails`() {
+        // A stopwatch run: the target is the longest session, stopped after 47 minutes.
+        fun run(status: FocusStatus, minutes: Int, mine: Boolean = true) = Settlement.compute(
+            session(status, MineRules.MAX_MINUTES, activeMin = minutes), emptyList(), true, oldPlayer, today, now, emptyList(),
+            IslandRules.allTiles(), Random(1), zone = neutralZone, mine = mine,
         )
-        val r1 = dig(oldPlayer, 45) // 3 layers
-        assertEquals(3, r1.mineLayers)
-        assertEquals(2 + 2 + 3, r1.diamonds)
-        assertEquals(7, r1.newPlayer.diamonds)
-        val r2 = dig(r1.newPlayer, 120) // capped at 8 layers in total
-        assertEquals(5, r2.mineLayers)
-        assertEquals(MineRules.MAX_DIAMONDS, r2.newPlayer.diamonds)
-        assertEquals(0, dig(r2.newPlayer, 60).diamonds) // nothing left today
-        assertEquals(0, settle(session(FocusStatus.COMPLETED, 60)).diamonds) // not a Monday
+        val r = run(FocusStatus.COMPLETED, 47)
+        assertEquals(9, r.diamonds)
+        assertEquals(9, r.newPlayer.diamonds)
+        assertEquals(47, r.newPlayer.mineMinutes)
+        assertTrue(r.coins > 0) // the focus itself pays as usual
+        assertTrue(r.notes.any { it.contains("挖到鑽石 +9") })
+        assertEquals(MineRules.MAX_DIAMONDS, run(FocusStatus.COMPLETED, MineRules.MAX_MINUTES).diamonds)
+        // Given up or failed: the try is spent, nothing dug.
+        val quit = run(FocusStatus.ABANDONED, 40)
+        assertEquals(0, quit.diamonds)
+        assertEquals(0, quit.newPlayer.mineMinutes)
+        assertEquals(0, run(FocusStatus.EMERGENCY, 40).diamonds)
+        // An ordinary session (even on a Monday) digs nothing.
+        assertEquals(0, run(FocusStatus.COMPLETED, 60, mine = false).diamonds)
     }
 
     @Test

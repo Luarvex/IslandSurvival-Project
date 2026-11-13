@@ -1560,6 +1560,45 @@ class DailyWheelFlowTest : FlowTestBase("wheel_") {
     }
 }
 
+/** 0.80.21: the Monday mine is a stopwatch run that digs a diamond every five minutes. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class MineFlowTest : FlowTestBase("mine_") {
+
+    @Test
+    fun aMineRunCountsUpAndPaysDiamonds() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val diamonds = vm.player.value!!.diamonds
+        rule.runOnUiThread { vm.startMineForTest(java.time.LocalDate.of(2026, 11, 16)) }
+        waitTag("mine-clock")
+        // 23 minutes in: 4 diamonds, the next in 2 minutes; no pause, and 結束挖礦 instead of 放棄.
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(23))
+        rule.mainClock.advanceTimeBy(1_000)
+        waitText("已挖到 4 顆")
+        waitText("02:00")
+        assertTrue(rule.onAllNodesWithTag("btn-abandon").fetchSemanticsNodes().isEmpty())
+        shot("47_mine_running")
+        rule.onNodeWithTag("mine-finish").performClick()
+        waitText("結束這次挖礦？")
+        rule.onNodeWithTag("mine-finish-ok").performClick()
+        settle { vm.active == null }
+        waitText("挖到鑽石 +4")
+        shot("48_mine_result")
+        settle { vm.player.value!!.diamonds == diamonds + 4 }
+    }
+
+    private fun settle(done: () -> Boolean) {
+        repeat(200) {
+            if (done()) return
+            rule.waitForIdle()
+            Thread.sleep(50)
+        }
+        assertTrue("condition not met", done())
+    }
+}
+
 /** 0.80.17: 鄰居 on the left; with several 摯友 a picker; friends show their own island owner. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

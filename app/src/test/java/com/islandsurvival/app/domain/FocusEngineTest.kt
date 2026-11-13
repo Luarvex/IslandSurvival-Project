@@ -112,6 +112,16 @@ class FocusEngineTest {
     }
 
     @Test
+    fun `a stopwatch run stopped early is done with the time so far`() {
+        val s = FocusEngine.finish(started(180), at(47 * min + 20_000))
+        assertEquals(FocusStatus.COMPLETED, s.status)
+        assertEquals(47 * min + 20_000, s.activeMsAtEnd)
+        // After a reboot it can't be fully verified.
+        val r = FocusEngine.finish(started(180), at(30 * min, boot = 8))
+        assertEquals(FocusStatus.UNVERIFIED, r.status)
+    }
+
+    @Test
     fun `emergency exit after target reached is a completion instead`() {
         val s = FocusEngine.emergencyExit(started(), at(16 * min), "家人")
         assertEquals(FocusStatus.COMPLETED, s.status)

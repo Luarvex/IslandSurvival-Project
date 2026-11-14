@@ -163,7 +163,7 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | --- | --- |
 | 伺服器 | `docs/supabase/friends.sql`（說明在 `docs/supabase/README.md` 第 6 節）。**要使用者自己在 Supabase SQL Editor 執行**，session 碰不到他們的資料庫。所有寫入都走 security definer 函式，資料表只開放讀自己的資料。在本機 PostgreSQL 16（`/usr/lib/postgresql/16/bin`）用假的 `auth.uid()` 跑過情境測試；postgres 使用者進不了 scratchpad，暫時資料庫放在 `/var/lib/postgresql/<名稱>`，測完要停掉並刪除。 |
 | App | `domain/Friends.kt`（資料、`GiftKind`、`GiftRules`（上限、`drawPack` 隨機禮包）、錯誤訊息）、`platform/Cloud.kt` 的 Friends 區塊（RPC 和解析）、`GameRepository` 的 Friends 區塊（`takeForGift`／`refundGift`／`receiveGift`／`recordGiftPurchase`／`giftedPassMonth`／`applyContribution`，收禮用 server id 當帳本鍵，只會處理一次）、`ui/FriendsUi.kt`（好友頁、參觀頁）、`ui/GiftUi.kt`（送禮頁，`Route.Gift`）、`Route.Visit`。 |
-| 流程 | 免費禮物（金幣、鑽石、隨機禮包）**先扣本機、伺服器失敗再退回**，每人每天 1 次由伺服器檢查。付費禮物（月卡、豪華通行證）走結帳頁 `Purchase.Gift`，付款後用付款 token 送出，失敗的存在 `UiPrefs.pendingGifts` 之後重送（伺服器以 token 去重）。收禮在 `onResume` 的 `collectFromFriends()` 領取。參觀看的是對方最近一次雲端存檔（離開 App 時最多每 5 分鐘自動上傳一次），只能看不能蓋（0.52.0 起）。 |
+| 流程 | 免費禮物（金幣、鑽石、隨機禮包）**先扣本機、伺服器失敗再退回**，每人每天 1 次由伺服器檢查；被標記（`flagged`）的存檔不能送，管理員例外（`gift_admin.sql`，管理員仍不上排行榜）。付費禮物（月卡、豪華通行證）走結帳頁 `Purchase.Gift`，付款後用付款 token 送出，失敗的存在 `UiPrefs.pendingGifts` 之後重送（伺服器以 token 去重）。收禮在 `onResume` 的 `collectFromFriends()` 領取。參觀看的是對方最近一次雲端存檔（離開 App 時最多每 5 分鐘自動上傳一次），只能看不能蓋（0.52.0 起）。 |
 | 限制 | 本機扣款可被竄改（測試版可接受）；要防作弊得把資源搬到伺服器。付費禮物目前是模擬付款，伺服器沒有驗證收據：正式收費前要在伺服器驗證 Google Play 購買。 |
 | 測試 | `FriendsParsingTest`（伺服器 JSON）、`GameRepositoryTest` 的兩個好友測試、`FriendsFlowTest`（未登入只顯示登入卡片；參觀頁用 `openVisitForTest` 直接餵島嶼資料）。真的連 Supabase 的部分要使用者執行 SQL 後在真機驗。 |
 

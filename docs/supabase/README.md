@@ -209,7 +209,7 @@ SQL Editor 執行 [`social.sql`](social.sql)（要先跑過 `schema.sql`、`role
 - 第一次上傳就有超過 30 天不間斷的專注時間。
 - 距離上次上傳，專注時間增加得比實際經過的時間還多（多給 10 小時緩衝）。
 
-被標記的帳號**不會出現在排行榜**，也**不能送免費禮物**（`gift_blocked`），其他功能照常。誤判時手動解除：
+被標記的帳號**不會出現在排行榜**，也**不能送免費禮物**（`gift_blocked`），其他功能照常。管理員例外，可以送（見 10a-14 的 `gift_admin.sql`），但一樣不上排行榜。誤判時手動解除：
 
 ```sql
 update public.saves set flagged = false where user_id = (select id from public.profiles where username = 'alice_01');
@@ -381,6 +381,15 @@ SQL Editor 執行 [`gift_no_minimum.sql`](gift_no_minimum.sql)（只換掉 `send
 - 朋友要到你的島上幫忙蓋，得先「申請幫忙蓋」，你在朋友頁按「同意」後才能蓋；你也可以直接「允許」某位朋友，或隨時「取消權限」。
 - 資料在新的 `build_permissions` 表（不用舊的 build_invites：重跑 friends.sql 會清空它）。
 - 這支 SQL 會換掉 `help_build`：跑完之後，沒經過同意的朋友就不能幫忙蓋。
+
+## 10a-14. 管理員送免費禮物（競賽版 0.82.2）
+
+SQL Editor 執行 [`gift_admin.sql`](gift_admin.sql)（要先跑過 `friends.sql`、`roles.sql`；只換掉 `send_gift` 一個函式，可重複執行，已在 PostgreSQL 16 實測）。
+
+- 管理員用測試工具調等級，存檔一定會被標記（`flagged`），以前因此送不了免費禮物（`gift_blocked`）。跑完之後 `role = 'admin'` 的帳號不受這項限制，**每天 1 次的上限照舊**。
+- **排行榜不變**：`leaderboard()` 本來就排除 `role = 'admin'`；管理員的存檔也仍然保持標記，就算身份組改回 `default` 也不會上榜。
+- 其他被標記的帳號（不是管理員）照樣不能送。
+- 之後如果重跑 `friends.sql` 或 `gift_no_minimum.sql`，要再跑一次 `gift_admin.sql`（它們會把 `send_gift` 換回沒有管理員例外的版本）。
 
 ## 10b. 排行榜：島嶼面積（競賽版）
 

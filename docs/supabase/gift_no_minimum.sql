@@ -4,6 +4,7 @@
 -- 以前送免費禮物（金幣、鑽石、隨機禮包）要「註冊滿 3 天、島嶼 Lv5 以上」，現在拿掉，
 -- 加了好友就能送。每天 1 次的上限和被標記異常的存檔不能送，都照舊。
 -- 這裡只換掉 send_gift 一個函式（和 friends.sql 裡的一樣），不用重跑整份 friends.sql。
+-- 跑過 gift_admin.sql（管理員不受存檔標記限制）的話，重跑這份之後要再跑一次 gift_admin.sql。
 
 create or replace function public.send_gift(p_to uuid, p_kind text, p_amount int, p_items jsonb, p_token text)
 returns bigint language plpgsql security definer set search_path = public as $$

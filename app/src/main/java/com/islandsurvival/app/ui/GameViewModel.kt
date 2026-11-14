@@ -764,7 +764,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun showWeather() {
         val city = weatherCity ?: return
         val now = weather ?: return
-        message = tr("${city.label}・${now.label}（每 30 分鐘更新，可在 設定 → 外觀與音效 更換城市）", "${city.label} · ${now.label} (updated every 30 min; change the city in Settings → Look & sound)")
+        message = tr("${city.label}・${now.label}（中央氣象署資料，每 15 分鐘更新；可在 設定 → 外觀與音效 更換城市）", "${city.label} · ${now.label} (Central Weather Administration data, updated every 15 min; change the city in Settings → Look & sound)")
     }
 
     /** 之後再說: the question doesn't come back; the city can still be picked in 設定. */
@@ -782,7 +782,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         weatherLoading = true
         viewModelScope.launch {
             try {
-                val now = com.islandsurvival.app.platform.WeatherClient.currentCode(city)?.let { com.islandsurvival.app.domain.WeatherRules.fromWmo(it) }
+                val now = com.islandsurvival.app.platform.WeatherClient.current(city)
                 if (now != null && weatherCity == city) storeWeather(city, now)
                 // Offline: the last reading stays until it is too old.
                 weather = cachedWeather(System.currentTimeMillis())

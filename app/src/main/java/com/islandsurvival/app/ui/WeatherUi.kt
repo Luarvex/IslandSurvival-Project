@@ -67,7 +67,7 @@ fun WeatherAskDialog(vm: GameViewModel) {
         title = { Text(tr("讓島上跟著真實天氣？", "Real weather on your island?")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(tr("選一個城市，島上就會跟著那裡下雨、起霧、出太陽。只是畫面，不影響遊戲數值，也不需要定位權限。", "Pick a city and your island rains, fogs and shines with it. It’s just for looks: no effect on the game, and no location permission."))
+                Text(tr("選一個城市，島上就會跟著那裡下雨、起霧、出太陽（中央氣象署資料）。只是畫面，不影響遊戲數值，也不需要定位權限。", "Pick a city and your island rains, fogs and shines with it (Central Weather Administration data). It’s just for looks: no effect on the game, and no location permission."))
                 WeatherCityChips(TwCity.from(pick)) { pick = it.name }
                 HelpText(tr("之後可以在 設定 → 外觀與音效 更改或關閉。", "Change or turn it off later in Settings → Look & sound."))
             }
@@ -95,11 +95,16 @@ fun WeatherSettingsCard(vm: GameViewModel) {
         HelpText(
             when {
                 city == null -> tr("已關閉：選一個城市，島上就會跟著那裡的天氣（只有畫面）", "Off: pick a city and your island follows its weather (just for looks)")
-                vm.weather != null -> tr("${city.label}：${vm.weather!!.label}（每 30 分鐘更新）", "${city.label}: ${vm.weather!!.label} (updated every 30 min)")
+                vm.weather != null -> tr("${city.label}：${vm.weather!!.label}（每 15 分鐘更新）", "${city.label}: ${vm.weather!!.label} (updated every 15 min)")
                 else -> tr("${city.label}：讀取中，連上網路後就會出現", "${city.label}: loading; it shows once you’re online")
             },
         )
         WeatherCityChips(city) { vm.chooseWeatherCity(it) }
+        // The agency's licence (政府資料開放授權條款) asks for the source to be named.
+        HelpText(
+            tr("天氣資料來源：中央氣象署（政府資料開放授權條款）。下雨看附近雨量站的即時觀測，晴、雲、霧看天氣預報。", "Weather data: Central Weather Administration, Taiwan (Open Government Data License). Rain comes from nearby rain gauges as it falls; sun, cloud and fog from the forecast."),
+            modifier = Modifier.testTag("weather-credit"),
+        )
         if (city != null) {
             TextButton(
                 onClick = { vm.chooseWeatherCity(null) },

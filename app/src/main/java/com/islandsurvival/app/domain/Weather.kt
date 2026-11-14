@@ -3,6 +3,8 @@ package com.islandsurvival.app.domain
 /**
  * 天氣 (競賽版 0.82.4): the island shows the real weather of a city the player picks — only on
  * screen, never in the game's numbers. No location permission: the player chooses the city.
+ * 0.83.1: the Central Weather Administration's data (free for commercial use, credited in the
+ * app), through our own Supabase function (docs/supabase/functions/weather).
  */
 enum class Weather(private val labelText: Txt) {
     CLEAR(Txt("晴", "Clear")),
@@ -46,40 +48,72 @@ enum class TwCity(private val zh: String, private val en: String, val lat: Doubl
 
     val label: String get() = tr(zh, en)
 
+    /** The name as the weather agency writes it (臺, not 台): the key in the weather reply. */
+    val cwaName: String get() = zh.replace('台', '臺')
+
     companion object {
         fun from(name: String?): TwCity? = entries.firstOrNull { it.name == name }
     }
 }
 
+/**
+ * One city in the weather reply: the forecast for now in the agency's words, and the middle
+ * rain of the gauges near its seat (mm in the past 10 minutes and hour; [gauges] = 0: none).
+ */
+data class CityReading(val wx: String?, val rain10: Double?, val rain1h: Double?, val gauges: Int)
+
 object WeatherRules {
-    /** Asked again after this long while the app is open (the weather doesn't change faster). */
-    const val REFRESH_MS = 30 * 60_000L
+    /** Asked again after this long while the app is open (the rain gauges report every 10 minutes). */
+    const val REFRESH_MS = 15 * 60_000L
     /** A reading older than this isn't shown any more (offline for a long time). */
     const val STALE_MS = 3 * 60 * 60_000L
 
-    /** Open-Meteo's current weather for [city] (free, no key; only the city's point is sent). */
-    fun url(city: TwCity): String =
-        "https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=weather_code&timezone=Asia%2FTaipei"
-
-    /** The WMO weather code Open-Meteo gives, as one of ours. */
-    fun fromWmo(code: Int): Weather? = when (code) {
-        0, 1 -> Weather.CLEAR
-        2 -> Weather.CLOUDY
-        3 -> Weather.OVERCAST
-        45, 48 -> Weather.FOG
-        in 51..57 -> Weather.DRIZZLE
-        in 61..67, in 80..82 -> Weather.RAIN
-        in 71..77, 85, 86 -> Weather.SNOW
-        in 95..99 -> Weather.THUNDER
-        else -> null
-    }
+    /** 10 minutes of this much rain (or an hour of [HEAVY_1H]) is 下雨 rather than 毛毛雨. */
+    const val HEAVY_10MIN = 1.0
+    const val HEAVY_1H = 5.0
+    /** An hour this wet still counts as raining when the last 10 minutes were dry (showers come and go). */
+    const val WET_1H = 2.0
 
     /**
-     * The WMO code in Open-Meteo's reply ({"current":{…,"weather_code":61}}), or null. Read with a
-     * pattern rather than org.json so the rule runs (and is tested) without Android.
+     * The weather to show for one city. Rain measured now wins: wet gauges make it rain (thunder or
+     * snow when the forecast says so), dry gauges keep it dry even if the forecast says 陣雨. With
+     * no gauge near, the forecast alone decides. The sky comes from the forecast's first words.
      */
-    fun parseCode(json: String): Int? =
-        Regex("\"current\"\\s*:\\s*\\{[^}]*\"weather_code\"\\s*:\\s*(\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull()
+    fun combine(r: CityReading): Weather? {
+        val wx = r.wx.orEmpty()
+        val thunder = '雷' in wx
+        val snow = '雪' in wx
+        val fog = '霧' in wx
+        val r10 = r.rain10
+        val r1h = r.rain1h ?: 0.0
+        if (r.gauges > 0 && r10 != null) {
+            val raining = r10 > 0.0 || r1h >= WET_1H
+            if (raining) return when {
+                snow -> Weather.SNOW
+                thunder -> Weather.THUNDER
+                r10 >= HEAVY_10MIN || r1h >= HEAVY_1H -> Weather.RAIN
+                else -> Weather.DRIZZLE
+            }
+            return if (fog) Weather.FOG else sky(wx)
+        }
+        if (r.wx == null) return null
+        return when {
+            snow -> Weather.SNOW
+            thunder -> Weather.THUNDER
+            '雨' in wx -> Weather.RAIN
+            fog -> Weather.FOG
+            else -> sky(wx)
+        }
+    }
+
+    /** 晴… → clear, 多雲… → cloudy, 陰… → overcast (the agency's forecasts start with the sky). */
+    fun sky(wx: String): Weather? = when {
+        wx.startsWith("晴") -> Weather.CLEAR
+        wx.startsWith("多雲") -> Weather.CLOUDY
+        wx.startsWith("陰") -> Weather.OVERCAST
+        wx.isBlank() -> null
+        else -> Weather.CLOUDY
+    }
 
     /** A reading taken at [atMs] is still worth showing at [nowMs]. */
     fun fresh(atMs: Long, nowMs: Long): Boolean = atMs > 0 && nowMs - atMs in 0 until STALE_MS

@@ -7,38 +7,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WeatherTest {
+    private fun r(wx: String?, rain10: Double? = null, rain1h: Double? = null, gauges: Int = if (rain10 == null) 0 else 2) =
+        CityReading(wx, rain10, rain1h, gauges)
+
     @Test
-    fun `WMO codes map to our kinds of weather`() {
-        assertEquals(Weather.CLEAR, WeatherRules.fromWmo(0))
-        assertEquals(Weather.CLEAR, WeatherRules.fromWmo(1))
-        assertEquals(Weather.CLOUDY, WeatherRules.fromWmo(2))
-        assertEquals(Weather.OVERCAST, WeatherRules.fromWmo(3))
-        assertEquals(Weather.FOG, WeatherRules.fromWmo(45))
-        assertEquals(Weather.DRIZZLE, WeatherRules.fromWmo(53))
-        assertEquals(Weather.RAIN, WeatherRules.fromWmo(63))
-        assertEquals(Weather.RAIN, WeatherRules.fromWmo(81))
-        assertEquals(Weather.SNOW, WeatherRules.fromWmo(73))
-        assertEquals(Weather.THUNDER, WeatherRules.fromWmo(95))
-        assertNull(WeatherRules.fromWmo(42))
+    fun `measured rain wins over the forecast, both ways`() {
+        // The agency forecast 陣雨 for 臺北 on 2026-11-14 but its gauges were dry: overcast, not rain.
+        assertEquals(Weather.OVERCAST, WeatherRules.combine(r("陰時多雲短暫陣雨", 0.0, 0.0)))
+        // Forecast sunny, but it is raining now.
+        assertEquals(Weather.DRIZZLE, WeatherRules.combine(r("晴時多雲", 0.5, 0.5)))
+        assertEquals(Weather.RAIN, WeatherRules.combine(r("多雲時陰短暫陣雨", 1.5, 3.0)))
+        // A wet hour with a dry last 10 minutes: showers come and go, still raining.
+        assertEquals(Weather.DRIZZLE, WeatherRules.combine(r("陰短暫陣雨", 0.0, 2.5)))
+        assertEquals(Weather.RAIN, WeatherRules.combine(r("陰短暫陣雨", 0.0, 6.0)))
+        // Wet gauges and a forecast of thunder or snow.
+        assertEquals(Weather.THUNDER, WeatherRules.combine(r("多雲午後短暫雷陣雨", 0.5, 1.0)))
+        assertEquals(Weather.SNOW, WeatherRules.combine(r("陰短暫雨或雪", 0.5, 1.0)))
     }
 
     @Test
-    fun `the reply is read for its weather code, and nonsense is not`() {
-        assertEquals(61, WeatherRules.parseCode("""{"latitude":25.0,"current_units":{"weather_code":"wmo code"},"current":{"time":"2026-11-14T17:00","interval":900,"weather_code":61}}"""))
-        assertNull(WeatherRules.parseCode("""{"current":{}}"""))
-        assertNull(WeatherRules.parseCode("""{"error":true,"reason":"bad"}"""))
-        assertNull(WeatherRules.parseCode("not json"))
+    fun `dry gauges show the forecast's sky or fog`() {
+        assertEquals(Weather.CLEAR, WeatherRules.combine(r("晴時多雲", 0.0, 0.0)))
+        assertEquals(Weather.CLOUDY, WeatherRules.combine(r("多雲", 0.0, 0.0)))
+        assertEquals(Weather.OVERCAST, WeatherRules.combine(r("陰天", 0.0, 0.0)))
+        assertEquals(Weather.FOG, WeatherRules.combine(r("多雲有霧", 0.0, 0.0)))
+        // A thunder forecast with dry gauges is just the sky.
+        assertEquals(Weather.CLOUDY, WeatherRules.combine(r("多雲午後短暫雷陣雨", 0.0, 0.0)))
     }
 
     @Test
-    fun `all 22 cities are in Taiwan and the request carries only the city's point`() {
+    fun `with no gauge near, the forecast alone decides`() {
+        assertEquals(Weather.RAIN, WeatherRules.combine(r("陰短暫雨")))
+        assertEquals(Weather.THUNDER, WeatherRules.combine(r("多雲午後短暫雷陣雨")))
+        assertEquals(Weather.FOG, WeatherRules.combine(r("晴有霧")))
+        assertEquals(Weather.CLEAR, WeatherRules.combine(r("晴天")))
+        // Nothing to go on: no weather (the button stays hidden).
+        assertNull(WeatherRules.combine(r(null)))
+        // Rain measured but no forecast (a city missing from the forecast reply): rain still shows.
+        assertEquals(Weather.DRIZZLE, WeatherRules.combine(r(null, 0.5, 0.5)))
+        assertNull(WeatherRules.combine(r(null, 0.0, 0.0)))
+    }
+
+    @Test
+    fun `the cities carry the agency's spelling, all 22 of them`() {
         assertEquals(22, TwCity.entries.size)
-        assertTrue(TwCity.entries.all { it.lat in 21.8..26.5 && it.lon in 118.0..122.1 })
+        assertEquals("臺北市", TwCity.TAIPEI.cwaName)
+        assertEquals("臺中市", TwCity.TAICHUNG.cwaName)
+        assertEquals("臺南市", TwCity.TAINAN.cwaName)
+        assertEquals("臺東縣", TwCity.TAITUNG.cwaName)
+        assertEquals("新北市", TwCity.NEW_TAIPEI.cwaName)
+        assertEquals("連江縣", TwCity.LIENCHIANG.cwaName)
+        assertEquals(22, TwCity.entries.map { it.cwaName }.toSet().size)
         assertEquals(TwCity.TAIPEI, TwCity.from("TAIPEI"))
         assertNull(TwCity.from(""))
-        val url = WeatherRules.url(TwCity.TAIPEI)
-        assertTrue(url.startsWith("https://api.open-meteo.com/v1/forecast?"))
-        assertTrue("latitude=25.0375" in url && "longitude=121.5637" in url && "current=weather_code" in url)
     }
 
     @Test

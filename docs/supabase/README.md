@@ -399,6 +399,22 @@ SQL Editor 執行 [`help_build_undo.sql`](help_build_undo.sql)（要先跑過 `f
 - 對方已經收下 → `help_already_taken`；不是自己放的或找不到 → `help_not_found`。
 - 建築退回背包、金幣謝禮扣回都在 App 裡做。還沒執行時，App 按上一步會顯示「伺服器還沒更新」。
 
+## 10a-16. 島上的天氣：中央氣象署資料（競賽版 0.83.1）
+
+0.83.1 起，App 的天氣不再直接連 Open-Meteo（免費版不能商用），改成向自己的 Supabase 拿中央氣象署的資料。**先做完下面三步再發布 0.83.1**；沒做的話，新版的天氣按鈕不會出現（不會壞，只是沒天氣）。
+
+1. **建快取表**：SQL Editor 執行 [`weather.sql`](weather.sql)（可重複執行）。
+2. **部署 Edge Function**：Supabase 後台 → **Edge Functions** → **Deploy a new function** → **Via Editor**，名稱填 `weather`，把 [`functions/weather/index.ts`](functions/weather/index.ts) 整份貼上取代範例，按 Deploy。部署後到這個 function 的 **Details**，把 **Enforce JWT verification（Verify JWT）關掉**（這是公開、唯讀的天氣，App 不帶登入也要能讀）。
+3. **存授權碼**：Edge Functions → **Secrets** → 新增 `CWA_API_KEY`，值是中央氣象署開放資料平台的授權碼（`CWA-` 開頭）。`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY` 是 Supabase 自動提供的，不用設。
+
+驗證：瀏覽器打開 `https://<你的專案>.supabase.co/functions/v1/weather`，應該看到 `{"updatedAt":…,"cities":{"基隆市":{…},…}}`，22 個縣市。看到 `no_cwa_key` 是第 3 步沒做；`cwa_unavailable` 是授權碼錯或氣象署暫時連不上。
+
+- 資料：`F-C0032-001` 今明 36 小時預報（晴、雲、霧、雷、雪）＋ `O-A0002-001` 自動雨量站（過去 10 分鐘、1 小時雨量，取每個縣市政府附近 10 公里內雨量站的中位數，不夠 3 站就取 25 公里內最近的 3 站）。怎麼合併成 App 的天氣在 `domain/Weather.kt` 的 `WeatherRules.combine`：雨量站正在下雨就下雨，沒下就看預報。
+- 最多 10 分鐘向氣象署查一次（快取在 `weather_cache`），玩家再多，氣象署一天也只被查大約 300 次。App 每 15 分鐘問一次 function，一次拿 22 個縣市，自己挑玩家選的那個，所以**伺服器不知道玩家選了哪個城市**。
+- Edge Function 的呼叫次數算在 Supabase 方案的額度裡（免費方案每月 50 萬次）。
+- 授權：政府資料開放授權條款，可商用，要註明出處；App 在 設定 → 外觀與音效 → 島上的天氣 標示「天氣資料來源：中央氣象署」。
+- 本機測試：`node --experimental-strip-types docs/supabase/functions/weather/test.ts`（Node 22 以上；用 `fixtures/` 裡 2026-11-14 實際查到的兩份回傳）。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

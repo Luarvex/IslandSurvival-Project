@@ -153,12 +153,21 @@ async function serve(): Promise<Response> {
   if (row && Date.now() - Date.parse(row.updated_at) < CACHE_MS) return reply(row.data);
 
   if (!cwaKey) return row ? reply(row.data) : reply({ error: "no_cwa_key" }, 503);
+  const key = String(cwaKey).trim(); // a pasted space or line break is dropped
+  // Whatever goes into a message or the log has the key masked.
+  const masked = (e: unknown) => String(e instanceof Error ? e.message : e).split(key).join("***").slice(0, 300);
   try {
-    const get = (id: string) =>
-      fetch(`${CWA}/${id}?Authorization=${encodeURIComponent(cwaKey)}&format=JSON`).then((r) => {
-        if (!r.ok) throw new Error(`${id}: ${r.status}`);
-        return r.json();
-      });
+    // The key goes in a header, so it's never part of a URL (errors print URLs); if the agency
+    // turns the header down, once more with it in the query string, as its own examples do.
+    const get = async (id: string) => {
+      let r = await fetch(`${CWA}/${id}?format=JSON`, { headers: { Authorization: key } });
+      if (r.status === 401 || r.status === 403) {
+        await r.body?.cancel();
+        r = await fetch(`${CWA}/${id}?format=JSON&Authorization=${encodeURIComponent(key)}`);
+      }
+      if (!r.ok) throw new Error(`${id}: HTTP ${r.status} ${(await r.text()).slice(0, 120)}`);
+      return r.json();
+    };
     const [forecast, rain] = await Promise.all([get("F-C0032-001"), get("O-A0002-001")]);
     const data = reduceWeather(forecast, rain, Date.now());
     await db("weather_cache", {
@@ -169,8 +178,10 @@ async function serve(): Promise<Response> {
     return reply(data);
   } catch (e) {
     // The agency is down: the last reading, if there is one (the app hides old weather by itself).
-    console.error(String(e));
-    return row ? reply(row.data) : reply({ error: "cwa_unavailable" }, 502);
+    // With none, the reason (key masked) so the owner can tell a wrong key from a network fault.
+    const detail = masked(e);
+    console.error(detail);
+    return row ? reply(row.data) : reply({ error: "cwa_unavailable", detail }, 502);
   }
 }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.testTag
 import com.islandsurvival.app.domain.TwCity
 import com.islandsurvival.app.domain.Weather
@@ -106,9 +107,9 @@ fun WeatherSettingsCard(vm: GameViewModel) {
 }
 
 /**
- * The weather over the map: rain or drizzle streaks, snowflakes, a fog wash, a grey sky, and
- * lightning now and then in a thunderstorm. It draws only (taps go through to the map). With
- * reduced motion it stands still.
+ * The weather over the map: rain or drizzle streaks, snowflakes, fog banks drifting sideways,
+ * clouds sailing across a grey sky, and lightning now and then in a thunderstorm. It draws only
+ * (taps go through to the map). With reduced motion it stands still.
  */
 @Composable
 fun WeatherLayer(weather: Weather?, animate: Boolean, modifier: Modifier = Modifier) {
@@ -121,6 +122,11 @@ fun WeatherLayer(weather: Weather?, animate: Boolean, modifier: Modifier = Modif
             label = "fall",
         )
     } else remember { mutableStateOf(0.3f) }
+    // Fog and clouds move slowly: one crossing of the screen takes about this long.
+    val drifts = weather == Weather.FOG || weather == Weather.CLOUDY || weather == Weather.OVERCAST
+    val drift by if (animate && drifts) {
+        transition.animateFloat(0f, 1f, infiniteRepeatable(tween(if (weather == Weather.FOG) 40_000 else 60_000, easing = LinearEasing), RepeatMode.Restart), label = "drift")
+    } else remember { mutableStateOf(0.35f) }
     val flashClock by if (animate && weather == Weather.THUNDER) {
         transition.animateFloat(0f, 1f, infiniteRepeatable(tween(7_000, easing = LinearEasing), RepeatMode.Restart), label = "flash")
     } else remember { mutableStateOf(0.5f) }
@@ -130,9 +136,43 @@ fun WeatherLayer(weather: Weather?, animate: Boolean, modifier: Modifier = Modif
         val w = size.width
         val h = size.height
         when (weather) {
-            Weather.CLOUDY -> drawRect(Color(0xFF37474F).copy(alpha = 0.10f))
-            Weather.OVERCAST -> drawRect(Color(0xFF37474F).copy(alpha = 0.22f))
-            Weather.FOG -> drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.38f))))
+            Weather.CLOUDY, Weather.OVERCAST -> {
+                val overcast = weather == Weather.OVERCAST
+                drawRect(Color(0xFF37474F).copy(alpha = if (overcast) 0.22f else 0.10f))
+                // Puffy clouds sailing left to right at different heights and speeds; each comes
+                // back in from the left after leaving on the right.
+                val clouds = if (overcast) 6 else 4
+                val tint = if (overcast) Color(0xFFB0BEC5).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.55f)
+                for (i in 0 until clouds) {
+                    val (sx, sy) = seeds[i * 7 + 3]
+                    val speed = 1 + i % 2 // the lower ones go a little faster
+                    val cw = w * (0.32f + sy * 0.18f)
+                    val x = ((sx + drift * speed) % 1f) * (w + cw * 2f) - cw
+                    val y = h * (0.06f + (i.toFloat() / clouds) * 0.55f + sy * 0.05f)
+                    cloud(tint, Offset(x, y), cw)
+                }
+            }
+            Weather.FOG -> {
+                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.36f))))
+                // Banks of mist drifting sideways, the rows going opposite ways.
+                for (i in 0 until 5) {
+                    val (sx, _) = seeds[i * 11 + 5]
+                    val dir = if (i % 2 == 0) 1f else -1f
+                    val bw = w * 1.3f
+                    val t = ((sx + drift * dir) % 1f + 1f) % 1f
+                    val cx = t * (w + bw) - bw / 2f
+                    val cy = h * (0.12f + i * 0.19f)
+                    // A round soft puff stretched sideways, so it fades out on every edge.
+                    val r = h * 0.12f
+                    withTransform({ scale(scaleX = bw / (2f * r), scaleY = 1f, pivot = Offset(cx, cy)) }) {
+                        drawCircle(
+                            Brush.radialGradient(listOf(Color.White.copy(alpha = 0.60f), Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0f)), center = Offset(cx, cy), radius = r),
+                            radius = r,
+                            center = Offset(cx, cy),
+                        )
+                    }
+                }
+            }
             Weather.DRIZZLE, Weather.RAIN, Weather.THUNDER -> {
                 drawRect(Color(0xFF263238).copy(alpha = if (weather == Weather.THUNDER) 0.32f else if (weather == Weather.RAIN) 0.18f else 0.10f))
                 val count = if (weather == Weather.DRIZZLE) 45 else 110
@@ -168,6 +208,20 @@ fun WeatherLayer(weather: Weather?, animate: Boolean, modifier: Modifier = Modif
             Weather.CLEAR -> Unit
         }
     }
+}
+
+/** One cloud [width] wide, its left edge at [at].x and its middle at [at].y: a few round puffs on a flat base. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.cloud(color: Color, at: Offset, width: Float) {
+    val r = width * 0.18f
+    val solid = color.copy(alpha = 1f)
+    // Drawn solid into its own layer, then faded as one, so the puffs don't show darker overlaps.
+    val bounds = androidx.compose.ui.geometry.Rect(at.x - r, at.y - r * 1.5f, at.x + width + r, at.y + r * 1.6f)
+    drawContext.canvas.saveLayer(bounds, androidx.compose.ui.graphics.Paint().apply { alpha = color.alpha })
+    drawRoundRect(solid, topLeft = Offset(at.x, at.y), size = androidx.compose.ui.geometry.Size(width, r * 1.3f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r * 0.65f))
+    drawCircle(solid, radius = r, center = Offset(at.x + width * 0.28f, at.y + r * 0.2f))
+    drawCircle(solid, radius = r * 1.35f, center = Offset(at.x + width * 0.52f, at.y - r * 0.05f))
+    drawCircle(solid, radius = r * 0.95f, center = Offset(at.x + width * 0.76f, at.y + r * 0.3f))
+    drawContext.canvas.restore()
 }
 
 /** The HUD's word for the weather: 「台北・下雨」. */

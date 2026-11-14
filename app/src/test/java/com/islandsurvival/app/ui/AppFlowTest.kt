@@ -2280,6 +2280,12 @@ class WeatherFlowTest : FlowTestBase("weather_") {
         rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.FOG) }
         waitText("台北市・起霧")
         shot("03_weather_fog")
+        rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.CLOUDY) }
+        waitText("台北市・多雲")
+        shot("04_weather_cloudy")
+        rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.OVERCAST) }
+        waitText("台北市・陰天")
+        shot("05_weather_overcast")
         // Clear skies draw nothing over the map.
         rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.CLEAR) }
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("weather-layer").fetchSemanticsNodes().isEmpty() }

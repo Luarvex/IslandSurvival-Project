@@ -16,6 +16,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A hung build fails here instead of waiting out GitHub's 6-hour default (0.83.0's APK build
+    # hung for 35+ minutes on one runner while the same code built fine everywhere else).
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -33,6 +36,7 @@ jobs:
         run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
+        timeout-minutes: 20
         run: |
           ./gradlew --no-daemon assembleRelease
           mkdir -p dist
@@ -46,6 +50,7 @@ jobs:
           path: dist/
 
       - name: Unit tests
+        timeout-minutes: 30
         env:
           # The UI tests save a screenshot of each screen here, for reviewing the UI.
           SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
@@ -69,6 +74,7 @@ jobs:
   smoke:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -104,6 +110,7 @@ jobs:
     if: github.ref == 'refs/heads/competition'
     needs: [build, smoke]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

@@ -23,6 +23,7 @@ permissions:
 jobs:
   bundle:
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # a hung build fails instead of waiting 6 hours
     steps:
       - uses: actions/checkout@v4
 

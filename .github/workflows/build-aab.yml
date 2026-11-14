@@ -1,7 +1,7 @@
-# The Google Play bundle (AAB), signed with the upload key from GitHub Secrets. It runs on every
-# push to `competition` (a manual "Run workflow" button only appears for workflows on the default
-# branch, `main`, which stays untouched during the competition). The AAB is kept as a workflow
-# artifact (not a release: it is for Play Console only); download it and upload it to a Play track.
+# The Google Play bundle (AAB), signed with the upload key from GitHub Secrets. Since 0.83.0 it
+# runs as part of Build APK (build-apk.yml calls it), so one run makes both files and the
+# competition pre-release carries the AAB next to the APK. It is also kept as a workflow artifact
+# (30 days). Download it from either place and upload it to a Play track.
 # Without the secrets the job says so and skips, so it never turns CI red.
 #
 # Secrets (Settings → Secrets and variables → Actions):
@@ -12,9 +12,13 @@
 name: Build AAB
 
 on:
-  push:
-    # Development branches too, like Build APK: a branch's AAB can be checked before it is merged.
-    branches: ["competition", "claude/**"]
+  # Called by Build APK on pushes to `competition` and `claude/**` (no push trigger of its own any
+  # more, or every push would build the bundle twice).
+  workflow_call:
+    outputs:
+      ready:
+        description: "true when the bundle was built and uploaded as an artifact"
+        value: ${{ jobs.bundle.outputs.ready }}
   workflow_dispatch:
 
 permissions:
@@ -24,6 +28,8 @@ jobs:
   bundle:
     runs-on: ubuntu-latest
     timeout-minutes: 30 # a hung build fails instead of waiting 6 hours
+    outputs:
+      ready: ${{ steps.key.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
 

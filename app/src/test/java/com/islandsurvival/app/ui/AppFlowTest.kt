@@ -651,6 +651,19 @@ class AppFlowTest : FlowTestBase("") {
         rule.runOnUiThread { vm.hookFish(0) }
         settle { vm.fishing?.result == com.islandsurvival.app.domain.CatchResult.TOO_EARLY }
         waitText("今天還能拋 1 次")
+        // 0.82.1: right after a cast ends the button says 再拋一竿 but waits a moment, so taps
+        // still coming from reeling in don't throw the next line.
+        rule.mainClock.autoAdvance = false
+        repeat(3) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        rule.onNodeWithTag("fishing-cast").assertIsNotEnabled()
+        rule.onNodeWithText("再拋一竿").assertExists()
+        rule.onNodeWithTag("fishing-cast").performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(null, vm.fishing?.cast) // the stray tap cast nothing
+        rule.mainClock.advanceTimeBy(com.islandsurvival.app.domain.FishingRules.RECAST_PAUSE_MS + 100)
+        rule.waitForIdle()
+        rule.onNodeWithTag("fishing-cast").assertIsEnabled()
+        rule.mainClock.autoAdvance = true
         // On time: hooked, then reeled in — the meter and the hold-to-reel button show.
         rule.runOnUiThread { vm.castLine(0.8f) }
         val f = vm.fishing!!

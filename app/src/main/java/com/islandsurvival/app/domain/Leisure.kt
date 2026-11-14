@@ -36,6 +36,12 @@ enum class Fish(private val labelText: Txt, val weight: Int, val windowMs: Long,
 enum class CatchResult { CAUGHT, TOO_EARLY, TOO_LATE, ESCAPED }
 
 object FishingRules {
+    /**
+     * After a cast ends, the cast button waits this long (0.82.1): the same button was 收線！ a
+     * moment ago, and taps still coming from reeling in used to throw the next line.
+     */
+    const val RECAST_PAUSE_MS = 1_500L
+
     /** Casts a day without focusing. */
     const val FREE_CASTS = 2
     /** One more cast for every this many focused minutes today. */

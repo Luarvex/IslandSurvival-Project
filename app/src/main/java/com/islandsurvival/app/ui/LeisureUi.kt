@@ -53,32 +53,6 @@ import com.islandsurvival.app.domain.IslandEvent
 import com.islandsurvival.app.domain.Islander
 import java.time.LocalDate
 
-/** Each fish's colour, for the one on the line and the catch. */
-internal fun fishColor(f: Fish): androidx.compose.ui.graphics.Color = when (f) {
-    Fish.OLD_BOOT -> androidx.compose.ui.graphics.Color(0xFF7A5A3A)
-    Fish.SARDINE -> androidx.compose.ui.graphics.Color(0xFF9DB4C8)
-    Fish.MACKEREL -> androidx.compose.ui.graphics.Color(0xFF4F8FA8)
-    Fish.CLOWNFISH -> androidx.compose.ui.graphics.Color(0xFFF2832B)
-    Fish.SQUID -> androidx.compose.ui.graphics.Color(0xFFE8A6C8)
-    Fish.PUFFER -> androidx.compose.ui.graphics.Color(0xFFE7C24A)
-    Fish.TUNA -> androidx.compose.ui.graphics.Color(0xFF3A5C9E)
-    Fish.GOLDEN_BREAM -> androidx.compose.ui.graphics.Color(0xFFFFC928)
-    Fish.DIAMOND_CRAB -> androidx.compose.ui.graphics.Color(0xFF5FE3F0)
-}
-
-/** A little fish (body, tail, eye) facing left, centred on [c]. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFish(c: Offset, len: Float, color: androidx.compose.ui.graphics.Color) {
-    val tail = androidx.compose.ui.graphics.Path().apply {
-        moveTo(c.x + len * 0.3f, c.y)
-        lineTo(c.x + len * 0.62f, c.y - len * 0.26f)
-        lineTo(c.x + len * 0.62f, c.y + len * 0.26f)
-        close()
-    }
-    drawPath(tail, color)
-    drawOval(color, topLeft = Offset(c.x - len * 0.45f, c.y - len * 0.22f), size = androidx.compose.ui.geometry.Size(len * 0.8f, len * 0.44f))
-    drawCircle(androidx.compose.ui.graphics.Color(0xFF1B1B1B), radius = len * 0.05f, center = Offset(c.x - len * 0.25f, c.y - len * 0.04f))
-}
-
 /**
  * 釣魚 (reworked in 0.80.2): hold to charge the cast and let go — further out, rarer fish; wait
  * for the float to go under and 收竿 in time; then reel it in by holding to lift the green zone
@@ -164,6 +138,16 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                 }
             }
             val biting = f.inWater && elapsed >= f.biteMs && elapsed <= f.biteMs + (f.fish?.windowMs ?: 0)
+            // 0.82.1: when a cast ends, the big button (which was 收線！ a moment ago) waits a
+            // moment before it casts again, so taps still coming from reeling in don't throw the
+            // next line by accident.
+            var castReady by remember(f.cast, f.result) { mutableStateOf(f.result == null) }
+            LaunchedEffect(f.cast, f.result) {
+                if (!castReady) {
+                    kotlinx.coroutines.delay(FishingRules.RECAST_PAUSE_MS)
+                    castReady = true
+                }
+            }
 
             // ---- The scene.
             val sky = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -224,7 +208,7 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                             }
                             val fy = sea + (h - sea) * 0.45f + shake
                             drawLine(if (fight.tension > 0.6f) red else ink, tip, Offset(fx, fy), strokeWidth = (2f + 3f * fight.tension) * u / 2f)
-                            drawFish(Offset(fx + shake, fy), 30 * u, fishColor(f.fish))
+                            drawPixelSprite(FishSprites.of(f.fish), Offset(fx + shake, fy), 36 * u)
                             if (fight.struggling) {
                                 for (i in 0..4) {
                                     val a = i * Math.PI / 4
@@ -233,7 +217,7 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                                 }
                             }
                         }
-                        f.caught != null -> drawFish(Offset(w * 0.55f, h * 0.25f), 44 * u, fishColor(f.caught))
+                        f.caught != null -> drawPixelSprite(FishSprites.of(f.caught), Offset(w * 0.55f, h * 0.3f), 64 * u)
                     }
                 }
                 if (biting || fight?.struggling == true || fight?.warning == true) {
@@ -314,12 +298,13 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
                 ) { Text(tr("收竿！", "Strike!"), style = MaterialTheme.typography.titleLarge) }
                 else -> Button(
                     onClick = { vm.castLine() },
-                    enabled = f.left > 0 || f.practice,
+                    enabled = (f.left > 0 || f.practice) && castReady,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fishing-cast"),
                 ) {
                     Text(
                         when {
                             f.practice -> tr("拋竿（練習）", "Cast (practice)")
+                            f.left > 0 && f.result != null -> tr("再拋一竿", "Cast again")
                             f.left > 0 -> tr("拋竿", "Cast")
                             else -> tr("今天的魚餌用完了", "Out of bait today")
                         },
@@ -331,7 +316,12 @@ fun FishingSheet(vm: GameViewModel, f: GameViewModel.FishingUi) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Fish.entries.forEach { fish ->
                     val n = f.log[fish]
-                    AssistChip(onClick = {}, label = { Text(if (n != null) "${fish.label} ×$n" else "？？？") })
+                    AssistChip(
+                        onClick = {},
+                        label = { Text(if (n != null) "${fish.label} ×$n" else "？？？") },
+                        // What it looks like, once caught.
+                        leadingIcon = if (n != null) ({ PixelArt(FishSprites.of(fish), Modifier.size(20.dp)) }) else null,
+                    )
                 }
             }
             OutlinedButton(onClick = vm::closeFishing, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("fishing-close")) { Text(tr("收工", "Done")) }

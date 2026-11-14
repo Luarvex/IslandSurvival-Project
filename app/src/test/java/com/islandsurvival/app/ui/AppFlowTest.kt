@@ -1715,6 +1715,8 @@ class MineFlowTest : FlowTestBase("mine_") {
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class SocialNewsFlowTest : FlowTestBase("social_") {
 
+    private fun systemBack() = rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
     @Test
     fun friendNewsReachesTheInboxWithRedDots() {
         waitTag("island-map")
@@ -1763,6 +1765,19 @@ class SocialNewsFlowTest : FlowTestBase("social_") {
         rule.onNodeWithTag("home-inbox").performClick()
         waitText("林小晴 在你的留言板留言")
         shot("50_inbox_friends")
+        // 0.82.3: 返回 from a 信箱 opened on the island goes straight back to the island.
+        systemBack()
+        rule.waitUntil(5_000) { vm.tab == Tab.ISLAND && vm.settingsSection == null }
+        // A friends' message leads to the Friends page; 返回 goes back to the 信箱, then the island.
+        rule.onNodeWithTag("home-inbox").performClick()
+        val boardNote = vm.inbox.first { it.title == "林小晴 在你的留言板留言" }
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("inbox-go-${boardNote.id}"))
+        rule.onNodeWithTag("inbox-go-${boardNote.id}").performClick()
+        waitTag("friend-list")
+        systemBack()
+        rule.waitUntil(5_000) { vm.settingsSection == SettingsSection.INBOX }
+        systemBack()
+        rule.waitUntil(5_000) { vm.tab == Tab.ISLAND && vm.settingsSection == null }
         // The friend list shows each friend's island owner, and the ask to help build to answer.
         rule.runOnUiThread { vm.openFriends() }
         waitTag("friend-list")

@@ -8,6 +8,7 @@ import com.islandsurvival.app.domain.isAnimal
 import androidx.room.withTransaction
 import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.ClaimCheck
+import com.islandsurvival.app.domain.ReleaseCheck
 import com.islandsurvival.app.domain.Terrain
 import com.islandsurvival.app.domain.Territory
 import com.islandsurvival.app.domain.World
@@ -709,6 +710,32 @@ class GameRepository(private val db: GameDatabase) {
         if (addCoins(coins, "HELP_BUILD", rules.key(today, n), nowMs)) coins else 0
     }
 
+    /**
+     * 上一步 while helping build: the building comes back to the bag, and the coin thank-you it
+     * earned ([coins], from [day]'s slots) is paid back so that slot can be earned again. False
+     * (nothing changed) when the player no longer has those coins.
+     */
+    suspend fun undoHelp(type: BuildingType, day: LocalDate, coins: Int, nowMs: Long): Boolean = db.withTransaction {
+        if (coins > 0) {
+            val p = player().toDomain()
+            if (p.coins < coins) return@withTransaction false
+            val rules = com.islandsurvival.app.domain.BestFriendRules
+            val slot = (rules.HELP_PER_DAY - 1 downTo 0).firstOrNull { dao.countLedgerKey(rules.key(day, it)) > 0 }
+            if (slot != null) dao.deleteLedgerWithPrefix(rules.key(day, slot))
+            dao.insertLedger(LedgerEntity(currency = "COINS", delta = -coins, reason = "HELP_BUILD_UNDO", sessionId = null, idempotencyKey = "helpundo:${UUID.randomUUID()}", createdAtMs = nowMs))
+            dao.updatePlayer(p.copy(coins = p.coins - coins).toEntity())
+        }
+        dao.insertLedger(LedgerEntity(currency = "ITEM", delta = 1, reason = "HELP_UNDO_${type.name}", sessionId = null, idempotencyKey = "helpback:${UUID.randomUUID()}", createdAtMs = nowMs))
+        addInventory(type, +1, countAsObtained = false)
+        true
+    }
+
+    /** Gives back one of [day]'s builds on 汐川's island (上一步 there). */
+    suspend fun undoNpcHelp(day: LocalDate) = db.withTransaction {
+        dao.ledgerKeysWithPrefix("npchelp:$day:").maxByOrNull { it.substringAfterLast(':').toIntOrNull() ?: -1 }
+            ?.let { dao.deleteLedgerWithPrefix(it) }
+    }
+
     /** The player has been to a neighbour's island (a starter quest). */
     suspend fun noteNeighborVisit(nowMs: Long) {
         dao.insertLedger(LedgerEntity(currency = "HELP", delta = 0, reason = "NEIGHBOR_VISIT", sessionId = null, idempotencyKey = NEIGHBOR_MET, createdAtMs = nowMs))
@@ -1141,13 +1168,14 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /**
-     * Undoes a claim: the tile goes back to unclaimed land and its flag is refunded. Refused when
-     * the tile is not owned or has a building on it. Only meant for a claim made in the current
-     * expand session (the expand screen's undo), so the territory stays connected.
+     * Gives back a claimed tile: it goes back to unclaimed land and its flag is refunded. Only land
+     * claimed with a flag, with nothing on it, not burnt, and never the starting island or a tile
+     * that would cut the territory in two (see [Territory.checkRelease]). Used by the 開拓 tool's
+     * 上一步 and by tapping your own land with it, any time.
      */
-    suspend fun unclaimTile(x: Int, y: Int, nowMs: Long): Boolean = db.withTransaction {
-        if (Tile(x, y) !in ownedLand()) return@withTransaction false
-        if (dao.buildings().mapNotNull { it.toDomain() }.any { it.covers(x, y) }) return@withTransaction false
+    suspend fun releaseTile(x: Int, y: Int, nowMs: Long): ReleaseCheck = db.withTransaction {
+        val check = releaseCheck(x, y)
+        if (check != ReleaseCheck.OK) return@withTransaction check
         dao.insertLedger(
             LedgerEntity(currency = "FLAG", delta = 1, reason = "UNCLAIM_${x}_$y", sessionId = null,
                 idempotencyKey = "unclaim:$x:$y:${UUID.randomUUID()}", createdAtMs = nowMs),
@@ -1155,8 +1183,24 @@ class GameRepository(private val db: GameDatabase) {
         dao.setTileUnowned(x, y)
         val p = player().toDomain()
         dao.updatePlayer(p.copy(flags = p.flags + 1).toEntity())
-        true
+        ReleaseCheck.OK
     }
+
+    /** Whether ([x], [y]) could be given back now (nothing changes). */
+    suspend fun releaseCheck(x: Int, y: Int): ReleaseCheck {
+        val tiles = dao.tiles()
+        val owned = tiles.filter { it.owned }.map { Tile(it.x, it.y) }.toSet()
+        val damaged = tiles.filter { it.owned && it.damaged }.map { Tile(it.x, it.y) }.toSet()
+        return Territory.checkRelease(
+            Tile(x, y), owned,
+            claimedWithFlag = dao.ledgerKeyCount("claim:$x:$y") > 0,
+            hasBuilding = dao.buildings().mapNotNull { it.toDomain() }.any { it.covers(x, y) },
+            damaged = damaged,
+        )
+    }
+
+    /** [releaseTile], true when the land was given back. */
+    suspend fun unclaimTile(x: Int, y: Int, nowMs: Long): Boolean = releaseTile(x, y, nowMs) == ReleaseCheck.OK
 
     /** Opens today's chest once the daily goal is reached. Returns the item found, or null. */
     suspend fun openChest(today: LocalDate, nowMs: Long, random: Random = Random(nowMs)): BuildingType? = db.withTransaction {

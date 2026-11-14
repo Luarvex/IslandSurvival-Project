@@ -765,6 +765,35 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (t != tab) Sounds.play(Sfx.TAP)
         tab = t
+        // Changing pages by hand starts over: 返回 on a 我的 page goes to the 我的 list.
+        sectionBack.clear()
+    }
+
+    /**
+     * Where 返回 goes from the open 我的 page (信箱, 好友…): the page or tab it was opened from,
+     * newest last. Empty: back to the 我的 list.
+     */
+    private val sectionBack = ArrayDeque<Pair<Tab, SettingsSection?>>()
+
+    /** Opens a 我的 page, remembering where 返回 should go (the island, or the page it came from). */
+    fun openSection(s: SettingsSection) {
+        val from = tab to settingsSection.takeIf { tab == Tab.SETTINGS }
+        if (tab != Tab.SETTINGS) selectTab(Tab.SETTINGS)
+        if (from != (Tab.SETTINGS to s)) sectionBack.addLast(from)
+        if (sectionBack.size > 10) sectionBack.removeFirst()
+        settingsOpen = false
+        settingsSection = s
+    }
+
+    /** 返回 on a 我的 page: where it was opened from (信箱 from the island goes back to the island). */
+    fun closeSection() {
+        val (t, s) = sectionBack.removeLastOrNull() ?: (Tab.SETTINGS to null)
+        val rest = sectionBack.toList()
+        settingsSection = s
+        if (t != tab) {
+            selectTab(t)
+            sectionBack.addAll(rest)
+        }
     }
 
     fun canHandleBack(): Boolean =
@@ -1719,6 +1748,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { list ->
                     bonds = list.associateBy { it.friendId }
                     bondsReady = true
+                    // Friendship gifts reached are paid at once, not left waiting on the Friends page.
+                    claimWaitingBonds()
                 }
             // A server without bonds.sql: nothing shows, the rest of the friends page works.
         }
@@ -1730,6 +1761,42 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val got = runCatching { cloud.bondVisit(friendId) }.getOrDefault(0)
             if (got > 0) loadBonds()
+        }
+    }
+
+    /**
+     * Takes every friendship-level gift waiting (0.82.3: on opening the app, not on the Friends
+     * page): each is paid once by the server and once by this island, and noted in the 信箱.
+     */
+    private suspend fun claimWaitingBonds() {
+        if (claimingBond || bonds.values.none { it.unclaimed.isNotEmpty() }) return
+        claimingBond = true
+        try {
+            val now = System.currentTimeMillis()
+            val got = mutableListOf<String>()
+            bonds.values.filter { it.unclaimed.isNotEmpty() }.forEach { bond ->
+                val name = friends.firstOrNull { it.userId == bond.friendId }?.name ?: tr("朋友", "a friend")
+                var taken = bond.claimed
+                bond.unclaimed.forEach { level ->
+                    // Offline or refused: left for next time.
+                    val fresh = runCatching { cloud.claimBondReward(bond.friendId, level) }.getOrNull() ?: return@forEach
+                    taken = taken + level
+                    if (fresh && repo.grantBondReward(bond.friendId, level, now)) {
+                        val line = tr("和 $name 的友誼到 Lv$level：", "Friendship with $name at Lv$level: ") +
+                            com.islandsurvival.app.domain.BondRules.reward(level).lines().joinToString(tr("、", ", "))
+                        got += line
+                        note(com.islandsurvival.app.domain.InboxKind.FRIENDS, tr("友誼禮 Lv$level", "Friendship gift Lv$level"), line)
+                    }
+                }
+                bonds = bonds + (bond.friendId to bond.copy(claimed = taken))
+            }
+            if (got.isNotEmpty()) {
+                Sounds.play(Sfx.CHEST)
+                message = got.joinToString("\n")
+                loadDaily()
+            }
+        } finally {
+            claimingBond = false
         }
     }
 
@@ -2154,6 +2221,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var helpType by mutableStateOf<BuildingType?>(null)
     private var helpBusy = false
 
+    /** One building put on a neighbour's island this visit, for 上一步 before leaving. */
+    private data class HelpStep(
+        val neighborKey: String,
+        /** The server's id (摯友); null on 汐川's island or an older server that gave none. */
+        val contribution: Long?,
+        val type: BuildingType,
+        val x: Int,
+        val y: Int,
+        /** The id it has on the map until the island is reloaded. */
+        val mapId: Long,
+        val day: LocalDate,
+        val coins: Int,
+    )
+
+    private val helpUndo = ArrayDeque<HelpStep>()
+    /** 上一步 on a neighbour's island: something placed there this visit can be taken back. */
+    var canUndoHelp by mutableStateOf(false); private set
+
+    private fun clearHelpUndo() {
+        helpUndo.clear()
+        canUndoHelp = false
+    }
+
     val currentNeighbor: com.islandsurvival.app.domain.Neighbor? get() = neighborIndex?.let { neighbors.getOrNull(it) }
 
     /**
@@ -2195,16 +2285,27 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val i = neighbors.indexOfFirst { it is com.islandsurvival.app.domain.Neighbor.BestFriend && it.friend.userId == f.userId }
         if (i < 0) return
         visitFromFriends = true
+        visitReturn = sectionBack.toList()
         selectTab(Tab.ISLAND)
         openNeighbor(i)
     }
+
+    /** Where 返回 went from the Friends page before the visit (restored when the visit ends). */
+    private var visitReturn: List<Pair<Tab, SettingsSection?>> = emptyList()
 
     /** ‹ 返回 on a friend's island: home, and back to the Friends page if that's where it started. */
     fun leaveNeighbor() {
         val back = visitFromFriends
         visitFromFriends = false
         closeNeighbor()
-        if (back) openFriends()
+        if (back) {
+            val history = visitReturn
+            visitReturn = emptyList()
+            selectTab(Tab.SETTINGS)
+            sectionBack.addAll(history)
+            settingsOpen = false
+            settingsSection = SettingsSection.FRIENDS
+        }
     }
 
     /** 阿潮's island again (it keeps pace with the player's level, land and buildings). */
@@ -2267,6 +2368,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         neighborHelpLeft = null
         helpBuilding = false
         helpType = null
+        clearHelpUndo()
         // (The tour's neighbour step moves on once the player comes back home: closeNeighbor.)
         val n = list[index]
         loadNeighborIsland(n)
@@ -2295,6 +2397,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         neighborIndex = null
         helpBuilding = false
         helpType = null
+        clearHelpUndo()
     }
 
     /** 阿潮's island, at the player's level and about their size, with what they built there. */
@@ -2364,6 +2467,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     helpType = null
                     return@launch
                 }
+                var contribution: Long? = null
                 if (n is com.islandsurvival.app.domain.Neighbor.BestFriend) {
                     val sent = runCatching { cloud.helpBuild(n.friend.userId, type, x, y) }
                     if (sent.isFailure) {
@@ -2372,13 +2476,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         message = neighborError(sent.exceptionOrNull()!!)
                         return@launch
                     }
+                    contribution = sent.getOrNull()
                 } else {
                     val helped = com.islandsurvival.app.domain.NpcBoard.decodeHelped(uiPrefs.npcHelped) + PlacedBuilding(0, type, x, y)
                     uiPrefs.npcHelped = com.islandsurvival.app.domain.NpcBoard.encodeHelped(helped.takeLast(200))
                 }
-                neighborIslands = neighborIslands + (n.key to island.copy(buildings = island.buildings + PlacedBuilding(-5000L - island.buildings.size, type, x, y)))
+                val mapId = -5000L - island.buildings.size
+                neighborIslands = neighborIslands + (n.key to island.copy(buildings = island.buildings + PlacedBuilding(mapId, type, x, y)))
                 neighborHelpLeft = (neighborHelpLeft ?: helpLimit(n)) - 1
                 val coins = repo.helpReward(today, type, now)
+                helpUndo.addLast(HelpStep(n.key, contribution, type, x, y, mapId, today, coins))
+                canUndoHelp = true
                 Sounds.play(Sfx.PLACE)
                 message = tr("幫 ${n.name} 蓋好了${type.label}！", "Built a ${type.label} for ${n.name}!") +
                     (if (coins > 0) tr("謝禮：金幣 +$coins", " Thanks: coins +$coins") else "") +
@@ -2391,12 +2499,67 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 我的 → 好友. */
+    /**
+     * 上一步 on a neighbour's island (before leaving it): the last building placed there comes
+     * back to the bag, its coin thank-you is paid back, and the day's count goes back up. On a
+     * 摯友's island only while they haven't received it yet.
+     */
+    fun undoHelp() {
+        val step = helpUndo.lastOrNull() ?: return
+        val n = currentNeighbor ?: return
+        if (n.key != step.neighborKey || helpBusy) return
+        helpBusy = true
+        viewModelScope.launch {
+            try {
+                if (step.coins > 0 && (repo.currentPlayer()?.coins ?: 0) < step.coins) {
+                    Sounds.play(Sfx.ERROR)
+                    message = tr("金幣不夠退回 ${step.coins} 的謝禮，不能收回", "Not enough coins to pay back the ${step.coins}-coin thank-you, so it can’t be taken back")
+                    return@launch
+                }
+                when (n) {
+                    is com.islandsurvival.app.domain.Neighbor.BestFriend -> {
+                        val id = step.contribution
+                        val undone = if (id == null) Result.failure(com.islandsurvival.app.platform.CloudException("help_not_found")) else runCatching { cloud.undoHelpBuild(id) }
+                        undone.exceptionOrNull()?.let { e ->
+                            Sounds.play(Sfx.ERROR)
+                            message = neighborError(e)
+                            // Already received, or gone: this step can't come back, the ones before it still might.
+                            val code = (e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message.orEmpty()
+                            if (code.contains("help_already_taken") || code.contains("help_not_found")) {
+                                helpUndo.removeLastOrNull()
+                                canUndoHelp = helpUndo.isNotEmpty()
+                            }
+                            return@launch
+                        }
+                    }
+                    com.islandsurvival.app.domain.Neighbor.Npc -> {
+                        val helped = com.islandsurvival.app.domain.NpcBoard.decodeHelped(uiPrefs.npcHelped)
+                        val i = helped.indexOfLast { it.type == step.type && it.x == step.x && it.y == step.y }
+                        if (i >= 0) uiPrefs.npcHelped = com.islandsurvival.app.domain.NpcBoard.encodeHelped(helped.filterIndexed { j, _ -> j != i })
+                        repo.undoNpcHelp(step.day)
+                    }
+                }
+                repo.undoHelp(step.type, step.day, step.coins, System.currentTimeMillis())
+                helpUndo.removeLastOrNull()
+                canUndoHelp = helpUndo.isNotEmpty()
+                neighborIslands[step.neighborKey]?.let { isl ->
+                    neighborIslands = neighborIslands + (step.neighborKey to isl.copy(buildings = isl.buildings.filterNot { it.id == step.mapId }))
+                }
+                neighborHelpLeft = (neighborHelpLeft ?: 0) + 1
+                Sounds.play(Sfx.TAP)
+                message = tr("上一步：收回了${step.type.label}，放回背包", "Undo: took back the ${step.type.label}; it’s in your bag again") +
+                    if (step.coins > 0) tr("（謝禮 −${step.coins} 金幣）", " (thank-you −${step.coins} coins)") else ""
+            } finally {
+                helpBusy = false
+            }
+        }
+    }
+
+    /** 我的 → 好友 (from the island's 朋友 button, 返回 goes back to the island). */
     fun openFriends() {
         visitFromFriends = false
         closeNeighbor()
-        selectTab(Tab.SETTINGS)
-        settingsSection = SettingsSection.FRIENDS
+        openSection(SettingsSection.FRIENDS)
         tutorialDid(TutorialGoal.FRIENDS_OPENED)
     }
 
@@ -3287,19 +3450,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         applySocialNews(list, board, bondList)
     }
 
-    /** Something on the Friends page wants the player: a request to answer or a friendship gift to take. */
-    val friendsAlert: Boolean
-        get() = friends.any { !it.accepted && it.incoming } || bonds.values.any { it.unclaimed.isNotEmpty() } ||
-            buildPermissions.any { it.mine && !it.accepted }
+    /**
+     * Friend requests waiting for an answer: the only thing that lights up 朋友 (0.82.3). Friendship
+     * gifts are taken as soon as the app opens (see [loadBonds]), so they never wait there.
+     */
+    val friendRequestsWaiting: Int get() = friends.count { !it.accepted && it.incoming }
+    val friendsAlert: Boolean get() = friendRequestsWaiting > 0
 
     /** Unread messages in the 信箱. */
     val inboxUnread: Int get() = com.islandsurvival.app.domain.Inbox.unread(inbox)
 
-    /** 信箱 on the island page: 我的 → 信箱. */
+    /** 信箱 on the island page: 我的 → 信箱, and 返回 goes straight back to the island. */
     fun openInbox() {
         closeNeighbor()
-        selectTab(Tab.SETTINGS)
-        settingsSection = SettingsSection.INBOX
+        openSection(SettingsSection.INBOX)
     }
 
     // ---- 信箱 (0.53.0): announcements and the game's notes, the newest 20 kept --------------
@@ -4254,6 +4418,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exitExpandMode() {
         expandMode = false
+        releaseTarget = null
         expandUndo.clear()
         expandRedo.clear()
         syncExpandHistory()
@@ -4300,6 +4465,44 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             expandRedo.clear()
         }
         syncExpandHistory()
+    }
+
+    /** 開拓 tool: a tile of your own land picked to give back for its flag, waiting for a yes. */
+    var releaseTarget by mutableStateOf<Tile?>(null); private set
+
+    /** Tapping your own land with the 開拓 tool: asks first, or says why it can't go back. */
+    private fun askRelease(x: Int, y: Int) = viewModelScope.launch {
+        val check = repo.releaseCheck(x, y)
+        if (check == com.islandsurvival.app.domain.ReleaseCheck.OK) {
+            Sounds.play(Sfx.TAP)
+            releaseTarget = Tile(x, y)
+        } else {
+            Sounds.play(Sfx.ERROR)
+            message = check.message
+        }
+    }
+
+    fun cancelRelease() {
+        releaseTarget = null
+    }
+
+    /** 收回土地: the picked tile goes back to the sea and its flag comes back. */
+    fun confirmRelease() = viewModelScope.launch {
+        val t = releaseTarget ?: return@launch
+        releaseTarget = null
+        val check = repo.releaseTile(t.x, t.y, System.currentTimeMillis())
+        if (check == com.islandsurvival.app.domain.ReleaseCheck.OK) {
+            // A claim from this session that is gone now can't be undone or redone any more.
+            expandUndo.remove(t)
+            expandRedo.clear()
+            syncExpandHistory()
+            Sounds.play(Sfx.TAP)
+            message = tr("收回了這塊地，退回 1 面開拓旗", "Gave this land back and got 1 expansion flag back")
+            loadDaily()
+        } else {
+            Sounds.play(Sfx.ERROR)
+            message = check.message
+        }
     }
 
     private fun claim(x: Int, y: Int) = viewModelScope.launch {
@@ -4384,7 +4587,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (expandMode) {
-            claim(x, y)
+            // Your own land: give it back for its flag (any time, not only right after claiming).
+            if (world.value.any { it.owned && it.x == x && it.y == y }) askRelease(x, y) else claim(x, y)
             return
         }
         if (!buildMode) return

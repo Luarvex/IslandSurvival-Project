@@ -72,6 +72,20 @@ enum class ClaimCheck(private val messageText: Txt) {
 
 }
 
+/** Why a piece of land can or can't be given back for its flag (開拓 tool, tapping your own land). */
+enum class ReleaseCheck(private val messageText: Txt) {
+    OK(Txt("OK", "OK")),
+    NOT_OWNED(Txt("這塊地還不是你的領土", "This land isn’t yours yet")),
+    START(Txt("一開始的島不能收回", "Your starting island can’t be given back")),
+    NOT_FLAG(Txt("這塊地不是用開拓旗開拓的，不能收回", "This land wasn’t claimed with a flag, so it can’t be given back")),
+    BUILDING(Txt("上面還有建築，先用「移除」收回背包", "There’s a building on it. Put it back in the bag with Remove first")),
+    BURNT(Txt("焦土要先修好才能收回", "Repair the burnt land before giving it back")),
+    SPLITS(Txt("收回這塊地會把領土切開，先收回外側的土地", "Giving this back would split your land. Give back the outer tiles first")),
+    ;
+
+    val message: String get() = messageText.toString()
+}
+
 /** Territory grows one tile at a time, paid with expansion flags earned from daily quests. */
 object Territory {
     const val START_FLAGS = 0
@@ -97,6 +111,33 @@ object Territory {
             .toSet()
 
     fun nextToBurnt(t: Tile, damaged: Set<Tile>): Boolean = neighbors(t).any { it in damaged }
+
+    /**
+     * Whether [t] can be given back for its flag: claimed with a flag ([claimedWithFlag]), not
+     * part of the starting island, empty, not burnt, and the rest of the land still in one piece
+     * with the starting island.
+     */
+    fun checkRelease(t: Tile, owned: Set<Tile>, claimedWithFlag: Boolean, hasBuilding: Boolean, damaged: Set<Tile> = emptySet()): ReleaseCheck = when {
+        t !in owned -> ReleaseCheck.NOT_OWNED
+        World.isStart(t.x, t.y) -> ReleaseCheck.START
+        !claimedWithFlag -> ReleaseCheck.NOT_FLAG
+        hasBuilding -> ReleaseCheck.BUILDING
+        t in damaged -> ReleaseCheck.BURNT
+        !connected(owned - t) -> ReleaseCheck.SPLITS
+        else -> ReleaseCheck.OK
+    }
+
+    /** Every tile of [land] reachable from the starting island (or from one tile, without it). */
+    fun connected(land: Set<Tile>): Boolean {
+        if (land.isEmpty()) return true
+        val seeds = land.filter { World.isStart(it.x, it.y) }.ifEmpty { listOf(land.first()) }
+        val seen = HashSet<Tile>(seeds)
+        val queue = ArrayDeque(seeds)
+        while (queue.isNotEmpty()) {
+            neighbors(queue.removeFirst()).forEach { n -> if (n in land && seen.add(n)) queue.addLast(n) }
+        }
+        return seen.size == land.size
+    }
 
     fun checkClaim(t: Tile, owned: Set<Tile>, flags: Int, damaged: Set<Tile> = emptySet()): ClaimCheck = when {
         t in owned -> ClaimCheck.ALREADY_OWNED

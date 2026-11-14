@@ -10,6 +10,7 @@ import com.islandsurvival.app.domain.DailyQuests
 import com.islandsurvival.app.domain.DailyRules
 import com.islandsurvival.app.domain.QuestType
 import com.islandsurvival.app.domain.ClaimCheck
+import com.islandsurvival.app.domain.ReleaseCheck
 import com.islandsurvival.app.domain.Territory
 import com.islandsurvival.app.domain.EconomyRules
 import com.islandsurvival.app.domain.FocusEngine
@@ -237,6 +238,32 @@ class GameRepositoryTest {
         giveCoins(100)
         assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 1, 4, t0.wallMs).check)
         assertFalse(repo.unclaimTile(1, 4, t0.wallMs))
+    }
+
+    @Test
+    fun `claimed land can be given back for its flag any time, but not the start or a bridge`() = runBlocking {
+        giveFlags(3)
+        assertEquals(ClaimCheck.OK, repo.claimTile(1, 4, t0.wallMs).check)
+        assertEquals(ClaimCheck.OK, repo.claimTile(0, 4, t0.wallMs).check)
+        val flags = repo.player.first().flags
+        // The starting island and the tile holding the arm on stay.
+        assertEquals(ReleaseCheck.START, repo.releaseTile(2, 4, t0.wallMs))
+        assertEquals(ReleaseCheck.SPLITS, repo.releaseTile(1, 4, t0.wallMs))
+        // Burnt land is repaired first.
+        db.dao().setTileDamaged(0, 4, true)
+        assertEquals(ReleaseCheck.BURNT, repo.releaseTile(0, 4, t0.wallMs))
+        db.dao().setTileDamaged(0, 4, false)
+        // The tip goes back, then the one before it.
+        assertEquals(ReleaseCheck.OK, repo.releaseCheck(0, 4))
+        assertEquals(ReleaseCheck.OK, repo.releaseTile(0, 4, t0.wallMs))
+        assertEquals(ReleaseCheck.OK, repo.releaseTile(1, 4, t0.wallMs))
+        assertEquals(flags + 2, repo.player.first().flags)
+        assertEquals(25, repo.world.first().count { it.owned })
+        assertEquals(ReleaseCheck.NOT_OWNED, repo.releaseTile(1, 4, t0.wallMs))
+        // Claimed again later, it can go back again (one flag each way).
+        assertEquals(ClaimCheck.OK, repo.claimTile(1, 4, t0.wallMs).check)
+        assertEquals(ReleaseCheck.OK, repo.releaseTile(1, 4, t0.wallMs))
+        assertEquals(flags + 2, repo.player.first().flags)
     }
 
     @Test
@@ -1093,5 +1120,29 @@ class GameRepositoryTest {
         repo.noteNeighborVisit(t0.wallMs)
         repo.noteNeighborVisit(t0.wallMs)
         assertTrue(com.islandsurvival.app.domain.NewbieTask.MEET_NEIGHBOR in repo.newbieProgress().done)
+    }
+
+    @Test
+    fun `undoing a help gives the building back and pays back the thank-you`() = runBlocking {
+        giveCoins(1_000)
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs, quantity = 3))
+        val coins = repo.player.first().coins
+        assertTrue(repo.takeFromBag(BuildingType.PALM, t0.wallMs))
+        val thanks = repo.helpReward(today, BuildingType.PALM, t0.wallMs)
+        assertTrue(repo.useNpcHelp(today, t0.wallMs))
+        assertEquals(coins + thanks, repo.player.first().coins)
+
+        assertTrue(repo.undoHelp(BuildingType.PALM, today, thanks, t0.wallMs))
+        repo.undoNpcHelp(today)
+        assertEquals(coins, repo.player.first().coins)
+        assertEquals(3, repo.inventory.first()[BuildingType.PALM])
+        assertEquals(0, repo.npcHelpsToday(today))
+        // The thank-you slot is free again: three more a day, as before.
+        assertEquals(listOf(10, 10, 10, 0), (0 until 4).map { repo.helpReward(today, BuildingType.PALM, t0.wallMs) })
+
+        // Coins already spent: the thank-you can't be paid back, so nothing changes.
+        giveCoins(5)
+        assertFalse(repo.undoHelp(BuildingType.PALM, today, 10, t0.wallMs))
+        assertEquals(3, repo.inventory.first()[BuildingType.PALM])
     }
 }

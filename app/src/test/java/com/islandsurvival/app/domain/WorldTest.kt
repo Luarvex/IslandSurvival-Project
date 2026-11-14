@@ -46,6 +46,23 @@ class WorldTest {
     }
 
     @Test
+    fun `land claimed with a flag can be given back unless it is needed`() {
+        val arm = start + Tile(1, 4) + Tile(0, 4) // an arm sticking out west
+        // The tip goes back; the tile holding the tip on would cut it off.
+        assertEquals(ReleaseCheck.OK, Territory.checkRelease(Tile(0, 4), arm, claimedWithFlag = true, hasBuilding = false))
+        assertEquals(ReleaseCheck.SPLITS, Territory.checkRelease(Tile(1, 4), arm, claimedWithFlag = true, hasBuilding = false))
+        // A ring around a corner: any one tile of it can go, the rest still reaches home.
+        assertEquals(ReleaseCheck.OK, Territory.checkRelease(Tile(1, 4), start + Tile(1, 4), claimedWithFlag = true, hasBuilding = false))
+        assertEquals(ReleaseCheck.START, Territory.checkRelease(Tile(2, 2), arm, claimedWithFlag = true, hasBuilding = false))
+        assertEquals(ReleaseCheck.NOT_OWNED, Territory.checkRelease(Tile(-5, 4), arm, claimedWithFlag = true, hasBuilding = false))
+        assertEquals(ReleaseCheck.NOT_FLAG, Territory.checkRelease(Tile(0, 4), arm, claimedWithFlag = false, hasBuilding = false))
+        assertEquals(ReleaseCheck.BUILDING, Territory.checkRelease(Tile(0, 4), arm, claimedWithFlag = true, hasBuilding = true))
+        assertEquals(ReleaseCheck.BURNT, Territory.checkRelease(Tile(0, 4), arm, claimedWithFlag = true, hasBuilding = false, damaged = setOf(Tile(0, 4))))
+        assertTrue(Territory.connected(arm))
+        assertTrue(!Territory.connected(start + Tile(0, 4)))
+    }
+
+    @Test
     fun `buildings go on owned land only`() {
         val land = start + Tile(1, 4)
         assertEquals(PlaceCheck.OK, IslandRules.checkPlace(BuildingType.PALM, 1, 4, emptyList(), emptySet(), 100, land = land))

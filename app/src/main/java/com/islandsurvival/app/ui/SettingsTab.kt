@@ -78,7 +78,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     // Hidden sections (update, test tools) close their page when they go away.
     if (section == SettingsSection.DEV && !vm.devTools) section = null
     if (section == SettingsSection.ADMIN && !vm.role.canAnnounce) section = null
-    BackHandler(enabled = section != null) { section = null }
+    BackHandler(enabled = section != null) { vm.closeSection() }
     BackHandler(enabled = section == null && vm.settingsOpen) { vm.settingsOpen = false }
     val success = LocalGameTokens.current.success
     val error = MaterialTheme.colorScheme.error
@@ -93,7 +93,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             if (open == null) {
                 ScreenHeader(tr("設定", "Settings"), onBack = { vm.settingsOpen = false }, modifier = Modifier.bleed(Spacing.lg).testTag("settings-close"))
             } else {
-                ScreenHeader(open.title, onBack = { section = null }, modifier = Modifier.bleed(Spacing.lg).testTag("settings-back"))
+                ScreenHeader(open.title, onBack = vm::closeSection, modifier = Modifier.bleed(Spacing.lg).testTag("settings-back"))
             }
         }
 
@@ -131,7 +131,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == SettingsSection.ACCOUNT) item(key = "account") { AccountCard(vm) }
 
         if (section == SettingsSection.FRIENDS) item(key = "friends") {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) { FriendsCard(vm, onSignIn = { section = SettingsSection.ACCOUNT }) }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) { FriendsCard(vm, onSignIn = { vm.openSection(SettingsSection.ACCOUNT) }) }
         }
 
         if (section == SettingsSection.ISLAND) item(key = "avatar") { AvatarCard(vm) }

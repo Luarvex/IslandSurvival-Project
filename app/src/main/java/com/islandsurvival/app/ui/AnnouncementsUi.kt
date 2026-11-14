@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -79,7 +80,13 @@ fun InboxCard(vm: GameViewModel) {
         if (list.isEmpty()) HelpText(tr("信箱是空的。公告和提醒會放在這裡，最多保留 ${Inbox.MAX} 則。", "The mailbox is empty. Announcements and reminders land here; the newest ${Inbox.MAX} are kept."))
         list.forEachIndexed { i, m ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            InboxRow(m, onOpen = { vm.readInbox(m.id) }, onDelete = { vm.deleteInbox(m.id) })
+            InboxRow(
+                m,
+                onOpen = { vm.readInbox(m.id) },
+                onDelete = { vm.deleteInbox(m.id) },
+                // Friends' news (requests, new friends, help building…) leads to the Friends page.
+                onGo = if (m.kind == InboxKind.FRIENDS) ({ vm.readInbox(m.id); vm.openFriends() }) else null,
+            )
         }
     }
 }
@@ -87,7 +94,7 @@ fun InboxCard(vm: GameViewModel) {
 private val INBOX_TIME = java.time.format.DateTimeFormatter.ofPattern("M/d HH:mm")
 
 @Composable
-private fun InboxRow(m: InboxMessage, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun InboxRow(m: InboxMessage, onOpen: () -> Unit, onDelete: () -> Unit, onGo: (() -> Unit)? = null) {
     var open by remember(m.id) { mutableStateOf(!m.read) }
     Column(
         Modifier
@@ -132,6 +139,13 @@ private fun InboxRow(m: InboxMessage, onOpen: () -> Unit, onDelete: () -> Unit) 
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (onGo != null) {
+            TextButton(
+                onClick = onGo,
+                contentPadding = PaddingValues(horizontal = 0.dp),
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("inbox-go-${m.id}"),
+            ) { Text(tr("前往朋友頁 ›", "Go to Friends ›")) }
         }
     }
 }

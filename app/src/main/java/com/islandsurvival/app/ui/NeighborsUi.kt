@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,42 +96,35 @@ fun NeighborButton(vm: GameViewModel, modifier: Modifier = Modifier) {
 }
 
 /**
- * 0.81.8: 朋友 and 信箱 on the left of the island page (the 鄰居 button is gone: friends' islands
- * are visited from the Friends page). A red dot says something is waiting.
+ * 朋友 and 信箱 (0.82.3): two round buttons at the top of the map's right-hand column, in the
+ * same style as the map controls under them (they used to be big tiles at the bottom left, over
+ * the island). The red badge counts unread mail and friend requests waiting for an answer.
  */
 @Composable
-fun HomeSideButtons(vm: GameViewModel, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        SideButton(Glyph.PEOPLE, tr("朋友", "Friends"), dot = vm.friendsAlert, tag = "home-friends", onClick = vm::openFriends)
-        SideButton(
-            Glyph.MAIL, tr("信箱", "Inbox"), dot = vm.inboxUnread > 0, tag = "home-inbox", onClick = vm::openInbox,
-            count = vm.inboxUnread,
-        )
-    }
+fun HomeCornerButtons(vm: GameViewModel) {
+    BadgeMapButton(Glyph.MAIL, tr("信箱", "Inbox"), count = vm.inboxUnread, tag = "home-inbox", onClick = vm::openInbox)
+    BadgeMapButton(Glyph.PEOPLE, tr("朋友", "Friends"), count = vm.friendRequestsWaiting, tag = "home-friends", onClick = vm::openFriends)
 }
 
 @Composable
-private fun SideButton(glyph: Glyph, label: String, dot: Boolean, tag: String, onClick: () -> Unit, count: Int = 0) {
+private fun BadgeMapButton(glyph: Glyph, label: String, count: Int, tag: String, onClick: () -> Unit) {
     Box {
-        Surface(
+        androidx.compose.material3.FilledIconButton(
             onClick = onClick,
-            color = LocalGameTokens.current.mapScrim,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.size(width = 64.dp, height = 64.dp).coachMark(tag).testTag(tag),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                GlyphIcon(glyph, contentDescription = null, size = IconSize.md, tint = Color.White)
-                Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
-            }
-        }
-        if (dot) {
+            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                containerColor = LocalGameTokens.current.mapScrim,
+                contentColor = Color.White,
+            ),
+            modifier = Modifier.size(TouchTarget).coachMark(tag).testTag(tag),
+        ) { GlyphIcon(glyph, contentDescription = if (count > 0) tr("$label（$count）", "$label ($count)") else label, size = IconSize.md) }
+        if (count > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)
-                    .size(if (count > 0) 20.dp else 12.dp).clip(CircleShape).background(Color(0xFFE53935))
+                Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)
+                    .size(20.dp).clip(CircleShape).background(Color(0xFFE53935))
                     .border(2.dp, Color.White, CircleShape).testTag("$tag-dot"),
                 contentAlignment = Alignment.Center,
             ) {
-                if (count > 0) Text(if (count > 9) "9+" else "$count", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+                Text(if (count > 9) "9+" else "$count", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
             }
         }
     }
@@ -282,6 +276,7 @@ fun NeighborBar(vm: GameViewModel) {
                         Spacer(Modifier.width(Spacing.xs))
                         Text(tr("留言板", "Board"))
                     }
+                    if (vm.canUndoHelp) HelpUndoButton(vm)
                 }
             } else {
                 val bag = inventory.filter { (t, c) -> c > 0 && !t.isAnimal }.keys.sortedBy { it.cost }
@@ -291,6 +286,7 @@ fun NeighborBar(vm: GameViewModel) {
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f),
                     )
+                    HelpUndoButton(vm)
                     TextButton(onClick = vm::stopHelpBuild, modifier = Modifier.heightIn(min = TouchTarget).testTag("help-build-done")) { Text(tr("完成", "Done")) }
                 }
                 if (bag.isEmpty()) {
@@ -310,11 +306,22 @@ fun NeighborBar(vm: GameViewModel) {
                 }
                 val limit = vm.helpLimit(n)
                 HelpText(
-                    tr("這座島每天 $limit 次（友誼等級越高越多）；送出的建築從你的背包扣掉，每天前 ${BestFriendRules.HELP_PER_DAY} 次有金幣謝禮。", "$limit a day on this island (more as your friendship grows); it comes out of your bag, and your first ${BestFriendRules.HELP_PER_DAY} a day earn a coin thank-you."),
+                    tr("這座島每天 $limit 次（友誼等級越高越多）；送出的建築從你的背包扣掉，每天前 ${BestFriendRules.HELP_PER_DAY} 次有金幣謝禮。離開這座島之前，對方還沒收下的可以按上一步收回。", "$limit a day on this island (more as your friendship grows); it comes out of your bag, and your first ${BestFriendRules.HELP_PER_DAY} a day earn a coin thank-you. Until you leave, Undo takes back what they haven’t received yet."),
                 )
             }
         }
     }
+}
+
+/** 上一步 on a neighbour's island: takes back the last building placed there this visit. */
+@Composable
+private fun HelpUndoButton(vm: GameViewModel) {
+    androidx.compose.material3.OutlinedIconButton(
+        onClick = vm::undoHelp,
+        enabled = vm.canUndoHelp,
+        shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+        modifier = Modifier.size(TouchTarget).testTag("help-undo"),
+    ) { GlyphIcon(Glyph.UNDO, contentDescription = tr("上一步", "Undo"), size = IconSize.md) }
 }
 
 /** An island's message board: newest first, a field to write, and delete for your own (or on your island, anyone's). */

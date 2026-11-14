@@ -327,6 +327,11 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             Modifier.align(Alignment.TopEnd).padding(top = statusBar + 152.dp, end = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
+            // 信箱 and 朋友 first (0.82.3; they were big tiles at the bottom left, over the island).
+            if (!vm.buildMode && !vm.expandMode && vm.fertilizing == null && vm.neighborIndex == null) {
+                HomeCornerButtons(vm)
+                LaunchedEffect(vm.friends) { vm.loadFriendAvatars() }
+            }
             // The island's message board (0.81.6: 露米 is no longer on the map; she runs the tutorial).
             if (vm.cloudSignedIn) MapButton(Glyph.CHAT, tr("我的留言板", "My message board")) { vm.openBoard(GameViewModel.BoardOwner.Mine) }
             MapButton(Glyph.PLUS, tr("放大地圖", "Zoom in"), enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
@@ -487,12 +492,6 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             }
         }
 
-        // The neighbours are to the right on the same map: a handle glides the camera there.
-        if (!vm.buildMode && !vm.expandMode && vm.fertilizing == null && vm.neighborIndex == null) {
-            HomeSideButtons(vm, Modifier.align(Alignment.BottomStart).padding(start = Spacing.md, bottom = 132.dp))
-            LaunchedEffect(vm.friends) { vm.loadFriendAvatars() }
-        }
-
         // Bottom: mode buttons, or the build / expand panel. They share one spot (a Box, not a
         // Column), so the toolbar fading back in doesn't sit on top of the sheet sliding away
         // and then drop down once it has gone.
@@ -643,11 +642,24 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
                 BuildTool.MOVE -> if (vm.movingId == null) tr("點要移動的建築，或長按直接拖曳", "Tap the building to move, or long-press and drag it") else tr("再點目的地", "Now tap where it goes")
                 BuildTool.REMOVE -> tr("點建築收回背包", "Tap a building to put it back in the bag")
                 BuildTool.REPAIR -> tr("點焦土看價格", "Tap burnt land to see the price")
-                BuildTool.EXPAND -> if (flags > 0) tr("點閃爍的土地開拓（目前 $frontier 格）", "Tap the blinking land to claim it ($frontier tiles)") else tr("開拓旗用完了，做每日任務可以拿", "Out of flags: daily quests give more")
+                BuildTool.EXPAND -> (if (flags > 0) tr("點閃爍的土地開拓（目前 $frontier 格）", "Tap the blinking land to claim it ($frontier tiles)") else tr("開拓旗用完了，做每日任務可以拿", "Out of flags: daily quests give more")) +
+                    tr("。點自己的土地可以收回，退回開拓旗", ". Tap your own land to give it back for its flag")
             },
             color = if (expanding && flags == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (expanding) StatPill(Badge.FLAG, vm.amount(flags), tr("開拓旗", "Flags")) else StatPill(Badge.COIN, vm.amount(coins), tr("金幣", "Coins"))
+        }
+        if (vm.releaseTarget != null) {
+            androidx.compose.material3.AlertDialog(
+                modifier = Modifier.buttonSounds().testTag("release-ask"),
+                onDismissRequest = vm::cancelRelease,
+                title = { Text(tr("收回這塊地？", "Give this land back?")) },
+                text = { Text(tr("這塊地會變回未開拓的土地，退回 1 面開拓旗。之後可以再用開拓旗開拓回來。", "This land becomes unclaimed again and you get 1 expansion flag back. You can claim it again later with a flag.")) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { vm.confirmRelease() }, modifier = Modifier.testTag("release-ok")) { Text(tr("收回", "Give back")) }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = vm::cancelRelease) { Text(tr("取消", "Cancel")) } },
+            )
         }
         if (expanding && blocked > 0) {
             HelpText(tr("焦土旁的 $blocked 格不能開拓", "$blocked tiles next to burnt land can’t be claimed"), color = MaterialTheme.colorScheme.error)

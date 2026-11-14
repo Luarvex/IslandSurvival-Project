@@ -432,8 +432,14 @@ class CloudClient(private val store: CloudStore) {
     suspend fun listBestFriends(): List<com.islandsurvival.app.domain.BestFriendLink> =
         parseBestFriends(rpc("list_best_friends", JSONObject(), auth = true))
 
-    suspend fun helpBuild(owner: String, type: com.islandsurvival.app.domain.BuildingType, x: Int, y: Int) {
+    /** Places [type] on [owner]'s island; the server's id for it (for 上一步), or null if it gave none. */
+    suspend fun helpBuild(owner: String, type: com.islandsurvival.app.domain.BuildingType, x: Int, y: Int): Long? =
         rpc("help_build", JSONObject().put("p_owner", owner).put("p_building", type.name).put("p_x", x).put("p_y", y), auth = true)
+            .trim().trim('"').toLongOrNull()
+
+    /** Takes back a building placed with [helpBuild] that the owner hasn't received yet (help_build_undo.sql). */
+    suspend fun undoHelpBuild(id: Long) {
+        rpc("undo_help_build", JSONObject().put("p_id", id), auth = true)
     }
 
     suspend fun helpBuildLeft(owner: String): Int =

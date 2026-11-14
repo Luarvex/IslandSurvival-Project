@@ -391,6 +391,14 @@ SQL Editor 執行 [`gift_admin.sql`](gift_admin.sql)（要先跑過 `friends.sql
 - 其他被標記的帳號（不是管理員）照樣不能送。
 - 之後如果重跑 `friends.sql` 或 `gift_no_minimum.sql`，要再跑一次 `gift_admin.sql`（它們會把 `send_gift` 換回沒有管理員例外的版本）。
 
+## 10a-15. 幫忙蓋可以按「上一步」（競賽版 0.82.3）
+
+SQL Editor 執行 [`help_build_undo.sql`](help_build_undo.sql)（要先跑過 `friends.sql`、`build_requests.sql`；有 `bonds.sql` 的話友誼值也會一起扣回；可重複執行，已在 PostgreSQL 16 實測）。
+
+- `undo_help_build(id)`：收回自己放在朋友島上、對方還沒收下（`applied_at is null`）的建築，`id` 是 `help_build()` 回傳的值。刪掉那筆 `build_contributions`，今天的幫忙次數（`help_build_left`）自然加回 1；那次加的友誼值（同一個交易寫進 `bond_events`）也扣回。
+- 對方已經收下 → `help_already_taken`；不是自己放的或找不到 → `help_not_found`。
+- 建築退回背包、金幣謝禮扣回都在 App 裡做。還沒執行時，App 按上一步會顯示「伺服器還沒更新」。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

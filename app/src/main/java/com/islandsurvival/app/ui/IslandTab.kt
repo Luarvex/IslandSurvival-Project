@@ -181,6 +181,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
         // only the neighbour's; the switch happens under a sea crossing, never both at once.
         var shown by remember { mutableStateOf<Int?>(null) }
         val focused = onMap.firstOrNull { it.index == shown }
+        // Tests: whether the map is on a friend's island now.
+        androidx.compose.runtime.SideEffect { vm.mapOnFriendIsland = shown != null && focused != null }
         val mapWorld = remember(world, focused, shown) {
             if (shown == null || focused == null) world else com.islandsurvival.app.domain.NeighborMap.shiftTiles(focused.island, focused.off)
         }
@@ -207,8 +209,12 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             }
         }
         // A new island (account reset, a save imported, signed out): the camera goes home to it.
+        // 0.82.1: only when the tick changes while the map is up — it used to run again each time
+        // the island page came back (e.g. from 拜訪島嶼 on the Friends page) and cancel the trip.
+        var homeTickSeen by remember { mutableStateOf(vm.homeCameraTick) }
         LaunchedEffect(vm.homeCameraTick) {
-            if (vm.homeCameraTick == 0) return@LaunchedEffect
+            if (vm.homeCameraTick == homeTickSeen) return@LaunchedEffect
+            homeTickSeen = vm.homeCameraTick
             shown = null
             cover.snapTo(0f)
             val (cx, cy) = middle(owned)

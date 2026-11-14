@@ -634,9 +634,24 @@ class AppFlowTest : FlowTestBase("") {
         // A new island (here: all data cleared while visiting) puts the camera home.
         rule.runOnUiThread { vm.visitFriendIsland(friend) }
         settle { vm.neighborIndex != null }
+        settle { vm.mapOnFriendIsland }
         val tick = vm.homeCameraTick
         rule.runOnUiThread { vm.clearAllData() }
         settle { vm.homeCameraTick > tick && vm.neighborIndex == null }
+        settle { !vm.mapOnFriendIsland }
+        // 0.82.1: after that (as after any sign-in or cloud download), 拜訪島嶼 from the Friends
+        // page still sails to their island — the island page coming back used to send it home.
+        rule.runOnUiThread {
+            vm.friendIslandForTest(friend, com.islandsurvival.app.domain.VisitedIsland("林小晴", "晴天島", 12, tiles, emptyList(), canBuild = false))
+            vm.openFriends()
+        }
+        waitTag("friend-list")
+        rule.onNodeWithTag("friend-visit").performClick()
+        waitTag("neighbor-bar")
+        settle { vm.mapOnFriendIsland }
+        shot("31c_friend_island_after_reset")
+        rule.onNodeWithTag("neighbor-home").performClick()
+        settle { vm.neighborIndex == null }
         rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
         waitTag("btn-fish")
         waitTag("island-map")

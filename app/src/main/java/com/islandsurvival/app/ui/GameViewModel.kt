@@ -2183,6 +2183,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         currentNeighbor?.let { loadNeighborIsland(it) }
     }
 
+    /** The island map is showing a friend's island (set by the map; read by tests). */
+    @androidx.annotation.VisibleForTesting
+    internal var mapOnFriendIsland = false
+
     /** The visit was started from the Friends page: leaving goes back there. */
     private var visitFromFriends = false
 

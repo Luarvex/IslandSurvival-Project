@@ -310,6 +310,10 @@ private fun AppRoot(vm: GameViewModel) {
         if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
             vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null
         ) vm.cofocusNews.firstOrNull()?.let { com.islandsurvival.app.ui.CoFocusDialog(vm, it) }
+        // 天氣 (0.82.4): asked once, after everything else that pops up.
+        if (vm.weatherAsk && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+            vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null && !vm.sleepAlarmAsk && vm.cofocusNews.isEmpty()
+        ) com.islandsurvival.app.ui.WeatherAskDialog(vm)
         if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }

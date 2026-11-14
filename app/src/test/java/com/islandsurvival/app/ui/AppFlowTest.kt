@@ -2251,3 +2251,46 @@ class LanguageFlowTest : FlowTestBase("en_") {
         waitText("外觀與音效")
     }
 }
+
+/** 0.82.4: the one-time question, a city picked, the weather on the island, and off again in 設定. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class WeatherFlowTest : FlowTestBase("weather_") {
+
+    @Test
+    fun pickACityAndSeeItsWeather() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        // Not asked by itself in tests; a player updating to 0.82.4 sees this.
+        assertTrue(rule.onAllNodesWithTag("weather-ask").fetchSemanticsNodes().isEmpty())
+        rule.runOnUiThread { vm.openWeatherAskForTest() }
+        waitTag("weather-ask")
+        rule.onNodeWithTag("weather-ask-ok").assertIsNotEnabled()
+        rule.onNodeWithTag("weather-city-TAIPEI").performClick()
+        shotDialog("01_weather_ask")
+        rule.onNodeWithTag("weather-ask-ok").performClick()
+        rule.waitUntil(5_000) { !vm.weatherAsk && vm.weatherCity == com.islandsurvival.app.domain.TwCity.TAIPEI }
+        // No network in tests: the reading is given directly.
+        rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.RAIN) }
+        waitTag("hud-weather")
+        waitText("台北市・下雨")
+        waitTag("weather-layer")
+        shot("02_weather_rain")
+        rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.FOG) }
+        waitText("台北市・起霧")
+        shot("03_weather_fog")
+        // Clear skies draw nothing over the map.
+        rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.CLEAR) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("weather-layer").fetchSemanticsNodes().isEmpty() }
+        // 設定 → 外觀與音效: change it, or turn it off.
+        rule.runOnUiThread { vm.selectTab(Tab.SETTINGS); vm.settingsSection = SettingsSection.APPEARANCE }
+        waitTag("settings-list")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("weather-off"))
+        rule.onNodeWithTag("weather-off").performClick()
+        rule.waitUntil(5_000) { vm.weatherCity == null && vm.weather == null }
+        rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
+        waitTag("island-map")
+        assertTrue(rule.onAllNodesWithTag("hud-weather").fetchSemanticsNodes().isEmpty())
+    }
+}

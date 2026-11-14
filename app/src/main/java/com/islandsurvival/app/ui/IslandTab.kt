@@ -279,6 +279,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                 }
                 .testTag("island-map"),
         )
+        // 天氣 (0.82.4): the chosen city's weather over the map; taps go through to it.
+        WeatherLayer(vm.weather, animate = !reduced)
         // The tour's place step points at a free tile near the middle (0.80.9). The mark has no
         // tap handling of its own, so a tap on it lands on the map underneath.
         if (shown == null && vm.buildMode && vm.coach()?.key == "tile") {
@@ -444,6 +446,18 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
                     )
+                }
+                val city = vm.weatherCity
+                val now = vm.weather
+                if (city != null && now != null) {
+                    Surface(color = game.mapScrim, shape = RoundedCornerShape(50), modifier = Modifier.testTag("hud-weather")) {
+                        Text(
+                            weatherChipText(city, now),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
+                        )
+                    }
                 }
             }
             // Today's events (0.80.18: 3–5 a day at random times): re-checked every minute.
@@ -650,7 +664,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
         if (expanding) StatPill(Badge.FLAG, vm.amount(flags), tr("開拓旗", "Flags")) else StatPill(Badge.COIN, vm.amount(coins), tr("金幣", "Coins"))
         }
         if (vm.releaseTarget != null) {
-            androidx.compose.material3.AlertDialog(
+            AlertDialog(
                 modifier = Modifier.buttonSounds().testTag("release-ask"),
                 onDismissRequest = vm::cancelRelease,
                 title = { Text(tr("收回這塊地？", "Give this land back?")) },

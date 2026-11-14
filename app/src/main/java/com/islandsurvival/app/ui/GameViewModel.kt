@@ -711,6 +711,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         tutorialAfterChapter = null
         tutorialCollapsed = false
         selectTab(Tab.ISLAND)
+        checkWeatherAsk()
     }
 
     /** The server re-issued the tutorial to this player (docs/supabase/tutorial.sql): play it again. */
@@ -722,6 +723,87 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         uiPrefs.tutorialDone = false
         if (!onboarded) return // the first-launch setup starts it
         if (story != null) tutorialAfterStory = true else startTutorial(force = true)
+    }
+
+    // ---- 天氣 (競賽版 0.82.4): the real weather of a city the player picks, on screen only ----
+
+    /** The city whose weather the island shows, or null (off). */
+    var weatherCity by mutableStateOf(com.islandsurvival.app.domain.TwCity.from(uiPrefs.weatherCity)); private set
+
+    /** The weather there now, or null (off, not read yet, or the last reading too old). */
+    var weather by mutableStateOf(cachedWeather(System.currentTimeMillis())); private set
+
+    /** The one-time question to players who haven't picked a city yet (new to 0.82.4 or new players after the tour). */
+    var weatherAsk by mutableStateOf(false); private set
+
+    private var weatherLoading = false
+
+    private fun cachedWeather(nowMs: Long): com.islandsurvival.app.domain.Weather? {
+        val city = com.islandsurvival.app.domain.TwCity.from(uiPrefs.weatherCity) ?: return null
+        if (uiPrefs.weatherCodeCity != city.name || !com.islandsurvival.app.domain.WeatherRules.fresh(uiPrefs.weatherAtMs, nowMs)) return null
+        return com.islandsurvival.app.domain.Weather.entries.firstOrNull { it.name == uiPrefs.weatherKind }
+    }
+
+    /** Asks once (not in unit tests, where it would cover every screen), after the first-launch setup and the tour. */
+    private fun checkWeatherAsk() {
+        if (!AUTO_WEATHER_ASK || uiPrefs.weatherAsked || !uiPrefs.onboarded || !uiPrefs.tutorialDone) return
+        weatherAsk = true
+    }
+
+    /** The answer to the question, or a pick in 設定 → 外觀與音效: [city], or null for no weather. */
+    fun chooseWeatherCity(city: com.islandsurvival.app.domain.TwCity?) {
+        uiPrefs.weatherAsked = true
+        weatherAsk = false
+        uiPrefs.weatherCity = city?.name ?: ""
+        weatherCity = city
+        weather = cachedWeather(System.currentTimeMillis())
+        if (city != null) refreshWeather(force = true)
+    }
+
+    /** 之後再說: the question doesn't come back; the city can still be picked in 設定. */
+    fun dismissWeatherAsk() {
+        uiPrefs.weatherAsked = true
+        weatherAsk = false
+    }
+
+    /** Reads the weather again when the last reading is [WeatherRules.REFRESH_MS] old (or [force]). */
+    fun refreshWeather(force: Boolean = false) {
+        val city = weatherCity ?: run { weather = null; return }
+        val now = System.currentTimeMillis()
+        if (!force && uiPrefs.weatherCodeCity == city.name && now - uiPrefs.weatherAtMs in 0 until com.islandsurvival.app.domain.WeatherRules.REFRESH_MS) return
+        if (weatherLoading) return
+        weatherLoading = true
+        viewModelScope.launch {
+            try {
+                val now = com.islandsurvival.app.platform.WeatherClient.currentCode(city)?.let { com.islandsurvival.app.domain.WeatherRules.fromWmo(it) }
+                if (now != null && weatherCity == city) storeWeather(city, now)
+                // Offline: the last reading stays until it is too old.
+                weather = cachedWeather(System.currentTimeMillis())
+            } finally {
+                weatherLoading = false
+            }
+        }
+    }
+
+    private fun storeWeather(city: com.islandsurvival.app.domain.TwCity, w: com.islandsurvival.app.domain.Weather) {
+        uiPrefs.weatherKind = w.name
+        uiPrefs.weatherAtMs = System.currentTimeMillis()
+        uiPrefs.weatherCodeCity = city.name
+    }
+
+    /** Tests: as if [city]'s weather had just been read as [w]. */
+    @androidx.annotation.VisibleForTesting
+    internal fun weatherForTest(city: com.islandsurvival.app.domain.TwCity, w: com.islandsurvival.app.domain.Weather) {
+        uiPrefs.weatherCity = city.name
+        weatherCity = city
+        storeWeather(city, w)
+        weather = w
+    }
+
+    /** Tests: the one-time question, as a player updating to 0.82.4 sees it. */
+    @androidx.annotation.VisibleForTesting
+    internal fun openWeatherAskForTest() {
+        weatherAsk = true
     }
 
     // ---- Island name -------------------------------------------------------------------
@@ -980,9 +1062,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     autoSaveTick()
                 }
             }
-            // Hunger keeps rising while the app is open; check it every minute.
+            checkWeatherAsk()
+            // Hunger keeps rising while the app is open; check it every minute (and the weather,
+            // which only asks again every half hour).
             while (true) {
                 applyHunger()
+                refreshWeather()
                 delay(60_000)
             }
         }
@@ -1169,6 +1254,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             refreshDaily()
             viewModelScope.launch { applyHunger() }
             checkWheel()
+            refreshWeather()
+            checkWeatherAsk()
         }
         checkAppUpdate()
         collectFromFriends()
@@ -4946,6 +5033,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /** Where the in-app update stands (Settings → App 更新). */
+
+/** The one-time 天氣 question pops up by itself; not in unit tests (they open it with openWeatherAskForTest). */
+private val AUTO_WEATHER_ASK: Boolean get() = android.os.Build.FINGERPRINT != "robolectric"
 
 /** The daily wheel pops up by itself; not in unit tests, where it would cover every screen. */
 private val AUTO_WHEEL: Boolean get() = android.os.Build.FINGERPRINT != "robolectric"

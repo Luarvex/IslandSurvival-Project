@@ -469,6 +469,27 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("npc_helped", "") ?: ""
         set(v) = prefs.edit().putString("npc_helped", v).apply()
 
+    /** 天氣 (0.82.4): the city whose weather the island shows ([com.islandsurvival.app.domain.TwCity] name; "" = off). */
+    var weatherCity: String
+        get() = prefs.getString("weather_city", "") ?: ""
+        set(v) = prefs.edit().putString("weather_city", v).apply()
+
+    /** The player has answered the one-time 「選城市」 question (picked a city or said no). */
+    var weatherAsked: Boolean
+        get() = prefs.getBoolean("weather_asked", false)
+        set(v) = prefs.edit().putBoolean("weather_asked", v).apply()
+
+    /** The last reading: what it was ([com.islandsurvival.app.domain.Weather] name; "" = none), when, and for which city. */
+    var weatherKind: String
+        get() = prefs.getString("weather_kind", "") ?: ""
+        set(v) = prefs.edit().putString("weather_kind", v).apply()
+    var weatherAtMs: Long
+        get() = prefs.getLong("weather_at", 0L)
+        set(v) = prefs.edit().putLong("weather_at", v).apply()
+    var weatherCodeCity: String
+        get() = prefs.getString("weather_code_city", "") ?: ""
+        set(v) = prefs.edit().putString("weather_code_city", v).apply()
+
     /** False until the first-launch permission setup has been finished or skipped. */
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", false)

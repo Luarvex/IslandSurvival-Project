@@ -54,7 +54,7 @@ android {
         signingConfigs.create("upload") {
             storeFile = uploadKeystore
             storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+            keyAlias = System.getenv("UPLOAD_KEY_ALIAS")?.trim() // a pasted line break or space is dropped
             keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
         }
     }

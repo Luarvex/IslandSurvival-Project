@@ -142,7 +142,6 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
     val reduced = LocalReducedMotion.current
     // The map draws through this layer too, so 分享 can take a picture of exactly what is shown.
     val mapLayer = rememberGraphicsLayer()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     // The home-screen widgets show the island as last seen here: a picture a few seconds after
     // it settles (not while building), at most once a minute.
     val widgetContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -324,7 +323,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             }
         }
 
-        // Button alternatives to pinch / drag / double-tap
+        // The round buttons on the right (0.82.6: zoom, recentre and share are gone; pinch and drag the map).
         Column(
             Modifier.align(Alignment.TopEnd).padding(top = statusBar + 152.dp, end = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -336,24 +335,10 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             }
             // The island's message board (0.81.6: 露米 is no longer on the map; she runs the tutorial).
             if (vm.cloudSignedIn) MapButton(Glyph.CHAT, tr("我的留言板", "My message board")) { vm.openBoard(GameViewModel.BoardOwner.Mine) }
-            MapButton(Glyph.PLUS, tr("放大地圖", "Zoom in"), enabled = camera.canZoomIn) { camera.zoomBy(1.4f) }
-            MapButton(Glyph.MINUS, tr("縮小地圖", "Zoom out"), enabled = camera.canZoomOut) { camera.zoomBy(1 / 1.4f) }
-            MapButton(Glyph.TARGET, tr("回到島中央", "Back to the island’s centre")) {
-                val f = focused
-                if (shown != null && f != null) {
-                    camera.reset()
-                    val (cx, cy) = middle(f.tiles)
-                    camera.pan = camera.panFor(cx, cy)
-                } else {
-                    camera.reset()
-                }
-            }
-            MapButton(Glyph.SHARE, tr("分享島嶼", "Share the island")) {
-                scope.launch {
-                    val bmp = runCatching { mapLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-                    vm.shareIsland(bmp)
-                }
-            }
+            // 天氣 (0.82.6): an icon of the weather now; tap it for the city and what it is.
+            val city = vm.weatherCity
+            val now = vm.weather
+            if (city != null && now != null) WeatherMapButton(city, now, onClick = vm::showWeather)
         }
 
         // HUD: level + XP, HP, coins, flags (on a scrim so it reads over the map)
@@ -447,18 +432,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                         modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
                     )
                 }
-                val city = vm.weatherCity
-                val now = vm.weather
-                if (city != null && now != null) {
-                    Surface(color = game.mapScrim, shape = RoundedCornerShape(50), modifier = Modifier.testTag("hud-weather")) {
-                        Text(
-                            weatherChipText(city, now),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
-                        )
-                    }
-                }
+
             }
             // Today's events (0.80.18: 3–5 a day at random times): re-checked every minute.
             LaunchedEffect(minute) { vm.refreshEvents() }

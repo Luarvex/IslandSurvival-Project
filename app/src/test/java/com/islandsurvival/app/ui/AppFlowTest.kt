@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertTextEquals
@@ -2273,18 +2274,30 @@ class WeatherFlowTest : FlowTestBase("weather_") {
         rule.waitUntil(5_000) { !vm.weatherAsk && vm.weatherCity == com.islandsurvival.app.domain.TwCity.TAIPEI }
         // No network in tests: the reading is given directly.
         rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.RAIN) }
-        waitTag("hud-weather")
-        waitText("台北市・下雨")
+        // 0.82.6: an icon in the map's button column (no zoom, recentre or share any more).
+        waitTag("map-weather")
+        rule.onNodeWithContentDescription("天氣：台北市・下雨").assertExists()
+        assertTrue(rule.onAllNodesWithContentDescription("放大地圖").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithContentDescription("分享島嶼").fetchSemanticsNodes().isEmpty())
         waitTag("weather-layer")
         shot("02_weather_rain")
+        // Tapping it says where and what.
+        rule.onNodeWithTag("map-weather").performClick()
+        rule.waitUntil(5_000) { vm.message?.startsWith("台北市・下雨") == true }
+        // Every kind has its own icon (one shot each, to look at).
+        com.islandsurvival.app.domain.Weather.entries.forEach { w ->
+            rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, w) }
+            rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("天氣：台北市・${w.label}").fetchSemanticsNodes().isNotEmpty() }
+            shot("icon_${w.name}")
+        }
         rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.FOG) }
-        waitText("台北市・起霧")
+        rule.onNodeWithContentDescription("天氣：台北市・起霧").assertExists()
         shot("03_weather_fog")
         rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.CLOUDY) }
-        waitText("台北市・多雲")
+        rule.onNodeWithContentDescription("天氣：台北市・多雲").assertExists()
         shot("04_weather_cloudy")
         rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.OVERCAST) }
-        waitText("台北市・陰天")
+        rule.onNodeWithContentDescription("天氣：台北市・陰天").assertExists()
         shot("05_weather_overcast")
         // Clear skies draw nothing over the map.
         rule.runOnUiThread { vm.weatherForTest(com.islandsurvival.app.domain.TwCity.TAIPEI, com.islandsurvival.app.domain.Weather.CLEAR) }
@@ -2297,6 +2310,6 @@ class WeatherFlowTest : FlowTestBase("weather_") {
         rule.waitUntil(5_000) { vm.weatherCity == null && vm.weather == null }
         rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
         waitTag("island-map")
-        assertTrue(rule.onAllNodesWithTag("hud-weather").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("map-weather").fetchSemanticsNodes().isEmpty())
     }
 }

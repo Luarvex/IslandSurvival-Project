@@ -28,6 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -224,5 +227,83 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.cloud(color: Color,
     drawContext.canvas.restore()
 }
 
-/** The HUD's word for the weather: 「台北・下雨」. */
+/** The words for the weather: 「台北市・下雨」. */
 fun weatherChipText(city: TwCity, weather: Weather): String = tr("${city.label}・${weather.label}", "${city.label} · ${weather.label}")
+
+/** The round map button showing the weather now (0.82.6; it replaced the zoom, recentre and share buttons). */
+@Composable
+fun WeatherMapButton(city: TwCity, weather: Weather, onClick: () -> Unit) {
+    androidx.compose.material3.FilledIconButton(
+        onClick = onClick,
+        colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+            containerColor = LocalGameTokens.current.mapScrim,
+            contentColor = Color.White,
+        ),
+        modifier = Modifier.size(TouchTarget).testTag("map-weather")
+            .semantics { contentDescription = tr("天氣：", "Weather: ") + weatherChipText(city, weather) },
+    ) { WeatherIcon(weather, Modifier.size(IconSize.md)) }
+}
+
+/**
+ * A line-art icon for [weather], drawn in [tint] on a 24-unit grid like the app's Material
+ * symbols: a sun; a sun behind a cloud; two clouds; fog lines; a cloud with drizzle, rain, a
+ * lightning bolt or snowflakes under it.
+ */
+@Composable
+fun WeatherIcon(weather: Weather, modifier: Modifier = Modifier, tint: Color = Color.White) {
+    Canvas(modifier) {
+        val u = size.minDimension / 24f
+        fun p(x: Float, y: Float) = Offset(x * u, y * u)
+        val stroke = 2f * u
+        fun sun(cx: Float, cy: Float, r: Float, rays: Boolean = true) {
+            drawCircle(tint, radius = r * u, center = p(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            if (rays) for (k in 0 until 8) {
+                val a = k * Math.PI / 4
+                val c = kotlin.math.cos(a).toFloat()
+                val sn = kotlin.math.sin(a).toFloat()
+                drawLine(tint, p(cx + c * (r + 2.2f), cy + sn * (r + 2.2f)), p(cx + c * (r + 4.2f), cy + sn * (r + 4.2f)), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+        }
+        // A filled cloud whose flat bottom sits at [bottom], [w] units wide, starting at [left].
+        fun cloud(left: Float, bottom: Float, w: Float, color: Color = tint) {
+            val r = w * 0.2f
+            drawRoundRect(color, topLeft = p(left, bottom - r * 1.6f), size = androidx.compose.ui.geometry.Size(w * u, r * 1.6f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r * 0.8f * u))
+            drawCircle(color, radius = r * u, center = p(left + w * 0.3f, bottom - r * 1.4f))
+            drawCircle(color, radius = r * 1.45f * u, center = p(left + w * 0.58f, bottom - r * 1.75f))
+        }
+        when (weather) {
+            Weather.CLEAR -> sun(12f, 12f, 4.5f)
+            Weather.CLOUDY -> {
+                sun(8.5f, 8.5f, 3.2f)
+                cloud(5f, 20f, 16f)
+            }
+            Weather.OVERCAST -> {
+                cloud(9.5f, 11.5f, 13f, androidx.compose.ui.graphics.lerp(tint, Color(0xFF78909C), 0.45f))
+                cloud(2f, 20.5f, 15f)
+            }
+            Weather.FOG -> {
+                listOf(7f to 4f, 12f to 2f, 17f to 5f).forEach { (y, inset) ->
+                    drawLine(tint, p(2f + inset, y), p(22f - (6f - inset), y), strokeWidth = stroke, cap = StrokeCap.Round)
+                }
+            }
+            Weather.DRIZZLE, Weather.RAIN -> {
+                cloud(3f, 14f, 18f)
+                val drops = if (weather == Weather.RAIN) listOf(7f, 12f, 17f) else listOf(9f, 15f)
+                val len = if (weather == Weather.RAIN) 4.5f else 2.2f
+                drops.forEach { x -> drawLine(tint, p(x, 17f), p(x - 1.4f, 17f + len), strokeWidth = stroke, cap = StrokeCap.Round) }
+            }
+            Weather.THUNDER -> {
+                cloud(3f, 13f, 18f)
+                val bolt = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(13.5f * u, 14f * u); lineTo(9f * u, 19.5f * u); lineTo(12f * u, 19.5f * u)
+                    lineTo(10.5f * u, 23.5f * u); lineTo(15.5f * u, 17.5f * u); lineTo(12.5f * u, 17.5f * u); close()
+                }
+                drawPath(bolt, tint)
+            }
+            Weather.SNOW -> {
+                cloud(3f, 14f, 18f)
+                listOf(7f to 18f, 12f to 21f, 17f to 18f).forEach { (x, y) -> drawCircle(tint, radius = 1.5f * u, center = p(x, y)) }
+            }
+        }
+    }
+}

@@ -760,6 +760,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (city != null) refreshWeather(force = true)
     }
 
+    /** The weather icon on the map, tapped: where and what, and where to change it. */
+    fun showWeather() {
+        val city = weatherCity ?: return
+        val now = weather ?: return
+        message = tr("${city.label}・${now.label}（每 30 分鐘更新，可在 設定 → 外觀與音效 更換城市）", "${city.label} · ${now.label} (updated every 30 min; change the city in Settings → Look & sound)")
+    }
+
     /** 之後再說: the question doesn't come back; the city can still be picked in 設定. */
     fun dismissWeatherAsk() {
         uiPrefs.weatherAsked = true

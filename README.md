@@ -6,7 +6,7 @@
 > 依競賽須知「參賽作品未達商品化階段」，這個版本拿掉了所有營利功能：沒有任何真錢付費（儲值、禮包、島主月卡、豪華通行證、付費送禮）、沒有廣告。原本的會員限定建築改成一般建築（「榮耀」系列），用金幣就能買。改了什麼、比賽後怎麼合併回 `main`，見 [`docs/COMPETITION.md`](docs/COMPETITION.md)。
 > 這個版本目前也在 Google Play **封閉測試**（不公開，只有名單內的測試者）。封閉測試算不算「商品化」，請對照競賽規定。
 
-- 版本：`0.82.5` 競賽版（以正式版 0.59.0 為基礎；改了什麼見 [`docs/releases/`](docs/releases/) 裡 `competition-` 開頭的說明）
+- 版本：`0.82.6` 競賽版（以正式版 0.59.0 為基礎；改了什麼見 [`docs/releases/`](docs/releases/) 裡 `competition-` 開頭的說明）
 - 下載：
   - **Google Play 封閉測試**：名單內的測試者從 Play 安裝，之後由 Play 更新。
   - **GitHub Releases** 裡 `competition-v` 開頭的版本：測試金鑰簽的 APK，要手動下載覆蓋安裝（App 不會自己檢查 GitHub 新版）。和 Play 版的簽章不同，兩者不能互相覆蓋安裝。

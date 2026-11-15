@@ -75,6 +75,32 @@ class FocusLiveTest {
     }
 
     @Test
+    fun `HyperOS gets a short title for its pill, One UI no large icon, and the chip a few characters`() {
+        val snap = FocusLive.Snapshot.of(running(60), later(2 * 60_000L))!!
+        fun title(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+        // 小米 (HyperOS fills the status-bar pill from the title): just the time left.
+        val mi = FocusLive.build(ctx, snap, refreshed = true, rom = com.islandsurvival.app.domain.RomFamily.MIUI)
+        assertEquals("58 分鐘", title(mi))
+        // Others keep the full title (OPPO looked right with it).
+        val oppo = FocusLive.build(ctx, snap, refreshed = true, rom = com.islandsurvival.app.domain.RomFamily.COLOROS)
+        assertEquals("專注中・還剩 58 分鐘", title(oppo))
+        // Android 16's status-bar chip text: a few characters, the same everywhere.
+        assertEquals("58 分", androidx.core.app.NotificationCompat.getShortCriticalText(mi))
+        assertEquals("58 分", androidx.core.app.NotificationCompat.getShortCriticalText(oppo))
+        // Not redrawn every minute: no minutes to promise, the chip shows the chronometer.
+        assertNull(androidx.core.app.NotificationCompat.getShortCriticalText(FocusLive.build(ctx, snap, rom = com.islandsurvival.app.domain.RomFamily.MIUI)))
+        // Paused, short on 小米 too.
+        val paused = com.islandsurvival.app.domain.FocusEngine.pause(running(60), later(60_000L))
+        val miPaused = FocusLive.build(ctx, FocusLive.Snapshot.of(paused, later(2 * 60_000L))!!, refreshed = true, rom = com.islandsurvival.app.domain.RomFamily.MIUI)
+        assertEquals("暫停中", title(miPaused))
+        assertEquals("暫停", androidx.core.app.NotificationCompat.getShortCriticalText(miPaused))
+        // 三星 (One UI pins the large icon to the card's corner): none there, the island elsewhere.
+        val samsung = FocusLive.build(ctx, snap, refreshed = true, rom = com.islandsurvival.app.domain.RomFamily.SAMSUNG)
+        assertNull(samsung.getLargeIcon())
+        assertEquals("專注中・還剩 58 分鐘", title(samsung))
+    }
+
+    @Test
     fun `no pause button once the pauses are used up, and resume during a pause`() {
         val used = running(25).copy(pauseCount = com.islandsurvival.app.domain.FocusRules.MAX_PAUSES)
         val a = FocusLive.build(ctx, FocusLive.Snapshot.of(used, later(60_000L))!!)

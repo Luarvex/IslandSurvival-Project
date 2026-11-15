@@ -4452,6 +4452,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) {
             tutorialDid(TutorialGoal.FOCUSED)
             syncCofocus() // a friend may have been focusing at the same time
+            // 0.83.2: every finished session goes to the cloud at once, not only on leaving the
+            // app (an unchanged island isn't sent twice; offline, it waits for a network).
+            saveAndUpload()
         }
     }
 

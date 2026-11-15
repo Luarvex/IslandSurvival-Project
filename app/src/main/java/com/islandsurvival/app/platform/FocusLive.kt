@@ -108,8 +108,18 @@ object FocusLive {
      * The notification for [snap]; [channel] lets the guard keep its own channel, and
      * [timeoutMs] (when above 0) removes it by itself that long from now. [refreshed]: someone
      * (the guard) redraws it every minute, so the title can say how many minutes are left.
+     * [rom]: the phone's skin, which changes a few things (0.83.2): HyperOS fills its status-bar
+     * pill (Super Island) from the title and cuts a long one, so there the title is just the time
+     * left; One UI pins the large icon to the card's corner away from the text, so it gets none.
      */
-    fun build(context: Context, snap: Snapshot, channel: String = CHANNEL_ID, timeoutMs: Long = 0, refreshed: Boolean = false): Notification {
+    fun build(
+        context: Context,
+        snap: Snapshot,
+        channel: String = CHANNEL_ID,
+        timeoutMs: Long = 0,
+        refreshed: Boolean = false,
+        rom: com.islandsurvival.app.domain.RomFamily = DeviceInfo.rom,
+    ): Notification {
         if (channel == CHANNEL_ID) createChannel(context)
         val open = PendingIntent.getActivity(
             context, 0,
@@ -127,8 +137,11 @@ object FocusLive {
             .setContentIntent(open)
             .setRequestPromotedOngoing(true)
             .setColor(AMBER)
-            // The island as it looks now (the widgets' picture), else just the app icon.
-            .setLargeIcon(runCatching { WidgetSnapshot.badge(context) }.getOrNull())
+        // The island as it looks now (the widgets' picture), else just the app icon. Not on One UI,
+        // which shows it stuck in the card's top corner, apart from the text.
+        if (rom != com.islandsurvival.app.domain.RomFamily.SAMSUNG) {
+            b.setLargeIcon(runCatching { WidgetSnapshot.badge(context) }.getOrNull())
+        }
         // 暫停 while a pause is left, 繼續專注 during one, and always 回到島上.
         when {
             snap.paused -> b.addAction(0, tr("繼續專注", "Resume focus"), action(context, ACTION_RESUME))
@@ -140,9 +153,12 @@ object FocusLive {
         // a pause runs out on its own while nothing redraws the notification.
         val end = clock.format(Date(snap.endWallMs))
         val minutes = snap.minutesLeft
+        val compact = rom == com.islandsurvival.app.domain.RomFamily.MIUI
         b.setContentTitle(
             when {
-                snap.paused -> tr("專注暫停中", "Focus paused")
+                snap.paused -> if (compact) tr("暫停中", "Paused") else tr("專注暫停中", "Focus paused")
+                // HyperOS's pill shows the title: just the time, so it fits (「58 分鐘」).
+                refreshed && compact -> tr("$minutes 分鐘", "$minutes min")
                 refreshed -> tr("專注中・還剩 $minutes 分鐘", "Focusing · $minutes min left")
                 else -> tr("專注中", "Focusing")
             },
@@ -159,6 +175,13 @@ object FocusLive {
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
+        // Android 16's status-bar chip: a few characters at most. Without it the chip shows the
+        // chronometer, which is fine when nothing redraws the minutes.
+        if (snap.paused) {
+            b.setShortCriticalText(tr("暫停", "Paused"))
+        } else if (refreshed) {
+            b.setShortCriticalText(tr("$minutes 分", "${minutes}m"))
+        }
         if (Build.VERSION.SDK_INT >= 36) {
             b.setStyle(
                 NotificationCompat.ProgressStyle()

@@ -465,3 +465,9 @@ class ExpressiveGroupScope {
         }
     }
 }
+
+/** A small red dot: something here waits to be collected (0.83.5, the 任務 tab and its bookmarks). */
+@Composable
+fun RedDot(modifier: Modifier = Modifier) {
+    androidx.compose.material3.Badge(modifier = modifier, containerColor = MaterialTheme.colorScheme.error)
+}

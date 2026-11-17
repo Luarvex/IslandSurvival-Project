@@ -329,6 +329,7 @@ class CloudClient(private val store: CloudStore) {
     suspend fun fetchAnnouncements(): String {
         // Newest server first; each step back drops the columns a server without that SQL lacks.
         val queries = listOf(
+            "select=id,title,body,created_at,publish_at,updated_at,retracted_at,expire_at&order=publish_at.desc&limit=30",
             "select=id,title,body,created_at,publish_at,updated_at,retracted_at&order=publish_at.desc&limit=30",
             "select=id,title,body,created_at,publish_at&order=publish_at.desc&limit=20",
             "select=id,title,body,created_at&order=created_at.desc&limit=20",
@@ -338,7 +339,7 @@ class CloudClient(private val store: CloudStore) {
             try {
                 return call("GET", "/rest/v1/announcements?$q", null, auth = store.signedIn)
             } catch (e: CloudException) {
-                if (listOf("publish_at", "updated_at", "retracted_at").none { it in e.code }) throw e
+                if (listOf("publish_at", "updated_at", "retracted_at", "expire_at").none { it in e.code }) throw e
                 last = e
             }
         }
@@ -357,9 +358,18 @@ class CloudClient(private val store: CloudStore) {
         runCatching { rpc("confirm_announcement", JSONObject().put("p_id", id).put("p_install_id", store.deviceId), auth = store.signedIn) }
     }
 
-    /** Admins: edit the title and text, and (still scheduled) the time. */
-    suspend fun editAnnouncement(id: Long, title: String, body: String, publishAtMs: Long?) {
-        call("PATCH", "/rest/v1/announcements?id=eq.$id", announcementJson(title, body, publishAtMs).toString(), auth = true)
+    /**
+     * Admins: edit the title and text, (still scheduled) the time, and the 下架時間: [expire] null
+     * leaves it as it is, [Expire.None] clears it.
+     */
+    suspend fun editAnnouncement(id: Long, title: String, body: String, publishAtMs: Long?, expire: Expire? = null) {
+        call("PATCH", "/rest/v1/announcements?id=eq.$id", announcementJson(title, body, publishAtMs, expire).toString(), auth = true)
+    }
+
+    /** An announcement's 下架時間 as sent: [None] = it stays up, [At] = it comes down then. */
+    sealed interface Expire {
+        data object None : Expire
+        data class At(val ms: Long) : Expire
     }
 
     /** Admins: take back (or put back) an announcement; players lose it from their 信箱 too. */
@@ -372,9 +382,9 @@ class CloudClient(private val store: CloudStore) {
     suspend fun announcementStats(): Map<Long, com.islandsurvival.app.domain.AnnouncementStats> =
         parseAnnouncementStats(rpc("admin_announcement_stats", JSONObject(), auth = true))
 
-    /** Admins only (the server checks). [publishAtMs] schedules it; null = now. */
-    suspend fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null) {
-        call("POST", "/rest/v1/announcements", announcementJson(title, body, publishAtMs).toString(), auth = true)
+    /** Admins only (the server checks). [publishAtMs] schedules it; null = now. [expireAtMs] takes it down then. */
+    suspend fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null, expireAtMs: Long? = null) {
+        call("POST", "/rest/v1/announcements", announcementJson(title, body, publishAtMs, expireAtMs?.let { Expire.At(it) }).toString(), auth = true)
     }
 
     suspend fun deleteAnnouncement(id: Long) {
@@ -703,10 +713,18 @@ class CloudClient(private val store: CloudStore) {
         private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
         /** Announcements out of [fetchAnnouncements]' JSON. */
-        /** The row an admin posts; publish_at only when scheduled, so older servers still take it. */
-        fun announcementJson(title: String, body: String, publishAtMs: Long?): JSONObject =
+        /**
+         * The row an admin posts; publish_at only when scheduled and expire_at only when [expire]
+         * is given, so older servers still take it.
+         */
+        fun announcementJson(title: String, body: String, publishAtMs: Long?, expire: Expire? = null): JSONObject =
             JSONObject().put("title", title).put("body", body).apply {
                 if (publishAtMs != null) put("publish_at", java.time.Instant.ofEpochMilli(publishAtMs).toString())
+                when (expire) {
+                    null -> Unit
+                    Expire.None -> put("expire_at", JSONObject.NULL)
+                    is Expire.At -> put("expire_at", java.time.Instant.ofEpochMilli(expire.ms).toString())
+                }
             }
 
         fun parseAnnouncementStats(json: String): Map<Long, com.islandsurvival.app.domain.AnnouncementStats> {
@@ -733,6 +751,7 @@ class CloudClient(private val store: CloudStore) {
                     publishAt = r.str("publish_at"),
                     updatedAt = r.str("updated_at"),
                     retracted = r.str("retracted_at") != null,
+                    expireAt = r.str("expire_at"),
                 )
             }
         }

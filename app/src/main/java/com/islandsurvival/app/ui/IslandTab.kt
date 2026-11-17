@@ -677,9 +677,11 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
         }
         if (vm.buildTool == BuildTool.PLACE) {
             // Only the bag: buildings are bought in the shop, then placed from here.
-            val filter = vm.paletteFilter
             val bag = BuildingType.entries.filter { it.removable && (inventory[it] ?: 0) > 0 }
-            val shown = bag.filter { filter.matches(it) }
+            // Only the chips with something in the bag, each with its count (0.83.5).
+            val chips = BuildingFilter.PALETTE.mapNotNull { f -> bag.count { f.matchesOwned(it) }.takeIf { it > 0 }?.let { f to it } }
+            val filter = vm.paletteFilter.takeIf { f -> chips.any { it.first == f } } ?: BuildingFilter.All
+            val shown = bag.filter { filter.matchesOwned(it) }
             if (bag.isEmpty()) {
                 HelpText(tr("背包裡還沒有建築", "No buildings in your bag yet"), color = MaterialTheme.colorScheme.error)
                 OutlinedButton(
@@ -688,11 +690,12 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
                 ) { Text(tr("去商店買建築", "Buy buildings in the shop")) }
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    items(vm.buildingFilters.filter { it != BuildingFilter.Category(BuildingCategory.COLLECTIBLE) }, key = { "f-${it.label}" }) { f ->
+                    items(chips, key = { "f-${it.first.label}" }) { (f, n) ->
                         FilterChip(
                             selected = filter == f,
                             onClick = { vm.paletteFilter = f },
-                            label = { Text(f.label) },
+                            label = { Text("${f.label} $n") },
+                            modifier = Modifier.testTag("palette-filter-${f.label}"),
                         )
                     }
                 }

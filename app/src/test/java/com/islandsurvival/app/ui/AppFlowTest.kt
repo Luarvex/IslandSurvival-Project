@@ -471,8 +471,11 @@ class AppFlowTest : FlowTestBase("") {
         assertTrue("stall not ready: ${vm0.village.stalls}", vm0.village.stalls.any { it.id == stallId && it.ready })
         // No coins on the island's HUD; 今日 → 島上生活 has each stall's bar.
         assertTrue(rule.onAllNodesWithTag("pill-harvest").fetchSemanticsNodes().isEmpty())
+        // A ready stall is a reward waiting: the 任務 tab and its 總覽 bookmark get a red dot (0.83.5).
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("tab-dot-today", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         tab("today")
         tapUntil("today-tab-OVERVIEW", "goal-card") // the day is loaded
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("today-dot-OVERVIEW", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("village"))
         waitText("可以營業了")
         shot("17_stalls")

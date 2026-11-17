@@ -173,9 +173,25 @@ sealed interface BuildingFilter {
         is Category -> BuildingCategory.of(t) == category && t.purchasable
     }
 
+    /**
+     * The build menu lists what is in the bag, bought or earned. [matches] is the shop's rule
+     * (only what is sold), which left chest, streak and friendship pieces out of the build menu
+     * while the 背包 page had them (0.83.5).
+     */
+    fun matchesOwned(t: BuildingType): Boolean = when (this) {
+        All -> true
+        Diamond -> t.premium
+        Winter -> t.season == Season.WINTER
+        Big -> t.size > 1
+        is Category -> BuildingCategory.of(t) == category
+    }
+
     companion object {
         val ALL: List<BuildingFilter> = listOf(All, Big, Winter, Diamond) +
             BuildingCategory.entries.filter { it != BuildingCategory.COLLECTIBLE }.map { Category(it) }
+
+        /** The build menu's chips: the shop's, plus 收藏品 for the earned pieces. */
+        val PALETTE: List<BuildingFilter> = ALL + Category(BuildingCategory.COLLECTIBLE)
     }
 }
 
@@ -1042,6 +1058,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // Daily
     var daily by mutableStateOf<DailyUi?>(null); private set
+
+    /**
+     * Rewards done but not collected on one bookmark of the 任務 page; the bookmark and the 任務
+     * tab show a red dot while any wait, so a finished quest isn't forgotten (0.83.5).
+     */
+    fun claimableIn(sec: TodaySection): Int {
+        val d = daily ?: return 0
+        return when (sec) {
+            TodaySection.OVERVIEW ->
+                (if (d.goalReached && !d.chestOpened) 1 else 0) +
+                    (if (sleepEnabled && !sleepClaimed && sleepNight?.let { it.eligible && !it.broken } == true) 1 else 0) +
+                    village.islanders.count { it.request.done && !it.claimed } +
+                    village.stalls.count { it.ready }
+            TodaySection.QUESTS ->
+                d.quests.count { it.progress.done && !it.claimed } +
+                    (if (d.allQuestsClaimed && !d.bonusClaimed) 1 else 0) +
+                    (if (newbie?.let { !it.claimed && it.allDone } == true) 1 else 0)
+            TodaySection.PASS -> pass?.let { p -> p.claimable + p.goals.count { it.progress.done && !it.claimed } } ?: 0
+        }
+    }
+
+    /** Everything waiting on the 任務 page (its tab's red dot). */
+    val claimableToday: Int get() = TodaySection.entries.sumOf { claimableIn(it) }
     var chestReward by mutableStateOf<BuildingType?>(null)
 
     init {
@@ -3631,8 +3670,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val seen = uiPrefs.announcementsSeen.mapNotNull { it.toLongOrNull() }.toSet()
         val deleted = uiPrefs.inboxDeleted
-        // Taken back: gone from the 信箱 and the popups (admins still get these rows, players don't).
-        val retracted = retractedIds + announcements.filter { it.retracted }.map { it.id }
+        // Taken back or past their 下架時間: gone from the 信箱 and the popups (admins still get these
+        // rows, players don't; retracted_announcements() also lists the expired ones, 0.83.5).
+        val retracted = retractedIds + announcements.filter { it.retracted || it.isExpired(now) }.map { it.id }
         // Scheduled ones (only admins get them before their time) wait until they are out.
         val out = announcements.filter { it.isOut(now) && it.id !in retracted }
         var list = com.islandsurvival.app.domain.Inbox.withoutAnnouncements(inbox, retracted)
@@ -3829,30 +3869,42 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Posts an announcement now, or at [publishAtMs] (排程發布). */
-    fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null, done: () -> Unit) {
+    /** Posts an announcement now, or at [publishAtMs] (排程發布); [expireAtMs] takes it down then (null = stays up). */
+    fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null, expireAtMs: Long? = null, done: () -> Unit) {
         com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
             message = it
             return
         }
+        val now = System.currentTimeMillis()
         if (publishAtMs != null) {
-            com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem(publishAtMs, System.currentTimeMillis())?.let {
+            com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem(publishAtMs, now)?.let {
+                message = it
+                return
+            }
+        }
+        if (expireAtMs != null) {
+            com.islandsurvival.app.domain.AnnouncementRules.expireProblem(expireAtMs, publishAtMs, now)?.let {
                 message = it
                 return
             }
         }
         cloudTask {
             try {
-                cloud.postAnnouncement(title.trim(), body.trim(), publishAtMs)
+                cloud.postAnnouncement(title.trim(), body.trim(), publishAtMs, expireAtMs)
             } catch (e: com.islandsurvival.app.platform.CloudException) {
+                if ("expire_at" in e.code) {
+                    message = NEEDS_EXPIRE_SQL
+                    return@cloudTask
+                }
                 if ("publish_at" in e.code) {
                     message = tr("伺服器還沒開啟排程發布：請先執行 announcements_schedule.sql", "The server can’t schedule yet: run announcements_schedule.sql first")
                     return@cloudTask
                 }
                 throw e
             }
-            message = if (publishAtMs == null) tr("公告已發布", "Announcement published")
-            else tr("已排程：${formatScheduleTime(publishAtMs)} 發布", "Scheduled for ${formatScheduleTime(publishAtMs)}")
+            message = (if (publishAtMs == null) tr("公告已發布", "Announcement published")
+            else tr("已排程：${formatScheduleTime(publishAtMs)} 發布", "Scheduled for ${formatScheduleTime(publishAtMs)}")) +
+                (expireAtMs?.let { tr("，${formatScheduleTime(it)} 下架", "; comes down ${formatScheduleTime(it)}") } ?: "")
             done()
             refreshRoleAndNews()
         }
@@ -3869,6 +3921,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     @androidx.annotation.VisibleForTesting
     internal fun announcementStatsForTest(s: Map<Long, com.islandsurvival.app.domain.AnnouncementStats>) { announcementStats = s }
 
+    private val NEEDS_EXPIRE_SQL: String
+        get() = tr("伺服器還不能設定下架時間：請先執行 announcements_expire.sql", "The server can’t take announcements down yet: run announcements_expire.sql first")
+
     private fun needsAdminSql(e: com.islandsurvival.app.platform.CloudException): Boolean =
         listOf("retracted_at", "updated_at", "announcements_touch").any { it in e.code }
 
@@ -3876,7 +3931,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      * Admins: saves an edit. For one still scheduled, [publishAtMs] is its new time (null = 立即發布);
      * one already out keeps its time. Players get the new text at their next sync.
      */
-    fun editAnnouncement(a: com.islandsurvival.app.domain.Announcement, title: String, body: String, publishAtMs: Long?, done: () -> Unit) {
+    fun editAnnouncement(
+        a: com.islandsurvival.app.domain.Announcement,
+        title: String,
+        body: String,
+        publishAtMs: Long?,
+        expireAtMs: Long? = a.expireAtMs,
+        done: () -> Unit,
+    ) {
         com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
             message = it
             return
@@ -3890,8 +3952,28 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val at = if (scheduled) (publishAtMs ?: (now - 5_000)) else null
+        // Only a changed 下架時間 is sent, so a server without expire_at still takes other edits.
+        val expire = when {
+            expireAtMs == a.expireAtMs -> null
+            expireAtMs == null -> com.islandsurvival.app.platform.CloudClient.Expire.None
+            else -> {
+                com.islandsurvival.app.domain.AnnouncementRules.expireProblem(expireAtMs, at ?: com.islandsurvival.app.domain.Inbox.timeOf(a.shownAt, now), now)?.let {
+                    message = it
+                    return
+                }
+                com.islandsurvival.app.platform.CloudClient.Expire.At(expireAtMs)
+            }
+        }
         cloudTask {
-            cloud.editAnnouncement(a.id, title.trim(), body.trim(), at)
+            try {
+                cloud.editAnnouncement(a.id, title.trim(), body.trim(), at, expire)
+            } catch (e: com.islandsurvival.app.platform.CloudException) {
+                if ("expire_at" in e.code) {
+                    message = NEEDS_EXPIRE_SQL
+                    return@cloudTask
+                }
+                throw e
+            }
             message = tr("公告已更新，玩家下次打開 App 會看到新內容", "Announcement updated. Players see the new text next time they open the app")
             done()
             refreshRoleAndNews()

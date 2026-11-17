@@ -213,7 +213,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             ) {
                 GlyphIcon(Glyph.PAUSE, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
-                Text(tr("暫停（剩 ${FocusRules.MAX_PAUSES - session.pauseCount} 次）", "Pause (${FocusRules.MAX_PAUSES - session.pauseCount} left)"), style = MaterialTheme.typography.titleMedium)
+                Text(pauseLabel(session), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("pause-label"))
             }
         }
         // A mine run has only 暫停並結算: giving up and the emergency exit would do the same (0.80.24).
@@ -592,4 +592,18 @@ private fun AppealDialog(vm: GameViewModel) {
             TextButton(onClick = vm::closeAppeal, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) }
         },
     )
+}
+
+/**
+ * The pause button's text. Pauses share one [FocusRules.PAUSE_BUDGET_MS] budget, so a first pause
+ * left to run out uses it all: then 剩 1 次 with a greyed-out button read like a bug (0.83.5).
+ */
+internal fun pauseLabel(session: com.islandsurvival.app.domain.FocusSession): String {
+    val count = FocusRules.MAX_PAUSES - session.pauseCount
+    val budget = FocusEngine.pauseBudgetLeftMs(session)
+    return when {
+        count <= 0 -> tr("暫停次數用完了", "No pauses left")
+        budget <= 0 -> tr("暫停時間用完了（共 ${FocusRules.PAUSE_BUDGET_MS / 60_000} 分鐘）", "Pause time used up (${FocusRules.PAUSE_BUDGET_MS / 60_000} min in all)")
+        else -> tr("暫停（剩 $count 次・${formatMs(budget)}）", "Pause ($count left, ${formatMs(budget)})")
+    }
 }

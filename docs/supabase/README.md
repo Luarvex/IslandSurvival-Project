@@ -267,6 +267,24 @@ select a.title, count(r.*) from public.announcements a
   left join public.announcement_reads r on r.announcement_id = a.id group by a.id order by a.id desc;
 ```
 
+## 10a-3a. 公告下架時間（競賽版 0.83.5）
+
+SQL Editor 執行 [`announcements_expire.sql`](announcements_expire.sql)（要先跑過 `announcements_schedule.sql` 和 `announcements_admin.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- `announcements` 多一欄 `expire_at`（下架時間，`null` = 不下架；一定要晚於 `publish_at`）。
+- 時間到了：玩家（含未登入）讀不到、不會再跳出；`retracted_announcements()` 也會列出它，玩家下次打開 App 時信箱裡的這則會被移除；不再計入新的確認。時間由伺服器判斷。
+- 管理員還看得到，列表標示「已下架」或「張貼到 …」；編輯時把下架時間改晚或改成「不下架」就放回去。
+- App：「設定 → 管理員 → 發布公告」和編輯畫面多了「下架時間」：不下架／指定時間（預設發布後 7 天，至少要張貼 10 分鐘、最多一年）。
+- 還沒執行這份 SQL 時：沒設下架時間的發布、編輯照常可用；設了下架時間會提示要先執行。
+
+```sql
+-- 張貼中、會下架的公告
+select id, title, publish_at, expire_at from public.announcements where expire_at > now() order by expire_at;
+-- 改下架時間／改成不下架
+update public.announcements set expire_at = '2026-11-30 23:59+08' where id = 12;
+update public.announcements set expire_at = null where id = 12;
+```
+
 ## 10a-4. 摯友、幫忙蓋、島嶼留言板（競賽版 0.80.0）
 
 SQL Editor 執行 [`neighbors.sql`](neighbors.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。還沒執行時，App 的摯友按鈕和留言板會顯示「這個功能還沒開放（伺服器還沒更新）」，NPC 汐川（0.80.6 以前叫阿潮）的島照常可以玩。

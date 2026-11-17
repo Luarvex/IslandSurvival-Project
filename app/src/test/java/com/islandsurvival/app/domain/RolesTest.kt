@@ -57,6 +57,36 @@ class RolesTest {
     }
 
     @Test
+    fun `an announcement with a take-down time leaves when it comes`() {
+        val now = java.time.OffsetDateTime.parse("2026-11-15T12:00:00+00:00").toInstant().toEpochMilli()
+        val up = Announcement(1, "t", "b", "2026-11-10T00:00:00+00:00")
+        assertNull(up.expireAtMs)
+        assertTrue(up.isLive(now))
+        val ends = up.copy(expireAt = "2026-11-20T00:00:00+00:00")
+        assertFalse(ends.isExpired(now))
+        assertTrue(ends.isLive(now))
+        assertTrue(ends.isExpired(now + 5L * 86_400_000L))
+        assertFalse(ends.isLive(now + 5L * 86_400_000L))
+        assertFalse(ends.copy(retracted = true).isLive(now))
+        // An unreadable time keeps it up rather than hiding it.
+        assertNull(up.copy(expireAt = "whenever").expireAtMs)
+        assertFalse(up.copy(expireAt = "whenever").isExpired(now))
+    }
+
+    @Test
+    fun `a take-down time comes after the publish time`() {
+        val now = 1_800_000_000_000L
+        val hour = 3_600_000L
+        assertNull(AnnouncementRules.expireProblem(now + hour, null, now))
+        assertEquals("下架時間要晚於現在", AnnouncementRules.expireProblem(now - 1, null, now))
+        assertTrue(AnnouncementRules.expireProblem(now + 60_000L, null, now)!!.contains("至少")) // up for only a minute
+        // Scheduled: counted from when it goes out.
+        assertTrue(AnnouncementRules.expireProblem(now + 2 * hour, now + 3 * hour, now) != null)
+        assertNull(AnnouncementRules.expireProblem(now + 4 * hour, now + 3 * hour, now))
+        assertTrue(AnnouncementRules.expireProblem(now + 400L * 86_400_000L, null, now) != null)
+    }
+
+    @Test
     fun `the confirmation rate counts signed-in players`() {
         assertEquals("50.00%", AnnouncementStats(confirmed = 7, confirmedSignedIn = 5, activeSince = 10).ratePercent)
         assertEquals("66.67%", AnnouncementStats(confirmed = 2, confirmedSignedIn = 2, activeSince = 3).ratePercent)

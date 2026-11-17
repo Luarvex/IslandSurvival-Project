@@ -189,6 +189,8 @@ fun AdminCard(vm: GameViewModel) {
     var body by rememberSaveable { mutableStateOf("") }
     // 排程發布: null = post now, otherwise when it goes out (wall time, ms).
     var publishAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    // 下架時間 (0.83.5): null = stays up.
+    var expireAt by rememberSaveable { mutableStateOf<Long?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
     AdminFeedbackCard(vm)
     ReportsCard(vm)
@@ -234,8 +236,9 @@ fun AdminCard(vm: GameViewModel) {
             }
         }
         ScheduleChooser(publishAt) { publishAt = it }
+        ExpiryChooser(expireAt, publishAt) { expireAt = it }
         Button(
-            onClick = { vm.postAnnouncement(title, body, publishAt) { title = ""; body = ""; publishAt = null } },
+            onClick = { vm.postAnnouncement(title, body, publishAt, expireAt) { title = ""; body = ""; publishAt = null; expireAt = null } },
             enabled = !vm.cloudBusy,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("announce-post"),
@@ -283,7 +286,7 @@ private fun AdminAnnouncementList(vm: GameViewModel) {
             if (editing == a.id) {
                 AnnouncementEditor(vm, a, onClose = { editing = null })
             } else Column(
-                Modifier.fillMaxWidth().testTag("announce-row-${a.id}").then(if (a.retracted) Modifier.alpha(0.6f) else Modifier),
+                Modifier.fillMaxWidth().testTag("announce-row-${a.id}").then(if (a.retracted || a.isExpired(now)) Modifier.alpha(0.6f) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -295,6 +298,13 @@ private fun AdminAnnouncementList(vm: GameViewModel) {
                             tr("排程中・${formatScheduleTime(Inbox.timeOf(a.shownAt, now))} 發布", "Scheduled: ${formatScheduleTime(Inbox.timeOf(a.shownAt, now))}"),
                             "announce-scheduled-${a.id}", MaterialTheme.colorScheme.primaryContainer,
                         )
+                    }
+                    a.expireAtMs?.let { end ->
+                        if (a.isExpired(now)) {
+                            AnnouncementTag(tr("已下架・${formatScheduleTime(end)}", "Taken down ${formatScheduleTime(end)}"), "announce-expired-${a.id}", MaterialTheme.colorScheme.errorContainer)
+                        } else {
+                            AnnouncementTag(tr("張貼到 ${formatScheduleTime(end)}", "Up until ${formatScheduleTime(end)}"), "announce-until-${a.id}", MaterialTheme.colorScheme.tertiaryContainer)
+                        }
                     }
                     if (a.updatedAt != null) {
                         AnnouncementTag(
@@ -374,6 +384,7 @@ private fun AnnouncementEditor(vm: GameViewModel, a: Announcement, onClose: () -
     var body by rememberSaveable(a.id) { mutableStateOf(a.body) }
     val scheduled = !a.isOut(System.currentTimeMillis())
     var publishAt by rememberSaveable(a.id) { mutableStateOf(if (scheduled) Inbox.timeOf(a.shownAt, 0L) else null) }
+    var expireAt by rememberSaveable(a.id) { mutableStateOf(a.expireAtMs) }
     Column(Modifier.fillMaxWidth().testTag("announce-editor-${a.id}"), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(tr("編輯公告", "Edit announcement"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         OutlinedTextField(
@@ -404,13 +415,14 @@ private fun AnnouncementEditor(vm: GameViewModel, a: Announcement, onClose: () -
         } else {
             HelpText(tr("已發布的公告改完後，玩家下次打開 App 時信箱裡會換成新內容，不會再跳出一次。", "Players see the new text in their mailbox next time they open the app; it doesn’t pop up again."))
         }
+        ExpiryChooser(expireAt, if (scheduled) publishAt else null) { expireAt = it }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedButton(
                 onClick = onClose,
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-edit-cancel"),
             ) { Text(tr("取消編輯", "Cancel")) }
             Button(
-                onClick = { vm.editAnnouncement(a, title, body, publishAt) { onClose() } },
+                onClick = { vm.editAnnouncement(a, title, body, publishAt, expireAt) { onClose() } },
                 enabled = !vm.cloudBusy,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-edit-save"),
@@ -430,44 +442,82 @@ internal fun formatScheduleTime(ms: Long): String =
  * whole hour; past times are refused when posting ([com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem]).
  */
 @Composable
-private fun ScheduleChooser(publishAt: Long?, onChange: (Long?) -> Unit) {
+private fun ScheduleChooser(publishAt: Long?, onChange: (Long?) -> Unit) = TimeChooser(
+    title = tr("發布時間", "When"),
+    offLabel = tr("立即發布", "Now"),
+    onLabel = tr("指定時間", "Schedule"),
+    help = tr("時間到了，玩家下次打開 App 時就會跳出這則公告。", "Players get it the next time they open the app after this time."),
+    tags = TimeTags("announce-now", "announce-schedule", "announce-date", "announce-time"),
+    value = publishAt,
+    firstOn = { java.time.ZonedDateTime.now(it).plusHours(1).withMinute(0).withSecond(0).withNano(0) },
+    onChange = onChange,
+)
+
+/**
+ * 下架時間 (0.83.5): 不下架, or a time after which players no longer get it and it leaves their
+ * 信箱. Starts a week after it goes out ([publishAt], null = now).
+ */
+@Composable
+private fun ExpiryChooser(expireAt: Long?, publishAt: Long?, onChange: (Long?) -> Unit) = TimeChooser(
+    title = tr("下架時間", "Take down"),
+    offLabel = tr("不下架", "Keep it up"),
+    onLabel = tr("指定時間", "At a time"),
+    help = tr("時間到了就不會再跳出，也會從玩家的信箱移除。", "From then on it won’t pop up and leaves players’ mailboxes."),
+    tags = TimeTags("announce-expire-none", "announce-expire-at", "announce-expire-date", "announce-expire-time"),
+    value = expireAt,
+    firstOn = { zone ->
+        val from = publishAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) } ?: java.time.ZonedDateTime.now(zone)
+        from.plusDays(7).withMinute(0).withSecond(0).withNano(0)
+    },
+    onChange = onChange,
+)
+
+private data class TimeTags(val off: String, val on: String, val date: String, val time: String)
+
+/** Off, or a time picked with a date picker and then a 24-hour time picker. */
+@Composable
+private fun TimeChooser(
+    title: String,
+    offLabel: String,
+    onLabel: String,
+    help: String,
+    tags: TimeTags,
+    value: Long?,
+    firstOn: (java.time.ZoneId) -> java.time.ZonedDateTime,
+    onChange: (Long?) -> Unit,
+) {
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val zone = java.time.ZoneId.systemDefault()
-    Text(tr("發布時間", "When"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         androidx.compose.material3.FilterChip(
-            selected = publishAt == null,
+            selected = value == null,
             onClick = { onChange(null) },
-            label = { Text(tr("立即發布", "Now")) },
-            modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-now"),
+            label = { Text(offLabel) },
+            modifier = Modifier.heightIn(min = TouchTarget).testTag(tags.off),
         )
         androidx.compose.material3.FilterChip(
-            selected = publishAt != null,
-            onClick = {
-                if (publishAt == null) {
-                    val next = java.time.ZonedDateTime.now(zone).plusHours(1).withMinute(0).withSecond(0).withNano(0)
-                    onChange(next.toInstant().toEpochMilli())
-                }
-            },
-            label = { Text(tr("指定時間", "Schedule")) },
-            modifier = Modifier.heightIn(min = TouchTarget).testTag("announce-schedule"),
+            selected = value != null,
+            onClick = { if (value == null) onChange(firstOn(zone).toInstant().toEpochMilli()) },
+            label = { Text(onLabel) },
+            modifier = Modifier.heightIn(min = TouchTarget).testTag(tags.on),
         )
     }
-    if (publishAt != null) {
-        val at = java.time.Instant.ofEpochMilli(publishAt).atZone(zone)
+    if (value != null) {
+        val at = java.time.Instant.ofEpochMilli(value).atZone(zone)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-date")) {
+            OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag(tags.date)) {
                 Text("%d/%d/%d".format(at.year, at.monthValue, at.dayOfMonth))
             }
-            OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("announce-time")) {
+            OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag(tags.time)) {
                 Text("%02d:%02d".format(at.hour, at.minute))
             }
         }
-        HelpText(tr("時間到了，玩家下次打開 App 時就會跳出這則公告。", "Players get it the next time they open the app after this time."))
+        HelpText(help)
     }
-    if (pickDate && publishAt != null) {
-        val at = java.time.Instant.ofEpochMilli(publishAt).atZone(zone)
+    if (pickDate && value != null) {
+        val at = java.time.Instant.ofEpochMilli(value).atZone(zone)
         // The date picker works in UTC midnights.
         val state = androidx.compose.material3.rememberDatePickerState(
             initialSelectedDateMillis = at.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
@@ -486,12 +536,12 @@ private fun ScheduleChooser(publishAt: Long?, onChange: (Long?) -> Unit) {
             dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("取消", "Cancel")) } },
         ) { androidx.compose.material3.DatePicker(state = state) }
     }
-    if (pickTime && publishAt != null) {
-        val at = java.time.Instant.ofEpochMilli(publishAt).atZone(zone)
+    if (pickTime && value != null) {
+        val at = java.time.Instant.ofEpochMilli(value).atZone(zone)
         val state = androidx.compose.material3.rememberTimePickerState(initialHour = at.hour, initialMinute = at.minute, is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickTime = false },
-            title = { Text(tr("發布時間", "Time")) },
+            title = { Text(title) },
             text = { androidx.compose.material3.TimePicker(state = state) },
             confirmButton = {
                 TextButton(onClick = {

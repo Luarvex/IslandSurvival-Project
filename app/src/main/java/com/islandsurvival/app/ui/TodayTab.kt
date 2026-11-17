@@ -65,7 +65,12 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             M3Tab(
                 selected = vm.todaySection == sec,
                 onClick = { vm.todaySection = sec },
-                text = { Text(sec.label, maxLines = 1) },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(sec.label, maxLines = 1)
+                        if (vm.claimableIn(sec) > 0) RedDot(Modifier.testTag("today-dot-${sec.name}"))
+                    }
+                },
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("today-tab-${sec.name}"),
             )
         }

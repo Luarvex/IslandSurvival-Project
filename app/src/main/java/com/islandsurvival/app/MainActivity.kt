@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -82,6 +83,8 @@ import com.islandsurvival.app.ui.LevelUpOverlay
 import com.islandsurvival.app.ui.CollectionScreen
 import com.islandsurvival.app.ui.Spacing
 import com.islandsurvival.app.ui.Tab
+import com.islandsurvival.app.ui.RedDot
+import com.islandsurvival.app.domain.tr
 import com.islandsurvival.app.ui.TodayTab
 import com.islandsurvival.app.ui.buttonSounds
 
@@ -410,7 +413,7 @@ private fun TabBar(vm: GameViewModel) {
             ShortNavigationBarItem(
                 selected = vm.tab == t,
                 onClick = { vm.selectTab(t) },
-                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                icon = { TabIcon(vm, t) },
                 label = { Text(t.label) },
                 colors = ShortNavigationBarItemDefaults.colors(
                     selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
@@ -420,6 +423,19 @@ private fun TabBar(vm: GameViewModel) {
                 modifier = Modifier.coachMark("tab-${t.name}").testTag("tab-${t.name.lowercase()}"),
             )
         }
+    }
+}
+
+/** A tab's icon; 任務 gets a red dot while a finished quest or reward waits to be collected (0.83.5). */
+@Composable
+private fun TabIcon(vm: GameViewModel, t: Tab) {
+    val waiting = if (t == Tab.TODAY) vm.claimableToday else 0
+    if (waiting > 0) {
+        BadgedBox(badge = { RedDot(Modifier.testTag("tab-dot-${t.name.lowercase()}")) }) {
+            GlyphIcon(t.glyph, contentDescription = tr("有 $waiting 個獎勵可以領", "$waiting rewards to collect"), size = IconSize.lg)
+        }
+    } else {
+        GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg)
     }
 }
 
@@ -435,7 +451,7 @@ private fun TabRail(vm: GameViewModel) {
             NavigationRailItem(
                 selected = vm.tab == t,
                 onClick = { vm.selectTab(t) },
-                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                icon = { TabIcon(vm, t) },
                 label = { Text(t.label) },
                 colors = NavigationRailItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,

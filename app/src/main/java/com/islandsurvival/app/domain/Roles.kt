@@ -42,6 +42,8 @@ data class Announcement(
     val updatedAt: String? = null,
     /** Taken back (only admins get these rows). */
     val retracted: Boolean = false,
+    /** 下架時間 (docs/supabase/announcements_expire.sql): from then on players don't get it; null = stays up. */
+    val expireAt: String? = null,
 ) {
     /** The moment players get it. */
     val shownAt: String get() = publishAt ?: createdAt
@@ -51,6 +53,15 @@ data class Announcement(
 
     /** Out by [nowMs]: players see it (only admins get the scheduled ones from the server). */
     fun isOut(nowMs: Long): Boolean = Inbox.timeOf(shownAt, 0L) <= nowMs
+
+    /** When it comes down, in ms; null = it stays up (an unreadable time counts as that too). */
+    val expireAtMs: Long? get() = expireAt?.let { Inbox.timeOf(it, Long.MAX_VALUE) }?.takeIf { it != Long.MAX_VALUE }
+
+    /** Past its 下架時間: gone from the popups and the 信箱 (only admins still get the row). */
+    fun isExpired(nowMs: Long): Boolean = expireAtMs?.let { it <= nowMs } ?: false
+
+    /** Players see it now: out, not expired, not taken back. */
+    fun isLive(nowMs: Long): Boolean = isOut(nowMs) && !isExpired(nowMs) && !retracted
 }
 
 /** Admins: how many confirmed an announcement (announcements_admin.sql). */
@@ -82,6 +93,23 @@ object AnnouncementRules {
         atMs <= nowMs + 60_000L -> tr("發布時間要晚於現在", "Pick a time in the future")
         atMs > nowMs + SCHEDULE_MAX_DAYS * 86_400_000L -> tr("最多只能排程一年內", "Schedule at most a year ahead")
         else -> null
+    }
+
+    /** The shortest time an announcement can stay up. */
+    const val MIN_UP_MS = 10 * 60_000L
+
+    /**
+     * Null when [expireAtMs] works as a 下架時間 for one going out at [publishAtMs] (null = now),
+     * otherwise what to fix.
+     */
+    fun expireProblem(expireAtMs: Long, publishAtMs: Long?, nowMs: Long): String? {
+        val from = maxOf(publishAtMs ?: nowMs, nowMs)
+        return when {
+            expireAtMs <= nowMs -> tr("下架時間要晚於現在", "The take-down time must be in the future")
+            expireAtMs < from + MIN_UP_MS -> tr("下架時間要比發布時間晚至少 ${MIN_UP_MS / 60_000} 分鐘", "Keep it up at least ${MIN_UP_MS / 60_000} minutes after it goes out")
+            expireAtMs > from + SCHEDULE_MAX_DAYS * 86_400_000L -> tr("最多只能張貼一年", "It can stay up at most a year")
+            else -> null
+        }
     }
 
     /** Null when it can be posted, otherwise what to fix. */

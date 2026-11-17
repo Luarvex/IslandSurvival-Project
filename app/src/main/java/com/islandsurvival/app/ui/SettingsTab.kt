@@ -341,7 +341,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == SettingsSection.DATA) item(key = "data") {
             AppCard {
                 SectionTitle(tr("存檔", "Saves"))
-                HelpText(tr("每 5 分鐘和離開 App 時自動存檔；登入後會上傳到雲端，換手機時用 Google 登入，島會從雲端回來", "Saves every 5 minutes and when you leave the app. Signed in, it uploads to the cloud: sign in with Google on a new phone and your island comes back."))
+                HelpText(tr("每 5 分鐘和離開 App 時自動存檔；登入後會上傳到雲端（專注結算、購買、升級後也會馬上上傳），換手機時用 Google 登入，島會從雲端回來", "Saves every 5 minutes and when you leave the app. Signed in, it uploads to the cloud (also right after a session, a purchase or a level-up): sign in with Google on a new phone and your island comes back."))
                 val savedAt = if (vm.lastAutoSave > 0) {
                     java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.TAIWAN).format(java.util.Date(vm.lastAutoSave))
                 } else {
@@ -349,10 +349,30 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
                 Text(tr("上次自動存檔：$savedAt", "Last autosave: $savedAt"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("autosave-time"))
                 if (vm.cloudSignedIn) {
-                    HelpText(
-                        if (vm.uploadPending) tr("雲端：等待網路，連上後會自動上傳", "Cloud: waiting for a connection, will upload automatically") else tr("雲端：已是最新", "Cloud: up to date"),
-                        modifier = Modifier.testTag("autosave-cloud"),
-                    )
+                    val R = com.islandsurvival.app.platform.AutoSaveRules
+                    if (vm.saveTooLarge) {
+                        // 0.84.2: said plainly, not retried quietly forever.
+                        HelpText(
+                            tr(
+                                "雲端：存檔太大，暫時無法備份到雲端。島嶼還在這支手機上，請到「設定 → 關於 → 問題回報」告訴我們。",
+                                "Cloud: the save is too large to back up for now. Your island is still on this phone; please tell us in Settings → About → Report a problem.",
+                            ),
+                            color = error,
+                            modifier = Modifier.testTag("autosave-too-large"),
+                        )
+                    } else {
+                        HelpText(
+                            if (vm.uploadPending) tr("雲端：等待網路，連上後會自動上傳", "Cloud: waiting for a connection, will upload automatically") else tr("雲端：已是最新", "Cloud: up to date"),
+                            modifier = Modifier.testTag("autosave-cloud"),
+                        )
+                    }
+                    if (vm.saveBytes > 0) {
+                        HelpText(
+                            tr("存檔大小：${R.megabytes(vm.saveBytes)}／上限 ${R.megabytes(R.MAX_BYTES.toLong())}", "Save size: ${R.megabytes(vm.saveBytes)} of ${R.megabytes(R.MAX_BYTES.toLong())}"),
+                            color = if (vm.saveBytes >= R.WARN_BYTES) error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("autosave-size"),
+                        )
+                    }
                 }
                 OutlinedButton(
                     onClick = { confirmClear = true },
@@ -619,7 +639,11 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
             tr("晚間提醒", "Evening").takeIf { vm.eveningReminder },
         ).let { if (it.isEmpty()) tr("都已關閉", "All off") else it.joinToString(tr("、", ", ")) + tr("開啟中", " on") } to false
         SettingsSection.APPEARANCE -> (if (vm.musicOn) tr("音樂開", "Music on") else tr("音樂關", "Music off")) + tr("・", " · ") + (if (vm.soundOn) tr("音效開", "Sounds on") else tr("音效關", "Sounds off")) + tr("・配色", " · Theme") + (vm.weatherCity?.let { tr("・天氣：${it.label}", " · Weather: ${it.label}") } ?: "") to false
-        SettingsSection.DATA -> (if (vm.uploadPending && vm.cloudSignedIn) tr("有存檔等待上傳", "A save is waiting to upload") else tr("自動存檔、清除資料", "Autosave, delete data")) to false
+        SettingsSection.DATA -> when {
+            vm.saveTooLarge && vm.cloudSignedIn -> tr("存檔太大，無法備份到雲端", "Save too large to back up") to true
+            vm.uploadPending && vm.cloudSignedIn -> tr("有存檔等待上傳", "A save is waiting to upload") to false
+            else -> tr("自動存檔、清除資料", "Autosave, delete data") to false
+        }
         SettingsSection.ABOUT -> when {
             vm.playUpdateDownloaded -> tr("新版本已下載，點這裡重新啟動", "Update downloaded, tap to restart") to true
             vm.playAvailable > 0 -> tr("Google Play 上有新版本", "A new version is on Google Play") to true

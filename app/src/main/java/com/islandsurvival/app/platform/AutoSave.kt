@@ -27,6 +27,35 @@ object AutoSaveRules {
     /** A local save every 5 minutes while the app is open. */
     const val INTERVAL_MS = 5 * 60_000L
 
+    /** Every this many local saves, an upload too when the island changed (15 minutes, 0.84.2). */
+    const val UPLOAD_EVERY_TICKS = 3
+
+    /** After a purchase, a finished session or a level-up: uploaded once things are quiet this long. */
+    const val UPLOAD_SOON_MS = 30_000L
+
+    /** The server's limit for one save (save_game in docs/supabase/schema.sql). */
+    const val MAX_BYTES = 2 * 1024 * 1024
+
+    /** From here on the backup page warns that the save is getting big. */
+    const val WARN_BYTES = MAX_BYTES * 3 / 4
+
+    /**
+     * The save's size as the server measures it: Postgres prints the JSON back with a space after
+     * every ':' and ',' (counting those inside text too, so this errs a little on the big side).
+     */
+    fun serverBytes(json: String): Long =
+        json.toByteArray(Charsets.UTF_8).size.toLong() + json.count { it == ':' || it == ',' }
+
+    /** "0.43 MB". */
+    fun megabytes(bytes: Long): String = "%.2f MB".format(java.util.Locale.ROOT, bytes / 1_048_576.0)
+
+    /**
+     * After the server said the save is too large ([tooLargeAt] bytes then), uploading the same
+     * size again would fail the same way and waste the player's data: it is tried again only
+     * once the save got smaller.
+     */
+    fun skipTooLarge(tooLargeAt: Long, bytesNow: Long): Boolean = tooLargeAt > 0 && bytesNow >= tooLargeAt
+
     /**
      * What a save holds, without the moment it was written: two saves of an unchanged island
      * have the same fingerprint, so an unchanged island is never uploaded again.
@@ -40,11 +69,17 @@ object AutoSaveRules {
 
     /** A failure worth trying again once the phone is online (anything but a conflict or being signed out). */
     fun retryLater(errorCode: String): Boolean =
-        !errorCode.contains("save_conflict") && !errorCode.contains("not_signed_in")
+        !errorCode.contains("save_conflict") && !errorCode.contains("not_signed_in") &&
+            // Too large stays too large: retrying in the background forever hid that the cloud
+            // had stopped backing the island up (0.84.2).
+            !errorCode.contains("save_too_large")
 }
 
-/** [FOREIGN_ISLAND]: this phone's island belongs to another account; it is not uploaded. */
-enum class UploadResult { UPLOADED, UNCHANGED, OFFLINE, CONFLICT, SIGNED_OUT, FAILED, FOREIGN_ISLAND }
+/**
+ * [FOREIGN_ISLAND]: this phone's island belongs to another account; it is not uploaded.
+ * [TOO_LARGE]: over the server's [AutoSaveRules.MAX_BYTES]; the backup page says so.
+ */
+enum class UploadResult { UPLOADED, UNCHANGED, OFFLINE, CONFLICT, SIGNED_OUT, FAILED, FOREIGN_ISLAND, TOO_LARGE }
 
 /**
  * Autosave (競賽版): the island is written to a local save file every [AutoSaveRules.INTERVAL_MS]
@@ -63,6 +98,12 @@ class AutoSave(context: Context) {
     /** The last save differs from what the cloud has: an upload is waiting (for the network). */
     val pending: Boolean get() = store.signedIn && prefs.getString("local_fp", null) != prefs.getString("uploaded_fp", null)
 
+    /** Size of the last local save as the server counts it ([AutoSaveRules.serverBytes]), 0 before the first one. */
+    val saveBytes: Long get() = prefs.getLong("save_bytes", 0)
+
+    /** The size the server last refused as too large; 0 when the last upload went through. */
+    val tooLargeAt: Long get() = prefs.getLong("too_large_at", 0)
+
     /** Another phone saved in between; the player has to choose which island to keep. */
     var conflict: Boolean
         get() = prefs.getBoolean("conflict", false)
@@ -79,7 +120,8 @@ class AutoSave(context: Context) {
             val tmp = File(dir, "island.json.tmp")
             tmp.writeText(json)
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-            prefs.edit().putLong("last_local", nowMs).putString("local_fp", AutoSaveRules.fingerprint(json)).apply()
+            prefs.edit().putLong("last_local", nowMs).putString("local_fp", AutoSaveRules.fingerprint(json))
+                .putLong("save_bytes", AutoSaveRules.serverBytes(json)).apply()
             json
         }
     }
@@ -102,8 +144,10 @@ class AutoSave(context: Context) {
         if (com.islandsurvival.app.domain.SyncRules.foreign(store.islandOwner, store.userId)) return UploadResult.FOREIGN_ISLAND
         val json = saveLocal()
         val fp = AutoSaveRules.fingerprint(json)
+        val bytes = AutoSaveRules.serverBytes(json)
         return uploadLock.withLock {
             if (!force && fp == prefs.getString("uploaded_fp", null)) return@withLock UploadResult.UNCHANGED
+            if (AutoSaveRules.skipTooLarge(tooLargeAt, bytes)) return@withLock UploadResult.TOO_LARGE
             try {
                 val stats = GameRepository(GameDatabase.get(app)).achievementStats()
                 val dbVersion = withContext(Dispatchers.IO) { GameDatabase.get(app).openHelper.readableDatabase.version }
@@ -124,11 +168,16 @@ class AutoSave(context: Context) {
                 store.syncedRevision = rev
                 store.lastSyncMs = System.currentTimeMillis()
                 store.islandOwner = store.userId
-                prefs.edit().putString("uploaded_fp", fp).putBoolean("conflict", false).apply()
+                prefs.edit().putString("uploaded_fp", fp).putBoolean("conflict", false).remove("too_large_at").apply()
                 UploadResult.UPLOADED
             } catch (e: CloudException) {
                 when {
                     "save_conflict" in e.code -> { conflict = true; UploadResult.CONFLICT }
+                    "save_too_large" in e.code -> {
+                        prefs.edit().putLong("too_large_at", bytes).apply()
+                        cancelJob(app)
+                        UploadResult.TOO_LARGE
+                    }
                     !AutoSaveRules.retryLater(e.code) -> UploadResult.SIGNED_OUT
                     else -> {
                         if (retryJob) scheduleWhenOnline(app)
@@ -148,7 +197,7 @@ class AutoSave(context: Context) {
 
     /** Signed out or the account changed: forget what was uploaded. */
     fun forgetUploads() {
-        prefs.edit().remove("uploaded_fp").putBoolean("conflict", false).apply()
+        prefs.edit().remove("uploaded_fp").remove("too_large_at").putBoolean("conflict", false).apply()
         cancelJob(app)
     }
 

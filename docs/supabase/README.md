@@ -302,6 +302,31 @@ select p.username, s.prosperity from public.saves s join public.profiles p on p.
 select * from public.prosperity_months where month = date_trunc('month', now() at time zone 'Asia/Taipei')::date;
 ```
 
+## 10a-3c. 雲端存檔的大小與資料庫用量（監看用，0.84.2）
+
+不用執行任何 SQL，這裡只是查詢。存檔上限 2 MB（`save_game` 的 `save_too_large`）；0.84.2 起超過時 App 會停止重試並在「設定 → 存檔」告訴玩家。每個帳號在資料庫裡有「目前的存檔＋最近 3 份歷史」，Supabase 免費方案的資料庫是 500 MB，玩家多了以後資料庫用量會比單一存檔的 2 MB 更早成為問題。
+
+```sql
+-- 存檔大小分布（MB）：中位數、95 百分位、最大，和快到上限（1.5 MB 以上）的人數
+select round((percentile_cont(0.5)  within group (order by octet_length(data::text)) / 1048576.0)::numeric, 2) as p50_mb,
+       round((percentile_cont(0.95) within group (order by octet_length(data::text)) / 1048576.0)::numeric, 2) as p95_mb,
+       round(max(octet_length(data::text)) / 1048576.0, 2) as max_mb,
+       count(*) filter (where octet_length(data::text) > 1.5 * 1048576) as near_limit,
+       count(*) as saves
+  from public.saves;
+
+-- 資料庫裡實際占用（壓縮後）：存檔和歷史各多少
+select relname, pg_size_pretty(pg_total_relation_size(oid)) from pg_class
+ where relname in ('saves', 'save_history') order by 1;
+select pg_size_pretty(pg_database_size(current_database())) as whole_database;
+
+-- 存檔裡哪張表最大（以最大的那份存檔為例）
+select t.key as table_name, jsonb_array_length(t.value) as rows, pg_size_pretty(octet_length(t.value::text)::bigint) as size
+  from (select data from public.saves order by octet_length(data::text) desc limit 1) s,
+       jsonb_each(s.data->'tables') t
+ order by octet_length(t.value::text) desc;
+```
+
 ## 10a-4. 摯友、幫忙蓋、島嶼留言板（競賽版 0.80.0）
 
 SQL Editor 執行 [`neighbors.sql`](neighbors.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。還沒執行時，App 的摯友按鈕和留言板會顯示「這個功能還沒開放（伺服器還沒更新）」，NPC 汐川（0.80.6 以前叫阿潮）的島照常可以玩。

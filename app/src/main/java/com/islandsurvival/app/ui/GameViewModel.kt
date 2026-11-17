@@ -1174,6 +1174,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val c = repo.buyItem(item, System.currentTimeMillis(), quantity)
         Sounds.play(if (c == ItemCheck.OK) Sfx.COIN else Sfx.ERROR)
         message = if (c == ItemCheck.OK) tr("買好了：${item.label}", "Bought: ${item.label}") + (if (quantity > 1) " ×$quantity" else "") + tr("，已放進背包", ", now in your bag") else c.message
+        if (c == ItemCheck.OK) uploadSoon()
         loadDaily()
     }
 
@@ -1193,6 +1194,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 Sounds.play(if (r.check == PlaceCheck.OK) Sfx.PLACE else Sfx.ERROR)
                 if (r.check == PlaceCheck.OK) {
+                    uploadSoon()
                     detailBuilding = null
                     tutorialDid(TutorialGoal.BOUGHT)
                     message = "${type.label}" + (if (quantity > 1) " ×$quantity" else "") + tr(" 已經在島上走來走去了", " is now wandering the island") +
@@ -1210,6 +1212,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
             if (c == PlaceCheck.OK) {
+                uploadSoon()
                 // Bought: close its page so the next one is one tap away, and say so.
                 detailBuilding = null
                 tutorialDid(TutorialGoal.BOUGHT)
@@ -4026,6 +4029,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cloudLastSync = cloudStore.lastSyncMs
         lastAutoSave = autoSave.lastLocalMs
         uploadPending = autoSave.pending
+        saveBytes = autoSave.saveBytes
+        saveTooLarge = autoSave.tooLargeAt > 0
     }
 
     // ---- Autosave (競賽版): every 5 minutes and on leaving the app; uploaded when online ----
@@ -4035,11 +4040,46 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var lastAutoSave by mutableStateOf(autoSave.lastLocalMs); private set
     /** A save is waiting to be uploaded (no network yet). */
     var uploadPending by mutableStateOf(autoSave.pending); private set
+    /** Size of the last save (the server takes up to [com.islandsurvival.app.platform.AutoSaveRules.MAX_BYTES]). */
+    var saveBytes by mutableStateOf(autoSave.saveBytes); private set
+    /** The server refused the save as too large: the cloud isn't backing the island up (0.84.2). */
+    var saveTooLarge by mutableStateOf(autoSave.tooLargeAt > 0); private set
+    private var autoSaveTicks = 0
 
-    /** The periodic local save; nothing to upload until the app is left. */
+    /**
+     * The periodic local save; every [com.islandsurvival.app.platform.AutoSaveRules.UPLOAD_EVERY_TICKS]
+     * of them (15 minutes) an upload too, so a phone that dies with the app open loses little
+     * (0.84.2; before, only leaving the app uploaded). An unchanged island isn't sent.
+     */
     private suspend fun autoSaveTick() {
         if (!ready) return
         runCatching { autoSave.saveLocal() }
+        autoSaveTicks++
+        if (autoSaveTicks % com.islandsurvival.app.platform.AutoSaveRules.UPLOAD_EVERY_TICKS == 0) quietUpload()
+        refreshCloudState()
+    }
+
+    private var uploadSoonJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Something worth keeping happened (a purchase, a session settled, a level-up): uploaded once
+     * nothing else has happened for [com.islandsurvival.app.platform.AutoSaveRules.UPLOAD_SOON_MS],
+     * so a burst of them is one upload (0.84.2).
+     */
+    private fun uploadSoon() {
+        if (!cloudConfigured || !cloudStore.signedIn) return
+        uploadSoonJob?.cancel()
+        uploadSoonJob = viewModelScope.launch {
+            delay(com.islandsurvival.app.platform.AutoSaveRules.UPLOAD_SOON_MS)
+            quietUpload()
+        }
+    }
+
+    /** An upload in the background of play: no message; a conflict opens the usual choice. */
+    private suspend fun quietUpload() {
+        if (!ready || !cloudConfigured || !cloudStore.signedIn || cloudConflict != null || autoSave.conflict || cloudBusy) return
+        val r = runCatching { autoSave.upload() }.getOrNull()
+        if (r == com.islandsurvival.app.platform.UploadResult.CONFLICT) checkUploadConflict()
         refreshCloudState()
     }
 
@@ -4277,6 +4317,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (!quiet) message = tr("上傳失敗，稍後會自動再試", "Upload failed; it will retry automatically")
             com.islandsurvival.app.platform.UploadResult.SIGNED_OUT -> Unit
             com.islandsurvival.app.platform.UploadResult.FOREIGN_ISLAND -> swapInOwnIsland()
+            // Said even when quiet: the cloud isn't backing this island up (0.84.2).
+            com.islandsurvival.app.platform.UploadResult.TOO_LARGE ->
+                message = tr("存檔太大，無法上傳到雲端；島嶼還在這支手機上。詳情在「設定 → 存檔」", "The save is too large to upload; your island is still on this phone. See Settings → Saves")
         }
         refreshCloudState()
     }
@@ -4537,6 +4580,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             // 0.83.2: every finished session goes to the cloud at once, not only on leaving the
             // app (an unchanged island isn't sent twice; offline, it waits for a network).
             saveAndUpload()
+        } else {
+            // Given up or the emergency exit: HP and coins changed too (0.84.2).
+            uploadSoon()
         }
     }
 
@@ -5069,6 +5115,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (up != null) {
             levelUp = up
             queueStories(com.islandsurvival.app.domain.StoryChapter.reached(up.from, up.to))
+            uploadSoon() // a level-up is worth keeping (0.84.2)
         }
     }
 

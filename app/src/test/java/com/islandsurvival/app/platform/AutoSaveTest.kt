@@ -32,6 +32,28 @@ class AutoSaveRulesTest {
         assertFalse(AutoSaveRules.retryLater("save_conflict"))
         assertFalse(AutoSaveRules.retryLater("not_signed_in"))
         assertEquals(5 * 60_000L, AutoSaveRules.INTERVAL_MS)
+        // 0.84.2: too large stays too large; the backup page says so instead.
+        assertFalse(AutoSaveRules.retryLater("save_too_large"))
+    }
+
+    @Test
+    fun `a save refused as too large isn't sent again until it shrinks`() {
+        assertFalse(AutoSaveRules.skipTooLarge(0, 3_000_000)) // never refused
+        assertTrue(AutoSaveRules.skipTooLarge(2_100_000, 2_100_000))
+        assertTrue(AutoSaveRules.skipTooLarge(2_100_000, 2_200_000))
+        assertFalse(AutoSaveRules.skipTooLarge(2_100_000, 1_900_000))
+    }
+
+    @Test
+    fun `the size is counted the way the server prints the JSON`() {
+        // Postgres prints {"a":1,"b":[1,2]} as {"a": 1, "b": [1, 2]}: a space after each ':' and ','.
+        val json = """{"a":1,"b":[1,2]}"""
+        assertEquals("{\"a\": 1, \"b\": [1, 2]}".length.toLong(), AutoSaveRules.serverBytes(json))
+        assertEquals(8L, AutoSaveRules.serverBytes("\"島嶼\"")) // 3 UTF-8 bytes a character, plus the quotes
+        assertEquals("0.43 MB", AutoSaveRules.megabytes(450_000))
+        assertTrue(AutoSaveRules.WARN_BYTES < AutoSaveRules.MAX_BYTES)
+        assertEquals(30_000L, AutoSaveRules.UPLOAD_SOON_MS)
+        assertEquals(15 * 60_000L, AutoSaveRules.INTERVAL_MS * AutoSaveRules.UPLOAD_EVERY_TICKS)
     }
 }
 
@@ -99,6 +121,24 @@ class AutoSaveTest {
                 assertTrue("$name ${sec.groupValues[1]} must include island.xml", "path=\"${CloudStore.ISLAND_PREFS}.xml\"" in body)
             }
         }
+    }
+
+    @Test
+    fun `after the server refused it as too large, the same save isn't uploaded again`() = runBlocking {
+        GameRepository(GameDatabase.get(ctx)).ensureInitialized(System.currentTimeMillis())
+        val save = AutoSave(ctx)
+        save.saveLocal(1_000L)
+        assertTrue(save.saveBytes > 0)
+        val store = CloudStore(ctx)
+        store.refreshToken = "r"
+        store.userId = "A"
+        store.islandOwner = "A"
+        // As if the server had refused this size: no network call, no background retry.
+        ctx.getSharedPreferences("autosave", Context.MODE_PRIVATE).edit().putLong("too_large_at", 1).commit()
+        assertEquals(UploadResult.TOO_LARGE, save.upload())
+        // Signing out forgets it (another account's save starts afresh).
+        save.forgetUploads()
+        assertEquals(0L, save.tooLargeAt)
     }
 
     @Test

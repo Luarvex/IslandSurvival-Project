@@ -1330,6 +1330,28 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("leader-row-1").fetchSemanticsNodes().isEmpty() }
         waitTag("leader-row-2")
         rule.runOnUiThread { vm.setBlockedForTest(emptyList()) }
+        // 本月成長 (0.84.0): only those who grew are listed; your own +0 stays out of the ranking.
+        rule.runOnUiThread {
+            vm.openLeaderboardForTest(
+                listOf(
+                    com.islandsurvival.app.domain.LeaderRow(1, "鮑伯", "bob", "鮑伯島", 99, 99_999, false, prosperity = 6_000, monthGain = 850),
+                    com.islandsurvival.app.domain.LeaderRow(2, "我", "me_1", "無名島", 3, 100, true, prosperity = 120, monthGain = 0),
+                ),
+                by = com.islandsurvival.app.domain.LeaderBy.MONTH,
+            )
+        }
+        waitTag("leader-month-none")
+        waitText("+850")
+        rule.onAllNodesWithTag("leader-row-me").assertCountEquals(0)
+        shot("16f3_leaderboard_month")
+        // Only your own +0: an empty board, said plainly.
+        rule.runOnUiThread {
+            vm.openLeaderboardForTest(
+                listOf(com.islandsurvival.app.domain.LeaderRow(1, "我", "me_1", "無名島", 3, 100, true, prosperity = 120, monthGain = 0)),
+                by = com.islandsurvival.app.domain.LeaderBy.MONTH,
+            )
+        }
+        waitText("這個月還沒有人成長")
         rule.runOnUiThread { vm.back() }
         waitTag("settings-list")
 

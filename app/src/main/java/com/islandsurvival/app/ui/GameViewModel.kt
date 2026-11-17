@@ -2088,7 +2088,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tests: the board as if read from the server. */
     @androidx.annotation.VisibleForTesting
-    internal fun openLeaderboardForTest(rows: List<com.islandsurvival.app.domain.LeaderRow>) {
+    internal fun openLeaderboardForTest(rows: List<com.islandsurvival.app.domain.LeaderRow>, by: com.islandsurvival.app.domain.LeaderBy = leaderBy) {
+        leaderBy = by
         leaderRows = rows
         leaderError = null
         route = Route.Leaderboard
@@ -3952,17 +3953,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val at = if (scheduled) (publishAtMs ?: (now - 5_000)) else null
+        // A scheduled one moved past its take-down time is caught here, not refused by the server.
+        com.islandsurvival.app.domain.AnnouncementRules.editExpireProblem(expireAtMs, a.expireAtMs, at, now)?.let {
+            message = it
+            return
+        }
         // Only a changed 下架時間 is sent, so a server without expire_at still takes other edits.
         val expire = when {
             expireAtMs == a.expireAtMs -> null
             expireAtMs == null -> com.islandsurvival.app.platform.CloudClient.Expire.None
-            else -> {
-                com.islandsurvival.app.domain.AnnouncementRules.expireProblem(expireAtMs, at ?: com.islandsurvival.app.domain.Inbox.timeOf(a.shownAt, now), now)?.let {
-                    message = it
-                    return
-                }
-                com.islandsurvival.app.platform.CloudClient.Expire.At(expireAtMs)
-            }
+            else -> com.islandsurvival.app.platform.CloudClient.Expire.At(expireAtMs)
         }
         cloudTask {
             try {

@@ -2,7 +2,8 @@
 -- （要先執行過 schema.sql、social.sql、friends.sql、leaderboard_land.sql）；可重複執行。
 --
 -- 繁榮度：島上建築的價值加上土地（App 的 domain/Prosperity.kt 算好，0.84.0 起放在雲端存檔的
---   data->'prosperity'）。觸發器在每次上傳時把它抄到 saves.prosperity；還沒用 0.84.0 上傳過的
+--   data->'prosperity'）。觸發器在每次上傳時把它抄到 saves.prosperity，但不超過存檔本身的島
+--   最多值多少（每棟建築最多 100、每格土地 5），只改數字的存檔衝不上榜；還沒用 0.84.0 上傳過的
 --   存檔先以「土地格數 × 5」計算。
 -- 本月成長：這個月（台灣時間）繁榮度漲了多少。每個月第一次上傳時，把「上傳前」的繁榮度記在
 --   prosperity_months 當起點；成長 = 現在的繁榮度 − 起點（不會小於 0）。舊存檔第一次用 0.84.0
@@ -19,12 +20,20 @@ end $$;
 alter table public.saves add column if not exists prosperity int not null default 0;
 
 -- The score in a save file; without one (uploaded before 0.84.0), the land counts 5 a tile.
--- Kept within a sane range so a broken file can't top the board.
+-- It can't be more than the save's own island could be worth: no building is worth over 100
+-- (domain/Prosperity.kt; ProsperityTest checks it) and a tile is 5. So a file that only changes
+-- the number can't top the board; it would have to carry the buildings too.
 create or replace function public.save_prosperity(p_data jsonb, p_land int)
 returns int language sql immutable set search_path = public as $$
   select least(greatest(
-    case when jsonb_typeof(p_data->'prosperity') = 'number' then floor((p_data->>'prosperity')::numeric)::int
-         else coalesce(p_land, 0) * 5 end, 0), 1000000);
+    case when jsonb_typeof(p_data->'prosperity') = 'number'
+              and (p_data->>'prosperity')::numeric < 2147483647
+         then floor((p_data->>'prosperity')::numeric)::int
+         else coalesce(p_land, 0) * 5 end, 0),
+    coalesce(p_land, 0) * 5
+      + 100 * coalesce(jsonb_array_length(case when jsonb_typeof(p_data->'tables'->'building') = 'array'
+                                               then p_data->'tables'->'building' else '[]'::jsonb end), 0),
+    1000000);
 $$;
 
 -- Where each player's 繁榮度 stood when the month began (their first upload that month).

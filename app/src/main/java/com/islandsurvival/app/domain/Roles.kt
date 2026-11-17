@@ -112,6 +112,17 @@ object AnnouncementRules {
         }
     }
 
+    /**
+     * An edit's 下架時間 ([newExpireMs], null = 不下架): checked when it changed, or when the
+     * announcement is still scheduled and goes out at [newPublishMs] (its take-down time must stay
+     * after that; the server refuses it otherwise). Null when it works.
+     */
+    fun editExpireProblem(newExpireMs: Long?, oldExpireMs: Long?, newPublishMs: Long?, nowMs: Long): String? {
+        if (newExpireMs == null) return null
+        if (newExpireMs == oldExpireMs && newPublishMs == null) return null
+        return expireProblem(newExpireMs, newPublishMs, nowMs)
+    }
+
     /** Null when it can be posted, otherwise what to fix. */
     fun problem(title: String, body: String): String? = when {
         title.isBlank() -> tr("請輸入標題", "Enter a title")

@@ -289,7 +289,7 @@ update public.announcements set expire_at = null where id = 12;
 
 SQL Editor 執行 [`leaderboard_prosperity.sql`](leaderboard_prosperity.sql)（要先跑過 `schema.sql`、`social.sql`、`friends.sql`、`leaderboard_land.sql`；可重複執行，已在 PostgreSQL 16 實測）。
 
-- **繁榮度**：App 依島上建築和土地算好（`domain/Prosperity.kt`），0.84.0 起放在雲端存檔的 `data->'prosperity'`。觸發器 `saves_set_prosperity` 每次上傳時抄到 `saves.prosperity`（限制在 0～1,000,000）；還沒用 0.84.0 上傳過的存檔先以「土地格數 × 5」計算。
+- **繁榮度**：App 依島上建築和土地算好（`domain/Prosperity.kt`），0.84.0 起放在雲端存檔的 `data->'prosperity'`。觸發器 `saves_set_prosperity` 每次上傳時抄到 `saves.prosperity`（限制在 0～1,000,000，而且不超過存檔裡的島最多值多少：每棟建築 100、每格土地 5，只改數字衝不上榜）；還沒用 0.84.0 上傳過的存檔先以「土地格數 × 5」計算。
 - **本月成長**：`prosperity_months` 記每位玩家每個月（台灣時間）第一次上傳**前**的繁榮度當起點，成長＝現在的繁榮度 − 起點（不小於 0）。舊存檔第一次帶著 `prosperity` 上傳時，起點就是那次的值，換算方式的改變不算成長。玩家讀不到這張表；刪除帳號時一起刪除。
 - `leaderboard(p_by)` 多了 `'prosperity'` 和 `'month'`，每列多了 `prosperity`、`month_gain`。月榜只列出本月有成長的人（自己那列一定會回傳）。舊版 App 用的 `'level'`、`'focus'`、`'land'` 照舊。
 - 還沒執行時：App 的兩個新排行榜顯示「這個排行榜還沒開放，稍後再試」。

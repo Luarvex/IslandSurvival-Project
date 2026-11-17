@@ -87,6 +87,21 @@ class RolesTest {
     }
 
     @Test
+    fun `an edit keeps the take-down time after the publish time`() {
+        val now = 1_800_000_000_000L
+        val hour = 3_600_000L
+        // Nothing to check: no take-down time, or an unchanged one on an announcement already out.
+        assertNull(AnnouncementRules.editExpireProblem(null, now + hour, now + 2 * hour, now))
+        assertNull(AnnouncementRules.editExpireProblem(now - hour, now - hour, null, now)) // already taken down, text edited
+        // A scheduled one moved past its unchanged take-down time is caught before the server refuses it.
+        assertTrue(AnnouncementRules.editExpireProblem(now + 2 * hour, now + 2 * hour, now + 3 * hour, now) != null)
+        assertNull(AnnouncementRules.editExpireProblem(now + 5 * hour, now + 5 * hour, now + 3 * hour, now))
+        // A changed one is checked as for a new post.
+        assertTrue(AnnouncementRules.editExpireProblem(now - 1, null, null, now) != null)
+        assertNull(AnnouncementRules.editExpireProblem(now + hour, null, null, now))
+    }
+
+    @Test
     fun `the confirmation rate counts signed-in players`() {
         assertEquals("50.00%", AnnouncementStats(confirmed = 7, confirmedSignedIn = 5, activeSince = 10).ratePercent)
         assertEquals("66.67%", AnnouncementStats(confirmed = 2, confirmedSignedIn = 2, activeSince = 3).ratePercent)

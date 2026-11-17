@@ -46,7 +46,7 @@ import com.islandsurvival.app.domain.LeaderBy
 import com.islandsurvival.app.domain.LeaderRow
 import com.islandsurvival.app.domain.Leaderboard
 
-/** 排行榜: the top island owners by level, focus time or island area, and your own place (admins aren't ranked). */
+/** 排行榜: the top island owners by level, focus time, 繁榮度 or this month's growth, and your own place (admins aren't ranked). */
 @Composable
 fun LeaderboardScreen(vm: GameViewModel) {
     val rows = vm.leaderRows?.let { com.islandsurvival.app.domain.NameFilter.visible(it, vm.blockedNames) }
@@ -79,16 +79,20 @@ fun LeaderboardScreen(vm: GameViewModel) {
             )
             else -> Unit
         }
+        // The month board lists only those who grew; your own +0 stays in the bar below.
+        val top = rows?.filter { it.place <= Leaderboard.TOP && (vm.leaderBy != LeaderBy.MONTH || it.monthGain > 0) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                rows == null -> LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp))
+                top == null -> LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp))
                 vm.leaderError != null -> HelpText(vm.leaderError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.Center).padding(Spacing.lg))
-                rows.isEmpty() -> HelpText(tr("還沒有人上榜", "Nobody on the board yet"), modifier = Modifier.align(Alignment.Center))
+                top.isEmpty() -> HelpText(
+                    if (vm.leaderBy == LeaderBy.MONTH) tr("這個月還沒有人成長", "Nobody has grown this month yet") else tr("還沒有人上榜", "Nobody on the board yet"),
+                    modifier = Modifier.align(Alignment.Center).testTag("leader-empty"),
+                )
                 else -> LazyColumn(
                     Modifier.fillMaxSize().testTag("leader-list"),
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                 ) {
-                    val top = rows.filter { it.place <= Leaderboard.TOP }
                     items(top, key = { "${it.place}-${it.name}-${it.me}" }) { r -> LeaderRowView(r, vm.leaderBy, onClick = { acting = r }) }
                 }
             }
@@ -97,7 +101,12 @@ fun LeaderboardScreen(vm: GameViewModel) {
         if (rows != null && vm.leaderError == null) {
             Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().testTag("leader-me")) {
                 Box(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
-                    if (mine != null) {
+                    if (mine != null && vm.leaderBy == LeaderBy.MONTH && mine.monthGain <= 0) {
+                        HelpText(
+                            tr("這個月還沒有成長：蓋建築、開拓土地，備份到雲端後就會上榜", "No growth this month yet: build or claim land, and you’re on once your island is backed up"),
+                            modifier = Modifier.padding(vertical = Spacing.sm).testTag("leader-month-none"),
+                        )
+                    } else if (mine != null) {
                         LeaderRowView(mine, vm.leaderBy, highlight = false)
                     } else {
                         HelpText(

@@ -426,11 +426,11 @@ class AppFlowTest : FlowTestBase("") {
         kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(coins = 130)) } // new islands start at 0 coins
         rule.onNodeWithTag("shop-tab-ITEMS").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("buy-POTION_SMALL")
-        // Lv1: 飯糰 (Lv2) is shown see-through; 小土地營養劑 (Lv3) is a "？" card.
-        waitText("飯糰")
+        // Lv1: 堆肥 (Lv2) is shown see-through; 小焦土修復劑 (Lv3) is a "？" card.
+        waitText("堆肥")
         rule.onNodeWithTag("shop-items").performScrollToNode(hasTestTag("item-FERTILIZER_SMALL"))
         rule.onNode(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("item-FERTILIZER_SMALL")) and hasText("？？？")).assertExists()
-        assertTrue(rule.onAllNodesWithText("小土地營養劑").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("小焦土修復劑").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag("shop-items").performScrollToNode(hasTestTag("item-POTION_SMALL"))
         shot("12a_shop_items")
         rule.onNodeWithTag("buy-POTION_SMALL").performSemanticsAction(SemanticsActions.OnClick)
@@ -1863,7 +1863,7 @@ class IslandEventFlowTest : FlowTestBase("event_") {
         repeat(24) { rule.onNodeWithTag("event-tap").performClick(); rule.mainClock.advanceTimeByFrame() }
         rule.mainClock.autoAdvance = true
         waitText("成功了！")
-        rule.onNodeWithText("飯糰", substring = true).assertExists()
+        rule.onNodeWithText("堆肥", substring = true).assertExists()
         rule.runOnUiThread { vm.closeIslandEvent() }
         // COLLECT: meteors pop up across the sky after 開始.
         rule.runOnUiThread { vm.eventPreview = com.islandsurvival.app.domain.IslandEvent.METEOR; vm.openIslandEvent() }

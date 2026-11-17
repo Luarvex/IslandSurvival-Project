@@ -391,7 +391,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                BadgeIcon(Badge.FOOD, contentDescription = tr("土地養分", "Soil nutrients"), size = IconSize.sm)
+                                BadgeIcon(Badge.SPROUT, contentDescription = tr("土地養分", "Soil nutrients"), size = IconSize.sm)
                                 Spacer(Modifier.width(Spacing.xs))
                                 // Shown as fullness, like HP: full when fed, running down as hunger
                                 // grows (the rules still count hunger; only the display turns over).
@@ -472,7 +472,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             }
             when {
                 p.hp == 0 && damaged.isNotEmpty() -> MapNotice(tr("大火燒過全島：專注回復 HP，再修復焦土", "A fire swept the island: focus to restore HP, then repair the burnt land"))
-                damaged.isNotEmpty() -> MapNotice(tr("${damaged.size} 塊焦土：專注或用營養劑修復", "${damaged.size} burnt tiles: focus or use fertiliser to repair"))
+                damaged.isNotEmpty() -> MapNotice(tr("${damaged.size} 塊焦土：專注或用焦土修復劑修復", "${damaged.size} burnt tiles: focus or use a land mender to repair"))
                 starving -> MapNotice(tr("土地貧瘠了，正在扣 HP：去專注", "The land is barren and losing HP: go focus"))
                 HpRules.onFire(p.hp, maxHp) -> MapNotice(tr("島上起火了：專注回復 HP", "The island is on fire: focus to restore HP"))
                 HpRules.smoking(p.hp, maxHp) -> MapNotice(tr("小屋冒煙了：專注一下", "The hut is smoking: focus for a bit"))

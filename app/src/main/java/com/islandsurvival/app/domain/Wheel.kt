@@ -19,7 +19,7 @@ enum class WheelPrize(
     private val slot: WheelItemSlot? = null,
 ) {
     COINS_S(24, coins = 30),
-    /** The best food the level has opened (飯糰 → 便當 → 蛋糕); a small potion before Lv2. */
+    /** The best food the level has opened (堆肥 → 有機肥料 → 黃金沃土); a small potion before Lv2. */
     FOOD(13, slot = WheelItemSlot.FOOD),
     DIAMONDS_S(14, diamonds = 3),
     COINS_M(17, coins = 60),

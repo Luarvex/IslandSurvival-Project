@@ -128,6 +128,21 @@ enum class Badge(rows: List<String>) {
         "......R.....", "......V.....", "....kkkkk...", "...kkVkkVk..", "..VVVVVVVVV.", "..yyyyyyyyy.",
         "..kkkkkkkkk.", "..yyyyyyyyy.", "..VVVVVVVVV.", "..yyyyyyyyy.", ".KKKKKKKKKKK", "............",
     )),
+    /** 0.83.4 堆肥: a heap of dark soil with a seedling. */
+    COMPOST(listOf(
+        "............", "......g.....", ".....gGg....", "......G.....", "....WWWW....", "...WwKwwW...",
+        "..WwwwKwwW..", "..WKwwwwKW..", ".WwwwKwwwwW.", ".WwKwwwwKwW.", "KKKKKKKKKKKK", "............",
+    )),
+    /** 0.83.4 有機肥料: a tied sack with a leaf on it. */
+    FERTILIZER_SACK(listOf(
+        "............", "...K....K...", "...KwwwwK...", "....KwwK....", "...WwwwwW...", "..WwwwwwwW..",
+        "..WwwGgwwW..", "..WwGggGwW..", "..WwwGGwwW..", "..WwwwwwwW..", "...WWWWWW...", "............",
+    )),
+    /** 0.83.4 黃金沃土: rich soil glittering with gold. */
+    GOLDEN_SOIL(listOf(
+        ".....Y......", "....YyY.....", ".....Y...Y..", "........YyY.", "....WWWW.Y..", "...WwYwwW...",
+        "..WwwwwYwW..", "..WYwwwwwW..", ".WwwwYwwwYW.", ".WwYwwwwwwW.", "KKKKKKKKKKKK", "............",
+    )),
     /** Vacation ticket: a beach umbrella on the sand. */
     VACATION(listOf(
         "........Y...", "...RRVVRRY..", "..RRVVRRVV..", ".RRVVRRVVRR.", "RRVVRRVVRRVV", "......t.....",

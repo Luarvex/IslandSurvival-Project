@@ -50,7 +50,7 @@ class WheelTest {
         assertEquals(ShopItem.RICEBALL, WheelPrize.FOOD.item(2, day))
         assertEquals(ShopItem.BENTO, WheelPrize.FOOD.item(8, day))
         assertEquals(ShopItem.CAKE, WheelPrize.FOOD.item(40, day))
-        assertEquals("飯糰 ×1", WheelPrize.FOOD.label(2, day))
+        assertEquals("堆肥 ×1", WheelPrize.FOOD.label(2, day))
         // Item: a useful item opened at the level, a different one as the days go by.
         for (level in 1..40) {
             val seen = (0L until 60L).map { WheelPrize.ITEM.item(level, day.plusDays(it))!! }

@@ -75,9 +75,9 @@ fun itemBadge(item: ShopItem): Badge = when (item) {
     ShopItem.FULLNESS_PILL -> Badge.PILL
     ShopItem.ELIXIR -> Badge.ELIXIR
     ShopItem.COIN_BOOST -> Badge.COINS
-    ShopItem.RICEBALL -> Badge.ONIGIRI
-    ShopItem.BENTO -> Badge.BENTO
-    ShopItem.CAKE -> Badge.CAKE
+    ShopItem.RICEBALL -> Badge.COMPOST
+    ShopItem.BENTO -> Badge.FERTILIZER_SACK
+    ShopItem.CAKE -> Badge.GOLDEN_SOIL
     ShopItem.FLAG_BOX -> Badge.GIFT
     else -> kindBadge(item)
 }
@@ -87,11 +87,11 @@ private fun kindBadge(item: ShopItem): Badge = when (item.kind) {
     ItemKind.REST -> Badge.TICKET
     ItemKind.HEAL -> Badge.POTION
     ItemKind.FERTILIZE -> Badge.SPROUT
-    ItemKind.FOOD -> Badge.FOOD
+    ItemKind.FOOD -> Badge.COMPOST
     ItemKind.CHARM -> Badge.CHARM
     ItemKind.BOOST -> Badge.COIN
     ItemKind.BUFF -> Badge.STAR
-    ItemKind.FULL -> Badge.FOOD
+    ItemKind.FULL -> Badge.SPROUT
     ItemKind.ELIXIR -> Badge.POTION
     ItemKind.VACATION -> Badge.VACATION
 }

@@ -387,7 +387,7 @@ class SettlementTest {
         val p = oldPlayer.copy(hp = 40, hunger = HungerState(60, start - 288 * min)) // +10 before the session (28.8 min a point)
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
         assertEquals(70 - 50, r.newPlayer.hunger.hunger)
-        assertTrue(r.notes.any { "餵飽" in it })
+        assertTrue(r.notes.any { "補充了土地養分" in it })
     }
 
     @Test

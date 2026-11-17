@@ -240,7 +240,7 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 if (ui.diamonds > 0) GiftChip(Badge.DIAMOND, tr("鑽石 +${ui.diamonds}", "Diamonds +${ui.diamonds}"), gifts[0].value)
                 if (ui.flags > 0) GiftChip(Badge.FLAG, tr("開拓旗 +${ui.flags}", "Flags +${ui.flags}"), gifts[1].value)
                 if (ui.maxHpGain > 0) GiftChip(Badge.HEART, tr("HP 上限 +${ui.maxHpGain}", "Max HP +${ui.maxHpGain}"), gifts[2].value)
-                if (ui.hungerGain > 0) GiftChip(Badge.BENTO, tr("飢餓上限 +${ui.hungerGain}", "Hunger cap +${ui.hungerGain}"), gifts[2].value)
+                if (ui.hungerGain > 0) GiftChip(Badge.BENTO, tr("土地養分上限 +${ui.hungerGain}", "Soil nutrient cap +${ui.hungerGain}"), gifts[2].value)
                 ui.items.groupBy({ it.first }, { it.second }).forEach { (item, counts) ->
                     GiftChip(itemBadge(item), "${item.label} ×${counts.sum()}", gifts[3].value)
                 }

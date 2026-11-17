@@ -169,7 +169,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             HelpText(tr("完成：XP、金幣、回 HP，越久越多", "Finishing gives XP, coins and HP; longer gives more"))
                             HelpText(tr("每日任務：做完一個，連續天數 +1", "Daily quests: finish one, streak +1"))
-                            HelpText(tr("飢餓：不專注會變餓，太餓扣 HP", "Hunger: not focusing makes the island hungry; too hungry costs HP"))
+                            HelpText(tr("土地養分：不專注會流失，土地貧瘠時扣 HP", "Soil nutrients: they drain without focus; barren land costs HP"))
                             HelpText(tr("放棄會扣分；緊急退出不扣分也沒獎勵", "Giving up costs HP; an emergency exit costs nothing and gives nothing"))
                         }
                     }

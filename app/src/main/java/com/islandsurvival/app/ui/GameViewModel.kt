@@ -1092,8 +1092,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, "Game Over", com.islandsurvival.app.domain.GameOverRules.note(it))
         }
         if (r.hpLoss > 0) {
-            message = tr("島嶼餓壞了：HP −${r.hpLoss}。完成專注就能餵飽它", "Your island is starving: HP −${r.hpLoss}. Finish a focus session to feed it")
-            note(com.islandsurvival.app.domain.InboxKind.REMINDER, tr("島嶼餓壞了", "Your island is starving"), tr("HP −${r.hpLoss}。完成專注就能餵飽它", "HP −${r.hpLoss}. Finish a focus session to feed it"))
+            message = tr("土地貧瘠了：HP −${r.hpLoss}。完成專注就能補充土地養分", "Your land is barren: HP −${r.hpLoss}. Finish a focus session to feed the soil")
+            note(com.islandsurvival.app.domain.InboxKind.REMINDER, tr("土地貧瘠了", "Your land is barren"), tr("HP −${r.hpLoss}。完成專注就能補充土地養分", "HP −${r.hpLoss}. Finish a focus session to feed it"))
         }
         Reminders.rescheduleHunger(getApplication())
     }
@@ -1208,12 +1208,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             message = if (c == ItemCheck.OK) {
                 when (item.kind) {
                     ItemKind.HEAL -> tr("${item.label}：HP 回復了", "${item.label}: HP restored")
-                    ItemKind.FOOD -> tr("${item.label}：飢餓減少了", "${item.label}: hunger reduced")
+                    ItemKind.FOOD -> tr("${item.label}：土地養分增加了", "${item.label}: soil nutrients up")
                     ItemKind.BOOST -> tr("下一場專注的金幣翻倍", "Coins doubled for your next focus session")
-                    ItemKind.REST -> tr("今天休息：今天剩下的時間不會飢餓", "Rest day: no hunger for the rest of today")
+                    ItemKind.REST -> tr("今天休息：今天剩下的時間土地不會貧瘠", "Rest day: the land won’t go barren for the rest of today")
                     ItemKind.BUFF -> tr("${item.label}生效了", "${item.label} is active")
-                    ItemKind.FULL -> tr("${item.label}：一段時間內不會飢餓", "${item.label}: no hunger for a while")
-                    ItemKind.ELIXIR -> tr("${item.label}：HP 回復、飢餓減少了", "${item.label}: HP restored and hunger reduced")
+                    ItemKind.FULL -> tr("${item.label}：一段時間內土地不會貧瘠", "${item.label}: the land won’t go barren for a while")
+                    ItemKind.ELIXIR -> tr("${item.label}：HP 回復、土地養分增加了", "${item.label}: HP restored and soil nutrients up")
                     ItemKind.VACATION -> tr("今天休假：不算進連續天數，連續也不會中斷", "Day off: it doesn’t count toward your streak, and your streak won’t break")
                     else -> null
                 }

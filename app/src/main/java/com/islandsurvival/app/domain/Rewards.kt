@@ -39,7 +39,7 @@ object FocusRewards {
  */
 enum class DayPhase(private val labelText: Txt, val startHour: Int, val endHour: Int, private val effectText: Txt) {
     DAWN(Txt("清晨", "Dawn"), 5, 8, Txt("晨光加成：專注 XP 提升", "Morning light: more XP from focus")),
-    DAY(Txt("白天", "Day"), 8, 12, Txt("陽光充足：專注更能消除飢餓", "Sunshine: focus eases hunger more")),
+    DAY(Txt("白天", "Day"), 8, 12, Txt("陽光充足：專注補充更多土地養分", "Sunshine: focus feeds the soil more")),
     AFTERNOON(Txt("下午", "Afternoon"), 12, 18, Txt("午後市集：專注金幣提升", "Afternoon market: more coins from focus")),
     NIGHT(Txt("夜晚", "Evening"), 18, 23, Txt("燈火通明：島上的燈飾越多，專注金幣越多", "Lights on: the more lights on the island, the more coins from focus")),
     LATE_NIGHT(Txt("深夜", "Late night"), 23, 5, Txt("月光療癒：專注回復的 HP 更多", "Moonlight: focus restores more HP")),

@@ -737,7 +737,7 @@ class GameRepositoryTest {
         assertEquals(before.maxHpBonus + com.islandsurvival.app.domain.LevelRewards.maxHp(2), p.maxHpBonus)
         assertEquals(before.hungerCapBonus + com.islandsurvival.app.domain.LevelRewards.hungerCap(2), p.hungerCapBonus)
         assertTrue(settled.notes!!.contains("升到 Lv 2"))
-        assertTrue(settled.notes!!.contains("飢餓上限"))
+        assertTrue(settled.notes!!.contains("土地養分上限"))
         val gift = com.islandsurvival.app.domain.LevelRewards.items(2, before.createdAtMs)
         val bag = repo.items.first()
         gift.forEach { (item, n) -> assertEquals(n, bag[item]) }

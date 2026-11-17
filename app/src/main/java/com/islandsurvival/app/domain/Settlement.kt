@@ -251,8 +251,8 @@ object Settlement {
         val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, p.hungerCapBonus)
         p = p.copy(hunger = afterSession.state)
         val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
-        if (hungerHpLoss > 0) notes += tr("太久沒專注，島嶼餓壞了：HP −$hungerHpLoss", "No focus for too long, the island went hungry: HP −$hungerHpLoss")
-        if (fed && hungerBeforeFeed > hungerState.hunger) notes += tr("專注餵飽了島嶼：飢餓 −${hungerBeforeFeed - hungerState.hunger}", "Focus fed the island: hunger −${hungerBeforeFeed - hungerState.hunger}")
+        if (hungerHpLoss > 0) notes += tr("太久沒專注，土地貧瘠了：HP −$hungerHpLoss", "No focus for too long, the land went barren: HP −$hungerHpLoss")
+        if (fed && hungerBeforeFeed > hungerState.hunger) notes += tr("專注補充了土地養分：土地養分 +${hungerBeforeFeed - hungerState.hunger}", "Focus fed the soil: soil nutrients +${hungerBeforeFeed - hungerState.hunger}")
 
         var xp = 0
         var coins = 0
@@ -456,7 +456,7 @@ object Settlement {
 
         val levelAfter = Progression.levelFor(p.xp)
         if (levelAfter > levelBefore) {
-            notes += tr("升到 Lv $levelAfter！島嶼更耐餓了", "Reached Lv $levelAfter! The island holds out against hunger longer") +
+            notes += tr("升到 Lv $levelAfter！土地更不容易貧瘠了", "Reached Lv $levelAfter! The land holds its nutrients longer") +
                 if (levelAfter < Progression.MAX_LEVEL) tr("，看看商店解鎖了什麼", "; see what’s new in the shop") else tr("，已達最高等級", "; that’s the top level")
         }
 

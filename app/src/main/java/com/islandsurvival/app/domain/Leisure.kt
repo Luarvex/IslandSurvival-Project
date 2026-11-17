@@ -512,7 +512,7 @@ object Guide {
     fun greeting(date: LocalDate): String {
         val lines = listOf(
             tr("早安！燈塔今天也亮著，你專注的時候我會幫你看著島。", "Morning! The lighthouse is on. I’ll watch the island while you focus."),
-            tr("一次專注不用很長，25 分鐘就能讓島吃飽。", "A session needn’t be long. 25 minutes keeps the island fed."),
+            tr("一次專注不用很長，25 分鐘就能替土地補充養分。", "A session needn’t be long. 25 minutes feeds the soil."),
             tr("累了就去釣個魚、看看鄰居，再回來專注。", "Tired? Go fishing, visit the neighbours, then come back to focus."),
             tr("每天回來看看，島上總會有新鮮事。", "Come back every day. Something new always turns up."),
         )

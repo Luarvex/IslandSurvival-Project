@@ -69,7 +69,7 @@ fun VacationScreen(vm: GameViewModel) {
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                tr("島嶼的飢餓暫停了。\n好好休息，回來再一起專注吧！", "Your island won’t get hungry.\nRest well, and come back to focus together!"),
+                tr("土地養分暫停流失了。\n好好休息，回來再一起專注吧！", "Your soil won’t lose nutrients.\nRest well, and come back to focus together!"),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color(0xFF3B2A12),
                 textAlign = TextAlign.Center,
@@ -86,8 +86,8 @@ fun VacationScreen(vm: GameViewModel) {
                         )
                     }
                     listOf(
-                        tr("・飢餓不會增加，也不會扣 HP", "• No hunger, and no HP lost to it"),
-                        tr("・不會收到飢餓和晚間提醒", "• No hunger or evening reminders"),
+                        tr("・土地養分不會流失，也不會扣 HP", "• The soil keeps its nutrients, and no HP is lost"),
+                        tr("・不會收到土地貧瘠和晚間提醒", "• No barren-land or evening reminders"),
                         tr("・不能專注、建造或領取獎勵", "• No focus, building or rewards"),
                     ).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A4630)) }
                 }
@@ -114,9 +114,9 @@ fun VacationConfirmDialog(vm: GameViewModel) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(tr("要離開幾天的話，島嶼可以一起放假：", "Away for a few days? Your island can take a break too:"))
-                Text(tr("・度假期間飢餓不會增加", "• Hunger stops while you’re away"))
+                Text(tr("・度假期間土地養分不會流失", "• The soil keeps its nutrients while you’re away"))
                 Text(tr("・打開 App 只能結束度假，不能專注、建造或領取獎勵", "• Opening the app only lets you end the vacation: no focus, building or rewards"))
-                Text(tr("・隨時都可以結束，飢餓從結束時繼續計算", "• End it any time; hunger carries on from then"))
+                Text(tr("・隨時都可以結束，土地養分從結束時繼續流失", "• End it any time; the soil starts losing nutrients again from then"))
             }
         },
         confirmButton = {

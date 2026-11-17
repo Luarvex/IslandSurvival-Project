@@ -247,8 +247,8 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             AppCard(Modifier.testTag("reminder-settings")) {
                 SectionTitle(tr("提醒", "Reminders"))
                 ListRow(
-                    title = tr("飢餓提醒", "Hunger reminder"),
-                    supporting = if (vm.hungerReminder) tr("島嶼挨餓、快撐不住時通知你", "Notifies you when the island is starving and about to give out") else tr("已關閉", "Off"),
+                    title = tr("土地貧瘠提醒", "Barren land reminder"),
+                    supporting = if (vm.hungerReminder) tr("土地貧瘠、快撐不住時通知你", "Notifies you when the land is barren and about to give out") else tr("已關閉", "Off"),
                     glyph = Glyph.BELL,
                     modifier = Modifier
                         .toggleable(value = vm.hungerReminder, onValueChange = vm::updateHungerReminder, role = Role.Switch)
@@ -615,7 +615,7 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
             else tr("還有權限沒開，封印或通知可能無法運作", "Some permissions are off; seals or notifications may not work") to true
         SettingsSection.SLEEP -> (if (vm.sleepEnabled) tr("已開啟", "On") else tr("已關閉", "Off")) to (vm.sleepEnabled && !vm.blockerEnabled)
         SettingsSection.REMINDERS -> listOfNotNull(
-            tr("飢餓提醒", "Hunger").takeIf { vm.hungerReminder },
+            tr("土地貧瘠提醒", "Barren land").takeIf { vm.hungerReminder },
             tr("晚間提醒", "Evening").takeIf { vm.eveningReminder },
         ).let { if (it.isEmpty()) tr("都已關閉", "All off") else it.joinToString(tr("、", ", ")) + tr("開啟中", " on") } to false
         SettingsSection.APPEARANCE -> (if (vm.musicOn) tr("音樂開", "Music on") else tr("音樂關", "Music off")) + tr("・", " · ") + (if (vm.soundOn) tr("音效開", "Sounds on") else tr("音效關", "Sounds off")) + tr("・配色", " · Theme") + (vm.weatherCity?.let { tr("・天氣：${it.label}", " · Weather: ${it.label}") } ?: "") to false

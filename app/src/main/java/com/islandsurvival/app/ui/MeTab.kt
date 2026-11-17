@@ -107,7 +107,7 @@ fun MeTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             ExpressiveListGroup(null, Modifier.testTag("me-vacation")) {
                 Item(
                     title = tr("度假模式", "Vacation mode"),
-                    supporting = tr("要離開幾天？開啟後島嶼不會飢餓", "Away for a few days? Your island won’t get hungry"),
+                    supporting = tr("要離開幾天？開啟後土地不會貧瘠", "Away for a few days? Your land won’t go barren"),
                     glyph = Glyph.CALENDAR,
                     first = true,
                     last = true,

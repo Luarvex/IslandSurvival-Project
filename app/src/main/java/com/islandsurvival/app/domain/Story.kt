@@ -39,7 +39,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
             StoryPage(StoryScene.SHORE, Txt("醒來時，你躺在一片小小的沙灘上。四周只有海，和一間快要倒塌的小屋。", "You woke on a tiny beach. Nothing but sea all around, and a hut about to fall down.")),
             StoryPage(StoryScene.SHORE, Txt("口袋裡的手機泡了水，螢幕再也亮不起來。這是很久以來，你第一次只聽得見海浪。", "The phone in your pocket had drowned; its screen would never light up again. For the first time in a long while, all you could hear was the waves.")),
             StoryPage(StoryScene.SPIRIT, Txt("沙漏裡走出一個發光的身影：「我是這座島的守護靈。這座島沉睡了很久……只有專注的力量能叫醒它。」", "A glowing figure stepped out of an hourglass: “I am the spirit of this island. It has slept for a very long time… only the power of focus can wake it.”")),
-            StoryPage(StoryScene.EMBERS, Txt("「你每專注一分鐘，島就多一分生機。但如果你分心、放棄，島會挨餓，甚至燃起大火。」", "“Every minute you focus brings the island a little more life. But if you get distracted or give up, the island goes hungry, and may even catch fire.”")),
+            StoryPage(StoryScene.EMBERS, Txt("「你每專注一分鐘，島就多一分生機。但如果你分心、放棄，土地會變得貧瘠，甚至燃起大火。」", "“Every minute you focus brings the island a little more life. But if you get distracted or give up, the land goes barren, and may even catch fire.”")),
             StoryPage(StoryScene.NAMING, Txt("「從今天起，這就是你的島了。給它取個名字吧。」", "“From today, this island is yours. Give it a name.”")),
         ),
     ),
@@ -118,7 +118,7 @@ enum class StoryChapter(val level: Int, private val titleText: Txt, val pages: L
         listOf(
             StoryPage(StoryScene.SPIRIT, Txt("那天晚上，守護靈終於開口：「我曾經是這座島的第一個主人。」", "That night the spirit finally spoke: “I was once this island’s first owner.”")),
             StoryPage(StoryScene.SPIRIT, Txt("「那時我總告訴自己：再看一下就好，再一下就好。一天就這樣過去了，然後是一年。」", "“I always told myself: just a little longer, just a little more. A day went by like that, then a year.”")),
-            StoryPage(StoryScene.EMBERS, Txt("「島一點一點餓壞了，最後燒了一場好大的火。等我回過神，只剩下我自己，和這只沙漏。」", "“Bit by bit the island starved, and at last a great fire burned it. When I came to my senses, there was only me, and this hourglass.”")),
+            StoryPage(StoryScene.EMBERS, Txt("「土地一點一點變得貧瘠，最後燒了一場好大的火。等我回過神，只剩下我自己，和這只沙漏。」", "“Bit by bit the land went barren, and at last a great fire burned it. When I came to my senses, there was only me, and this hourglass.”")),
             StoryPage(StoryScene.SPIRIT, Txt("「我把剩下的力量都放進沙漏裡，等一個能比我更專心的人。」", "“I put all my remaining strength into the hourglass, to wait for someone who could focus better than I did.”")),
             StoryPage(StoryScene.SUNRISE, Txt("「謝謝你，讓我又看到這座島醒過來。」守護靈的光，比平常亮了一點。", "“Thank you for letting me see this island wake again.” The spirit’s light was a little brighter than usual.")),
         ),

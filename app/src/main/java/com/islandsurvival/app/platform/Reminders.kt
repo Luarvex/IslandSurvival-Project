@@ -55,7 +55,7 @@ object Reminders {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, tr("島嶼提醒", "Island reminders"), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = tr("島嶼挨餓、晚間目標的提醒；可以在設定裡關掉", "When the island is hungry, and the evening goal reminder. Can be turned off in Settings")
+                description = tr("土地貧瘠、晚間目標的提醒；可以在設定裡關掉", "When the land goes barren, and the evening goal reminder. Can be turned off in Settings")
             },
         )
     }
@@ -138,7 +138,7 @@ object Reminders {
         when (action) {
             ACTION_HUNGER_FULL ->
                 if (o.fullAtMs <= now + SLACK_MS && hp > 0) {
-                    show(context, tr("島嶼餓了", "Your island is hungry"), tr("完成一場專注就能餵飽它", "Finish a focus session to feed it"), NOTIFICATION_HUNGER)
+                    show(context, tr("土地貧瘠了", "Your land is going barren"), tr("完成一場專注就能補充土地養分", "Finish a focus session to feed the soil"), NOTIFICATION_HUNGER)
                 }
             ACTION_HUNGER_DANGER ->
                 if (hp > 0 && o.zeroHpAtMs - now <= DANGER_LEAD_MS + SLACK_MS) {

@@ -849,7 +849,7 @@ object LevelRewards {
         add(tr("開拓旗 +${g.flags}", "Flags +${g.flags}"))
         if (g.diamonds > 0) add(tr("鑽石 +${g.diamonds}", "Diamonds +${g.diamonds}"))
         add(tr("HP 上限 +${g.maxHp}", "Max HP +${g.maxHp}"))
-        add(tr("飢餓上限 +${g.hungerCap}", "Hunger cap +${g.hungerCap}"))
+        add(tr("土地養分上限 +${g.hungerCap}", "Soil nutrient cap +${g.hungerCap}"))
         g.items.forEach { (item, n) -> add("${item.label} ×$n") }
     }
 

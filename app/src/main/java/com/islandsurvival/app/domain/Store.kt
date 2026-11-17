@@ -30,7 +30,7 @@ enum class ShopItem(
     FERTILIZER_SMALL(Txt("小土地營養劑", "Small land tonic"), ItemKind.FERTILIZE, 1, 80, 3),
     FOCUS_TEA(Txt("專注之茶", "Focus tea"), ItemKind.BUFF, 0, 180, 4, BuffType.FOCUS_TEA),
     FIRE_CHARM(Txt("防火護符", "Fire charm"), ItemKind.CHARM, 1, 500, 5),
-    FULLNESS_PILL(Txt("飽足藥丸", "Fullness pill"), ItemKind.FULL, 12, 220, 5),
+    FULLNESS_PILL(Txt("養分藥丸", "Nutrient pill"), ItemKind.FULL, 12, 220, 5),
     COIN_MAGNET(Txt("金幣磁鐵", "Coin magnet"), ItemKind.BUFF, 0, 300, 6, BuffType.COIN_MAGNET),
     FLAG_BOX(Txt("開拓旗禮盒", "Flag box"), ItemKind.FLAG, 3, 330, 6),
     LUCKY_CLOVER(Txt("幸運草", "Lucky clover"), ItemKind.BUFF, 0, 280, 7, BuffType.LUCKY_CLOVER),
@@ -64,7 +64,7 @@ enum class ShopItem(
     val description: String
         get() = when (kind) {
             ItemKind.FLAG -> if (power > 1) tr("一整盒開拓旗", "A whole box of flags") else tr("開拓一塊相鄰的土地", "Claims one tile next to your island")
-            ItemKind.REST -> tr("今天剩下的時間不會飢餓", "No hunger for the rest of today")
+            ItemKind.REST -> tr("今天剩下的時間土地不會貧瘠", "The land won’t go barren for the rest of today")
             ItemKind.HEAL -> when {
                 power <= 20 -> tr("回復少量 HP", "Restores a little HP")
                 power <= 50 -> tr("回復不少 HP", "Restores a fair amount of HP")
@@ -76,15 +76,15 @@ enum class ShopItem(
                 else -> tr("點一塊地，恢復周圍一大片焦土", "Tap a tile to repair a large patch of burnt land around it")
             }
             ItemKind.FOOD -> when {
-                power <= 30 -> tr("消除一些飢餓", "Eases some hunger")
-                power <= 80 -> tr("消除不少飢餓", "Eases a fair amount of hunger")
-                else -> tr("消除大量飢餓", "Eases a lot of hunger")
+                power <= 30 -> tr("補充一些土地養分", "Adds some soil nutrients")
+                power <= 80 -> tr("補充不少土地養分", "Adds a fair amount of soil nutrients")
+                else -> tr("補充大量土地養分", "Adds a lot of soil nutrients")
             }
             ItemKind.CHARM -> tr("HP 歸零時自動使用，擋下一次大火", "Used by itself when HP hits 0, stopping one fire")
             ItemKind.BOOST -> tr("下一場專注的金幣翻倍", "Double coins from the next session")
             ItemKind.BUFF -> buff?.description.orEmpty()
-            ItemKind.FULL -> tr("一段時間內不會飢餓", "No hunger for a while")
-            ItemKind.ELIXIR -> tr("回復 HP，也消除飢餓", "Restores HP and eases hunger")
+            ItemKind.FULL -> tr("一段時間內土地不會貧瘠", "The land won’t go barren for a while")
+            ItemKind.ELIXIR -> tr("回復 HP，也補充土地養分", "Restores HP and feeds the soil")
             ItemKind.VACATION -> tr("今天不做任務，連續天數也不中斷", "No quest needed today: the streak doesn’t break")
         }
 
@@ -102,11 +102,11 @@ enum class ItemCheck(private val messageText: Txt) {
     NOT_ENOUGH_COINS(Txt("金幣不足", "Not enough coins")),
     NONE_OWNED(Txt("背包裡沒有這個道具", "You don’t have this item")),
     HP_FULL(Txt("HP 已經是滿的", "HP is already full")),
-    NOT_HUNGRY(Txt("現在不餓", "Not hungry right now")),
+    NOT_HUNGRY(Txt("土地養分還很充足", "The soil has plenty of nutrients")),
     TICKETS_FULL(Txt("休息券已經存滿了", "You can’t hold more rest tickets")),
     NOTHING_TO_RESTORE(Txt("這附近沒有焦土", "No burnt land around here")),
     ALREADY_RESTING(Txt("今天已經在休息了", "Already resting today")),
-    NOTHING_TO_DO(Txt("HP 已滿，也不餓", "HP is full and you’re not hungry")),
+    NOTHING_TO_DO(Txt("HP 已滿，土地養分也充足", "HP is full and the soil is rich")),
     NOT_USABLE(Txt("這個道具會自動生效", "This item works by itself")),
     NO_STREAK(Txt("目前沒有連續天數，不需要休假", "No streak right now, so no day off needed")),
     ALREADY_COUNTED(Txt("今天已經算進連續天數了，不需要休假", "Today already counts for your streak; no day off needed")),

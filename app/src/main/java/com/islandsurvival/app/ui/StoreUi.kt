@@ -160,7 +160,7 @@ fun BagTab(vm: GameViewModel) {
             SectionTitle(tr("背包", "Bag")) { StatPill(Badge.TICKET, vm.amount(p.streak.restTickets), tr("休息券", "Rest tickets")) }
         }
         if (p.restUntilMs > nowMs) {
-            item(key = "rest-on") { HelpText(tr("不會飢餓：到 ${formatTime(p.restUntilMs)}", "No hunger until ${formatTime(p.restUntilMs)}"), color = MaterialTheme.colorScheme.primary) }
+            item(key = "rest-on") { HelpText(tr("土地不會貧瘠：到 ${formatTime(p.restUntilMs)}", "No barren land until ${formatTime(p.restUntilMs)}"), color = MaterialTheme.colorScheme.primary) }
         }
         if (active.isNotEmpty()) {
             item(key = "buffs") {

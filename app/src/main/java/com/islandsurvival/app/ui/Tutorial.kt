@@ -103,10 +103,10 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
     ),
     FED(
         TutorialChapter.ISLAND, Tab.ISLAND, null,
-        Txt("島吃飽了", "The island is fed"),
+        Txt("土地有養分了", "The soil is fed"),
         Txt(
-            "專注讓你拿到經驗和金幣，島也吃飽了（看頂欄的飽足度）。太久沒專注，島會餓、扣 HP；HP 歸零會起大火，所以每天都來餵餵它吧。",
-            "Focus gave you XP and coins, and fed the island (see fullness at the top). Go too long without focus and it gets hungry and loses HP; at 0 a fire breaks out, so come and feed it every day.",
+            "專注讓你拿到經驗和金幣，也替土地補充了養分（看頂欄的土地養分）。太久沒專注，土地會變得貧瘠、扣 HP；HP 歸零會起大火，所以每天都來專注一下吧。",
+            "Focus gave you XP and coins, and fed the soil (see soil nutrients at the top). Go too long without focus and the land goes barren and loses HP; at 0 a fire breaks out, so come and focus a little every day.",
         ),
     ),
 

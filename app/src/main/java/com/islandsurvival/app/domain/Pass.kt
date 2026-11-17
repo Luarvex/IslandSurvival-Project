@@ -23,7 +23,7 @@ data class PassGift(
     fun lines(): List<String> = buildList {
         if (buildings.isNotEmpty()) add(tr("建物禮包：", "Building bundle: ") + buildings.joinToString(tr("、", ", ")) { it.label })
         if (maxHp > 0) add(tr("最大 HP +$maxHp（永久）", "Max HP +$maxHp (permanent)"))
-        if (hungerCap > 0) add(tr("飢餓上限 +$hungerCap（永久）", "Hunger cap +$hungerCap (permanent)"))
+        if (hungerCap > 0) add(tr("土地養分上限 +$hungerCap（永久）", "Soil nutrient cap +$hungerCap (permanent)"))
         if (diamonds > 0) add(tr("鑽石 ×$diamonds", "Diamonds ×$diamonds"))
         if (xp > 0) add(tr("經驗值 +$xp", "XP +$xp"))
         if (coins > 0) add(tr("金幣 ×$coins", "Coins ×$coins"))

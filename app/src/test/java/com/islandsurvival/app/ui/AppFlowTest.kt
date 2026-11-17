@@ -905,7 +905,7 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         waitTag("btn-back-island")
         org.junit.Assert.assertTrue((vm.player.value?.xp ?: 0) > xpBefore)
         rule.onNodeWithTag("btn-back-island").performClick()
-        waitText("島吃飽了")
+        waitText("土地有養分了")
         val coins1 = vm.player.value!!.coins
         rule.onNodeWithTag("tutorial-next").performClick()
         // The end of chapter 1: its gift, paid once.
@@ -1581,7 +1581,7 @@ class InboxDeleteFlowTest : FlowTestBase("inboxdel_") {
         assertTrue(vm.inbox.none { it.id == "ann:21" })
         assertEquals(null, vm.popupAnnouncement)
         // 刪除已讀 asks first, then the read ones go and the unread gift stays.
-        rule.runOnUiThread { vm.note(com.islandsurvival.app.domain.InboxKind.REMINDER, "島嶼餓壞了", "HP −10") }
+        rule.runOnUiThread { vm.note(com.islandsurvival.app.domain.InboxKind.REMINDER, "土地貧瘠了", "HP −10") }
         rule.waitForIdle()
         rule.onNodeWithTag("inbox-read-all").performClick()
         rule.runOnUiThread { vm.note(com.islandsurvival.app.domain.InboxKind.GIFT, "還沒讀的禮物", "鑽石 ×5") }

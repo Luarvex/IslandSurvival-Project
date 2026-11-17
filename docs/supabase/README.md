@@ -320,6 +320,12 @@ select relname, pg_size_pretty(pg_total_relation_size(oid)) from pg_class
  where relname in ('saves', 'save_history') order by 1;
 select pg_size_pretty(pg_database_size(current_database())) as whole_database;
 
+-- 0.85.0 起（format 2）歷史表（focus_session、focus_event、ledger）壓縮後放在 data->>'packed'，
+-- 伺服器讀不到內容、只看得到大小；tile、building 等其他表照舊放在 data->'tables'。
+select round(avg(octet_length(data->>'packed')) / 1048576.0, 3) as packed_avg_mb,
+       count(*) filter (where data ? 'packed') as format2_saves, count(*) as saves
+  from public.saves;
+
 -- 存檔裡哪張表最大（以最大的那份存檔為例）
 select t.key as table_name, jsonb_array_length(t.value) as rows, pg_size_pretty(octet_length(t.value::text)::bigint) as size
   from (select data from public.saves order by octet_length(data::text) desc limit 1) s,

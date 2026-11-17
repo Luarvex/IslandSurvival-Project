@@ -18,10 +18,50 @@ object Backup {
     const val APP = "islandsurvival"
     /** Save files written before the 0.36.0 rename still import. */
     private const val LEGACY_APP = "islandrebirth"
-    const val FORMAT = 1
+    /**
+     * 2 (0.85.0): the history tables ([PACKED]) travel gzipped in "packed". An app that only
+     * knows 1 refuses such a save ("please update") instead of reading it without its history.
+     */
+    const val FORMAT = 2
 
     /** Game tables, in an order that keeps references valid. */
     val TABLES = listOf("player", "blocked_app", "focus_session", "focus_event", "building", "tile", "ledger", "inventory")
+
+    /**
+     * Tables that only grow (every session and every coin earned or spent): a year of daily play
+     * is over 2 MB as JSON, the server's limit for a save, and about 0.2 MB gzipped. They are
+     * kept whole: achievements and one-time rewards count them from the start. The island itself
+     * (tile, building) stays plain: the server reads it for the leaderboard and friends' visits.
+     */
+    val PACKED = listOf("focus_session", "focus_event", "ledger")
+
+    /** A packed history larger than this when unzipped is refused (a broken or hostile file). */
+    private const val MAX_UNPACKED_BYTES = 64L * 1024 * 1024
+
+    /** [tables] (name → rows) gzipped and base64'd, for the "packed" field. */
+    fun pack(tables: JSONObject): String {
+        val bytes = java.io.ByteArrayOutputStream()
+        // GZIPOutputStream writes no timestamp: the same history packs to the same text, so an
+        // unchanged island keeps the same fingerprint and isn't uploaded again.
+        java.util.zip.GZIPOutputStream(bytes).use { it.write(tables.toString().toByteArray(Charsets.UTF_8)) }
+        return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray())
+    }
+
+    /** The tables in a "packed" field; null when it can't be read. */
+    fun unpack(packed: String): JSONObject? = runCatching {
+        val zipped = java.util.Base64.getDecoder().decode(packed)
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPInputStream(zipped.inputStream()).use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                if (out.size() > MAX_UNPACKED_BYTES) error("too big")
+            }
+        }
+        JSONObject(out.toString(Charsets.UTF_8.name()))
+    }.getOrNull()
 
     /** SharedPreferences carried along. Not "block_state" (live guard state) or "dev" (test tools). */
     private val PREFS = listOf("sleep", "ui")
@@ -58,6 +98,8 @@ object Backup {
             }
             tables.put(t, rows)
         }
+        val history = JSONObject()
+        for (t in PACKED) history.put(t, tables.remove(t))
         val prefs = JSONObject()
         for (name in PREFS) {
             val out = JSONObject()
@@ -85,6 +127,7 @@ object Backup {
             // 島嶼繁榮度 (0.84.0): the server's leaderboard reads it (leaderboard_prosperity.sql).
             .put("prosperity", prosperityOf(tables))
             .put("tables", tables)
+            .put("packed", pack(history))
             .put("prefs", prefs)
             .toString()
     }
@@ -111,6 +154,14 @@ object Backup {
         if (root.optInt("dbVersion", Int.MAX_VALUE) > sql.version) return ImportResult.Failed(tr("存檔來自較新的版本，請先更新 App", "This save is from a newer version. Please update the app first"))
         val tables = root.optJSONObject("tables") ?: return ImportResult.Failed(tr("存檔內容不完整", "This save is incomplete"))
         if ((tables.optJSONArray("player")?.length() ?: 0) == 0) return ImportResult.Failed(tr("存檔內容不完整", "This save is incomplete"))
+        // Format 2: the history comes packed; a save that says it has one but can't be read is
+        // refused whole, never imported without it.
+        if (root.has("packed")) {
+            val history = unpack(root.optString("packed")) ?: return ImportResult.Failed(tr("存檔讀取失敗，原本的進度沒有變動", "The save couldn’t be read. Your progress is unchanged"))
+            for (t in PACKED) history.optJSONArray(t)?.let { tables.put(t, it) }
+        } else if (root.optInt("format", 1) >= 2) {
+            return ImportResult.Failed(tr("存檔內容不完整", "This save is incomplete"))
+        }
 
         val ok = runCatching {
             db.runInTransaction(Runnable {

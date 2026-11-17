@@ -214,6 +214,8 @@ object Settlement {
         bond: BondBuff = BondBuff(),
         /** A 星期一礦坑 run (0.80.21): diamonds for the minutes focused. */
         mine: Boolean = false,
+        /** 繁榮等級 bonuses (0.84.0) from the island's buildings and land ([Prosperity]). */
+        prosperity: ProsperityBonus = ProsperityBonus(),
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -305,6 +307,7 @@ object Settlement {
                     p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.VITALITY_DEW))
                     notes += tr("回春露生效：HP 回復更多", "Vitality dew: more HP back")
                 }
+                if (heal > 0 && prosperity.healPercent > 0) heal = heal * (100 + prosperity.healPercent) / 100
                 hp += heal
                 if (effectiveMinutes >= 45) notes += tr("長時間專注，獎勵更多", "Long session, bigger rewards")
                 val boost = HpRules.comebackMultiplier(p.hp, maxHp)
@@ -388,6 +391,14 @@ object Settlement {
                     tr("經驗 +${bond.xpPercent}%", "XP +${bond.xpPercent}%").takeIf { bond.xpPercent > 0 },
                 ).joinToString(tr("、", ", "))
             }
+        }
+        // 繁榮等級 (0.84.0): what the island is built up to adds to every session that fed it.
+        if (fed && !prosperity.none) {
+            val coinPct = if (mine) 0 else prosperity.coinPercent
+            if (coinPct > 0 && coins > 0) coins = coins * (100 + coinPct) / 100
+            if (prosperity.xpPercent > 0 && xp > 0) xp = xp * (100 + prosperity.xpPercent) / 100
+            val shown = prosperity.copy(coinPercent = coinPct, healPercent = if (completed) prosperity.healPercent else 0)
+            if (!shown.none) notes += tr("島嶼繁榮加成：", "Island prosperity: ") + Prosperity.describe(shown)
         }
         // 星期一礦坑 (0.80.23): a mine run pays HP, diamonds and XP — no coins.
         if (mine && coins > 0) coins = 0

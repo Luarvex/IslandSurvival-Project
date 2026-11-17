@@ -294,6 +294,8 @@ fun IsoIslandView(
     }
     val hut = remember(buildings) { buildings.firstOrNull { it.type == BuildingType.HUT } }
     val lights = remember(buildings) { buildings.filter { BuildingCategory.of(it.type) == BuildingCategory.LIGHT } }
+    // 0.84.0: lighthouses light up at night too, with a turning beam.
+    val beacons = remember(buildings) { buildings.filter { it.type in LighthouseLamps.AT } }
     val ringTiles = remember(sorted) { sorted.filter { !it.owned } }
     // Where the recorded content sits in world space (buildings stand up to a tile above their tile).
     val bounds = remember(sorted, geo) {
@@ -572,6 +574,11 @@ fun IsoIslandView(
                     val flicker = 0.85f + 0.15f * (if (((t * 3 + b.x * 0.37f) % 1f) > 0.5f) 1f else 0f)
                     drawCircle(Color(0xFFFFE08A), radius = geo.w * 0.7f, center = Offset(c.x, c.y - geo.w * 0.45f), alpha = glowAlpha * 0.35f * flicker)
                     drawCircle(Color(0xFFFFF4C2), radius = geo.w * 0.35f, center = Offset(c.x, c.y - geo.w * 0.5f), alpha = glowAlpha * 0.6f * flicker)
+                }
+                for (b in beacons) {
+                    val c = geo.center(b.x, b.y, geo.ownedElev)
+                    val at = LighthouseLamps.AT.getValue(b.type)
+                    drawLighthouseBeam(Offset(c.x + at.x * geo.w, c.y + at.y * geo.w), geo.w, t + (b.x * 0.13f + b.y * 0.29f), glowAlpha)
                 }
             }
         }
@@ -1157,4 +1164,49 @@ internal object MapCache {
     private const val SQRT2 = 1.4142135f
     // About 40 MB of texture: a 31×31 island at the default zoom on a 1080-px phone (4060×2200) fits.
     private const val MAX_PIXELS = 1.0e7f
+}
+
+/**
+ * Where the lamp sits on each lighthouse's sprite, from the tile's centre in tile widths (the
+ * sprite is 0.95 of a tile wide, its foot an eighth of a tile below the centre).
+ */
+internal object LighthouseLamps {
+    val AT: Map<BuildingType, Offset> = mapOf(
+        BuildingType.LIGHTHOUSE to Offset(0f, -0.71f),
+        BuildingType.WINTER_ICE_LIGHTHOUSE to Offset(-0.04f, -0.59f),
+    )
+}
+
+/**
+ * A lighthouse at night: a warm lamp and a beam turning round it once a loop of [t]. The beam
+ * lies on the isometric ground (half as tall as wide), brightest at the lamp.
+ */
+private fun DrawScope.drawLighthouseBeam(lamp: Offset, w: Float, t: Float, alpha: Float) {
+    val turn = ((t % 1f) + 1f) % 1f * 2f * Math.PI.toFloat()
+    val reach = w * 3.2f
+    val spread = 0.16f
+    // Two opposite beams, like a real lens.
+    for (k in 0..1) {
+        val a = turn + k * Math.PI.toFloat()
+        val left = Offset(lamp.x + reach * kotlin.math.cos(a - spread), lamp.y + reach * 0.5f * kotlin.math.sin(a - spread))
+        val right = Offset(lamp.x + reach * kotlin.math.cos(a + spread), lamp.y + reach * 0.5f * kotlin.math.sin(a + spread))
+        val beam = Path().apply {
+            moveTo(lamp.x, lamp.y)
+            lineTo(left.x, left.y)
+            lineTo(right.x, right.y)
+            close()
+        }
+        // Fades out right at the tip: shorter when the beam points up or down the flattened ground.
+        val tip = reach * kotlin.math.sqrt(kotlin.math.cos(a) * kotlin.math.cos(a) + 0.25f * kotlin.math.sin(a) * kotlin.math.sin(a))
+        drawPath(
+            beam,
+            Brush.radialGradient(
+                listOf(Color(0xFFFFF4C2).copy(alpha = 0.55f * alpha / 0.45f), Color(0xFFFFE08A).copy(alpha = 0f)),
+                center = lamp,
+                radius = tip.coerceAtLeast(1f),
+            ),
+        )
+    }
+    drawCircle(Color(0xFFFFE08A), radius = w * 0.55f, center = lamp, alpha = alpha * 0.45f)
+    drawCircle(Color(0xFFFFFDE8), radius = w * 0.16f, center = lamp, alpha = (alpha * 1.8f).coerceAtMost(1f))
 }

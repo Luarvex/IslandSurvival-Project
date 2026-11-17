@@ -285,6 +285,23 @@ update public.announcements set expire_at = '2026-11-30 23:59+08' where id = 12;
 update public.announcements set expire_at = null where id = 12;
 ```
 
+## 10a-3b. 排行榜「繁榮度」和「本月成長」（競賽版 0.84.0）
+
+SQL Editor 執行 [`leaderboard_prosperity.sql`](leaderboard_prosperity.sql)（要先跑過 `schema.sql`、`social.sql`、`friends.sql`、`leaderboard_land.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **繁榮度**：App 依島上建築和土地算好（`domain/Prosperity.kt`），0.84.0 起放在雲端存檔的 `data->'prosperity'`。觸發器 `saves_set_prosperity` 每次上傳時抄到 `saves.prosperity`（限制在 0～1,000,000）；還沒用 0.84.0 上傳過的存檔先以「土地格數 × 5」計算。
+- **本月成長**：`prosperity_months` 記每位玩家每個月（台灣時間）第一次上傳**前**的繁榮度當起點，成長＝現在的繁榮度 − 起點（不小於 0）。舊存檔第一次帶著 `prosperity` 上傳時，起點就是那次的值，換算方式的改變不算成長。玩家讀不到這張表；刪除帳號時一起刪除。
+- `leaderboard(p_by)` 多了 `'prosperity'` 和 `'month'`，每列多了 `prosperity`、`month_gain`。月榜只列出本月有成長的人（自己那列一定會回傳）。舊版 App 用的 `'level'`、`'focus'`、`'land'` 照舊。
+- 還沒執行時：App 的兩個新排行榜顯示「這個排行榜還沒開放，稍後再試」。
+
+```sql
+-- 繁榮度前 10 名
+select p.username, s.prosperity from public.saves s join public.profiles p on p.id = s.user_id
+ order by s.prosperity desc limit 10;
+-- 這個月的起點
+select * from public.prosperity_months where month = date_trunc('month', now() at time zone 'Asia/Taipei')::date;
+```
+
 ## 10a-4. 摯友、幫忙蓋、島嶼留言板（競賽版 0.80.0）
 
 SQL Editor 執行 [`neighbors.sql`](neighbors.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。還沒執行時，App 的摯友按鈕和留言板會顯示「這個功能還沒開放（伺服器還沒更新）」，NPC 汐川（0.80.6 以前叫阿潮）的島照常可以玩。

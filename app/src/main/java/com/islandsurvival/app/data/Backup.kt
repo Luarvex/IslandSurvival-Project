@@ -82,9 +82,24 @@ object Backup {
             .put("dbVersion", sql.version)
             .put("appVersion", versionName)
             .put("exportedAtMs", nowMs)
+            // 島嶼繁榮度 (0.84.0): the server's leaderboard reads it (leaderboard_prosperity.sql).
+            .put("prosperity", prosperityOf(tables))
             .put("tables", tables)
             .put("prefs", prefs)
             .toString()
+    }
+
+    /** 島嶼繁榮度 of a save's tables: its buildings and owned tiles ([com.islandsurvival.app.domain.Prosperity]). */
+    fun prosperityOf(tables: JSONObject): Int {
+        val buildings = tables.optJSONArray("building") ?: JSONArray()
+        val types = (0 until buildings.length()).mapNotNull { i ->
+            buildings.optJSONObject(i)?.optString("type")?.let { t -> com.islandsurvival.app.domain.BuildingType.entries.firstOrNull { it.name == t } }
+        }
+        val tiles = tables.optJSONArray("tile") ?: JSONArray()
+        val owned = (0 until tiles.length()).count { i ->
+            tiles.optJSONObject(i)?.let { r -> r.opt("owned").let { it == true || it == 1 || it == 1L || it == "1" || it == "true" } } == true
+        }
+        return com.islandsurvival.app.domain.Prosperity.score(types, owned)
     }
 
     /** Replaces the save with [json]. All or nothing: on any problem the current save is kept. */

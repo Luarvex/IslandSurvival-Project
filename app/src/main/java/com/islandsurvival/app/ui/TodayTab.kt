@@ -75,6 +75,8 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             )
         }
     }
+    // Each bookmark has its own scroll, from the top (0.84.0: 總覽 opened scrolled as far as 通行證 was).
+    androidx.compose.runtime.key(vm.todaySection) {
     LazyColumn(
         Modifier.fillMaxSize().testTag("today-list"),
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.xl),
@@ -89,6 +91,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 item(key = "phase") { DayPhaseCard(vm) }
                 // 島上生活: the stalls' takings and the islanders.
                 item(key = "village") { VillageCard(vm) }
+                item(key = "prosperity") { ProsperityCard(vm) }
             }
             TodaySection.QUESTS -> {
                 item(key = "newbie") { NewbieCard(vm) }
@@ -97,6 +100,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
             TodaySection.PASS -> passItems(vm)
         }
+    }
     }
     }
 

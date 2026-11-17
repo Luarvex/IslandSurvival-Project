@@ -49,6 +49,10 @@ class BackupTest {
         val json = Backup.export(db, ctx, "0.24.0", t0)
         val root = JSONObject(json)
         assertEquals(Backup.APP, root.getString("app"))
+        // 島嶼繁榮度 rides along for the server's leaderboard (0.84.0): the palm and the land.
+        val owned = dao.tiles().count { it.owned }
+        assertEquals(com.islandsurvival.app.domain.Prosperity.score(listOf(BuildingType.PALM), owned), root.getInt("prosperity"))
+        assertTrue(root.getInt("prosperity") > owned * com.islandsurvival.app.domain.Prosperity.LAND_POINTS)
         // The first-launch setup belongs to the phone, not the save.
         assertFalse(root.getJSONObject("prefs").getJSONObject("ui").has("onboarded"))
 

@@ -993,6 +993,8 @@ class CloudClient(private val store: CloudStore) {
                     focusMinutes = r.optLong("focus_minutes"),
                     me = r.optBoolean("is_me"),
                     land = r.optInt("land"),
+                    prosperity = r.optInt("prosperity"),
+                    monthGain = r.optInt("month_gain"),
                 )
             }.sortedWith(compareBy({ it.place }, { !it.me }))
         }

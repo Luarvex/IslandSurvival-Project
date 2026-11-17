@@ -406,6 +406,13 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                 if (t.premium) InfoChip(tr("鑽石限定", "Diamonds only"))
                 t.season?.let { InfoChip(tr("${it.label}限定", "${it.label} only")) }
             }
+            // 0.84.0: what it adds to the island's 繁榮度 once placed.
+            if (t != BuildingType.HUT) Text(
+                tr("放到島上：繁榮度 +${com.islandsurvival.app.domain.Prosperity.points(t)}", "On the island: prosperity +${com.islandsurvival.app.domain.Prosperity.points(t)}"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("detail-prosperity"),
+            )
             Text(tr("背包 $inBag・島上 $onIsland", "Bag $inBag・island $onIsland"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (t.collectible) {
                 val how = StreakRules.MILESTONES.entries.firstOrNull { it.value == t }?.let { tr("連續 ${it.key} 天完成每日任務取得", "Earned by finishing daily quests ${it.key} days in a row") }

@@ -559,6 +559,10 @@ enum class BuildingCategory(private val labelText: Txt) {
         )
 
         fun of(type: BuildingType): BuildingCategory = BY_TYPE[type] ?: DECOR
+
+        /** Lit at night, and counted for the night's 燈火通明 bonus: lights, and lighthouses (0.84.0). */
+        fun glowsAtNight(type: BuildingType): Boolean =
+            of(type) == LIGHT || type == BuildingType.LIGHTHOUSE || type == BuildingType.WINTER_ICE_LIGHTHOUSE
     }
 }
 

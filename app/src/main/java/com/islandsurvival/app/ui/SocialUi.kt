@@ -68,6 +68,17 @@ fun LeaderboardScreen(vm: GameViewModel) {
                 )
             }
         }
+        when (vm.leaderBy) {
+            LeaderBy.PROSPERITY -> HelpText(
+                tr("繁榮度＝島上建築的價值＋土地，越稀有、越大的建築越多分", "Prosperity = the worth of your buildings + your land; rarer, bigger buildings count more"),
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs).testTag("leader-hint"),
+            )
+            LeaderBy.MONTH -> HelpText(
+                tr("${java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei")).monthValue} 月繁榮度漲了多少，每月 1 日重新計算", "Prosperity gained in ${java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei")).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}; starts again on the 1st"),
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs).testTag("leader-hint"),
+            )
+            else -> Unit
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 rows == null -> LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp))

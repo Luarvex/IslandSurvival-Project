@@ -376,3 +376,38 @@ fun DayPhaseCard(vm: GameViewModel) {
         Text(phase.effect, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+/**
+ * 島嶼繁榮度 (0.84.0): the score from buildings and land, its 繁榮等級, what that level gives
+ * every session, and how far the next one is.
+ */
+@Composable
+fun ProsperityCard(vm: GameViewModel) {
+    val buildings by vm.buildings.collectAsStateWithLifecycle()
+    val world by vm.world.collectAsStateWithLifecycle()
+    val P = com.islandsurvival.app.domain.Prosperity
+    val score = P.score(buildings.map { it.type }, world.count { it.owned })
+    val tier = P.tier(score)
+    val next = P.nextAt(score)
+    AppCard(Modifier.testTag("prosperity-card")) {
+        SectionTitle(tr("島嶼繁榮度", "Island prosperity")) {
+            Text(tr("Lv$tier ${P.name(tier)}", "Lv$tier ${P.name(tier)}"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Text("%,d".format(score), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("prosperity-score"))
+        if (next != null) {
+            val from = P.THRESHOLDS[tier]
+            LinearMeter((score - from).toFloat() / (next - from), MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth(), height = 8.dp)
+            HelpText(tr("再 ${"%,d".format(next - score)} 升到 Lv${tier + 1} ${P.name(tier + 1)}", "${"%,d".format(next - score)} more for Lv${tier + 1} ${P.name(tier + 1)}"))
+        } else {
+            HelpText(tr("已經是最高等級了！", "That’s the top level!"))
+        }
+        val bonus = P.bonus(tier)
+        Text(
+            if (bonus.none) tr("蓋建築、開拓土地就能提升繁榮度，升級後每場專注都有加成", "Build and claim land to raise it; each level adds to every focus session")
+            else tr("每場專注：", "Every session: ") + P.describe(bonus),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("prosperity-bonus"),
+        )
+        HelpText(tr("越稀有、越大的建築分數越高，每格土地 +${P.LAND_POINTS}。排行榜也比這個分數。", "Rarer, bigger buildings score more; each tile of land is +${P.LAND_POINTS}. The leaderboard ranks by it too."))
+    }
+}

@@ -141,6 +141,15 @@ class CloudStore(context: Context) {
 /** A failed call: [code] is Supabase's error code or message (see [AccountRules.message]). */
 class CloudException(val code: String, cause: Throwable? = null) : Exception(code, cause)
 
+object CloudErrors {
+    /** Supabase's answers to a refresh token that no longer works: the sign-in is over. */
+    fun sessionGone(code: String): Boolean {
+        val c = code.lowercase()
+        return "refresh_token_not_found" in c || "refresh_token_already_used" in c || "invalid refresh token" in c ||
+            "session_not_found" in c || "session_expired" in c
+    }
+}
+
 /**
  * The few Supabase calls the game needs, over plain HTTPS (Auth and PostgREST REST APIs), so the
  * app carries no extra SDK. Everything runs on the IO dispatcher.
@@ -240,7 +249,9 @@ class CloudClient(private val store: CloudStore) {
     fun signOut() {
         val bearer = store.accessToken
         store.clear()
-        if (bearer != null) background.launch { runCatching { call("POST", "/auth/v1/logout", "{}", auth = true, bearer = bearer) } }
+        // scope=local: only this phone. Supabase's default ends every session of the account, which
+        // signed the player out on their other phones (and the admin website) too (0.85.4).
+        if (bearer != null) background.launch { runCatching { call("POST", "/auth/v1/logout?scope=local", "{}", auth = true, bearer = bearer) } }
     }
 
     private fun keepSession(json: JSONObject, provider: String) {
@@ -261,7 +272,18 @@ class CloudClient(private val store: CloudStore) {
         val t = store.accessToken
         if (t != null && System.currentTimeMillis() < store.expiresAtMs - 60_000) return t
         val refresh = store.refreshToken ?: throw CloudException("not_signed_in")
-        val json = JSONObject(call("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString(), auth = false))
+        val json = try {
+            JSONObject(call("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString(), auth = false))
+        } catch (e: CloudException) {
+            // The server ended this sign-in (signed out elsewhere, or it ran out): sign out here
+            // too, so the app asks to sign in again instead of failing every call (0.85.4).
+            // A network error keeps the session for the next try.
+            if (CloudErrors.sessionGone(e.code)) {
+                store.clear()
+                throw CloudException("session_expired", e)
+            }
+            throw e
+        }
         keepSession(json, store.provider ?: "email")
         return store.accessToken!!
     }

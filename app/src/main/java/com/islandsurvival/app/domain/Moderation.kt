@@ -60,6 +60,9 @@ object NameFilter {
 
 object ModerationErrors {
     fun message(code: String): String? = when {
+        // The sign-in was ended on the server (0.85.4: signed out on another device, or expired).
+        code.contains("session_expired") || code.contains("refresh_token_not_found") || code.contains("refresh_token_already_used") ->
+            tr("登入已過期，請重新登入", "Your sign-in expired. Please sign in again")
         code.contains("account_banned") -> tr("你的帳號目前被停權，不能使用這個功能", "Your account is suspended and can’t use this right now")
         code.contains("cannot_report_self") -> tr("不能檢舉自己", "You can’t report yourself")
         code.contains("cannot_block_self") -> tr("不能封鎖自己", "You can’t block yourself")

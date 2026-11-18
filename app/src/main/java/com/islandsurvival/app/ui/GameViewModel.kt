@@ -1757,6 +1757,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 friendsBusy = false
                 friendsLoading = false
+                // 0.85.4: a sign-in the server ended is signed out here now: show it.
+                if (cloudSignedIn != cloudStore.signedIn) refreshCloudState()
             }
         }
     }

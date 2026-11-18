@@ -40,7 +40,7 @@ object AccountRules {
             "over_request_rate_limit" in e || "rate limit" in e -> tr("嘗試太多次了，等一下再試", "Too many tries. Wait a moment and try again")
             "save_conflict" in e -> tr("雲端有另一支手機存的島", "The cloud has an island saved from another phone")
             "save_too_large" in e -> tr("存檔太大，上傳不了", "The save is too large to upload")
-            "not_signed_in" in e || "jwt expired" in e || "invalid jwt" in e -> tr("登入過期了，請重新登入", "Your sign-in expired. Please sign in again")
+            "not_signed_in" in e || "jwt expired" in e || "invalid jwt" in e || "session_expired" in e || "refresh_token_not_found" in e -> tr("登入過期了，請重新登入", "Your sign-in expired. Please sign in again")
             "network" in e || "unable to resolve host" in e || "timeout" in e || "failed to connect" in e -> tr("連不上網路，等一下再試", "No connection. Try again in a moment")
             // Keep the code: it is what tells a sign-in problem apart (shown to the player, who can pass it on).
             e.isBlank() -> tr("發生錯誤，請稍後再試", "Something went wrong. Please try again later")

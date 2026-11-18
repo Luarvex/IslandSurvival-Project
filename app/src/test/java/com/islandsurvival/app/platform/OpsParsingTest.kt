@@ -54,3 +54,18 @@ class OpsParsingTest {
         assertTrue(m[1].retracted)
     }
 }
+
+/** 0.85.4: a sign-in the server ended (signed out on another device) reads as expired. */
+class SessionGoneTest {
+    @org.junit.Test
+    fun refreshErrors() {
+        org.junit.Assert.assertTrue(CloudErrors.sessionGone("refresh_token_not_found"))
+        org.junit.Assert.assertTrue(CloudErrors.sessionGone("Invalid Refresh Token: Refresh Token Not Found"))
+        org.junit.Assert.assertTrue(CloudErrors.sessionGone("refresh_token_already_used"))
+        org.junit.Assert.assertFalse(CloudErrors.sessionGone("Unable to resolve host"))
+        org.junit.Assert.assertFalse(CloudErrors.sessionGone("timeout"))
+        org.junit.Assert.assertEquals("登入已過期，請重新登入", com.islandsurvival.app.domain.FriendErrors.message("refresh_token_not_found"))
+        org.junit.Assert.assertEquals("登入已過期，請重新登入", com.islandsurvival.app.domain.FriendErrors.message("session_expired"))
+        org.junit.Assert.assertEquals("登入已過期，請重新登入", com.islandsurvival.app.domain.AccountRules.message("session_expired"))
+    }
+}

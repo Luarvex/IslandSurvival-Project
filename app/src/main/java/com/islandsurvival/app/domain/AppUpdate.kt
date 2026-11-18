@@ -17,26 +17,19 @@ enum class UpdateNeed {
 
 /**
  * Google Play in-app updates. Versions are A.B.C and the versionCode is A×10000 + B×100 + C
- * ([versionCode]). An update is required when:
- * - the new version changes A or B (0.60.x → 0.61.0, 0.x → 1.0): [sameSeries] is false;
- * - this build is below the server's minimum version;
- * - Google Play marks the release with an update priority of [FORCE_PRIORITY] or more.
- * A newer C only (0.60.5 → 0.60.6) is optional: the app doesn't prompt for it (admins suggest it
- * with an announcement), and 設定 → 關於 → 檢查更新 still downloads it.
+ * ([versionCode]). 0.85.3: an update is required only when this build is below the minimum the
+ * admins set (管理後台 → App 設定 → 強制更新). A newer version on Google Play is optional
+ * whatever its number or Play priority: the app doesn't prompt for it, and 設定 → 關於 → 檢查更新
+ * still downloads it.
  */
 object AppUpdateRules {
-    const val FORCE_PRIORITY = 4
-
     /**
      * [current]: this build's versionCode. [available]: the versionCode Google Play offers, or
-     * null when it offers none (or the app wasn't installed from Google Play). [priority]: that
-     * release's in-app update priority (0–5).
+     * null when it offers none (or the app wasn't installed from Google Play).
      */
-    fun need(current: Int, policy: UpdatePolicy, available: Int?, priority: Int = 0): UpdateNeed = when {
+    fun need(current: Int, policy: UpdatePolicy, available: Int?): UpdateNeed = when {
         current < policy.minVersionCode -> UpdateNeed.REQUIRED
         available == null || available <= current -> UpdateNeed.NONE
-        !sameSeries(current, available) -> UpdateNeed.REQUIRED
-        priority >= FORCE_PRIORITY -> UpdateNeed.REQUIRED
         else -> UpdateNeed.OPTIONAL
     }
 
@@ -50,21 +43,8 @@ object AppUpdateRules {
     /** 6005 → "0.60.5". */
     fun versionName(code: Int): String = "${code / 10_000}.${code / 100 % 100}.${code % 100}"
 
-    /** Same A.B (only C differs): 6005 and 6012 are, 6005 and 6100 aren't. */
-    fun sameSeries(a: Int, b: Int): Boolean = a / 100 == b / 100
-
-    /** By version name: a newer [available] that changes A or B is required. */
-    fun required(current: String, available: String): Boolean {
-        val c = versionCode(current) ?: return false
-        val a = versionCode(available) ?: return false
-        return a > c && !sameSeries(c, a)
-    }
-
     val DEFAULT_MESSAGE: String get() = tr(
         "這個版本已經不能使用了，請更新到最新版本再繼續。島嶼和進度都會保留。",
         "This version can no longer be used. Please update to the latest version to continue. Your island and progress are kept.",
     )
-
-    /** Shown when the update is required because A or B changed. */
-    fun seriesMessage(available: String) = tr("新版本 $available 有重要更新，請更新後再繼續。島嶼和進度都會保留。", "Version $available has an important update. Please update to continue. Your island and progress are kept.")
 }

@@ -1526,24 +1526,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val offered = info?.takeIf { it.available || it.immediateInProgress }
             playAvailable = offered?.versionCode ?: 0
             val current = com.islandsurvival.app.BuildConfig.VERSION_CODE
-            when (com.islandsurvival.app.domain.AppUpdateRules.need(current, policy, offered?.versionCode, offered?.priority ?: 0)) {
+            when (com.islandsurvival.app.domain.AppUpdateRules.need(current, policy, offered?.versionCode)) {
                 com.islandsurvival.app.domain.UpdateNeed.REQUIRED -> {
-                    val available = offered?.versionCode ?: 0
-                    playRequired = when {
-                        current < policy.minVersionCode -> policy
-                        available > current && !com.islandsurvival.app.domain.AppUpdateRules.sameSeries(current, available) ->
-                            com.islandsurvival.app.domain.UpdatePolicy(
-                                message = com.islandsurvival.app.domain.AppUpdateRules.seriesMessage(
-                                    com.islandsurvival.app.domain.AppUpdateRules.versionName(available),
-                                ),
-                            )
-                        else -> policy
-                    }
+                    // Only the admins' minimum (管理後台 → App 設定) makes it required (0.85.3).
+                    playRequired = policy
                     if (offered != null && offered.immediateAllowed) playFlow = true
                 }
                 com.islandsurvival.app.domain.UpdateNeed.OPTIONAL -> {
                     playRequired = null
-                    // A new C only: no prompt (admins suggest it with an announcement); 檢查更新 still offers it.
+                    // A newer version above the minimum: no prompt; 檢查更新 still offers it.
                     if (manual && offered != null && offered.flexibleAllowed && !playUpdateDownloaded) playFlow = false
                 }
                 com.islandsurvival.app.domain.UpdateNeed.NONE -> {

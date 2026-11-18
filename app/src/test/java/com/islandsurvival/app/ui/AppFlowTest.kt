@@ -1995,12 +1995,13 @@ class PlayUpdateFlowTest : FlowTestBase("play_") {
     }
 
     @Test
-    fun aHighPriorityReleaseBlocksTheAppAndOpensPlaysUpdate() {
+    fun theAdminsMinimumBlocksTheAppAndOpensPlaysUpdate() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val fake = com.google.android.play.core.appupdate.testing.FakeAppUpdateManager(rule.activity)
         fake.setUpdateAvailable(com.islandsurvival.app.BuildConfig.VERSION_CODE + 1)
-        fake.setUpdatePriority(5)
+        // 管理後台 → App 設定 → 強制更新: this build is below the minimum.
+        vm.policySourceForTest = { com.islandsurvival.app.domain.UpdatePolicy(minVersionCode = com.islandsurvival.app.BuildConfig.VERSION_CODE + 1) }
         rule.runOnUiThread {
             vm.usePlayUpdatesForTest(com.islandsurvival.app.platform.PlayUpdates(fake))
             vm.checkAppUpdate()
@@ -2018,21 +2019,24 @@ class PlayUpdateFlowTest : FlowTestBase("play_") {
     }
 
     @Test
-    fun aNewAOrBIsRequiredEvenAtNormalPriority() {
+    fun aNewAOrBOrAHighPriorityIsNotForcedAnyMore() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val fake = com.google.android.play.core.appupdate.testing.FakeAppUpdateManager(rule.activity)
         val current = com.islandsurvival.app.BuildConfig.VERSION_CODE
         val nextB = (current / 100 + 1) * 100 // A.B+1.0
         fake.setUpdateAvailable(nextB)
+        fake.setUpdatePriority(5)
+        vm.policySourceForTest = { com.islandsurvival.app.domain.UpdatePolicy() }
         rule.runOnUiThread {
             vm.usePlayUpdatesForTest(com.islandsurvival.app.platform.PlayUpdates(fake))
             vm.checkAppUpdate()
         }
-        settle(vm) { vm.requiredUpdate != null && fake.isImmediateFlowVisible }
-        assertTrue(fake.isImmediateFlowVisible)
-        waitTag("force-update")
-        waitText(com.islandsurvival.app.domain.AppUpdateRules.versionName(nextB))
+        settle(vm) { vm.playAvailable > 0 }
+        org.junit.Assert.assertEquals(nextB, vm.playAvailable)
+        org.junit.Assert.assertNull(vm.requiredUpdate)
+        assertTrue(!fake.isImmediateFlowVisible)
+        assertTrue(rule.onAllNodesWithTag("force-update").fetchSemanticsNodes().isEmpty())
     }
 
     @Test

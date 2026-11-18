@@ -13,10 +13,10 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.85.2"
+        versionName = "0.85.3"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
-        // so the app can tell from Google Play's versionCode alone when A or B changed — those
-        // updates are required (domain/AppUpdate.kt). 0.60.6 → 6006.
+        // so 管理後台 → App 設定 can take a version name for the forced-update minimum. Only that
+        // minimum forces an update (domain/AppUpdate.kt). 0.60.6 → 6006.
         versionCode = versionName!!.split('.').map { it.toInt() }.let { (a, b, c) ->
             require(b in 0..99 && c in 0..99) { "versionName must be A.B.C with B and C below 100" }
             a * 10_000 + b * 100 + c

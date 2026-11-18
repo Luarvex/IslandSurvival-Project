@@ -516,7 +516,7 @@ update public.app_settings set value = '修正存檔問題，請更新' where ke
 update public.app_settings set value = '0' where key = 'min_version_code';    -- 取消
 ```
 
-App 斷線時沿用上次讀到的設定。也可以不用伺服器：上傳到 Google Play 時把該版本的 in-app update priority 設成 4 以上（Play Developer API 的 `inAppUpdatePriority`），已安裝的舊版就會被要求更新。正式版和競賽版共用這個後端，設定前確認兩邊的 versionCode。
+App 斷線時沿用上次讀到的設定。**競賽版 0.85.3 起，只有這個最低版本會強制更新**：版本號的 A 或 B 改變、或 Google Play 的 in-app update priority，都不再強制（0.85.2 以前的 App 仍照舊規則）。平常用管理後台網站「App 設定 → 強制更新」輸入版本號（例如 0.85.3）就好，不用寫 SQL。正式版和競賽版共用這個後端，設定前確認兩邊的 versionCode。
 
 ## 11. 禮包碼（0.56.0 起）
 

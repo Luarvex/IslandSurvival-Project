@@ -3381,20 +3381,36 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 標記已處理 (or back): the row updates in place; without 顯示已處理 it leaves the list. */
     fun setFeedbackDone(item: com.islandsurvival.app.domain.FeedbackItem, done: Boolean) = cloudTask {
-        val firstThanks = done && adminReplies != null && !feedbackRewarded(item)
         cloud.adminSetFeedbackDone(item.id, done)
         loadAdminReplies()
         adminFeedback = adminFeedback?.let { list ->
             if (done && !adminShowDone) list.filter { it.id != item.id } else list.map { if (it.id == item.id) it.copy(done = done) else it }
         }
-        message = when {
-            firstThanks -> tr(
-                "已標記為已處理，送出謝禮 ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} 金幣＋${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} 鑽石",
-                "Marked as handled; sent a thank-you of ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} coins + ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} diamonds",
-            )
-            done -> tr("已標記為已處理", "Marked as handled")
-            else -> tr("已改回未處理", "Marked as not handled")
+        message = if (done) tr("已標記為已處理", "Marked as handled") else tr("已改回未處理", "Marked as not handled")
+    }
+
+    /**
+     * Admins: the thank-you gift for [item], once (feedback_thanks.sql). Apart from 已處理, and
+     * no letter goes with it: admins explain in a reply if they want to.
+     */
+    fun sendFeedbackThanks(item: com.islandsurvival.app.domain.FeedbackItem) = cloudTask {
+        try {
+            cloud.adminSendFeedbackThanks(item.id)
+        } catch (e: com.islandsurvival.app.platform.CloudException) {
+            when {
+                e.code.contains("already_rewarded") -> message = tr("這則已經送過謝禮了", "This one was already thanked")
+                e.code.contains("PGRST202") || e.code.contains("Could not find the function") ->
+                    message = tr("伺服器還不能單獨送謝禮：請先執行 feedback_thanks.sql", "The server can’t send thanks on its own yet: run feedback_thanks.sql first")
+                else -> throw e
+            }
+            loadAdminReplies()
+            return@cloudTask
         }
+        loadAdminReplies()
+        message = tr(
+            "已送出謝禮 ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} 金幣＋${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} 鑽石",
+            "Sent a thank-you of ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} coins + ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} diamonds",
+        )
     }
 
     /** Tests: the admin page as if read from the server. */
@@ -3486,7 +3502,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Players: admins' replies go into the 信箱 (taken back ones come out), and thank-you gifts
-     * for feedback marked 已處理 are collected and paid. Nothing happens on a server without
+     * admins sent are collected and paid (a toast, no letter). Nothing happens on a server without
      * feedback_replies.sql.
      */
     private suspend fun syncFeedbackMessages() {
@@ -3511,7 +3527,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val deleted = uiPrefs.inboxDeleted
         val gone = msgs.filter { it.retracted }.map { com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) }.toSet()
         var list = inbox.filterNot { it.id in gone }
-        val fresh = msgs.filter { !it.retracted && com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) !in deleted && list.none { m -> m.id == com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) } }
+        // Thank-you gifts are paid without a letter (the admin replies if they want to say why).
+        val fresh = msgs.filter { it.kind == com.islandsurvival.app.domain.FeedbackMessageKind.REPLY && !it.retracted && com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) !in deleted && list.none { m -> m.id == com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) } }
         fresh.forEach { list = com.islandsurvival.app.domain.Inbox.add(list, com.islandsurvival.app.domain.FeedbackReplies.inbox(it, now)) }
         if (list != inbox) saveInbox(list)
         if (fresh.any { it.kind == com.islandsurvival.app.domain.FeedbackMessageKind.REPLY }) {

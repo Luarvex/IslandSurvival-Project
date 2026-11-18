@@ -73,8 +73,8 @@ fun FeedbackScreen(vm: GameViewModel, kind: FeedbackKind) {
         ) {
             HelpText(
                 tr(
-                    "我們會回覆到 我的 → 信箱。處理完成後，送你 ${FeedbackReplies.THANKS_COINS} 金幣＋${FeedbackReplies.THANKS_DIAMONDS} 鑽石當謝禮！",
-                    "We reply in Me → Mailbox. Once it’s handled, you get ${FeedbackReplies.THANKS_COINS} coins + ${FeedbackReplies.THANKS_DIAMONDS} diamonds as thanks!",
+                    "我們會回覆到 我的 → 信箱。對遊戲很有幫助的回報或建議，還可能收到謝禮！",
+                    "We reply in Me → Mailbox. Reports and ideas that really help may also get a thank-you gift!",
                 ),
                 modifier = Modifier.testTag("feedback-thanks-hint"),
             )
@@ -229,6 +229,7 @@ private fun FeedbackCard(vm: GameViewModel, f: FeedbackItem) {
         var replying by rememberSaveable(f.id) { mutableStateOf(false) }
         var reply by rememberSaveable(f.id) { mutableStateOf("") }
         var askDelete by remember { mutableStateOf(false) }
+        var askThanks by remember { mutableStateOf(false) }
         if (replying) {
             OutlinedTextField(
                 value = reply,
@@ -258,19 +259,37 @@ private fun FeedbackCard(vm: GameViewModel, f: FeedbackItem) {
             if (!replying) {
                 TextButton(onClick = { replying = true }, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-reply")) { Text(tr("回覆", "Reply")) }
             }
+            // 送謝禮 is its own choice (once per feedback), apart from 已處理.
+            if (vm.adminReplies != null && !vm.feedbackRewarded(f)) {
+                TextButton(onClick = { askThanks = true }, enabled = !vm.cloudBusy, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-thanks")) {
+                    Text(tr("送謝禮", "Send thanks"))
+                }
+            }
             if (f.done) {
                 TextButton(onClick = { vm.setFeedbackDone(f, false) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-reopen")) { Text(tr("改回未處理", "Mark as open")) }
             } else {
                 FilledTonalButton(onClick = { vm.setFeedbackDone(f, true) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("feedback-done")) {
-                    Text(
-                        if (vm.adminReplies != null && !vm.feedbackRewarded(f)) {
-                            tr("標記已處理・送 ${FeedbackReplies.THANKS_COINS} 金幣＋${FeedbackReplies.THANKS_DIAMONDS} 鑽石", "Mark handled · send ${FeedbackReplies.THANKS_COINS} coins + ${FeedbackReplies.THANKS_DIAMONDS} diamonds")
-                        } else {
-                            tr("標記已處理", "Mark handled")
-                        },
-                    )
+                    Text(tr("標記已處理", "Mark handled"))
                 }
             }
+        }
+        if (askThanks) {
+            AlertDialog(
+                onDismissRequest = { askThanks = false },
+                title = { Text(tr("送謝禮給這位玩家？", "Send this player a thank-you?")) },
+                text = {
+                    Text(
+                        tr(
+                            "送 ${FeedbackReplies.THANKS_COINS} 金幣＋${FeedbackReplies.THANKS_DIAMONDS} 鑽石，玩家下次打開 App 時入帳。每則只能送一次。信箱不會自動寄感謝信，要說明的話請另外回覆。",
+                            "${FeedbackReplies.THANKS_COINS} coins + ${FeedbackReplies.THANKS_DIAMONDS} diamonds, paid the next time they open the app. Once per item. No thank-you letter is sent; reply if you want to explain.",
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { askThanks = false; vm.sendFeedbackThanks(f) }, modifier = Modifier.testTag("feedback-thanks-ok")) { Text(tr("送出", "Send")) }
+                },
+                dismissButton = { TextButton(onClick = { askThanks = false }, modifier = Modifier.testTag("feedback-thanks-cancel")) { Text(tr("取消", "Cancel")) } },
+            )
         }
         if (askDelete) {
             AlertDialog(

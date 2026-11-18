@@ -612,6 +612,11 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- 0.80.3: replies, thank-yous (feedback_replies.sql) ------------------------------
 
+    /** The thank-you gift for feedback [id], once (feedback_thanks.sql); no letter goes with it. */
+    suspend fun adminSendFeedbackThanks(id: Long) {
+        rpc("admin_send_feedback_thanks", JSONObject().put("p_id", id), auth = true)
+    }
+
     suspend fun adminReplyFeedback(id: Long, body: String) {
         rpc("admin_reply_feedback", JSONObject().put("p_id", id).put("p_body", body), auth = true)
     }

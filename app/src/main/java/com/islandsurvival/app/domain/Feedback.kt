@@ -124,7 +124,7 @@ data class FeedbackReply(
 
 object FeedbackReplies {
     const val MAX = 1000
-    /** The thank-you for feedback marked 已處理 (the server's numbers; shown to admins before they mark it). */
+    /** The thank-you gift admins can send (送謝禮, apart from 已處理; the server's numbers). */
     const val THANKS_COINS = 100
     const val THANKS_DIAMONDS = 10
 

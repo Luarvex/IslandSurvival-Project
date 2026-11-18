@@ -1992,7 +1992,8 @@ class FeedbackReplyFlowTest : FlowTestBase("fbreply_") {
         rule.runOnUiThread { vm.feedbackMessagesForTest(listOf(reply, thanks)) }
         rule.waitForIdle()
         assertEquals(com.islandsurvival.app.domain.InboxKind.REPLY, vm.inbox.single { it.id == "fb:2" }.kind)
-        assertTrue(vm.inbox.single { it.id == "fb:3" }.body.contains("金幣 +100"))
+        // A thank-you is paid without a letter.
+        assertTrue(vm.inbox.none { it.id == "fb:3" })
         tab("settings")
         openSettings("INBOX")
         waitText("管理員回覆了你的建議回饋")
@@ -2017,8 +2018,11 @@ class FeedbackReplyFlowTest : FlowTestBase("fbreply_") {
         }
         waitTag("feedback-7")
         waitTag("feedback-retract-2")
-        // Not thanked yet: the button says what marking it sends.
-        waitText("標記已處理・送 100 金幣＋10 鑽石")
+        // Not thanked yet: 送謝禮 is its own button, apart from 標記已處理 (which sends nothing).
+        assertTrue(rule.onAllNodesWithText("標記已處理").fetchSemanticsNodes().isNotEmpty())
+        rule.onAllNodesWithTag("feedback-thanks")[0].performClick()
+        waitText("送謝禮給這位玩家？")
+        rule.onNodeWithTag("feedback-thanks-cancel").performClick()
         rule.onAllNodesWithTag("feedback-reply")[0].performClick()
         waitTag("feedback-reply-field")
         shot("38_admin_reply")
@@ -2035,6 +2039,8 @@ class FeedbackReplyFlowTest : FlowTestBase("fbreply_") {
         waitText("你的回覆（已撤回）")
         waitText("已送謝禮：金幣 +100、鑽石 +10")
         assertTrue(vm.feedbackRewarded(item))
+        // Only the other one can still be thanked.
+        assertEquals(1, rule.onAllNodesWithTag("feedback-thanks").fetchSemanticsNodes().size)
         assertTrue(rule.onAllNodesWithTag("feedback-retract-2").fetchSemanticsNodes().isEmpty())
     }
 }

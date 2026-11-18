@@ -358,37 +358,10 @@ class CloudClient(private val store: CloudStore) {
         runCatching { rpc("confirm_announcement", JSONObject().put("p_id", id).put("p_install_id", store.deviceId), auth = store.signedIn) }
     }
 
-    /**
-     * Admins: edit the title and text, (still scheduled) the time, and the 下架時間: [expire] null
-     * leaves it as it is, [Expire.None] clears it.
-     */
-    suspend fun editAnnouncement(id: Long, title: String, body: String, publishAtMs: Long?, expire: Expire? = null) {
-        call("PATCH", "/rest/v1/announcements?id=eq.$id", announcementJson(title, body, publishAtMs, expire).toString(), auth = true)
-    }
-
     /** An announcement's 下架時間 as sent: [None] = it stays up, [At] = it comes down then. */
     sealed interface Expire {
         data object None : Expire
         data class At(val ms: Long) : Expire
-    }
-
-    /** Admins: take back (or put back) an announcement; players lose it from their 信箱 too. */
-    suspend fun retractAnnouncement(id: Long, retract: Boolean) {
-        val body = JSONObject().put("retracted_at", if (retract) java.time.Instant.now().toString() else JSONObject.NULL)
-        call("PATCH", "/rest/v1/announcements?id=eq.$id", body.toString(), auth = true)
-    }
-
-    /** Admins: confirmations per announcement id. */
-    suspend fun announcementStats(): Map<Long, com.islandsurvival.app.domain.AnnouncementStats> =
-        parseAnnouncementStats(rpc("admin_announcement_stats", JSONObject(), auth = true))
-
-    /** Admins only (the server checks). [publishAtMs] schedules it; null = now. [expireAtMs] takes it down then. */
-    suspend fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null, expireAtMs: Long? = null) {
-        call("POST", "/rest/v1/announcements", announcementJson(title, body, publishAtMs, expireAtMs?.let { Expire.At(it) }).toString(), auth = true)
-    }
-
-    suspend fun deleteAnnouncement(id: Long) {
-        call("DELETE", "/rest/v1/announcements?id=eq.$id", null, auth = true)
     }
 
     // ---- Friends (docs/supabase/friends.sql) -----------------------------------------
@@ -583,13 +556,6 @@ class CloudClient(private val store: CloudStore) {
         rpc("send_feedback", json, auth = store.signedIn)
     }
 
-    suspend fun adminFeedback(kind: com.islandsurvival.app.domain.FeedbackKind, withDone: Boolean): List<com.islandsurvival.app.domain.FeedbackItem> =
-        parseFeedback(rpc("admin_feedback", JSONObject().put("p_kind", kind.wire).put("p_with_done", withDone), auth = true))
-
-    suspend fun adminSetFeedbackDone(id: Long, done: Boolean) {
-        rpc("admin_set_feedback_done", JSONObject().put("p_id", id).put("p_done", done), auth = true)
-    }
-
     /** Friends' island-owner looks (friend_avatars.sql), by user id. */
     suspend fun friendAvatars(): Map<String, String> {
         val rows = runCatching { JSONArray(rpc("friend_avatars", JSONObject(), auth = true)) }.getOrNull() ?: return emptyMap()
@@ -612,26 +578,26 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- 0.80.3: replies, thank-yous (feedback_replies.sql) ------------------------------
 
-    /** The thank-you gift for feedback [id], once (feedback_thanks.sql); no letter goes with it. */
-    suspend fun adminSendFeedbackThanks(id: Long) {
-        rpc("admin_send_feedback_thanks", JSONObject().put("p_id", id), auth = true)
+    // ---- 0.85.2: 停權、系統信件、限時活動 (ops.sql) -------------------------------------------
+
+    /** The signed-in player's ban (its text, "" for none) and whether 無限資源 is on (admins). */
+    suspend fun myStatus(): Pair<String, Boolean> {
+        val o = JSONObject(rpc("my_status", JSONObject(), auth = true).trim())
+        return (o.optJSONObject("ban")?.toString() ?: "") to o.optBoolean("unlimited")
     }
 
-    suspend fun adminReplyFeedback(id: Long, body: String) {
-        rpc("admin_reply_feedback", JSONObject().put("p_id", id).put("p_body", body), auth = true)
+    suspend fun myAdminMail(): List<com.islandsurvival.app.domain.AdminMail> =
+        parseAdminMail(rpc("my_admin_mail", JSONObject(), auth = true))
+
+    /** Takes letter [id]'s gift; null when there's none (taken back, expired, not yours). */
+    suspend fun claimAdminMail(id: Long): com.islandsurvival.app.domain.CodeReward? {
+        val t = rpc("claim_admin_mail", JSONObject().put("p_id", id), auth = true).trim()
+        val o = runCatching { JSONObject(t) }.getOrNull() ?: return null
+        return parseCodeReward("mail:$id", o).takeIf { !it.isEmpty }
     }
 
-    suspend fun adminRetractFeedbackReply(messageId: Long) {
-        rpc("admin_retract_feedback_reply", JSONObject().put("p_message_id", messageId), auth = true)
-    }
-
-    suspend fun adminDeleteFeedback(id: Long) {
-        rpc("admin_delete_feedback", JSONObject().put("p_id", id), auth = true)
-    }
-
-    /** Replies and thank-yous under a tab's feedback, by feedback id. */
-    suspend fun adminFeedbackMessages(kind: com.islandsurvival.app.domain.FeedbackKind): Map<Long, List<com.islandsurvival.app.domain.FeedbackReply>> =
-        parseFeedbackReplies(rpc("admin_feedback_messages", JSONObject().put("p_kind", kind.wire), auth = true)).groupBy { it.feedbackId }
+    /** The events on now or this week, as the server's text (kept on the phone for offline). */
+    suspend fun liveEventsJson(): String = rpc("live_events_now", JSONObject(), auth = store.signedIn).trim()
 
     /** The player's replies and thank-yous (this account, or this phone for feedback sent without signing in). */
     suspend fun myFeedbackMessages(): List<com.islandsurvival.app.domain.FeedbackMessage> =
@@ -646,9 +612,6 @@ class CloudClient(private val store: CloudStore) {
             Triple(r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null, r.optInt("coins").coerceIn(0, 100_000), r.optInt("diamonds").coerceIn(0, 10_000))
         }
     }
-
-    suspend fun adminCrashes(): List<com.islandsurvival.app.domain.CrashGroup> =
-        parseCrashes(rpc("admin_crashes", JSONObject(), auth = true))
 
     // ---- Reports and blocks (docs/supabase/moderation.sql) ----
 
@@ -666,17 +629,6 @@ class CloudClient(private val store: CloudStore) {
 
     suspend fun blockedPlayers(): List<com.islandsurvival.app.domain.BlockedPlayer> =
         parseBlocked(rpc("blocked_players", JSONObject(), auth = true))
-
-    suspend fun adminReports(): List<com.islandsurvival.app.domain.ReportedPlayer> =
-        parseReports(rpc("admin_reports", JSONObject(), auth = true))
-
-    suspend fun adminResolveReport(username: String, clearName: Boolean, clearIsland: Boolean) {
-        rpc(
-            "admin_resolve_report",
-            JSONObject().put("p_username", username).put("p_clear_name", clearName).put("p_clear_island", clearIsland),
-            auth = true,
-        )
-    }
 
     private suspend fun rpc(name: String, body: JSONObject, auth: Boolean): String =
         call("POST", "/rest/v1/rpc/$name", body.toString(), auth)
@@ -866,6 +818,46 @@ class CloudClient(private val store: CloudStore) {
                 minVersionCode = o.optInt("min_version_code").coerceAtLeast(0),
                 message = o.str("message"),
             )
+        }
+
+        private fun millis(s: String?): Long? =
+            s?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+
+        fun parseBan(json: String?): com.islandsurvival.app.domain.AccountBan? {
+            val o = runCatching { JSONObject(json.orEmpty().trim()) }.getOrNull() ?: return null
+            val kind = com.islandsurvival.app.domain.BanKind.of(o.optString("kind")) ?: return null
+            return com.islandsurvival.app.domain.AccountBan(kind, o.str("reason").orEmpty(), millis(o.str("until")))
+        }
+
+        fun parseLiveEvents(json: String?): List<com.islandsurvival.app.domain.LiveEvent> {
+            val rows = runCatching { JSONArray(json.orEmpty().trim()) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.LiveEvent(
+                    id = r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null,
+                    kind = com.islandsurvival.app.domain.LiveEventKind.of(r.optString("kind")) ?: return@mapNotNull null,
+                    percent = r.optInt("percent").coerceIn(0, com.islandsurvival.app.domain.LiveOps.MAX_PERCENT),
+                    title = r.str("title") ?: return@mapNotNull null,
+                    startsMs = millis(r.str("starts_at")) ?: return@mapNotNull null,
+                    endsMs = millis(r.str("ends_at")) ?: return@mapNotNull null,
+                )
+            }
+        }
+
+        fun parseAdminMail(json: String): List<com.islandsurvival.app.domain.AdminMail> {
+            val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null
+                com.islandsurvival.app.domain.AdminMail(
+                    id = id,
+                    title = r.str("title") ?: return@mapNotNull null,
+                    body = r.optString("body"),
+                    reward = r.optJSONObject("reward")?.let { parseCodeReward("mail:$id", it) }?.takeIf { !it.isEmpty },
+                    createdAt = r.optString("created_at"),
+                    retracted = r.optBoolean("retracted"),
+                )
+            }
         }
 
         fun parseCodeReward(code: String, o: JSONObject): com.islandsurvival.app.domain.CodeReward {

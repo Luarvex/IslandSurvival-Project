@@ -432,7 +432,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                         modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
                     )
                 }
-
+                // 限時活動 (0.85.2): the admins' event on now.
+                vm.livePill(minute * 60_000)?.let { LiveEventPill(it, onClick = vm::showLiveEvents) }
             }
             // Today's events (0.80.18: 3–5 a day at random times): re-checked every minute.
             LaunchedEffect(minute) { vm.refreshEvents() }

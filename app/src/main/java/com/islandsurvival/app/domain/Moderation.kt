@@ -60,6 +60,7 @@ object NameFilter {
 
 object ModerationErrors {
     fun message(code: String): String? = when {
+        code.contains("account_banned") -> tr("你的帳號目前被停權，不能使用這個功能", "Your account is suspended and can’t use this right now")
         code.contains("cannot_report_self") -> tr("不能檢舉自己", "You can’t report yourself")
         code.contains("cannot_block_self") -> tr("不能封鎖自己", "You can’t block yourself")
         code.contains("too_many_reports") -> tr("今天檢舉太多次了，明天再試", "Too many reports today. Try again tomorrow")

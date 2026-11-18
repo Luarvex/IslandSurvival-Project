@@ -110,7 +110,7 @@ fun LeaderboardScreen(vm: GameViewModel) {
                         LeaderRowView(mine, vm.leaderBy, highlight = false)
                     } else {
                         HelpText(
-                            if (vm.role.unlimited) tr("管理員不列入排名", "Admins aren’t ranked") else tr("還沒有你的名次：把島備份到雲端後就會更新", "You’re not ranked yet: it updates after your island is backed up"),
+                            if (vm.role.unranked) tr("管理員不列入排名", "Admins aren’t ranked") else tr("還沒有你的名次：把島備份到雲端後就會更新", "You’re not ranked yet: it updates after your island is backed up"),
                             modifier = Modifier.padding(vertical = Spacing.sm),
                         )
                     }

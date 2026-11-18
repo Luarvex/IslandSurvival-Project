@@ -112,38 +112,3 @@ fun BlockedCard(vm: GameViewModel) {
         }
     }
 }
-
-/** Admin: reported players, with 清除暱稱／清除島名／略過. */
-@Composable
-fun ReportsCard(vm: GameViewModel) {
-    val reports = vm.reports
-    AppCard(Modifier.testTag("admin-reports")) {
-        SectionTitle(tr("玩家檢舉", "Player reports")) {
-            TextButton(onClick = vm::loadReports, modifier = Modifier.testTag("reports-load")) { Text(if (reports == null) tr("載入", "Load") else tr("重新整理", "Refresh")) }
-        }
-        HelpText(tr("清除後，那個名字對該玩家永久不能再用；別人會改看到玩家 ID。", "A cleared name can never be used again by that player; others see their player ID instead."))
-        when {
-            reports == null -> Unit
-            reports.isEmpty() -> HelpText(tr("目前沒有待處理的檢舉", "No open reports"))
-            else -> reports.forEachIndexed { i, p: ReportedPlayer ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(Modifier.testTag("report-${p.username}"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(p.name, style = MaterialTheme.typography.titleMedium)
-                    HelpText(
-                        listOfNotNull("@${p.username}", p.islandName?.let { tr("「$it」", "“$it”") }, tr("${p.reports} 次檢舉", "${p.reports} reports")).joinToString(tr("・", " · ")),
-                    )
-                    HelpText(p.reasons.joinToString(tr("、", ", ")) { it.label })
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        FilledTonalButton(onClick = { vm.resolveReport(p, clearName = true, clearIsland = false) }, modifier = Modifier.weight(1f)) {
-                            Text(tr("清除暱稱", "Clear nickname"), maxLines = 1)
-                        }
-                        FilledTonalButton(onClick = { vm.resolveReport(p, clearName = false, clearIsland = true) }, modifier = Modifier.weight(1f)) {
-                            Text(tr("清除島名", "Clear island name"), maxLines = 1)
-                        }
-                        TextButton(onClick = { vm.resolveReport(p, clearName = false, clearIsland = false) }) { Text(tr("略過", "Skip")) }
-                    }
-                }
-            }
-        }
-    }
-}

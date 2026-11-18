@@ -490,6 +490,18 @@ SQL Editor 執行 [`feedback_thanks.sql`](feedback_thanks.sql)（要先跑過 `f
 - **不寄感謝信**：謝禮在玩家下次打開 App 時入帳（畫面上方跳一行「收到回饋謝禮」），信箱不會多一封信；要說明原因請用「回覆」。這份 SQL 也讓伺服器只把「回覆」送進信箱，所以舊版 App 也不會再出現感謝信。
 - 還沒執行這份 SQL 時：「送謝禮」會提示要先執行；「標記已處理」仍會照舊自動送謝禮。
 
+## 10a-18. 系統信件、限時活動、停權、管理員看玩家的島（競賽版 0.85.2）
+
+SQL Editor 執行 [`ops.sql`](ops.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **系統信件** `admin_mail`：寄給一位玩家或全部玩家，可附禮物（格式和禮包碼一樣）。玩家打開 App 時收到、自動領禮物（每個帳號一次）。撤回後還沒收到的人不會收到。
+- **限時活動** `live_events`：`coins`（專注金幣 +percent%）、`xp`（專注經驗 +percent%）、`shop_sale`（商店半價）。App 每次打開會讀。
+- **停權** `bans`：`social` 擋掉加好友、送禮、留言、檢舉、幫忙蓋、一起專注（用資料表觸發器擋，所有相關函式都算）；`full` 連雲端存檔都不能上傳，App 只顯示停權說明。停權期間不上排行榜。
+- **每日上線** `daily_active`：App 每次打開時（`my_status`）記下今天有上線，給管理後台算留存率。
+- **無限資源** `admin_prefs`：管理員帳號試玩用，在管理後台「App 設定」打開或關掉；關掉時 App 會把金幣、鑽石、開拓旗、道具恢復成打開前的數量。
+- **管理員看玩家的島** `admin_visit_island(玩家 ID)`：只有管理員能用。
+- 寄信、開活動、停權、存檔回復、操作紀錄、留存率、教學完成率、經濟監控都在管理後台網站做（它的 `admin_web.sql` 要在這份之後執行）。
+
 ## 10b. 排行榜：島嶼面積（競賽版）
 
 SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。

@@ -216,6 +216,8 @@ object Settlement {
         mine: Boolean = false,
         /** 繁榮等級 bonuses (0.84.0) from the island's buildings and land ([Prosperity]). */
         prosperity: ProsperityBonus = ProsperityBonus(),
+        /** 限時活動 (0.85.2) the admins have on now ([LiveOps.boost]). */
+        live: LiveBoost = LiveBoost(),
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -399,6 +401,18 @@ object Settlement {
             if (prosperity.xpPercent > 0 && xp > 0) xp = xp * (100 + prosperity.xpPercent) / 100
             val shown = prosperity.copy(coinPercent = coinPct, healPercent = if (completed) prosperity.healPercent else 0)
             if (!shown.none) notes += tr("島嶼繁榮加成：", "Island prosperity: ") + Prosperity.describe(shown)
+        }
+        // 限時活動 (0.85.2): the admins' event on now adds its share too.
+        if (fed && !live.none && (xp > 0 || coins > 0)) {
+            val coinPct = if (mine) 0 else live.coinPercent
+            if (coinPct > 0 && coins > 0) coins = coins * (100 + coinPct) / 100
+            if (live.xpPercent > 0 && xp > 0) xp = xp * (100 + live.xpPercent) / 100
+            if (coinPct > 0 || live.xpPercent > 0) {
+                notes += tr("限時活動「${live.titles.joinToString("、")}」：", "Event “${live.titles.joinToString(", ")}”: ") + listOfNotNull(
+                    tr("金幣 +$coinPct%", "coins +$coinPct%").takeIf { coinPct > 0 },
+                    tr("經驗 +${live.xpPercent}%", "XP +${live.xpPercent}%").takeIf { live.xpPercent > 0 },
+                ).joinToString(tr("、", ", "))
+            }
         }
         // 星期一礦坑 (0.80.23): a mine run pays HP, diamonds and XP — no coins.
         if (mine && coins > 0) coins = 0

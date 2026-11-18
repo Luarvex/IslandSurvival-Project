@@ -188,6 +188,7 @@ class GameRepository(private val db: GameDatabase) {
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         bondLevel: Int = 0,
+        live: com.islandsurvival.app.domain.LiveBoost = com.islandsurvival.app.domain.LiveBoost(),
     ): FocusSessionEntity = db.withTransaction {
         val entity = dao.session(sessionId) ?: error("session $sessionId missing")
         if (entity.settled) return@withTransaction entity
@@ -220,6 +221,7 @@ class GameRepository(private val db: GameDatabase) {
             zone = zone,
             bond = com.islandsurvival.app.domain.BondRules.buff(bondLevel),
             mine = entity.tag == com.islandsurvival.app.domain.MineRules.TAG,
+            live = live,
         )
 
         val marker = dao.insertLedger(
@@ -798,10 +800,34 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** A 禮包碼's reward, once per code on this save. */
-    suspend fun grantCodeReward(r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean = db.withTransaction {
+    suspend fun grantCodeReward(r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean =
+        grantReward(r, "giftcode:${r.code.uppercase()}", "GIFT_CODE", nowMs)
+
+    /** Letter [id]'s gift was already paid on this island. */
+    suspend fun mailPaid(id: Long): Boolean = db.withTransaction { dao.countLedgerKey(com.islandsurvival.app.domain.AdminMailRules.key(id)) > 0 }
+
+    /** A 系統信件's gift (0.85.2), once per letter on this save. */
+    suspend fun grantMailReward(id: Long, r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean =
+        grantReward(r, com.islandsurvival.app.domain.AdminMailRules.key(id), "ADMIN_MAIL", nowMs)
+
+    /**
+     * A 商店半價 event (0.85.2): the shop-sale buff until the event ends, once per event. True
+     * when started now.
+     */
+    suspend fun grantLiveSale(id: Long, untilMs: Long, nowMs: Long): Boolean = db.withTransaction {
+        val first = dao.insertLedger(LedgerEntity(currency = "LIVE", delta = 0, reason = "LIVE_SALE", sessionId = null,
+            idempotencyKey = com.islandsurvival.app.domain.LiveOps.saleKey(id), createdAtMs = nowMs))
+        if (first == -1L || untilMs <= nowMs) return@withTransaction false
+        val p = player().toDomain()
+        val cur = p.buffs[BuffType.SHOP_SALE] ?: com.islandsurvival.app.domain.BuffState()
+        dao.updatePlayer(p.copy(buffs = p.buffs + (BuffType.SHOP_SALE to cur.copy(untilMs = maxOf(cur.untilMs, untilMs)))).toEntity())
+        true
+    }
+
+    private suspend fun grantReward(r: com.islandsurvival.app.domain.CodeReward, key: String, reason: String, nowMs: Long): Boolean = db.withTransaction {
         val id = dao.insertLedger(
-            LedgerEntity(currency = "CODE", delta = 0, reason = "GIFT_CODE", sessionId = null,
-                idempotencyKey = "giftcode:${r.code.uppercase()}", createdAtMs = nowMs),
+            LedgerEntity(currency = "CODE", delta = 0, reason = reason, sessionId = null,
+                idempotencyKey = key, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
         val p = player().toDomain()
@@ -1510,6 +1536,27 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Admins' "unlimited" resources: coins, diamonds, flags and every bag item topped up. */
+    /** 0.85.2: the balances 無限資源 will hide, to put back when it's switched off. */
+    suspend fun unlimitedSnapshot(): com.islandsurvival.app.domain.UnlimitedSnapshot = db.withTransaction {
+        val p = player().toDomain()
+        com.islandsurvival.app.domain.UnlimitedSnapshot(
+            p.coins, p.diamonds, p.flags, p.streak.restTickets,
+            ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.associateWith { itemCount(it) }.filterValues { it > 0 },
+        )
+    }
+
+    /** 無限資源 switched off: the balances from before it was on. */
+    suspend fun restoreUnlimited(s: com.islandsurvival.app.domain.UnlimitedSnapshot) = db.withTransaction {
+        val p = player().toDomain()
+        dao.updatePlayer(
+            p.copy(coins = s.coins, diamonds = s.diamonds, flags = s.flags, streak = p.streak.copy(restTickets = s.restTickets.coerceIn(0, StreakRules.MAX_TICKETS))).toEntity(),
+        )
+        ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.forEach { item ->
+            val diff = (s.items[item] ?: 0) - itemCount(item)
+            if (diff != 0) addItem(item, diff)
+        }
+    }
+
     suspend fun adminTopUp() = db.withTransaction {
         val p = player().toDomain()
         val a = com.islandsurvival.app.domain.AdminRules.AMOUNT

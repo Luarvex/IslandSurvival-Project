@@ -252,6 +252,13 @@ private fun AppRoot(vm: GameViewModel) {
     }
 
     // 度假模式: the vacation page is the whole app until the vacation ends.
+    // 停權 (0.85.2): a full ban is the whole app until it ends.
+    val ban = vm.activeBan
+    if (ban != null && ban.kind == com.islandsurvival.app.domain.BanKind.FULL && vm.active == null) {
+        com.islandsurvival.app.ui.BanScreen(ban)
+        return
+    }
+
     if (onVacation && vm.active == null) {
         Box(Modifier.fillMaxSize()) {
             com.islandsurvival.app.ui.VacationScreen(vm)
@@ -279,7 +286,6 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
             route is Route.Leaderboard -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.LeaderboardScreen(vm) } }
             route is Route.FriendFocus -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.FriendFocusScreen(vm) } }
-            route is Route.AdminFeedback -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.AdminFeedbackScreen(vm) } }
             route is Route.Feedback -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.FeedbackScreen(vm, route.kind) } }
             route is Route.Gift -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.GiftScreen(vm) } }
             else -> TabsScaffold(vm)

@@ -581,6 +581,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun showTutorialStep(step: TutorialStep) {
         tutorialStep = step
+        if (step.ordinal > uiPrefs.tutorialReached) uiPrefs.tutorialReached = step.ordinal
         tutorialCollapsed = false
         if (step == TutorialStep.BUY) {
             // The palm has to be in the list the arrow points into.
@@ -722,6 +723,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun finishTutorial() {
         uiPrefs.tutorialDone = true
+        uiPrefs.tutorialReached = TutorialStep.DONE.ordinal
         tutorialStep = null
         tutorialChapterDone = null
         tutorialAfterChapter = null
@@ -931,11 +933,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** How sealing works on this phone (method, skin, what is still missing). */
     var blockerPlan by mutableStateOf(BlockerPlanner.plan(DeviceInfo.rom, BlockerGrants())); private set
     /**
-     * Test tools: only for Admin accounts (競賽版; no more seven taps on the version line).
-     * UI tests turn them on through the dev prefs instead, like skipLogin.
+     * Test hooks (1-minute sessions and the like): 0.85.2 took the test tools out of the app, so
+     * only UI tests turn them on, through the dev prefs (like skipLogin).
      */
     val devTools: Boolean
-        get() = com.islandsurvival.app.BuildConfig.DEV_TOOLS && (role.devTools || devToolsForTests)
+        get() = com.islandsurvival.app.BuildConfig.DEV_TOOLS && devToolsForTests
     private val devToolsForTests = dev.toolsVisible
 
     val shopSections: List<ShopSection> get() = ShopSection.entries
@@ -1335,17 +1337,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openBlockerStep(step: BlockerStep) = BlockerSetup.open(getApplication(), step)
 
-    /** 測試工具 → 試聽音樂: the track playing instead of the screen's (null = none). */
-    var previewTrack by mutableStateOf<com.islandsurvival.app.platform.Bgm?>(null); private set
-
-    fun previewMusic(track: com.islandsurvival.app.platform.Bgm?) {
-        previewTrack = track
-        com.islandsurvival.app.platform.Music.preview(track)
-    }
-
-    /** 測試工具 → 試聽音效 (follows the 音效 switch like every other sound). */
-    fun previewSound(sfx: Sfx) = Sounds.play(sfx)
-
     fun updateMusic(v: Boolean) {
         uiPrefs.music = v
         musicOn = v
@@ -1434,8 +1425,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         IslandWidget.updateAll(app)
     }
 
-    /** Test tool: set the island's level directly. */
-    fun setLevel(level: Int) = viewModelScope.launch {
+    /** Tests: set the island's level directly (0.85.2: no longer a tool in the app). */
+    @androidx.annotation.VisibleForTesting
+    internal fun setLevelForTest(level: Int) = viewModelScope.launch {
         val target = level.coerceIn(1, Progression.MAX_LEVEL)
         val from = player.value?.let { Progression.levelFor(it.xp) }
         repo.setLevel(level)
@@ -1450,16 +1442,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadDaily()
     }
 
-    fun updateShortSessions(v: Boolean) {
-        dev.shortSessions = v
-        shortSessionsOn = v
-    }
-
     /**
-     * Test tools: a focus session of [minutes] that finished just now, settled like a real one
+     * Tests: a focus session of [minutes] that finished just now, settled like a real one
      * (XP, coins, HP, quests, the pass, stall bars) without looking for sealed-app use.
      */
-    fun devSkipFocus(minutes: Int) = viewModelScope.launch {
+    @androidx.annotation.VisibleForTesting
+    internal fun skipFocusForTest(minutes: Int) = viewModelScope.launch {
         if (!devTools) return@launch
         sessionLock.withLock {
             if (repo.activeSession() != null) {
@@ -2038,22 +2026,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         cloud.unblockPlayer(p.username)
         message = tr("已解除封鎖 ${p.name}", "Unblocked ${p.name}")
         blocked = cloud.blockedPlayers()
-    }
-
-    /** Admin: open reports, one row per player (null until loaded). */
-    var reports by mutableStateOf<List<com.islandsurvival.app.domain.ReportedPlayer>?>(null); private set
-
-    fun loadReports() = cloudTask { reports = cloud.adminReports() }
-
-    fun resolveReport(p: com.islandsurvival.app.domain.ReportedPlayer, clearName: Boolean, clearIsland: Boolean) = cloudTask {
-        cloud.adminResolveReport(p.username, clearName, clearIsland)
-        message = when {
-            clearName && clearIsland -> tr("已清除 ${p.name} 的暱稱和島名", "Cleared ${p.name}’s nickname and island name")
-            clearName -> tr("已清除 ${p.name} 的暱稱", "Cleared ${p.name}’s nickname")
-            clearIsland -> tr("已清除 ${p.name} 的島名", "Cleared ${p.name}’s island name")
-            else -> tr("已略過這筆檢舉", "Report skipped")
-        }
-        reports = cloud.adminReports()
     }
 
     /** Tests: the blocked list as if read from the server. */
@@ -3254,7 +3226,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** An amount as shown: admins have everything without limit, so theirs read 「無限」. */
-    fun amount(n: Int): String = if (role.unlimited) tr("無限", "Unlimited") else formatAmount(n)
+    fun amount(n: Int): String = if (unlimited) tr("無限", "Unlimited") else formatAmount(n)
 
     /** Admins' announcements, newest first (the last ones read, so they show offline too). */
     var announcements by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseAnnouncements(cloudStore.announcements)); private set
@@ -3328,178 +3300,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- Admins: 回報與閃退紀錄 -------------------------------------------------------------
-
-    var adminFeedbackTab by mutableStateOf(com.islandsurvival.app.domain.AdminFeedbackTab.BUG); private set
-    /** Show the ones already marked 已處理 too. */
-    var adminShowDone by mutableStateOf(false); private set
-    /** The open tab's rows (null while loading). */
-    var adminFeedback by mutableStateOf<List<com.islandsurvival.app.domain.FeedbackItem>?>(null); private set
-    var adminCrashes by mutableStateOf<List<com.islandsurvival.app.domain.CrashGroup>?>(null); private set
-    var adminFeedbackError by mutableStateOf<String?>(null); private set
-    private var adminLoad: kotlinx.coroutines.Job? = null
-
-    fun openAdminFeedback() {
-        route = Route.AdminFeedback
-        loadAdminFeedback()
-    }
-
-    fun selectAdminFeedbackTab(tab: com.islandsurvival.app.domain.AdminFeedbackTab) {
-        adminFeedbackTab = tab
-        loadAdminFeedback()
-    }
-
-    fun toggleAdminShowDone() {
-        adminShowDone = !adminShowDone
-        loadAdminFeedback()
-    }
-
-    fun loadAdminFeedback() {
-        val tab = adminFeedbackTab
-        val withDone = adminShowDone
-        adminFeedbackError = null
-        if (tab == com.islandsurvival.app.domain.AdminFeedbackTab.CRASH) adminCrashes = null else adminFeedback = null
-        if (!cloudConfigured || !cloudStore.signedIn) {
-            adminFeedbackError = tr("登入管理員帳號後才能看", "Sign in with an admin account to see this")
-            return
-        }
-        adminLoad?.cancel()
-        adminLoad = viewModelScope.launch {
-            runCatching {
-                when (tab) {
-                    com.islandsurvival.app.domain.AdminFeedbackTab.BUG -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.BUG, withDone).also { loadAdminReplies() }
-                    com.islandsurvival.app.domain.AdminFeedbackTab.IDEA -> adminFeedback = cloud.adminFeedback(com.islandsurvival.app.domain.FeedbackKind.IDEA, withDone).also { loadAdminReplies() }
-                    com.islandsurvival.app.domain.AdminFeedbackTab.CRASH -> adminCrashes = cloud.adminCrashes()
-                }
-            }.onFailure { e ->
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                adminFeedbackError = com.islandsurvival.app.domain.AccountRules.message((e as? com.islandsurvival.app.platform.CloudException)?.code ?: e.message)
-                if (tab == com.islandsurvival.app.domain.AdminFeedbackTab.CRASH) adminCrashes = emptyList() else adminFeedback = emptyList()
-            }
-        }
-    }
-
-    /** 標記已處理 (or back): the row updates in place; without 顯示已處理 it leaves the list. */
-    fun setFeedbackDone(item: com.islandsurvival.app.domain.FeedbackItem, done: Boolean) = cloudTask {
-        cloud.adminSetFeedbackDone(item.id, done)
-        loadAdminReplies()
-        adminFeedback = adminFeedback?.let { list ->
-            if (done && !adminShowDone) list.filter { it.id != item.id } else list.map { if (it.id == item.id) it.copy(done = done) else it }
-        }
-        message = if (done) tr("已標記為已處理", "Marked as handled") else tr("已改回未處理", "Marked as not handled")
-    }
-
-    /**
-     * Admins: the thank-you gift for [item], once (feedback_thanks.sql). Apart from 已處理, and
-     * no letter goes with it: admins explain in a reply if they want to.
-     */
-    fun sendFeedbackThanks(item: com.islandsurvival.app.domain.FeedbackItem) = cloudTask {
-        try {
-            cloud.adminSendFeedbackThanks(item.id)
-        } catch (e: com.islandsurvival.app.platform.CloudException) {
-            when {
-                e.code.contains("already_rewarded") -> message = tr("這則已經送過謝禮了", "This one was already thanked")
-                e.code.contains("PGRST202") || e.code.contains("Could not find the function") ->
-                    message = tr("伺服器還不能單獨送謝禮：請先執行 feedback_thanks.sql", "The server can’t send thanks on its own yet: run feedback_thanks.sql first")
-                else -> throw e
-            }
-            loadAdminReplies()
-            return@cloudTask
-        }
-        loadAdminReplies()
-        message = tr(
-            "已送出謝禮 ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} 金幣＋${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} 鑽石",
-            "Sent a thank-you of ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_COINS} coins + ${com.islandsurvival.app.domain.FeedbackReplies.THANKS_DIAMONDS} diamonds",
-        )
-    }
-
-    /** Tests: the admin page as if read from the server. */
-    @androidx.annotation.VisibleForTesting
-    internal fun openAdminFeedbackForTest(
-        feedback: List<com.islandsurvival.app.domain.FeedbackItem>,
-        crashes: List<com.islandsurvival.app.domain.CrashGroup>,
-    ) {
-        adminLoad?.cancel()
-        adminFeedback = feedback
-        adminCrashes = crashes
-        adminFeedbackError = null
-        route = Route.AdminFeedback
-    }
-
-    // ---- 0.80.3: replies, 撤回, thank-yous (feedback_replies.sql) --------------------------
-
-    /** Admins: replies and thank-yous under each feedback of the open tab (null: the server lacks the SQL). */
-    var adminReplies by mutableStateOf<Map<Long, List<com.islandsurvival.app.domain.FeedbackReply>>?>(emptyMap()); private set
-
-    private fun loadAdminReplies() {
-        val kind = when (adminFeedbackTab) {
-            com.islandsurvival.app.domain.AdminFeedbackTab.BUG -> com.islandsurvival.app.domain.FeedbackKind.BUG
-            com.islandsurvival.app.domain.AdminFeedbackTab.IDEA -> com.islandsurvival.app.domain.FeedbackKind.IDEA
-            else -> return
-        }
-        viewModelScope.launch {
-            adminReplies = runCatching { cloud.adminFeedbackMessages(kind) }.getOrNull()
-        }
-    }
-
-    private fun needsRepliesSql(e: Throwable): Boolean =
-        (e as? com.islandsurvival.app.platform.CloudException)?.code?.let { c ->
-            listOf("admin_reply_feedback", "admin_retract_feedback_reply", "admin_delete_feedback", "PGRST202", "Could not find the function").any { it in c }
-        } == true
-
-    private val repliesSqlMessage: String get() = tr("伺服器還不能回覆：請先執行 feedback_replies.sql", "The server can’t reply yet: run feedback_replies.sql first")
-
-    /** Admins: a reply to [item]; it lands in the player's 信箱 the next time they open the app. */
-    fun replyFeedback(item: com.islandsurvival.app.domain.FeedbackItem, body: String, done: () -> Unit) {
-        com.islandsurvival.app.domain.FeedbackReplies.problem(body)?.let {
-            message = it
-            return
-        }
-        cloudTask {
-            try {
-                cloud.adminReplyFeedback(item.id, body.trim())
-            } catch (e: com.islandsurvival.app.platform.CloudException) {
-                if (needsRepliesSql(e)) { message = repliesSqlMessage; return@cloudTask }
-                throw e
-            }
-            message = tr("已回覆，玩家下次打開 App 會在信箱看到", "Replied. The player sees it in their mailbox next time they open the app")
-            done()
-            loadAdminReplies()
-        }
-    }
-
-    /** Admins: 撤回 a reply; it leaves the player's 信箱 at their next sync. */
-    fun retractFeedbackReply(r: com.islandsurvival.app.domain.FeedbackReply) = cloudTask {
-        try {
-            cloud.adminRetractFeedbackReply(r.id)
-        } catch (e: com.islandsurvival.app.platform.CloudException) {
-            if (needsRepliesSql(e)) { message = repliesSqlMessage; return@cloudTask }
-            throw e
-        }
-        message = tr("回覆已撤回", "Reply taken back")
-        loadAdminReplies()
-    }
-
-    /** Admins: 撤回 (delete) the whole report or suggestion. */
-    fun deleteFeedback(item: com.islandsurvival.app.domain.FeedbackItem) = cloudTask {
-        try {
-            cloud.adminDeleteFeedback(item.id)
-        } catch (e: com.islandsurvival.app.platform.CloudException) {
-            if (needsRepliesSql(e)) { message = repliesSqlMessage; return@cloudTask }
-            throw e
-        }
-        adminFeedback = adminFeedback?.filter { it.id != item.id }
-        message = tr("已撤回這則${item.kind.label}", "This ${item.kind.label} was removed")
-    }
-
-    /** Admins: [item] has already been sent its thank-you gift. */
-    fun feedbackRewarded(item: com.islandsurvival.app.domain.FeedbackItem): Boolean =
-        adminReplies?.get(item.id).orEmpty().any { it.kind == com.islandsurvival.app.domain.FeedbackMessageKind.THANKS }
-
-    /** Tests: replies as if read from the server. */
-    @androidx.annotation.VisibleForTesting
-    internal fun adminRepliesForTest(r: Map<Long, List<com.islandsurvival.app.domain.FeedbackReply>>) { adminReplies = r }
-
     /**
      * Players: admins' replies go into the 信箱 (taken back ones come out), and thank-you gifts
      * admins sent are collected and paid (a toast, no letter). Nothing happens on a server without
@@ -3536,13 +3336,158 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- 0.85.2: 限時活動、停權、系統信件 (ops.sql) ------------------------------------------
+
+    /** The admins' events on now or this week (kept on the phone, so they hold offline too). */
+    var liveEvents by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseLiveEvents(uiPrefs.liveEventsJson)); private set
+
+    /** 無限資源 as last read for this account (管理後台 → App 設定); only admins' counts. */
+    private var unlimitedOn by mutableStateOf(uiPrefs.unlimited)
+
+    /** Coins, diamonds, flags and items never run out (an admin trying things out). */
+    val unlimited: Boolean get() = role == com.islandsurvival.app.domain.Role.ADMIN && unlimitedOn
+
+    /**
+     * On: note the real balances once, then keep everything topped up. Off (or no longer an
+     * admin): put the noted balances back.
+     */
+    private suspend fun applyUnlimited() {
+        val noted = com.islandsurvival.app.domain.UnlimitedSnapshot.decode(uiPrefs.unlimitedSnapshot)
+        if (unlimited) {
+            if (noted == null) uiPrefs.unlimitedSnapshot = repo.unlimitedSnapshot().encode()
+            repo.adminTopUp()
+        } else if (noted != null) {
+            repo.restoreUnlimited(noted)
+            uiPrefs.unlimitedSnapshot = ""
+        }
+    }
+
+    /** Tests: 無限資源 switched on or off as if read from the server. */
+    @androidx.annotation.VisibleForTesting
+    internal fun unlimitedForTest(on: Boolean) = viewModelScope.launch {
+        unlimitedOn = on
+        uiPrefs.unlimited = on
+        applyUnlimited()
+        refresh()
+    }
+
+    /** This account's ban, as last read (null: none). */
+    var ban by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseBan(uiPrefs.banJson)); private set
+
+    /** A ban that is on now. */
+    val activeBan: com.islandsurvival.app.domain.AccountBan?
+        get() = ban?.takeIf { it.active(System.currentTimeMillis()) }
+
+    /** The HUD pill's words for the events on now (null: none). */
+    fun livePill(nowMs: Long = System.currentTimeMillis()): String? = com.islandsurvival.app.domain.LiveOps.pill(liveEvents, nowMs)
+
+    fun showLiveEvents() {
+        val now = System.currentTimeMillis()
+        message = com.islandsurvival.app.domain.LiveOps.describe(liveEvents, now).ifBlank { tr("目前沒有活動", "No event on right now") }
+    }
+
+    private suspend fun syncOps() {
+        if (!cloudConfigured) return
+        runCatching { cloud.liveEventsJson() }.onSuccess { t ->
+            if (t.startsWith("[")) {
+                uiPrefs.liveEventsJson = t
+                liveEvents = com.islandsurvival.app.platform.CloudClient.parseLiveEvents(t)
+            }
+        }
+        applyLiveSale()
+        if (!cloudStore.signedIn) {
+            if (ban != null) applyBan("")
+            return
+        }
+        // A server without ops.sql: nothing changes.
+        runCatching { cloud.myStatus() }.onSuccess { (banText, unlimitedNow) ->
+            applyBan(banText)
+            if (unlimitedNow != unlimitedOn) {
+                unlimitedOn = unlimitedNow
+                uiPrefs.unlimited = unlimitedNow
+                applyUnlimited()
+                refresh()
+                message = if (unlimited) tr("無限資源：開啟", "Unlimited resources: on") else tr("無限資源已關閉，回到原本的數量", "Unlimited resources off: back to your real amounts")
+            }
+        }
+        val mail = runCatching { cloud.myAdminMail() }.getOrNull() ?: return
+        applyAdminMail(mail) { id -> runCatching { cloud.claimAdminMail(id) }.getOrNull() }
+    }
+
+    private fun applyBan(json: String) {
+        uiPrefs.banJson = json
+        ban = com.islandsurvival.app.platform.CloudClient.parseBan(json)
+    }
+
+    /** A 商店半價 event on now starts the shop sale until it ends (once per event). */
+    private suspend fun applyLiveSale() {
+        val now = System.currentTimeMillis()
+        var started = false
+        for (e in com.islandsurvival.app.domain.LiveOps.active(liveEvents, now)) {
+            if (e.kind == com.islandsurvival.app.domain.LiveEventKind.SHOP_SALE && repo.grantLiveSale(e.id, e.endsMs, now)) started = true
+        }
+        if (started) {
+            message = tr("限時活動：商店半價開始了！", "Event: the shop is half price now!")
+            refresh()
+        }
+    }
+
+    /**
+     * System letters into the 信箱 (taken-back ones come out), and their gifts paid once on this
+     * island. [claim] asks the server for a letter's gift.
+     */
+    private suspend fun applyAdminMail(
+        mail: List<com.islandsurvival.app.domain.AdminMail>,
+        claim: suspend (Long) -> com.islandsurvival.app.domain.CodeReward?,
+    ) {
+        val now = System.currentTimeMillis()
+        val deleted = uiPrefs.inboxDeleted
+        val gone = mail.filter { it.retracted }.map { com.islandsurvival.app.domain.AdminMailRules.inboxId(it.id) }.toSet()
+        var list = inbox.filterNot { it.id in gone }
+        val fresh = mail.filter { m ->
+            val id = com.islandsurvival.app.domain.AdminMailRules.inboxId(m.id)
+            !m.retracted && id !in deleted && list.none { it.id == id }
+        }
+        fresh.forEach { list = com.islandsurvival.app.domain.Inbox.add(list, com.islandsurvival.app.domain.AdminMailRules.inbox(it, now)) }
+        if (list != inbox) saveInbox(list)
+        val paid = mutableListOf<String>()
+        for (m in mail) {
+            if (m.retracted || m.reward == null || repo.mailPaid(m.id)) continue
+            val r = claim(m.id) ?: continue
+            if (repo.grantMailReward(m.id, r, now)) paid += r.lines()
+        }
+        when {
+            paid.isNotEmpty() -> {
+                Sounds.play(Sfx.CHEST)
+                message = tr("收到系統信件的禮物：", "A gift came with a letter: ") + paid.joinToString(tr("、", ", "))
+                refresh()
+            }
+            fresh.isNotEmpty() -> message = tr("你有 ${fresh.size} 封新的信，到信箱看看", "You have ${fresh.size} new letter(s). See your mailbox")
+        }
+    }
+
+    /** Tests: letters as if just read, their gifts given by [claim]. */
+    @androidx.annotation.VisibleForTesting
+    internal fun adminMailForTest(
+        mail: List<com.islandsurvival.app.domain.AdminMail>,
+        claim: suspend (Long) -> com.islandsurvival.app.domain.CodeReward? = { null },
+    ) = viewModelScope.launch { applyAdminMail(mail, claim) }
+
+    /** Tests: the server's events and ban as if just read. */
+    @androidx.annotation.VisibleForTesting
+    internal fun opsForTest(eventsJson: String? = null, banJson: String? = null) = viewModelScope.launch {
+        eventsJson?.let {
+            uiPrefs.liveEventsJson = it
+            liveEvents = com.islandsurvival.app.platform.CloudClient.parseLiveEvents(it)
+            applyLiveSale()
+        }
+        banJson?.let { applyBan(it) }
+    }
+
     /** Tests: the player's replies as if just read. */
     @androidx.annotation.VisibleForTesting
     internal fun feedbackMessagesForTest(msgs: List<com.islandsurvival.app.domain.FeedbackMessage>) = applyFeedbackMessages(msgs)
 
-    /** Tests: switch tabs without reading the server. */
-    @androidx.annotation.VisibleForTesting
-    internal fun showAdminFeedbackTabForTest(tab: com.islandsurvival.app.domain.AdminFeedbackTab) { adminFeedbackTab = tab }
 
     // ---- 0.81.8: what's new among friends goes to the 信箱; red dots on the home buttons -----
 
@@ -3849,6 +3794,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         syncAnnouncements()
         sendConfirms()
         syncFeedbackMessages()
+        syncOps()
         refreshReferral()
         if (cloudStore.signedIn) {
             runCatching { cloud.myProfile() }.onSuccess { (name, key) ->
@@ -3856,170 +3802,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 cloudStore.role = key
                 role = com.islandsurvival.app.domain.Role.from(key)
             }
-            if (role == com.islandsurvival.app.domain.Role.ADMIN) refreshAnnouncementStats()
             checkTutorialReissue()
             loadNeighbors()
         } else {
             myUsername = null
         }
         refreshDaily()
-    }
-
-    /** Admins: reads an uploaded .md file into the announcement form ([com.islandsurvival.app.domain.Markdown.announcement]). */
-    fun readAnnouncementFile(context: android.content.Context, uri: android.net.Uri, fill: (String, String) -> Unit) {
-        viewModelScope.launch {
-            val read = withContext(Dispatchers.IO) {
-                runCatching {
-                    val cr = context.contentResolver
-                    val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) c.getString(0) else null
-                    }
-                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-                    if (bytes.size > 64 * 1024) null else name to bytes.toString(Charsets.UTF_8)
-                }.getOrNull()
-            }
-            val parsed = read?.let { (name, text) -> com.islandsurvival.app.domain.Markdown.announcement(name, text) }
-            when {
-                read == null -> message = tr("讀不到這個檔案（.md 檔最大 64 KB）", "Couldn’t read this file (.md files up to 64 KB)")
-                parsed == null -> message = tr("這個檔案是空的", "This file is empty")
-                else -> {
-                    fill(parsed.first.take(com.islandsurvival.app.domain.AnnouncementRules.TITLE_MAX), parsed.second)
-                    message = tr("已載入「${read.first ?: "檔案"}」，確認預覽後按發布", "Loaded “${read.first ?: "file"}”. Check the preview, then publish")
-                }
-            }
-        }
-    }
-
-    /** Posts an announcement now, or at [publishAtMs] (排程發布); [expireAtMs] takes it down then (null = stays up). */
-    fun postAnnouncement(title: String, body: String, publishAtMs: Long? = null, expireAtMs: Long? = null, done: () -> Unit) {
-        com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
-            message = it
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (publishAtMs != null) {
-            com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem(publishAtMs, now)?.let {
-                message = it
-                return
-            }
-        }
-        if (expireAtMs != null) {
-            com.islandsurvival.app.domain.AnnouncementRules.expireProblem(expireAtMs, publishAtMs, now)?.let {
-                message = it
-                return
-            }
-        }
-        cloudTask {
-            try {
-                cloud.postAnnouncement(title.trim(), body.trim(), publishAtMs, expireAtMs)
-            } catch (e: com.islandsurvival.app.platform.CloudException) {
-                if ("expire_at" in e.code) {
-                    message = NEEDS_EXPIRE_SQL
-                    return@cloudTask
-                }
-                if ("publish_at" in e.code) {
-                    message = tr("伺服器還沒開啟排程發布：請先執行 announcements_schedule.sql", "The server can’t schedule yet: run announcements_schedule.sql first")
-                    return@cloudTask
-                }
-                throw e
-            }
-            message = (if (publishAtMs == null) tr("公告已發布", "Announcement published")
-            else tr("已排程：${formatScheduleTime(publishAtMs)} 發布", "Scheduled for ${formatScheduleTime(publishAtMs)}")) +
-                (expireAtMs?.let { tr("，${formatScheduleTime(it)} 下架", "; comes down ${formatScheduleTime(it)}") } ?: "")
-            done()
-            refreshRoleAndNews()
-        }
-    }
-
-    /** Admins: confirmations per announcement (null = not read yet, or the server lacks announcements_admin.sql). */
-    var announcementStats by mutableStateOf<Map<Long, com.islandsurvival.app.domain.AnnouncementStats>?>(null); private set
-
-    fun refreshAnnouncementStats() = viewModelScope.launch {
-        runCatching { cloud.announcementStats() }.onSuccess { announcementStats = it }
-    }
-
-    /** Tests: the stats as if just read. */
-    @androidx.annotation.VisibleForTesting
-    internal fun announcementStatsForTest(s: Map<Long, com.islandsurvival.app.domain.AnnouncementStats>) { announcementStats = s }
-
-    private val NEEDS_EXPIRE_SQL: String
-        get() = tr("伺服器還不能設定下架時間：請先執行 announcements_expire.sql", "The server can’t take announcements down yet: run announcements_expire.sql first")
-
-    private fun needsAdminSql(e: com.islandsurvival.app.platform.CloudException): Boolean =
-        listOf("retracted_at", "updated_at", "announcements_touch").any { it in e.code }
-
-    /**
-     * Admins: saves an edit. For one still scheduled, [publishAtMs] is its new time (null = 立即發布);
-     * one already out keeps its time. Players get the new text at their next sync.
-     */
-    fun editAnnouncement(
-        a: com.islandsurvival.app.domain.Announcement,
-        title: String,
-        body: String,
-        publishAtMs: Long?,
-        expireAtMs: Long? = a.expireAtMs,
-        done: () -> Unit,
-    ) {
-        com.islandsurvival.app.domain.AnnouncementRules.problem(title, body)?.let {
-            message = it
-            return
-        }
-        val now = System.currentTimeMillis()
-        val scheduled = !a.isOut(now)
-        if (scheduled && publishAtMs != null && publishAtMs > now) {
-            com.islandsurvival.app.domain.AnnouncementRules.scheduleProblem(publishAtMs, now)?.let {
-                message = it
-                return
-            }
-        }
-        val at = if (scheduled) (publishAtMs ?: (now - 5_000)) else null
-        // A scheduled one moved past its take-down time is caught here, not refused by the server.
-        com.islandsurvival.app.domain.AnnouncementRules.editExpireProblem(expireAtMs, a.expireAtMs, at, now)?.let {
-            message = it
-            return
-        }
-        // Only a changed 下架時間 is sent, so a server without expire_at still takes other edits.
-        val expire = when {
-            expireAtMs == a.expireAtMs -> null
-            expireAtMs == null -> com.islandsurvival.app.platform.CloudClient.Expire.None
-            else -> com.islandsurvival.app.platform.CloudClient.Expire.At(expireAtMs)
-        }
-        cloudTask {
-            try {
-                cloud.editAnnouncement(a.id, title.trim(), body.trim(), at, expire)
-            } catch (e: com.islandsurvival.app.platform.CloudException) {
-                if ("expire_at" in e.code) {
-                    message = NEEDS_EXPIRE_SQL
-                    return@cloudTask
-                }
-                throw e
-            }
-            message = tr("公告已更新，玩家下次打開 App 會看到新內容", "Announcement updated. Players see the new text next time they open the app")
-            done()
-            refreshRoleAndNews()
-        }
-    }
-
-    /** Admins: 收回 (players lose it from their 信箱) or 恢復. */
-    fun retractAnnouncement(id: Long, retract: Boolean) = cloudTask {
-        try {
-            cloud.retractAnnouncement(id, retract)
-        } catch (e: com.islandsurvival.app.platform.CloudException) {
-            if (needsAdminSql(e)) {
-                message = tr("伺服器還不能收回公告：請先執行 announcements_admin.sql", "The server can’t retract yet: run announcements_admin.sql first")
-                return@cloudTask
-            }
-            throw e
-        }
-        message = if (retract) tr("公告已收回，玩家下次打開 App 就看不到了", "Retracted. Players won’t see it next time they open the app")
-        else tr("公告已恢復", "Announcement restored")
-        refreshRoleAndNews()
-    }
-
-    fun deleteAnnouncement(id: Long) = cloudTask {
-        cloud.deleteAnnouncement(id)
-        message = tr("公告已刪除", "Announcement deleted")
-        refreshRoleAndNews()
     }
 
     /** The 今日 page's bookmark tab. */
@@ -4129,7 +3917,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!cloudConfigured || !cloudStore.signedIn || !autoSave.conflict || cloudConflict != null || cloudBusy) return
         viewModelScope.launch {
             val save = runCatching { cloud.fetchSave() }.getOrNull() ?: return@launch
-            if (!islandIsForeign && com.islandsurvival.app.domain.SyncRules.ownSave(save.deviceId, cloudStore.deviceId)) {
+            if (!islandIsForeign && save.deviceId == com.islandsurvival.app.domain.SyncRules.ADMIN_RESTORE) {
+                autoSave.conflict = false
+                cloudTask { takeAdminRestore(save) }
+            } else if (!islandIsForeign && com.islandsurvival.app.domain.SyncRules.ownSave(save.deviceId, cloudStore.deviceId)) {
                 autoSave.conflict = false
                 cloudTask { upload(expected = save.revision, quiet = true) }
             } else {
@@ -4327,7 +4118,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (!quiet) message = tr("已上傳到雲端", "Uploaded to the cloud")
                 shareFocus()
             }
-            com.islandsurvival.app.platform.UploadResult.CONFLICT -> cloudConflict = cloud.fetchSave()
+            com.islandsurvival.app.platform.UploadResult.CONFLICT -> cloud.fetchSave().let { s ->
+                if (s != null && takeAdminRestore(s)) Unit else cloudConflict = s
+            }
             com.islandsurvival.app.platform.UploadResult.OFFLINE ->
                 if (!quiet) message = tr("沒有網路：島嶼已存在這支手機上，連上網路後會自動上傳", "No connection: your island is saved on this phone and will upload once you’re online")
             com.islandsurvival.app.platform.UploadResult.FAILED ->
@@ -4339,6 +4132,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 message = tr("存檔太大，無法上傳到雲端；島嶼還在這支手機上。詳情在「設定 → 存檔」", "The save is too large to upload; your island is still on this phone. See Settings → Saves")
         }
         refreshCloudState()
+    }
+
+    /**
+     * 0.85.2: an admin put an older copy of this island back (管理後台 → 存檔回復): it replaces the
+     * one here without asking, since that is what the player asked the admins for. True if it was one.
+     */
+    private suspend fun takeAdminRestore(save: com.islandsurvival.app.domain.CloudSave): Boolean {
+        if (islandIsForeign || save.deviceId != com.islandsurvival.app.domain.SyncRules.ADMIN_RESTORE) return false
+        download(save)
+        message = tr("管理員已經幫你把島嶼回復到之前的存檔", "An admin restored your island to an earlier save")
+        return true
     }
 
     private suspend fun download(save: com.islandsurvival.app.domain.CloudSave) {
@@ -4559,7 +4363,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         val damagedBefore = repo.damagedTiles.first()
         val xpBefore = player.value?.xp
-        val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs, bondLevel = bestBondLevel)
+        val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs, bondLevel = bestBondLevel, live = com.islandsurvival.app.domain.LiveOps.boost(liveEvents, now.wallMs))
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
         val levelGifts = repo.takeLevelUps()
         val lost = repo.takeGameOver()
@@ -5036,7 +4840,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshDaily() = viewModelScope.launch { loadDaily() }
 
     private suspend fun loadDaily() {
-        if (role.unlimited) repo.adminTopUp()
+        applyUnlimited()
         val today = LocalDate.now()
         val before = repo.currentPlayer() ?: return
         val roll = StreakRules.rollover(before.streak, today)

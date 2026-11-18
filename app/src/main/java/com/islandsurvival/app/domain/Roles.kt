@@ -12,12 +12,11 @@ enum class Role(val key: String, private val labelText: Txt) {
 
     val label: String get() = labelText.toString()
 
-    val unlimited: Boolean get() = this == ADMIN
+    /** Admins aren't ranked on the leaderboard. */
+    val unranked: Boolean get() = this == ADMIN
 
     val canAnnounce: Boolean get() = this == ADMIN
 
-    /** The test tools (set the level, 1-minute sessions, skip a session) are for admins only. */
-    val devTools: Boolean get() = this == ADMIN
 
     companion object {
         fun from(key: String?): Role = entries.firstOrNull { it.key == key?.trim()?.lowercase() } ?: DEFAULT
@@ -28,6 +27,36 @@ enum class Role(val key: String, private val labelText: Txt) {
 object AdminRules {
     const val AMOUNT = 999_999
     const val ITEMS = 99
+}
+
+/**
+ * 0.85.2: an admin's balances just before 無限資源 was switched on (管理後台 → App 設定), put
+ * back when it's switched off, so the admin can play with the real amounts again.
+ */
+data class UnlimitedSnapshot(
+    val coins: Int,
+    val diamonds: Int,
+    val flags: Int,
+    val restTickets: Int,
+    val items: Map<ShopItem, Int>,
+) {
+    /** "coins|diamonds|flags|rest|ITEM:n,ITEM:n" (kept in the ui prefs, so it travels with the save). */
+    fun encode(): String = listOf(coins, diamonds, flags, restTickets).joinToString("|") + "|" +
+        items.entries.joinToString(",") { "${it.key.name}:${it.value}" }
+
+    companion object {
+        fun decode(s: String): UnlimitedSnapshot? {
+            val f = s.split('|')
+            if (f.size != 5) return null
+            val n = f.take(4).map { it.toIntOrNull() ?: return null }
+            val items = f[4].split(',').filter { it.isNotBlank() }.mapNotNull { e ->
+                val (k, v) = e.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+                val item = runCatching { ShopItem.valueOf(k) }.getOrNull() ?: return@mapNotNull null
+                item to (v.toIntOrNull() ?: return@mapNotNull null)
+            }.toMap()
+            return UnlimitedSnapshot(n[0], n[1], n[2], n[3], items)
+        }
+    }
 }
 
 /** A message from an admin, shown to everyone on the 今日 page. */

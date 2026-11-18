@@ -454,6 +454,36 @@ class UiPrefs(context: Context) {
         get() = prefs.getInt("tutorial_generation", 0)
         set(v) = prefs.edit().putInt("tutorial_generation", v).apply()
 
+    /**
+     * 0.85.2: the furthest tutorial step reached (TutorialStep's order; −1: none). It travels in
+     * the cloud save, so the admins can see where new players stop (admin_tutorial_funnel).
+     */
+    var tutorialReached: Int
+        get() = prefs.getInt("tutorial_reached", -1)
+        set(v) = prefs.edit().putInt("tutorial_reached", v).apply()
+
+    // 0.85.2: kept on this phone only (not in the cloud save): the admins' events and this
+    // account's ban, as last read from the server, so they still hold offline.
+    private val ops = context.applicationContext.getSharedPreferences("ops", Context.MODE_PRIVATE)
+
+    var liveEventsJson: String
+        get() = ops.getString("live_events", "[]") ?: "[]"
+        set(v) = ops.edit().putString("live_events", v).apply()
+
+    var banJson: String
+        get() = ops.getString("ban", "") ?: ""
+        set(v) = ops.edit().putString("ban", v).apply()
+
+    /** 無限資源 is on for this admin account (管理後台 → App 設定), as last read. */
+    var unlimited: Boolean
+        get() = ops.getBoolean("unlimited", false)
+        set(v) = ops.edit().putBoolean("unlimited", v).apply()
+
+    /** The balances from before 無限資源 was switched on ([com.islandsurvival.app.domain.UnlimitedSnapshot]); travels with the save. */
+    var unlimitedSnapshot: String
+        get() = prefs.getString("unlimited_snapshot", "") ?: ""
+        set(v) = prefs.edit().putString("unlimited_snapshot", v).apply()
+
     /** The tutorial generation whose practice focus has been paid (−1: none yet). */
     var tutorialFocusGeneration: Int
         get() = prefs.getInt("tutorial_focus_generation", -1)

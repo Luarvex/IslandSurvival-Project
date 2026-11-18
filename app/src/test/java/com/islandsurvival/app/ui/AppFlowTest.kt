@@ -319,12 +319,9 @@ class AppFlowTest : FlowTestBase("") {
         shot("9f_settings_blocker")
         settingsBack()
 
-        // Test tools: type a level and apply it.
-        openSettings("DEV")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("apply-level"))
-        rule.onNodeWithTag("level-value").performTextReplacement("12")
-        rule.onNodeWithTag("level-plus").performClick() // commits the typed 12, then 13
-        rule.onNodeWithTag("apply-level").performClick()
+        // Raise the level (a test hook since 0.85.2 took the test tools out of the app).
+        val vmLevel = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vmLevel.setLevelForTest(13) }
         // Raising the level plays the level-up celebration (without gifts).
         waitTag("level-up")
         rule.onNodeWithTag("level-up-level", useUnmergedTree = true).assertTextEquals("Lv 13")
@@ -343,9 +340,7 @@ class AppFlowTest : FlowTestBase("") {
         // Skip a session: a 45-minute session settles as completed right away.
         val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
         val sessionsBefore = kotlinx.coroutines.runBlocking { dao.countCompletedSessions() }
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("skip-focus"))
-        rule.onNodeWithTag("skip-minutes-value").performTextReplacement("45")
-        rule.onNodeWithTag("skip-focus").performClick()
+        rule.runOnUiThread { vmLevel.skipFocusForTest(45) }
         waitText("專注完成")
         waitTag("btn-back-island")
         org.junit.Assert.assertEquals(sessionsBefore + 1, kotlinx.coroutines.runBlocking { dao.countCompletedSessions() })
@@ -372,7 +367,9 @@ class AppFlowTest : FlowTestBase("") {
         rule.runOnUiThread { vm.back() }
         waitTag("settings-list")
         settingsBack()
-        waitTag("settings-cat-DEV")
+        waitTag("settings-cat-DATA")
+        // 0.85.2: no 測試工具 or 管理員 page in the app any more (they are on the admin website).
+        assertTrue(rule.onAllNodesWithTag("settings-cat-DEV").fetchSemanticsNodes().isEmpty())
         openSettings("DATA")
         waitText("清除所有資料")
         settingsBack()
@@ -1355,43 +1352,6 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.runOnUiThread { vm.back() }
         waitTag("settings-list")
 
-        // Admins read 問題回報, 建議回饋 and crashes in the app.
-        rule.runOnUiThread {
-            vm.openAdminFeedbackForTest(
-                listOf(
-                    com.islandsurvival.app.domain.FeedbackItem(
-                        7, com.islandsurvival.app.domain.FeedbackKind.BUG, "按專注就閃退", "bob", "鮑伯",
-                        "0.60.13", 34, "Google Pixel 8", "java.lang.IllegalStateException: boom", false, "2026-11-11T06:40:00+00:00",
-                    ),
-                    com.islandsurvival.app.domain.FeedbackItem(
-                        6, com.islandsurvival.app.domain.FeedbackKind.BUG, "商店卡住", null, null,
-                        "0.60.12", 33, "OPPO A79", null, true, "2026-11-10T01:00:00+00:00",
-                    ),
-                ),
-                listOf(
-                    com.islandsurvival.app.domain.CrashGroup(
-                        "java.lang.IllegalStateException: boom @ com.islandsurvival.app.ui.FocusTab.start", 5, 3,
-                        listOf("0.60.12", "0.60.13"), listOf("Google Pixel 8"), "2026-11-11T05:00:00+00:00", "時間：…\n\njava.lang.IllegalStateException: boom",
-                    ),
-                ),
-            )
-        }
-        waitTag("admin-feedback")
-        waitTag("feedback-7")
-        waitText("鮑伯 @bob")
-        waitText("未登入的玩家")
-        waitText("已處理")
-        rule.onNodeWithTag("feedback-crash-toggle").performClick()
-        waitText("java.lang.IllegalStateException: boom")
-        shot("16f3_admin_feedback")
-        rule.runOnUiThread { vm.showAdminFeedbackTabForTest(com.islandsurvival.app.domain.AdminFeedbackTab.CRASH) }
-        waitTag("admin-crash-list")
-        waitText("5 次・3 支手機")
-        rule.onNodeWithTag("crash-toggle").performClick()
-        shot("16f4_admin_crashes")
-        rule.runOnUiThread { vm.back() }
-        waitTag("settings-list")
-
         // A friend's focus record.
         val zone = java.time.ZoneId.systemDefault()
         val today = java.time.LocalDate.now()
@@ -1463,36 +1423,6 @@ class SoundFlowTest : FlowTestBase("sound_") {
         assertFalse(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).music)
         assertTrue(com.islandsurvival.app.platform.UiPrefs(ApplicationProvider.getApplicationContext()).sound)
         settingsBack()
-
-        // 測試工具: play any track (even with the music switched off) or any sound effect.
-        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
-        openSettings("DEV")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("music-preview-NIGHT"))
-        rule.onNodeWithTag("music-preview-NIGHT").performClick()
-        waitText("正在播放：夜晚")
-        assertEquals(com.islandsurvival.app.platform.Bgm.NIGHT, vm.previewTrack)
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("music-preview-stop"))
-        rule.onNodeWithTag("music-preview-stop").performClick()
-        rule.waitForIdle()
-        assertEquals(null, vm.previewTrack)
-        val previewed = java.util.Collections.synchronizedList(mutableListOf<com.islandsurvival.app.platform.Sfx>())
-        com.islandsurvival.app.platform.Sounds.heard = { previewed += it }
-        try {
-            rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("sfx-preview-GAME_OVER"))
-            rule.onNodeWithTag("sfx-preview-GAME_OVER").performClick()
-            rule.waitForIdle()
-            assertTrue(com.islandsurvival.app.platform.Sfx.GAME_OVER in previewed)
-        } finally {
-            com.islandsurvival.app.platform.Sounds.heard = null
-        }
-        // Leaving the page stops a preview.
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("music-preview-SHOP"))
-        rule.onNodeWithTag("music-preview-SHOP").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-back"))
-        settingsBack()
-        rule.waitForIdle()
-        assertEquals(null, vm.previewTrack)
     }
 }
 
@@ -1615,20 +1545,6 @@ class InboxDeleteFlowTest : FlowTestBase("inboxdel_") {
         rule.onNodeWithTag("inbox-delete-read-ok").performClick()
         rule.waitUntil(5_000) { vm.inbox.size == 1 }
         assertEquals("還沒讀的禮物", vm.inbox.single().title)
-
-        // Admins see the scheduled one, marked with its time.
-        rule.runOnUiThread { vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN) }
-        openSettings("ADMIN")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-scheduled-22"))
-        waitText("排程中・")
-        // 指定時間 shows a date and a time, and the button says when it will go out.
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-schedule"))
-        rule.onNodeWithTag("announce-schedule").performClick()
-        waitTag("announce-date")
-        waitTag("announce-time")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-post"))
-        waitText("排程發布（")
-        shot("16j_admin_schedule")
     }
 }
 
@@ -2001,58 +1917,17 @@ class FeedbackReplyFlowTest : FlowTestBase("fbreply_") {
         rule.runOnUiThread { vm.feedbackMessagesForTest(listOf(reply.copy(retracted = true), thanks)) }
         rule.waitForIdle()
         assertTrue(vm.inbox.none { it.id == "fb:2" })
-
-        // The admin's side: the sent reply with 撤回回覆, the thank-you already sent, 回覆 and 撤回.
-        rule.runOnUiThread { vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN) }
-        val item = com.islandsurvival.app.domain.FeedbackItem(
-            7, com.islandsurvival.app.domain.FeedbackKind.IDEA, "可以新增專注時的類別自訂 像是讀書的話就有很多科目需要做分類",
-            "mark", "曾毅恩", "0.71.4", 35, "samsung SM-M146B", null, false, "2026-11-12T15:08:00+00:00",
-        )
-        val other = item.copy(id = 8, body = "希望有更多動物")
-        rule.runOnUiThread {
-            vm.openAdminFeedbackForTest(listOf(item, other), emptyList())
-            vm.showAdminFeedbackTabForTest(com.islandsurvival.app.domain.AdminFeedbackTab.IDEA)
-            vm.adminRepliesForTest(mapOf(7L to listOf(
-                com.islandsurvival.app.domain.FeedbackReply(2, 7, com.islandsurvival.app.domain.FeedbackMessageKind.REPLY, "好建議，下一版就做！", 0, 0, "2026-11-12T16:00:00+00:00", false, false),
-            )))
-        }
-        waitTag("feedback-7")
-        waitTag("feedback-retract-2")
-        // Not thanked yet: 送謝禮 is its own button, apart from 標記已處理 (which sends nothing).
-        assertTrue(rule.onAllNodesWithText("標記已處理").fetchSemanticsNodes().isNotEmpty())
-        rule.onAllNodesWithTag("feedback-thanks")[0].performClick()
-        waitText("送謝禮給這位玩家？")
-        rule.onNodeWithTag("feedback-thanks-cancel").performClick()
-        rule.onAllNodesWithTag("feedback-reply")[0].performClick()
-        waitTag("feedback-reply-field")
-        shot("38_admin_reply")
-        rule.onAllNodesWithTag("feedback-delete")[1].performClick()
-        waitText("撤回這則建議回饋？")
-        rule.onNodeWithTag("feedback-delete-cancel").performClick()
-        // Thanked: the gift shows, and the button no longer promises another.
-        rule.runOnUiThread {
-            vm.adminRepliesForTest(mapOf(7L to listOf(
-                com.islandsurvival.app.domain.FeedbackReply(2, 7, com.islandsurvival.app.domain.FeedbackMessageKind.REPLY, "好建議，下一版就做！", 0, 0, "2026-11-12T16:00:00+00:00", true, false),
-                com.islandsurvival.app.domain.FeedbackReply(3, 7, com.islandsurvival.app.domain.FeedbackMessageKind.THANKS, "謝謝", 100, 10, "2026-11-12T16:00:00+00:00", false, true),
-            )))
-        }
-        waitText("你的回覆（已撤回）")
-        waitText("已送謝禮：金幣 +100、鑽石 +10")
-        assertTrue(vm.feedbackRewarded(item))
-        // Only the other one can still be thanked.
-        assertEquals(1, rule.onAllNodesWithTag("feedback-thanks").fetchSemanticsNodes().size)
-        assertTrue(rule.onAllNodesWithTag("feedback-retract-2").fetchSemanticsNodes().isEmpty())
     }
 }
 
-/** Announcements edited or taken back by admins; the admins' 編輯, 收回 and 確認率. */
+/** Announcements edited or taken back by admins (on the admin website): the 信箱 follows. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class AnnouncementAdminFlowTest : FlowTestBase("annadmin_") {
 
     @Test
-    fun editsReachTheInboxRetractionsLeaveItAndAdminsSeeTheRate() {
+    fun editsReachTheInboxAndRetractionsLeaveIt() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val at = "2026-11-01T12:00:00+00:00"
@@ -2085,38 +1960,6 @@ class AnnouncementAdminFlowTest : FlowTestBase("annadmin_") {
         rule.runOnUiThread { vm.announcementsForTest(listOf(second.copy(retracted = true))) }
         rule.waitUntil(5_000) { vm.popupAnnouncement == null }
         assertTrue(vm.inbox.none { it.id == "ann:32" })
-
-        // Admins: every announcement with its confirmations, 已收回 marked, 收回 asks first.
-        val third = com.islandsurvival.app.domain.Announcement(33, "封測感謝禮", "禮包碼：thankyou888", at, updatedAt = "2026-11-02T12:00:00+00:00")
-        rule.runOnUiThread {
-            vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN)
-            vm.announcementsForTest(listOf(third, second.copy(retracted = true)))
-            vm.announcementStatsForTest(mapOf(33L to com.islandsurvival.app.domain.AnnouncementStats(confirmed = 12, confirmedSignedIn = 10, activeSince = 16)))
-        }
-        rule.waitUntil(5_000) { vm.popupAnnouncement != null }
-        rule.onNodeWithTag("announcement-ok").performClick()
-        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
-        tab("settings")
-        openSettings("ADMIN")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-stats-33"))
-        waitText("已確認 12 人（登入帳號 10）・確認率 62.50%")
-        rule.onNodeWithTag("announce-edited-33").assertExists()
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-restore-32"))
-        rule.onNodeWithTag("announce-retracted-32").assertExists()
-        shot("16k_admin_announcements")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-retract-33"))
-        rule.onNodeWithTag("announce-retract-33").performClick()
-        waitText("收回「封測感謝禮」？")
-        rule.onNodeWithText("取消").performClick()
-        // 編輯 opens the editor in place, filled in.
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-edit-33"))
-        rule.onNodeWithTag("announce-edit-33").performClick()
-        waitTag("announce-editor-33")
-        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("announce-edit-save"))
-        waitText("禮包碼：thankyou888")
-        shot("16l_admin_edit")
-        rule.onNodeWithTag("announce-edit-cancel").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("announce-editor-33").fetchSemanticsNodes().isEmpty() }
     }
 }
 
@@ -2342,5 +2185,118 @@ class WeatherFlowTest : FlowTestBase("weather_") {
         rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
         waitTag("island-map")
         assertTrue(rule.onAllNodesWithTag("map-weather").fetchSemanticsNodes().isEmpty())
+    }
+}
+
+/** 0.85.2: the admins' events on the HUD, system letters with gifts, bans, tutorial progress. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class OpsFlowTest : FlowTestBase("ops_") {
+    private fun iso(ms: Long) = java.time.Instant.ofEpochMilli(ms).toString()
+
+    @Test
+    fun eventsLettersAndBans() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val now = System.currentTimeMillis()
+        // A letter with a gift and one without: both in the 信箱, the gift paid once.
+        val coins = vm.player.value!!.coins
+        val gift = com.islandsurvival.app.domain.CodeReward("mail:5", coins = 500)
+        val mail = listOf(
+            com.islandsurvival.app.domain.AdminMail(5, "補償", "昨天的問題，抱歉！", gift, "2026-11-18T10:00:00+00:00", false),
+            com.islandsurvival.app.domain.AdminMail(6, "通知", "週末維修", null, "2026-11-18T11:00:00+00:00", false),
+        )
+        rule.runOnUiThread { vm.adminMailForTest(mail) { id -> if (id == 5L) gift else null } }
+        rule.waitUntil(10_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            vm.player.value?.coins == coins + 500
+        }
+        assertTrue(vm.inbox.any { it.id == "mail:5" && it.body.contains("附上：金幣 ×500") })
+        assertTrue(vm.inbox.any { it.id == "mail:6" })
+        rule.runOnUiThread { vm.adminMailForTest(mail) { gift } }
+        repeat(20) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.waitForIdle() }
+        assertEquals(coins + 500, vm.player.value!!.coins)
+        // Taken back: out of the 信箱.
+        rule.runOnUiThread { vm.adminMailForTest(listOf(mail[1].copy(retracted = true))) }
+        rule.waitUntil(5_000) { vm.inbox.none { it.id == "mail:6" } }
+
+        // Two events on now: double coins, and the shop at half price.
+        val events = """[{"id":1,"kind":"coins","percent":100,"title":"週末雙倍金幣","starts_at":"${iso(now - 3_600_000)}","ends_at":"${iso(now + 3_600_000)}"},
+            {"id":2,"kind":"shop_sale","percent":100,"title":"商店半價","starts_at":"${iso(now - 60_000)}","ends_at":"${iso(now + 7_200_000)}"},
+            {"id":3,"kind":"xp","percent":50,"title":"下週的","starts_at":"${iso(now + 86_400_000)}","ends_at":"${iso(now + 2 * 86_400_000)}"}]"""
+        rule.runOnUiThread { vm.opsForTest(eventsJson = events) }
+        waitTag("live-event")
+        waitText("活動・2 個活動中")
+        rule.waitUntil(10_000) { vm.player.value?.onSale(System.currentTimeMillis()) == true }
+        assertEquals(100, com.islandsurvival.app.domain.LiveOps.boost(vm.liveEvents, System.currentTimeMillis()).coinPercent)
+        rule.onNodeWithTag("live-event").performClick()
+        rule.waitUntil(5_000) { vm.message?.contains("週末雙倍金幣：專注金幣 ×2") == true }
+        shot("60_live_event")
+
+        // A full ban is the whole app until it's lifted.
+        rule.runOnUiThread { vm.opsForTest(banJson = """{"kind":"full","reason":"作弊","until":"${iso(now + 86_400_000)}"}""") }
+        rule.waitUntil(5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            vm.activeBan != null
+        }
+        waitTag("ban-screen")
+        waitText("你的帳號已被停權")
+        shot("61_ban")
+        rule.runOnUiThread { vm.opsForTest(banJson = "") }
+        rule.waitUntil(5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            vm.activeBan == null
+        }
+        waitTag("island-map")
+        // A social ban leaves the app as it is.
+        rule.runOnUiThread { vm.opsForTest(banJson = """{"kind":"social","reason":"騷擾","until":null}""") }
+        rule.waitUntil(5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            vm.activeBan?.kind == com.islandsurvival.app.domain.BanKind.SOCIAL
+        }
+        assertTrue(rule.onAllNodesWithTag("ban-screen").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun unlimitedResourcesSwitchOnAndBack() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        fun idle(cond: () -> Boolean) = rule.waitUntil(10_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            cond()
+        }
+        val coins = vm.player.value!!.coins
+        val diamonds = vm.player.value!!.diamonds
+        // A regular player: the switch does nothing.
+        rule.runOnUiThread { vm.unlimitedForTest(true) }
+        repeat(10) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.waitForIdle() }
+        assertFalse(vm.unlimited)
+        assertEquals(coins, vm.player.value!!.coins)
+        // An admin with it on: everything topped up, and the HUD says 無限.
+        rule.runOnUiThread {
+            vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN)
+            vm.unlimitedForTest(true)
+        }
+        idle { vm.player.value?.coins == com.islandsurvival.app.domain.AdminRules.AMOUNT }
+        assertTrue(vm.unlimited)
+        waitText("無限")
+        shot("63_unlimited_on")
+        // Off: the real amounts come back.
+        rule.runOnUiThread { vm.unlimitedForTest(false) }
+        idle { vm.player.value?.coins == coins }
+        assertEquals(diamonds, vm.player.value!!.diamonds)
+        assertFalse(vm.unlimited)
+    }
+
+    @Test
+    fun tutorialProgressIsKept() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val prefs = rule.activity.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+        rule.runOnUiThread { vm.startTutorial(force = true) }
+        rule.waitUntil(5_000) { prefs.getInt("tutorial_reached", -1) == TutorialStep.WELCOME.ordinal }
+        rule.runOnUiThread { vm.finishTutorial() }
+        rule.waitUntil(5_000) { prefs.getInt("tutorial_reached", -1) == TutorialStep.DONE.ordinal }
     }
 }

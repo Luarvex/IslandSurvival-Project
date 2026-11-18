@@ -577,9 +577,9 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
             val reveal = com.islandsurvival.app.domain.ShopReveal.of(item.unlockLevel, level, owned = (items[item] ?: 0) > 0)
             val hidden = reveal == com.islandsurvival.app.domain.ShopReveal.HIDDEN
             val owned = when (item.kind) {
-                ItemKind.FLAG -> tr("目前 ${vm.amount(p.flags)}", "You have ${vm.amount(p.flags)}") + if (vm.role.unlimited) "" else tr(" 面", "")
-                ItemKind.REST -> tr("目前 ${vm.amount(p.streak.restTickets)}", "You have ${vm.amount(p.streak.restTickets)}") + if (vm.role.unlimited) "" else tr(" 張", "")
-                else -> if (vm.role.unlimited) tr("背包：無限", "Bag: unlimited") else tr("背包 ×${"%,d".format(items[item] ?: 0)}", "Bag ×${"%,d".format(items[item] ?: 0)}")
+                ItemKind.FLAG -> tr("目前 ${vm.amount(p.flags)}", "You have ${vm.amount(p.flags)}") + if (vm.unlimited) "" else tr(" 面", "")
+                ItemKind.REST -> tr("目前 ${vm.amount(p.streak.restTickets)}", "You have ${vm.amount(p.streak.restTickets)}") + if (vm.unlimited) "" else tr(" 張", "")
+                else -> if (vm.unlimited) tr("背包：無限", "Bag: unlimited") else tr("背包 ×${"%,d".format(items[item] ?: 0)}", "Bag ×${"%,d".format(items[item] ?: 0)}")
             }
             val alpha = when {
                 reveal == com.islandsurvival.app.domain.ShopReveal.NEXT -> com.islandsurvival.app.domain.ShopReveal.NEXT_ALPHA

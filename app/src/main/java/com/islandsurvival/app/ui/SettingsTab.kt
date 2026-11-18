@@ -75,9 +75,6 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
     var renaming by remember { mutableStateOf(false) }
     // Kept in the view model so the open page survives a trip to the app picker.
     var section by vm::settingsSection
-    // Hidden sections (update, test tools) close their page when they go away.
-    if (section == SettingsSection.DEV && !vm.devTools) section = null
-    if (section == SettingsSection.ADMIN && !vm.role.canAnnounce) section = null
     BackHandler(enabled = section != null) { vm.closeSection() }
     BackHandler(enabled = section == null && vm.settingsOpen) { vm.settingsOpen = false }
     val success = LocalGameTokens.current.success
@@ -101,10 +98,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             // Grouped tiles with consistent circular icons in the theme's primary tone.
             Column(Modifier.testTag("settings-categories"), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 // The player's own pages are on 我的.
-                val visible = SettingsSection.entries.filter {
-                    it.group != SettingsGroup.YOU &&
-                        (it != SettingsSection.DEV || vm.devTools) && (it != SettingsSection.ADMIN || vm.role.canAnnounce)
-                }
+                val visible = SettingsSection.entries.filter { it.group != SettingsGroup.YOU }
                 SettingsGroup.entries.forEach { group ->
                     val cats = visible.filter { it.group == group }
                     if (cats.isEmpty()) return@forEach
@@ -435,100 +429,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 )
             }
         }
-
-        if (section == SettingsSection.ADMIN) item(key = "admin") { AdminCard(vm) }
-
-        if (section == SettingsSection.DEV) item(key = "dev") {
-            AppCard(Modifier.testTag("dev-tools")) {
-                SectionTitle(tr("測試工具", "Test tools"))
-                HelpText(tr("只有管理員看得到", "Only admins can see this"))
-                ListRow(
-                    title = tr("允許 1 分鐘專注", "Allow 1-minute focus"),
-                    supporting = tr("方便試玩完整流程；結算頁也會顯示偵測診斷", "Handy for trying the whole flow; the results page also shows detection diagnostics"),
-                    modifier = Modifier.toggleable(
-                        value = vm.shortSessions,
-                        onValueChange = vm::updateShortSessions,
-                        role = Role.Switch,
-                    ),
-                    trailing = { Switch(checked = vm.shortSessions, onCheckedChange = null) },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                // Skip a session: settled as if it had just been completed.
-                var skipMinutes by remember { mutableIntStateOf(25) }
-                Text(tr("跳過專注", "Skip focus"), style = MaterialTheme.typography.bodyLarge)
-                HelpText(tr("設定時間，直接當作已經完成一場這麼長的專注來結算", "Pick a length and settle it as if you had just finished a focus session that long"))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    QuantityStepper(skipMinutes, { skipMinutes = it }, 1..com.islandsurvival.app.domain.FocusRules.MAX_MINUTES, tag = "skip-minutes")
-                    Spacer(Modifier.weight(1f))
-                    FilledTonalButton(
-                        onClick = { vm.devSkipFocus(skipMinutes) },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.heightIn(min = TouchTarget).testTag("skip-focus"),
-                    ) { Text(tr("直接完成", "Finish now")) }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                val current = player?.let { com.islandsurvival.app.domain.Progression.levelFor(it.xp) } ?: 1
-                var level by remember(current) { mutableIntStateOf(current) }
-                Text(tr("自由設定等級", "Set level"), style = MaterialTheme.typography.bodyLarge)
-                HelpText(tr("目前 Lv$current", "Currently Lv$current"))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    QuantityStepper(level, { level = it }, 1..com.islandsurvival.app.domain.Progression.MAX_LEVEL, tag = "level")
-                    Spacer(Modifier.weight(1f))
-                    FilledTonalButton(
-                        onClick = { vm.setLevel(level) },
-                        enabled = level != current,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.heightIn(min = TouchTarget).testTag("apply-level"),
-                    ) { Text(tr("套用", "Apply")) }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                // Listen to the music and sounds. The preview stops when this page closes.
-                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.previewMusic(null) } }
-                Text(tr("試聽音樂", "Preview music"), style = MaterialTheme.typography.bodyLarge)
-                HelpText(
-                    vm.previewTrack?.let { tr("正在播放：${it.label}（背景音樂關閉時也會播）", "Now playing: ${it.label} (plays even with background music off)") }
-                        ?: tr("點一首直接播放；離開這一頁就回到原本的音樂", "Tap a tune to play it; leaving this page goes back to the usual music"),
-                )
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    com.islandsurvival.app.platform.Bgm.entries.forEach { t ->
-                        androidx.compose.material3.FilterChip(
-                            selected = vm.previewTrack == t,
-                            onClick = { vm.previewMusic(if (vm.previewTrack == t) null else t) },
-                            label = { Text(t.label) },
-                            modifier = Modifier.heightIn(min = TouchTarget).testTag("music-preview-${t.name}"),
-                        )
-                    }
-                    if (vm.previewTrack != null) {
-                        androidx.compose.material3.AssistChip(
-                            onClick = { vm.previewMusic(null) },
-                            label = { Text(tr("停止", "Stop")) },
-                            modifier = Modifier.heightIn(min = TouchTarget).testTag("music-preview-stop"),
-                        )
-                    }
-                }
-                Text(tr("試聽音效", "Preview sounds"), style = MaterialTheme.typography.bodyLarge)
-                HelpText(if (vm.soundOn) tr("點一下播放", "Tap to play") else tr("「音效」關閉中，要先打開才聽得到", "Sound effects are off; turn them on to hear these"))
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    com.islandsurvival.app.platform.Sfx.entries.forEach { fx ->
-                        androidx.compose.material3.AssistChip(
-                            onClick = { vm.previewSound(fx) },
-                            label = { Text(fx.label) },
-                            modifier = Modifier.heightIn(min = TouchTarget).testTag("sfx-preview-${fx.name}"),
-                        )
-                    }
-                }
-            }
-        }
     }
-
 
     if (renaming) {
         var name by remember { mutableStateOf(vm.islandName) }
@@ -602,8 +503,6 @@ enum class SettingsSection(private val titleText: Txt, val glyph: Glyph, val gro
     APPEARANCE(Txt("外觀與音效", "Look & sound"), Glyph.EYE, SettingsGroup.APP),
     DATA(Txt("存檔", "Saves"), Glyph.CHEST, SettingsGroup.APP),
     ABOUT(Txt("關於", "About"), Glyph.GEAR, SettingsGroup.APP),
-    ADMIN(Txt("管理員", "Admin"), Glyph.SHIELD, SettingsGroup.MORE),
-    DEV(Txt("測試工具", "Test tools"), Glyph.HAMMER, SettingsGroup.MORE),
     ;
 
     val title: String get() = titleText.toString()
@@ -649,8 +548,6 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
             vm.playAvailable > 0 -> tr("Google Play 上有新版本", "A new version is on Google Play") to true
             else -> (if (vm.fromPlay) tr("檢查更新・", "Check for updates · ") else "") + tr("隱私・版本 ${BuildConfigInfo.versionName(context)}", "Privacy · version ${BuildConfigInfo.versionName(context)}") to false
         }
-        SettingsSection.DEV -> tr("1 分鐘專注、跳過專注、自由設定等級、試聽音樂", "1-minute focus, skip focus, set level, preview music") to false
-        SettingsSection.ADMIN -> tr("發布公告", "Post announcements") to false
     }
 
 @Composable

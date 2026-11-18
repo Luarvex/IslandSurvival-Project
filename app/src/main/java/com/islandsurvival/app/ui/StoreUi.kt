@@ -185,7 +185,7 @@ fun BagTab(vm: GameViewModel) {
         item(key = "rest") {
             ShopRow(
                 icon = { BadgeIcon(Badge.TICKET, contentDescription = null, size = 36.dp) },
-                title = if (vm.role.unlimited) tr("休息券：無限", "Rest tickets: unlimited") else tr("休息券 ×${p.streak.restTickets}", "Rest tickets ×${p.streak.restTickets}"),
+                title = if (vm.unlimited) tr("休息券：無限", "Rest tickets: unlimited") else tr("休息券 ×${p.streak.restTickets}", "Rest tickets ×${p.streak.restTickets}"),
                 lines = listOf(ShopItem.REST_TICKET.description),
                 action = tr("使用", "Use"),
                 enabled = p.streak.restTickets > 0,
@@ -195,7 +195,7 @@ fun BagTab(vm: GameViewModel) {
         items(owned, key = { it.name }) { item ->
             ShopRow(
                 icon = { BadgeIcon(itemBadge(item), contentDescription = null, size = 36.dp) },
-                title = if (vm.role.unlimited) tr("${item.label}：無限", "${item.label}: unlimited") else "${item.label} ×${items[item] ?: 0}",
+                title = if (vm.unlimited) tr("${item.label}：無限", "${item.label}: unlimited") else "${item.label} ×${items[item] ?: 0}",
                 lines = listOf(item.description),
                 action = if (item.kind == ItemKind.CHARM) null else tr("使用", "Use"),
                 enabled = true,

@@ -63,6 +63,7 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
         return
     }
     AppCard(Modifier.testTag("friends")) {
+        vm.activeBan?.let { SocialBanNotice(it) }
         SectionTitle(tr("加好友", "Add a friend")) { if (vm.friendsLoading) LoadingIndicator(Modifier.size(24.dp)) }
         var name by rememberSaveable { mutableStateOf("") }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

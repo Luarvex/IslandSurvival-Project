@@ -100,6 +100,9 @@ enum class FirstSync {
 }
 
 object SyncRules {
+    /** The device id on a cloud save an admin put back (管理後台 → 存檔回復; admin_restore_save). */
+    const val ADMIN_RESTORE = "admin-restore"
+
     /**
      * [localRevision]: the cloud revision this phone last synced (0 = never), [cloud]: the cloud
      * save or null. The player always chooses when the account already has a different island.

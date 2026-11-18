@@ -111,7 +111,7 @@ fun GiftScreen(vm: GameViewModel) {
                                         }
                                     }
                                     HelpText(
-                                        if (vm.role.unlimited) tr("背包可抽：無限", "Bag: unlimited") else tr("背包可抽 $packable 樣", "Bag: $packable to draw from"),
+                                        if (vm.unlimited) tr("背包可抽：無限", "Bag: unlimited") else tr("背包可抽 $packable 樣", "Bag: $packable to draw from"),
                                         color = if (packable < GiftRules.PACK_SIZE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }

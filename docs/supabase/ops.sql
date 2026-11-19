@@ -63,8 +63,11 @@ declare
   b jsonb;
 begin
   if auth.uid() is null then return null; end if;
-  insert into public.daily_active (user_id, day) values (auth.uid(), (now() at time zone 'Asia/Taipei')::date)
-  on conflict do nothing;
+  -- Admin accounts trying the game out stay out of the retention numbers.
+  if not public.is_admin() then
+    insert into public.daily_active (user_id, day) values (auth.uid(), (now() at time zone 'Asia/Taipei')::date)
+    on conflict do nothing;
+  end if;
   select jsonb_build_object('kind', kind, 'reason', reason, 'until', until) into b
     from public.bans where user_id = auth.uid() and (until is null or until > now());
   return jsonb_build_object(

@@ -24,7 +24,7 @@
 | 使用者產生內容 | 暱稱、島名、玩家 ID 有字詞過濾；排行榜與好友頁可以 **檢舉**、**封鎖**；Admin 在 設定 → 管理員 處理檢舉。伺服器要先跑 `docs/supabase/moderation.sql` |
 | 閃退回報 | 匿名；第一次設定時詢問，同意才傳（0.70.1 起），之後可在 我的 → 設定 → 關於 更改；Admin 在 設定 → 管理員 → 回報與閃退紀錄 看 |
 | 問題回報、建議回饋 | 我的 → 設定 → 關於，送到伺服器（`docs/supabase/feedback.sql`），不用登入 |
-| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://islandsurvival-privacy.pages.dev/>（Cloudflare Pages，repo DynityTW/IslandSurvival-Privacy；第 9 節是刪除帳號說明）（`gradle.properties` 的 `privacyPolicyUrl`）。服務條款 <https://islandsurvival-term.pages.dev/>（repo DynityTW/IslandSurvival-Terms，`termsUrl`），關於頁和登入按鈕下方都有連結（0.85.6） |
+| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://islandsurvival-privacy.pages.dev/>（Cloudflare Pages，repo DynityTW/IslandSurvival-Privacy；第 9 節是刪除帳號說明）（`gradle.properties` 的 `privacyPolicyUrl`）。服務條款 <https://islandsurvival-terms.pages.dev/>（repo DynityTW/IslandSurvival-Terms，`termsUrl`），關於頁和登入按鈕下方都有連結（0.85.6） |
 | 使用情況存取的揭露 | 引導頁按「前往設定」會先跳出說明（讀什麼、做什麼用、不上傳），按「同意並前往設定」才開系統設定 |
 | Android 版本 | `targetSdk`／`compileSdk` 36 |
 

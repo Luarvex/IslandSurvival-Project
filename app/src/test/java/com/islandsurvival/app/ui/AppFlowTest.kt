@@ -1914,6 +1914,11 @@ class FeedbackReplyFlowTest : FlowTestBase("fbreply_") {
         openSettings("INBOX")
         waitText("管理員回覆了你的建議回饋")
         shot("37_inbox_reply")
+        // 0.85.5: the admin edits the reply; the letter already here reads the new text.
+        rule.runOnUiThread { vm.feedbackMessagesForTest(listOf(reply.copy(body = "已經做好了，0.86 見！"), thanks)) }
+        rule.waitForIdle()
+        assertTrue(vm.inbox.single { it.id == "fb:2" }.body.startsWith("已經做好了，0.86 見！"))
+        assertEquals(1, vm.inbox.count { it.id == "fb:2" })
         rule.runOnUiThread { vm.feedbackMessagesForTest(listOf(reply.copy(retracted = true), thanks)) }
         rule.waitForIdle()
         assertTrue(vm.inbox.none { it.id == "fb:2" })
@@ -2220,6 +2225,15 @@ class OpsFlowTest : FlowTestBase("ops_") {
         assertTrue(vm.inbox.any { it.id == "mail:6" })
         rule.runOnUiThread { vm.adminMailForTest(mail) { gift } }
         repeat(20) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.waitForIdle() }
+        assertEquals(coins + 500, vm.player.value!!.coins)
+        // 0.85.5: edited on the admin website: the letter already here reads the new words, the gift isn't paid again.
+        rule.runOnUiThread { vm.adminMailForTest(listOf(mail[0].copy(title = "補償（更正）", body = "前天的問題，抱歉！"), mail[1])) { gift } }
+        rule.waitUntil(5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            vm.inbox.any { it.id == "mail:5" && it.title == "補償（更正）" }
+        }
+        val edited = vm.inbox.single { it.id == "mail:5" }
+        assertTrue(edited.body.startsWith("前天的問題，抱歉！") && edited.body.contains("附上：金幣 ×500"))
         assertEquals(coins + 500, vm.player.value!!.coins)
         // Taken back: out of the 信箱.
         rule.runOnUiThread { vm.adminMailForTest(listOf(mail[1].copy(retracted = true))) }

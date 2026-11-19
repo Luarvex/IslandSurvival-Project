@@ -3320,6 +3320,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val deleted = uiPrefs.inboxDeleted
         val gone = msgs.filter { it.retracted }.map { com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) }.toSet()
         var list = inbox.filterNot { it.id in gone }
+        // 0.85.5: a reply the admin edited reads the new text in the letter already here.
+        msgs.filter { it.kind == com.islandsurvival.app.domain.FeedbackMessageKind.REPLY && !it.retracted }.forEach { m ->
+            val letter = com.islandsurvival.app.domain.FeedbackReplies.inbox(m, now)
+            list = com.islandsurvival.app.domain.Inbox.updateContent(list, letter.id, letter.title, letter.body)
+        }
         // Thank-you gifts are paid without a letter (the admin replies if they want to say why).
         val fresh = msgs.filter { it.kind == com.islandsurvival.app.domain.FeedbackMessageKind.REPLY && !it.retracted && com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) !in deleted && list.none { m -> m.id == com.islandsurvival.app.domain.FeedbackReplies.inboxId(it.id) } }
         fresh.forEach { list = com.islandsurvival.app.domain.Inbox.add(list, com.islandsurvival.app.domain.FeedbackReplies.inbox(it, now)) }
@@ -3437,6 +3442,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val deleted = uiPrefs.inboxDeleted
         val gone = mail.filter { it.retracted }.map { com.islandsurvival.app.domain.AdminMailRules.inboxId(it.id) }.toSet()
         var list = inbox.filterNot { it.id in gone }
+        // 0.85.5: a letter the admin edited reads the new title and text where it's already here.
+        mail.filter { !it.retracted }.forEach { m ->
+            val letter = com.islandsurvival.app.domain.AdminMailRules.inbox(m, now)
+            list = com.islandsurvival.app.domain.Inbox.updateContent(list, letter.id, letter.title, letter.body)
+        }
         val fresh = mail.filter { m ->
             val id = com.islandsurvival.app.domain.AdminMailRules.inboxId(m.id)
             !m.retracted && id !in deleted && list.none { it.id == id }

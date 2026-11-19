@@ -1,4 +1,4 @@
--- 孤島求生：系統信件、停權、限時活動、管理員看玩家的島（競賽版 0.85.2）
+-- 孤島求生：系統信件、停權、限時活動、管理員看玩家的島（競賽版 0.85.2；0.85.5 加上信件的編輯和刪除）
 -- 在 Supabase SQL Editor 執行一次（要先執行過 schema.sql、roles.sql、friends.sql、moderation.sql）；可重複執行。
 --
 -- 這份是 App 會用到的部分（玩家讀信、領獎、查停權、讀活動）。管理員寄信、停權、開活動
@@ -136,6 +136,10 @@ create table if not exists public.admin_mail (
   created_by   uuid
 );
 create index if not exists admin_mail_target on public.admin_mail (target, created_at desc);
+-- 0.85.5: a letter edited (players' copies update at their next sync) or deleted (it leaves
+-- every 信箱 like a taken-back one, and the admin website stops listing it).
+alter table public.admin_mail add column if not exists edited_at timestamptz;
+alter table public.admin_mail add column if not exists deleted_at timestamptz;
 create table if not exists public.admin_mail_claims (
   mail_id    bigint not null references public.admin_mail (id) on delete cascade,
   user_id    uuid   not null references auth.users (id) on delete cascade,
@@ -151,7 +155,7 @@ create or replace function public.my_admin_mail()
 returns table (id bigint, title text, body text, reward jsonb, created_at timestamptz, retracted boolean, claimed boolean)
 language sql stable security definer set search_path = public as $$
   select m.id, m.title, m.body, m.reward, m.created_at,
-         m.retracted_at is not null or (m.expire_at is not null and m.expire_at <= now()),
+         m.retracted_at is not null or m.deleted_at is not null or (m.expire_at is not null and m.expire_at <= now()),
          exists (select 1 from public.admin_mail_claims c where c.mail_id = m.id and c.user_id = auth.uid())
     from public.admin_mail m
    where auth.uid() is not null
@@ -173,7 +177,7 @@ declare
 begin
   if me is null then raise exception 'not_signed_in'; end if;
   select * into m from public.admin_mail a where a.id = p_id;
-  if m.id is null or m.reward is null or m.retracted_at is not null
+  if m.id is null or m.reward is null or m.retracted_at is not null or m.deleted_at is not null
      or (m.expire_at is not null and m.expire_at <= now())
      or not (m.target = me or (m.target is null and (m.include_new
              or m.created_at >= (select p.created_at from public.profiles p where p.id = me)))) then

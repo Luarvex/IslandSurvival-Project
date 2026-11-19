@@ -115,6 +115,7 @@ fun LoginScreen(vm: GameViewModel) {
                         Spacer(Modifier.size(12.dp))
                         Text(tr("使用 Google 帳號登入", "Sign in with Google"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
+                    SignInConsent(text = Paper.copy(alpha = 0.7f), link = Gold)
                 } else {
                     Text(tr("這個版本沒有設定登入，可以直接玩。", "Sign-in isn’t set up in this build. You can play right away."), color = Paper.copy(alpha = 0.7f), fontSize = 14.sp)
                 }

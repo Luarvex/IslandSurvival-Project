@@ -58,6 +58,7 @@ fun AccountCard(vm: GameViewModel) {
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("sign-in-google"),
                     ) { Text(tr("用 Google 登入", "Sign in with Google")) }
+                    SignInConsent(text = MaterialTheme.colorScheme.onSurfaceVariant, link = MaterialTheme.colorScheme.primary)
                 }
             }
             else -> {

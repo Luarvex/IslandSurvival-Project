@@ -395,19 +395,17 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     }
                     Switch(checked = vm.crashUpload, onCheckedChange = vm::updateCrashUpload, modifier = Modifier.testTag("crash-upload"))
                 }
-                val privacy = com.islandsurvival.app.BuildConfig.PRIVACY_URL
-                if (privacy.isNotBlank()) {
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(privacy))
-                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("privacy-policy"),
-                    ) { Text(tr("隱私權政策", "Privacy policy")) }
+                if (LegalLinks.privacy.isNotBlank() || LegalLinks.terms.isNotBlank()) {
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        if (LegalLinks.terms.isNotBlank()) OutlinedButton(
+                            onClick = { LegalLinks.open(context, LegalLinks.terms) },
+                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("terms-of-service"),
+                        ) { Text(tr("服務條款", "Terms of Service")) }
+                        if (LegalLinks.privacy.isNotBlank()) OutlinedButton(
+                            onClick = { LegalLinks.open(context, LegalLinks.privacy) },
+                            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("privacy-policy"),
+                        ) { Text(tr("隱私權政策", "Privacy policy")) }
+                    }
                 }
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     OutlinedButton(

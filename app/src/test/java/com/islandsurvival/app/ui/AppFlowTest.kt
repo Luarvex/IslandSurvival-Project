@@ -1036,6 +1036,13 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
             // Supabase's Google page in the browser with a PKCE challenge; the verifier waits here.
             val app = ApplicationProvider.getApplicationContext<android.app.Application>()
             assertTrue(rule.onAllNodesWithText("用瀏覽器登入", substring = true).fetchSemanticsNodes().isEmpty())
+            // 0.85.6: signing in means agreeing to the terms and the privacy policy; both open the new pages.
+            waitTag("legal-consent")
+            waitText("登入即表示你已閱讀並同意")
+            rule.onNodeWithTag("legal-terms").performScrollTo().performClick()
+            assertEquals("https://islandsurvival-term.pages.dev/", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.data.toString())
+            rule.onNodeWithTag("legal-privacy").performScrollTo().performClick()
+            assertEquals("https://islandsurvival-privacy.pages.dev/", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.data.toString())
             rule.onNodeWithTag("login-invite").performTextInput("FRIEND1")
             rule.onNodeWithTag("login-google").performScrollTo().performClick()
             val opened = org.robolectric.Shadows.shadowOf(app).nextStartedActivity

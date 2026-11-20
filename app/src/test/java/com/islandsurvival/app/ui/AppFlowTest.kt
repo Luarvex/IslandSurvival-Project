@@ -366,6 +366,15 @@ class AppFlowTest : FlowTestBase("") {
         waitText("想要什麼功能")
         rule.runOnUiThread { vm.back() }
         waitTag("settings-list")
+        // 0.85.8: the closed-test feedback form opens in the browser.
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("test-feedback-form"))
+        waitText("封閉測試回饋表單")
+        shot("10c_about")
+        rule.onNodeWithTag("test-feedback-form").performClick()
+        assertEquals(
+            "https://forms.gle/Vk3ycHXVJeuTXM7j6",
+            org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity.data.toString(),
+        )
         settingsBack()
         waitTag("settings-cat-DATA")
         // 0.85.2: no 測試工具 or 管理員 page in the app any more (they are on the admin website).

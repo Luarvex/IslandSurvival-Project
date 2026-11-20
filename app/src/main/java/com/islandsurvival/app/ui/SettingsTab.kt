@@ -417,6 +417,13 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("send-idea"),
                     ) { Text(tr("建議回饋", "Send feedback")) }
                 }
+                if (LegalLinks.testForm.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = { LegalLinks.open(context, LegalLinks.testForm) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("test-feedback-form"),
+                    ) { Text(tr("封閉測試回饋表單", "Closed test feedback form")) }
+                    HelpText(tr("參加封閉測試的島主，歡迎填寫表單告訴我們你的使用心得", "Testing the app? Tell us how it went in this short form"))
+                }
                 Text(
                     tr("版本 ${BuildConfigInfo.versionName(context)}", "Version ${BuildConfigInfo.versionName(context)}"),
                     style = MaterialTheme.typography.bodyMedium,

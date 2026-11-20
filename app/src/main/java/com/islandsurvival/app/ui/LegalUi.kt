@@ -24,6 +24,8 @@ import com.islandsurvival.app.domain.tr
 object LegalLinks {
     val terms: String get() = com.islandsurvival.app.BuildConfig.TERMS_URL
     val privacy: String get() = com.islandsurvival.app.BuildConfig.PRIVACY_URL
+    /** The closed-test feedback form (Google Forms), shown in 關於 while it is set. */
+    val testForm: String get() = com.islandsurvival.app.BuildConfig.TEST_FORM_URL
 
     fun open(context: android.content.Context, url: String) {
         if (url.isBlank()) return

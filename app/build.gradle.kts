@@ -13,7 +13,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.85.7"
+        versionName = "0.85.8"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so 管理後台 → App 設定 can take a version name for the forced-update minimum. Only that
         // minimum forces an update (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -34,6 +34,8 @@ android {
         // and the "signing in means agreeing" line under the sign-in buttons (0.85.6).
         buildConfigField("String", "PRIVACY_URL", "\"${prop("privacyPolicyUrl")}\"")
         buildConfigField("String", "TERMS_URL", "\"${prop("termsUrl")}\"")
+        // The closed-test feedback form (gradle.properties closedTestFormUrl; 0.85.8). Blank = no button.
+        buildConfigField("String", "TEST_FORM_URL", "\"${prop("closedTestFormUrl")}\"")
         // Where 問題回報／建議回饋 go by mail when the server can't take them (gradle.properties supportEmail).
         buildConfigField("String", "SUPPORT_EMAIL", "\"${prop("supportEmail")}\"")
     }

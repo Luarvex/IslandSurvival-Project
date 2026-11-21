@@ -1049,9 +1049,9 @@ class LoginFlowTest : FlowTestBase("login_", onboarded = false, skipLogin = fals
             waitTag("legal-consent")
             waitText("登入即表示你已閱讀並同意")
             rule.onNodeWithTag("legal-terms").performScrollTo().performClick()
-            assertEquals("https://islandsurvival-terms.pages.dev/", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.data.toString())
+            assertEquals("https://luarvex.com/products/islandsurvival/terms/", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.data.toString())
             rule.onNodeWithTag("legal-privacy").performScrollTo().performClick()
-            assertEquals("https://islandsurvival-privacy.pages.dev/", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.data.toString())
+            assertEquals("https://luarvex.com/products/islandsurvival/privacy/", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.data.toString())
             rule.onNodeWithTag("login-invite").performTextInput("FRIEND1")
             rule.onNodeWithTag("login-google").performScrollTo().performClick()
             val opened = org.robolectric.Shadows.shadowOf(app).nextStartedActivity

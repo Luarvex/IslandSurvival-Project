@@ -1,6 +1,6 @@
 # 孤島求生 隱私權政策
 
-> **舊稿**：0.85.6 起，正式版本是 https://islandsurvival-privacy.pages.dev/（DynityTW/IslandSurvival-Privacy repo 的 `index.html`），以網頁為準。
+> **舊稿**：0.85.6 起，正式版本是 https://luarvex.com/products/islandsurvival/privacy/（DynityTW/Luarvex-Website repo 的 `products/islandsurvival/privacy/index.html`），以網頁為準。
 
 最後更新：2026 年 11 月 14 日
 
@@ -58,7 +58,7 @@
 
 - 你可以隨時在 App 裡 **我的 → 設定 → 帳號與雲端存檔 → 刪除帳號**，永久刪除帳號和所有雲端資料（雲端存檔、玩家 ID、好友、禮物、專注摘要、推薦與禮包碼紀錄、摯友關係、友誼值紀錄、你寫的留言和你島上的留言板、檢舉與封鎖紀錄、公告確認紀錄、登入時送出的問題回報與建議及管理員的回覆）。刪除後無法復原。
 - 只想從頭玩、保留帳號：**我的 → 設定 → 帳號與雲端存檔 → 重設遊戲資料**。
-- 也可以依照下方第 11 節的刪除帳號說明（或 https://islandsurvival-privacy.pages.dev/），不用打開 App 就提出刪除請求。
+- 也可以依照下方第 11 節的刪除帳號說明（或 https://luarvex.com/products/islandsurvival/privacy/），不用打開 App 就提出刪除請求。
 - 手機上的資料可以在 **我的 → 設定 → 存檔 → 清除所有資料** 刪除，或直接解除安裝本 App。
 
 ## 6. 兒童

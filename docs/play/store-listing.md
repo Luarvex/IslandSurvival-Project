@@ -49,7 +49,7 @@
 ## 聯絡資訊
 
 - 電子郵件：cc20110630@gmail.com（必填，會公開顯示）
-- 隱私權政策網址：https://islandsurvival-privacy.pages.dev/
+- 隱私權政策網址：https://luarvex.com/products/islandsurvival/privacy/
 
 ## 圖片素材
 

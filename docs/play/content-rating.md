@@ -26,4 +26,4 @@
 | --- | --- |
 | 廣告 | 不含廣告 |
 | 新聞、政府、金融、健康 | 否 |
-| 帳戶刪除 | App 內：我的 → 設定 → 帳號與雲端存檔 → 刪除帳號；網址：https://islandsurvival-privacy.pages.dev/#delete-account |
+| 帳戶刪除 | App 內：我的 → 設定 → 帳號與雲端存檔 → 刪除帳號；網址：https://luarvex.com/products/islandsurvival/privacy/#delete-account |

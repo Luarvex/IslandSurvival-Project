@@ -24,6 +24,27 @@ class ModerationTest {
         assertTrue(NameFilter.isClean("椰子島"))
     }
 
+    /** 0.85.9: the same five forms as the server's name_forms, so the usual ways round it are caught. */
+    @Test
+    fun `tricks to get round the filter are caught`() {
+        listOf(
+            "幹!你", "幹❤你", "ｆｕｃｋ", "f*ck", "f!u!c!k", "fvck", "sh1t", "ㄍㄢˋ", "靠ㄅㄟ", "雞Ｘ掰",
+            "f\u200buck", "淦", "草泥馬", "三洨", "白癡", "幹~你", "幹1你", "f1u2c3k", "b!tch", "fück",
+            "🖕", "ＳＨＩＴ", "加 L I N E", "www.abc.com", "ｂｉｔｃｈ",
+        ).forEach { assertFalse("$it should be caught", NameFilter.isClean(it)) }
+    }
+
+    @Test
+    fun `everyday names still pass`() {
+        listOf(
+            "幹部島", "能幹的島主", "海風島", "小魚島", "Sunny Island", "機車行", "靠背椅", "睡懶覺", "低能耗島",
+            "大麻煩", "廢物利用", "媽的料理", "愛你媽媽", "花草你好", "體操小隊", "白吃白喝", "Thorny", "Peacock",
+            "Skyline", "Class 3", "Glass", "Cucumber", "Hello Kitty", "島主_007", "Torpedo", "Organ", "Heilong",
+            "Mia❤島", "喵喵🐱", "1234", "Assistant", "Basement", "Cocktail", "Analyst", "Therapist", "Arsenal",
+            "Essex", "Sussex", "台北", "新北", "七星",
+        ).forEach { assertTrue("$it should pass", NameFilter.isClean(it)) }
+    }
+
     @Test
     fun `the client list matches the server list`() {
         val sql = java.io.File("../docs/supabase/moderation.sql").takeIf { it.exists() }

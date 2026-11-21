@@ -186,6 +186,12 @@ begin
   if p_install_id is null or char_length(p_install_id) not between 1 and 64 then raise exception 'bad_feedback'; end if;
   -- The install id comes from the caller, so the limits that hold are the ones for everybody:
   -- 100 an hour and 5,000 kept, so nobody can fill the database.
+  -- 0.85.9: 停權中的帳號（不管哪一種）不能送；登入的帳號一天最多 3 則（一直刷回饋換謝禮的情況）。
+  if auth.uid() is not null and public.banned_kind(auth.uid()) is not null then raise exception 'account_banned'; end if;
+  if auth.uid() is not null
+     and (select count(*) from public.feedback where user_id = auth.uid() and created_at > now() - interval '1 day') >= 3 then
+    raise exception 'too_many_feedback';
+  end if;
   if (select count(*) from public.feedback where install_id = p_install_id and created_at > now() - interval '1 day') >= 10
      or (select count(*) from public.feedback where created_at > now() - interval '1 hour') >= 100
      or (select count(*) from public.feedback) >= 5000 then

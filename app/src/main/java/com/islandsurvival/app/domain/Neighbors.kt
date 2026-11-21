@@ -102,8 +102,10 @@ object BoardRules {
         return when {
             s.isEmpty() -> BoardCheck.EMPTY
             s.codePointCount(0, s.length) > MAX_LENGTH -> BoardCheck.TOO_LONG
-            !NameFilter.isClean(s) -> BoardCheck.BAD_WORDS
+            // Links and contact details first: the word list also holds "http", "www" and "加line"
+            // (0.85.9), and these should read as "no links" rather than as bad words.
             link.containsMatchIn(s) || phone.containsMatchIn(s) || lineId.containsMatchIn(s) -> BoardCheck.LINK
+            !NameFilter.isClean(s) -> BoardCheck.BAD_WORDS
             else -> BoardCheck.OK
         }
     }

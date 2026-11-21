@@ -1956,13 +1956,14 @@ class AnnouncementAdminFlowTest : FlowTestBase("annadmin_") {
         rule.runOnUiThread { vm.announcementsForTest(listOf(first)) }
         waitTag("announcement-popup")
         rule.onNodeWithTag("announcement-ok").performClick()
-        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
-        assertTrue(vm.inbox.single { it.id == "ann:31" }.read)
+        // Idle the main looper while waiting: the inbox is saved from viewModelScope, which a plain
+        // waitUntil doesn't run (this was the flaky part in the full suite).
+        settle { vm.popupAnnouncement == null && vm.inbox.singleOrNull { it.id == "ann:31" }?.read == true }
 
         // Edited on the server: the 信箱 copy changes, still read, and nothing pops up.
         val edited = first.copy(title = "改過的標題", body = "改過的內容", updatedAt = "2026-11-02T12:00:00+00:00")
         rule.runOnUiThread { vm.announcementsForTest(listOf(edited)) }
-        rule.waitForIdle()
+        settle { vm.inbox.singleOrNull { it.id == "ann:31" }?.title == "改過的標題" }
         val m = vm.inbox.single { it.id == "ann:31" }
         assertEquals("改過的標題", m.title)
         assertEquals("改過的內容", m.body)
@@ -1971,16 +1972,19 @@ class AnnouncementAdminFlowTest : FlowTestBase("annadmin_") {
 
         // Taken back: gone from the 信箱.
         rule.runOnUiThread { vm.announcementsForTest(emptyList(), retracted = setOf(31L)) }
-        rule.waitForIdle()
-        assertTrue(vm.inbox.none { it.id == "ann:31" })
+        settle { vm.inbox.none { it.id == "ann:31" } }
 
         // Taken back while it is popped up: the popup goes too.
         val second = com.islandsurvival.app.domain.Announcement(32, "會被收回的公告", "x", at)
         rule.runOnUiThread { vm.announcementsForTest(listOf(second)) }
         waitTag("announcement-popup")
         rule.runOnUiThread { vm.announcementsForTest(listOf(second.copy(retracted = true))) }
-        rule.waitUntil(5_000) { vm.popupAnnouncement == null }
-        assertTrue(vm.inbox.none { it.id == "ann:32" })
+        settle { vm.popupAnnouncement == null && vm.inbox.none { it.id == "ann:32" } }
+    }
+
+    private fun settle(done: () -> Boolean) = rule.waitUntil(10_000) {
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        done()
     }
 }
 

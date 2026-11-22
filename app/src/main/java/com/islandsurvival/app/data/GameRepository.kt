@@ -1092,7 +1092,13 @@ class GameRepository(private val db: GameDatabase) {
         if (DailyQuests.forDate(today).none { DailyQuests.progress(it, digest).done }) return@withTransaction null
         val next = StreakRules.countDay(s, today)
         dao.updatePlayer(p.copy(streak = next).toEntity())
-        StreakRules.MILESTONES[next.count]?.let { grantItem(it, "MILESTONE_${next.count}", "milestone:${next.count}", nowMs) }
+        // Every streak building up to today's count that hasn't been given yet (the key makes each day
+        // pay once): today's, plus any missed while the rule didn't exist yet (a 30-day streak on 0.85.10
+        // gets the 21-day 營火 and the 28-day 燈塔 the first time it counts on 0.85.11).
+        for (d in 1..next.count) {
+            val type = StreakRules.milestone(d) ?: continue
+            if (dao.ledgerKeyCount("milestone:$d") == 0) grantItem(type, "MILESTONE_$d", "milestone:$d", nowMs)
+        }
         next.count
     }
 

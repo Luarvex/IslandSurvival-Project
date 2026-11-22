@@ -4854,7 +4854,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         // The streak grows on the first day's quest done (not on a vacation day).
         repo.updateStreak(today, System.currentTimeMillis())?.let { count ->
             message = tr("完成每日任務，連續 $count 天！", "Daily quests done, $count days in a row!") +
-                (StreakRules.MILESTONES[count]?.let { tr("獲得連續里程碑：${it.label}", "Streak milestone reached: ${it.label}") } ?: "")
+                (StreakRules.milestone(count)?.let { tr("獲得連續里程碑：${it.label}", "Streak milestone reached: ${it.label}") } ?: "")
         }
         val vacation = repo.onVacation(today)
         eventsPlayed = repo.eventsPlayed(today)

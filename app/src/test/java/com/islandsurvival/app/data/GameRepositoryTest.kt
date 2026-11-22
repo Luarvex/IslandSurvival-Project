@@ -166,6 +166,27 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a long streak gets every streak building it reached, each once`() = runBlocking {
+        val day = java.time.Instant.ofEpochMilli(t0.wallMs).atZone(zone).toLocalDate()
+        // A 29-day streak from before 0.85.11: only the first round's buildings were ever given.
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(streakCount = 29, bestStreak = 29, streakDate = day.minusDays(1).toString()))
+        completeSession(45, t0.wallMs)
+        assertEquals(30, repo.updateStreak(day, t0.wallMs, zone))
+        // Days 3, 7, 14, 17, 21 and 28: two of each.
+        val bag = repo.inventory.first()
+        assertEquals(2, bag[BuildingType.CAMPFIRE])
+        assertEquals(2, bag[BuildingType.LIGHTHOUSE])
+        assertEquals(2, bag[BuildingType.WINDMILL])
+        // Starting over later doesn't pay the same days again.
+        dao.updatePlayer(dao.player()!!.copy(streakCount = 2, streakDate = day.toString()))
+        val next = day.plusDays(1)
+        completeSession(45, t0.wallMs + 24 * 3_600_000L)
+        assertEquals(3, repo.updateStreak(next, t0.wallMs + 24 * 3_600_000L, zone))
+        assertEquals(2, repo.inventory.first()[BuildingType.CAMPFIRE])
+    }
+
+    @Test
     fun `a day counts once any daily quest is done, and a vacation day keeps the streak`() = runBlocking {
         val day = java.time.Instant.ofEpochMilli(t0.wallMs).atZone(zone).toLocalDate() // 21:00 local
         assertNull(repo.updateStreak(day, t0.wallMs, zone)) // nothing done yet

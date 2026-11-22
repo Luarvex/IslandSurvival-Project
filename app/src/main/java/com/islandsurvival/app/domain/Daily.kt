@@ -60,12 +60,22 @@ object StreakRules {
     const val MAX_TICKETS = 3
     const val TICKET_EVERY = 7
 
-    /** Special buildings that can only be earned through streaks (each once). */
-    val MILESTONES: Map<Int, BuildingType> = linkedMapOf(
-        3 to BuildingType.CAMPFIRE,
-        7 to BuildingType.LIGHTHOUSE,
-        14 to BuildingType.WINDMILL,
-    )
+    /** Special buildings that can only be earned through streaks, in the order they come. */
+    val MILESTONE_TYPES: List<BuildingType> = listOf(BuildingType.CAMPFIRE, BuildingType.LIGHTHOUSE, BuildingType.WINDMILL)
+
+    /** One round of the streak: 營火 on day 3, 燈塔 on day 7, 風車 on day 14 of it. */
+    const val MILESTONE_ROUND_DAYS = 14
+    private val ROUND: Map<Int, BuildingType> = mapOf(3 to BuildingType.CAMPFIRE, 7 to BuildingType.LIGHTHOUSE, 14 to BuildingType.WINDMILL)
+
+    /**
+     * The building reaching a [day]-day streak earns, or null. The round repeats (0.85.11):
+     * 3 營火, 7 燈塔, 14 風車, 17 營火, 21 燈塔, 28 風車, 31 營火 … Each day pays once per island ("milestone:<day>").
+     */
+    fun milestone(day: Int): BuildingType? =
+        if (day <= 0) null else ROUND[(day - 1) % MILESTONE_ROUND_DAYS + 1]
+
+    /** The day of the round [type] comes on (3, 7 or 14), or null if it isn't a streak building. */
+    fun firstDay(type: BuildingType): Int? = ROUND.entries.firstOrNull { it.value == type }?.key
 
     data class Rollover(val streak: Streak, val ticketsUsed: Int, val broken: Boolean)
 
@@ -107,7 +117,8 @@ object StreakRules {
 
     fun vacationKey(day: LocalDate) = "vacation:$day"
 
-    fun nextMilestone(count: Int): Pair<Int, BuildingType>? = MILESTONES.entries.firstOrNull { it.key > count }?.toPair()
+    fun nextMilestone(count: Int): Pair<Int, BuildingType>? =
+        ((count + 1)..(count + MILESTONE_ROUND_DAYS)).firstNotNullOfOrNull { d -> milestone(d)?.let { d to it } }
 }
 
 /** Decorations from the daily chest. Probabilities are shown to the player. */

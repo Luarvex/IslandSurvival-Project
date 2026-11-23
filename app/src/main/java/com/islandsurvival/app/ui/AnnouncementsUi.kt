@@ -129,11 +129,10 @@ private fun InboxRow(m: InboxMessage, onOpen: () -> Unit, onDelete: () -> Unit, 
                 GlyphIcon(Glyph.TRASH, contentDescription = tr("刪除這封信", "Delete this message"), size = IconSize.sm, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (open && m.kind == InboxKind.ANNOUNCEMENT) {
-            MarkdownText(m.body, style = MaterialTheme.typography.bodyMedium)
-        } else {
+        run {
+            // Announcements are plain text (0.85.12: no Markdown), shown as the admins typed them.
             Text(
-                if (m.kind == InboxKind.ANNOUNCEMENT) com.islandsurvival.app.domain.Markdown.plain(m.body) else m.body,
+                m.body,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = if (open) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
@@ -160,7 +159,7 @@ fun AnnouncementPopup(vm: GameViewModel, a: Announcement) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(a.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                MarkdownText(a.body, Modifier.testTag("announcement-body"))
+                Text(a.body, Modifier.testTag("announcement-body"))
                 HelpText(tr("按確認後就不會再跳出，之後可以在 我的 → 信箱 再看", "It won’t pop up again once confirmed; find it later in Me → Mailbox"))
             }
         },
@@ -178,6 +177,6 @@ private fun AnnouncementText(a: Announcement) {
             Text(a.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(a.date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        MarkdownText(a.body, style = MaterialTheme.typography.bodyMedium)
+        Text(a.body, style = MaterialTheme.typography.bodyMedium)
     }
 }

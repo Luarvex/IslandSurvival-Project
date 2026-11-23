@@ -1282,20 +1282,19 @@ class FriendsFlowTest : FlowTestBase("") {
         rule.runOnUiThread {
             vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(
                 9, "島上的新消息",
-                "## 這週末雙倍金幣！\n\n- 專注得到的金幣 **翻倍**\n- 0.60.7 已經上架，建議 *更新*\n\n詳情見 [官網](https://example.com)",
+                "這週末雙倍金幣！\n\n・專注得到的金幣翻倍\n・0.60.7 已經上架，建議更新",
                 "2026-11-06T08:00:00+00:00",
             )))
         }
         waitTag("announcement-popup")
-        // The Markdown is drawn: the heading and list items, without the marks.
+        // Plain text, shown as written (no Markdown since 0.85.12): the line breaks stay.
         waitText("這週末雙倍金幣！")
-        waitText("專注得到的金幣 翻倍")
-        assertTrue(rule.onAllNodesWithText("**", substring = true).fetchSemanticsNodes().isEmpty())
+        waitText("・專注得到的金幣翻倍")
         shot("16d_announcement")
         rule.onNodeWithTag("announcement-ok").performClick()
         rule.waitUntil(5_000) { vm.popupAnnouncement == null }
         rule.runOnUiThread {
-            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(9, "島上的新消息", "## 這週末雙倍金幣！", "2026-11-06T08:00:00+00:00")))
+            vm.announcementsForTest(listOf(com.islandsurvival.app.domain.Announcement(9, "島上的新消息", "這週末雙倍金幣！", "2026-11-06T08:00:00+00:00")))
         }
         rule.waitForIdle()
         assertTrue(vm.popupAnnouncement == null) // confirmed: not again
@@ -1644,10 +1643,12 @@ class MineFlowTest : FlowTestBase("mine_") {
         waitTag("result-diamonds")
         shot("48_mine_result")
         settle { vm.player.value!!.diamonds == diamonds + 4 }
-        // 0.80.22: the next Monday, 暫停 ends the run and pays what was dug (12 minutes: 2).
+        // 0.80.22: another Monday, 暫停 ends the run and pays what was dug (12 minutes: 2). A Monday in
+        // the past on purpose: ending a run marks the real today as mined, so a date that can be
+        // today (it was 2026/11/23) fails the second start on that one day.
         rule.runOnUiThread { vm.dismissLevelUp() }
         rule.runOnUiThread { vm.route = Route.Tabs }
-        rule.runOnUiThread { vm.startMineForTest(java.time.LocalDate.of(2026, 11, 23)) }
+        rule.runOnUiThread { vm.startMineForTest(java.time.LocalDate.of(2026, 11, 9)) }
         waitTag("mine-clock")
         ShadowSystemClock.advanceBy(Duration.ofMinutes(12))
         rule.mainClock.advanceTimeBy(1_000)

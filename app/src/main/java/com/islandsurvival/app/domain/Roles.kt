@@ -111,7 +111,7 @@ data class AnnouncementStats(
 
 object AnnouncementRules {
     const val TITLE_MAX = 40
-    /** Markdown files can be long (docs/supabase/announcements_md.sql raises the server's limit to match). */
+    /** Long announcements are fine (docs/supabase/announcements_md.sql raises the server's limit to match). */
     const val BODY_MAX = 10_000
 
     /** How far ahead an announcement can be scheduled. */

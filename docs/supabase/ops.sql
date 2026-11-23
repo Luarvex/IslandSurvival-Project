@@ -1,4 +1,5 @@
--- 孤島求生：系統信件、停權、限時活動、管理員看玩家的島（競賽版 0.85.2；0.85.5 加上信件的編輯和刪除）
+-- 孤島求生：系統信件、停權、限時活動、管理員看玩家的島（競賽版 0.85.2；0.85.5 加上信件的編輯和刪除；
+-- 2026/11 加上信件的排程寄送和多位收件人）
 -- 在 Supabase SQL Editor 執行一次（要先執行過 schema.sql、roles.sql、friends.sql、moderation.sql）；可重複執行。
 --
 -- 這份是 App 會用到的部分（玩家讀信、領獎、查停權、讀活動）。管理員寄信、停權、開活動
@@ -149,21 +150,43 @@ create table if not exists public.admin_mail_claims (
 alter table public.admin_mail enable row level security;
 alter table public.admin_mail_claims enable row level security;
 
--- The mail the caller may see: theirs or everyone's (sent after they joined, unless
--- include_new), from the last 90 days. Taken-back ones too (retracted), so the app removes them.
+-- 2026/11: a letter can wait until send_at (null = right away), and can go to a list of players
+-- (group_mail, with admin_mail_recipients) instead of one (target) or everyone.
+alter table public.admin_mail add column if not exists send_at timestamptz;
+alter table public.admin_mail add column if not exists group_mail boolean not null default false;
+create table if not exists public.admin_mail_recipients (
+  mail_id bigint not null references public.admin_mail (id) on delete cascade,
+  user_id uuid   not null references auth.users (id) on delete cascade,
+  primary key (mail_id, user_id)
+);
+create index if not exists admin_mail_recipients_user on public.admin_mail_recipients (user_id);
+alter table public.admin_mail_recipients enable row level security;
+
+-- Whether letter [m] is for player [u]: theirs, one of its list, or everyone's (delivered after they
+-- joined, unless include_new). Delivery time is send_at, or when it was written.
+create or replace function public.admin_mail_for(m public.admin_mail, u uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select m.target = u
+      or (m.group_mail and exists (select 1 from public.admin_mail_recipients r where r.mail_id = m.id and r.user_id = u))
+      or (m.target is null and not m.group_mail
+          and (m.include_new or coalesce(m.send_at, m.created_at) >= (select p.created_at from public.profiles p where p.id = u)));
+$$;
+revoke all on function public.admin_mail_for(public.admin_mail, uuid) from public, anon, authenticated;
+
+-- The mail the caller may see (admin_mail_for), delivered in the last 90 days; a scheduled one
+-- only once its send_at has come, dated then. Taken-back ones too (retracted), so the app removes them.
 create or replace function public.my_admin_mail()
 returns table (id bigint, title text, body text, reward jsonb, created_at timestamptz, retracted boolean, claimed boolean)
 language sql stable security definer set search_path = public as $$
-  select m.id, m.title, m.body, m.reward, m.created_at,
+  select m.id, m.title, m.body, m.reward, coalesce(m.send_at, m.created_at),
          m.retracted_at is not null or m.deleted_at is not null or (m.expire_at is not null and m.expire_at <= now()),
          exists (select 1 from public.admin_mail_claims c where c.mail_id = m.id and c.user_id = auth.uid())
     from public.admin_mail m
    where auth.uid() is not null
-     and m.created_at > now() - interval '90 days'
-     and (m.target = auth.uid()
-          or (m.target is null and (m.include_new
-              or m.created_at >= (select p.created_at from public.profiles p where p.id = auth.uid()))))
-   order by m.created_at desc
+     and coalesce(m.send_at, m.created_at) <= now()
+     and coalesce(m.send_at, m.created_at) > now() - interval '90 days'
+     and public.admin_mail_for(m, auth.uid())
+   order by coalesce(m.send_at, m.created_at) desc
    limit 50;
 $$;
 
@@ -179,8 +202,8 @@ begin
   select * into m from public.admin_mail a where a.id = p_id;
   if m.id is null or m.reward is null or m.retracted_at is not null or m.deleted_at is not null
      or (m.expire_at is not null and m.expire_at <= now())
-     or not (m.target = me or (m.target is null and (m.include_new
-             or m.created_at >= (select p.created_at from public.profiles p where p.id = me)))) then
+     or coalesce(m.send_at, m.created_at) > now()
+     or not public.admin_mail_for(m, me) then
     return null;
   end if;
   insert into public.admin_mail_claims (mail_id, user_id) values (m.id, me) on conflict do nothing;

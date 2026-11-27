@@ -304,7 +304,6 @@ private fun AppRoot(vm: GameViewModel) {
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
         if (vm.vacationAsk) com.islandsurvival.app.ui.VacationConfirmDialog(vm)
         vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
-        vm.fishing?.let { com.islandsurvival.app.ui.FishingSheet(vm, it) }
         vm.board?.let { com.islandsurvival.app.ui.BoardSheet(vm, it) }
         if (vm.neighborPickerOpen) com.islandsurvival.app.ui.NeighborPicker(vm)
         vm.islanderOpen?.let { com.islandsurvival.app.ui.IslanderSheet(vm, it) }

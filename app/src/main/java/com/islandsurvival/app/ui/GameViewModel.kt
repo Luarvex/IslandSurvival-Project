@@ -579,8 +579,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private var tutorialAfterChapter: TutorialStep? = null
     /** The wheel was already spun today when the wheel step came up (the card then says so). */
     private var tutorialWheelSpun by mutableStateOf(false)
-    /** The fishing step's practice cast has been made (closing the sheet then moves on). */
-    private var tutorialFishCast by mutableStateOf(false)
 
     /**
      * Why a hands-on step can't be done right now (and the card offers 下一步 instead), or null:
@@ -612,7 +610,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route = Route.Tabs
         tutorialChapterDone = null
         tutorialAfterChapter = null
-        tutorialFishCast = false
         showTutorialStep(TutorialStep.WELCOME)
     }
 
@@ -632,14 +629,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (step == TutorialStep.FRIENDS_PAGE) openFriends() else selectTab(step.tab)
         }
         // The daily things all start from the island: go there straight away.
-        if (step == TutorialStep.WHEEL || step == TutorialStep.EVENT || step == TutorialStep.FISH) {
+        if (step == TutorialStep.WHEEL || step == TutorialStep.EVENT) {
             closeNeighbor()
             selectTab(Tab.ISLAND)
         }
         when (step) {
             TutorialStep.WHEEL -> viewModelScope.launch { tutorialWheelSpun = repo.wheelSpun(LocalDate.now()) }
             TutorialStep.EVENT -> refreshEvents()
-            TutorialStep.FISH -> tutorialFishCast = false
             else -> Unit
         }
     }
@@ -718,11 +714,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 closeNeighbor()
                 selectTab(Tab.ISLAND)
                 if (eventSlot != null) openIslandEvent()
-            }
-            TutorialStep.FISH -> {
-                closeNeighbor()
-                selectTab(Tab.ISLAND)
-                openFishing()
             }
             else -> Unit
         }
@@ -3208,139 +3199,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun myName(): String = myUsername ?: tr("我", "Me")
 
-    // ---- Fishing (競賽版 0.80.0; a real minigame since 0.80.2) ------------------------------
-
-    /**
-     * The fishing sheet: casts left today, the cast in the water, the fish on the line, the last
-     * catch. A cast goes: hold to charge and let go (further out = rarer fish), wait for the float
-     * to go under and 收竿 in time, then reel it in ([com.islandsurvival.app.domain.FishFight]).
-     */
-    data class FishingUi(
-        val casts: Int,
-        val used: Int,
-        val minutesToNext: Int?,
-        val log: Map<com.islandsurvival.app.domain.Fish, Int>,
-        /** The cast in the water: its number today, what will bite and when (ms after casting). */
-        val cast: Int? = null,
-        val fish: com.islandsurvival.app.domain.Fish? = null,
-        val biteMs: Long = 0,
-        /** How far out it went, 0..1. */
-        val power: Float = 0f,
-        /** Hooked: reeling it in now. */
-        val fighting: Boolean = false,
-        /** Seeds the fight, so it can't be replayed by reopening the sheet. */
-        val seed: Long = 0,
-        val result: com.islandsurvival.app.domain.CatchResult? = null,
-        val caught: com.islandsurvival.app.domain.Fish? = null,
-        val coins: Int = 0,
-        /** 0.81.5: the tutorial's practice cast is up: it doesn't use one of today's casts. */
-        val practice: Boolean = false,
-    ) {
-        val left: Int get() = (casts - used).coerceAtLeast(0)
-        val inWater: Boolean get() = cast != null && !fighting
-    }
-
-    var fishing by mutableStateOf<FishingUi?>(null); private set
-
-    fun openFishing() = viewModelScope.launch {
-        fishing = fishingState()
-    }
-
-    private suspend fun fishingState(): FishingUi {
-        val today = LocalDate.now()
-        val minutes = repo.dayDigest(today).focusMinutes
-        return FishingUi(
-            casts = com.islandsurvival.app.domain.FishingRules.casts(minutes) + bondBuff.extraCasts,
-            used = repo.fishCastsUsed(today),
-            minutesToNext = com.islandsurvival.app.domain.FishingRules.minutesToNext(minutes),
-            log = repo.fishLog(),
-            practice = tutorialStep == TutorialStep.FISH && !tutorialFishCast,
-        )
-    }
-
-    /** The tutorial's fishing step: the practice cast has been made. */
-    val tutorialFishDone: Boolean get() = tutorialStep == TutorialStep.FISH && tutorialFishCast
-
-    /** 拋竿 at [power] (0 at the shore .. 1 far out): something will bite after a moment. */
-    fun castLine(power: Float = 0.5f) {
-        val f = fishing ?: return
-        if (f.cast != null) return
-        if (f.left <= 0 && !f.practice) {
-            message = f.minutesToNext?.let { tr("今天的魚餌用完了：再專注 $it 分鐘多一次", "Out of bait today: focus $it more minutes for another cast") }
-                ?: tr("今天的魚餌用完了，明天再來", "Out of bait today. Come back tomorrow")
-            return
-        }
-        val today = LocalDate.now()
-        // The practice cast is number −1: never one of today's.
-        val n = if (f.practice) -1 else f.used
-        // The salt keeps a re-opened sheet from replaying the same bite (it is still one cast).
-        val salt = System.nanoTime() % 997
-        val p = power.coerceIn(0f, 1f)
-        fishing = f.copy(
-            cast = n,
-            fish = com.islandsurvival.app.domain.FishingRules.bite(today, n, salt, p),
-            biteMs = com.islandsurvival.app.domain.FishingRules.waitMs(today, n, salt),
-            power = p,
-            fighting = false,
-            seed = System.nanoTime(),
-            result = null, caught = null, coins = 0,
-        )
-        Sounds.play(Sfx.TAP)
-    }
-
-    /** 收竿 [elapsedMs] after casting: in time hooks the fish (then it has to be reeled in). */
-    fun hookFish(elapsedMs: Long) {
-        val f = fishing ?: return
-        if (f.cast == null || f.fighting) return
-        val fish = f.fish ?: return
-        val result = com.islandsurvival.app.domain.FishingRules.judge(fish, f.biteMs, elapsedMs)
-        if (result == com.islandsurvival.app.domain.CatchResult.CAUGHT) {
-            fishing = f.copy(fighting = true)
-            Sounds.play(Sfx.ITEM)
-        } else {
-            endCast(f, fish, result)
-        }
-    }
-
-    /** The reeling is over: [landed] it, or it got away. */
-    fun endFight(landed: Boolean) {
-        val f = fishing ?: return
-        if (!f.fighting) return
-        val fish = f.fish ?: return
-        endCast(f, fish, if (landed) com.islandsurvival.app.domain.CatchResult.CAUGHT else com.islandsurvival.app.domain.CatchResult.ESCAPED)
-    }
-
-    private fun endCast(f: FishingUi, fish: com.islandsurvival.app.domain.Fish, result: com.islandsurvival.app.domain.CatchResult) {
-        val n = f.cast ?: return
-        fishing = f.copy(cast = null, fighting = false)
-        viewModelScope.launch {
-            val caught = result == com.islandsurvival.app.domain.CatchResult.CAUGHT
-            val coins = if (f.practice) {
-                tutorialFishCast = true
-                repo.finishPracticeCast(fish.takeIf { caught }, System.currentTimeMillis())
-            } else {
-                repo.finishCast(LocalDate.now(), n, fish.takeIf { caught }, System.currentTimeMillis(), bondBuff.extraCasts)
-            }
-            Sounds.play(if (caught) (if (fish.rare) Sfx.CHEST else Sfx.COIN) else Sfx.ERROR)
-            newbie = repo.newbieProgress()
-            fishing = fishingState().copy(
-                result = result,
-                caught = fish.takeIf { caught && coins != null },
-                coins = coins ?: 0,
-                power = f.power,
-            )
-        }
-    }
-
-    fun closeFishing() {
-        val f = fishing
-        fishing = null
-        // A line left in the water (or a fish left on it) counts as a miss.
-        if (f?.cast != null && !f.practice) viewModelScope.launch { repo.finishCast(LocalDate.now(), f.cast, null, System.currentTimeMillis(), bondBuff.extraCasts) }
-        if (f?.cast != null && f.practice) tutorialFishCast = true
-        if (tutorialFishCast) tutorialDid(TutorialGoal.FISHED)
-    }
-
     // ---- The daily login wheel (競賽版 0.80.2) ----------------------------------------------
 
     /** The wheel up now: before the spin [prize] is null; after it, what it landed on. */
@@ -3582,7 +3440,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         village.islanders.firstOrNull { it.request.done && !it.claimed }?.let { i ->
             add(tr("${i.who.label}的請求完成了，去收謝禮", "${i.who.label}’s request is done: collect the thanks") to { guideOpen = false; islanderOpen = i.who })
         }
-        add(tr("去釣魚放鬆一下（專注越多魚餌越多）", "Go fishing for a bit (more focus, more bait)") to { guideOpen = false; openFishing() })
         add(tr("到「朋友」頁拜訪朋友的島", "Visit a friend’s island from the Friends page") to { guideOpen = false; openFriends() })
     }
 

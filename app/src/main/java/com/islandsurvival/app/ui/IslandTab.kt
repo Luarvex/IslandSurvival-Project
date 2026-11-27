@@ -506,7 +506,6 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                     ) {
                         ToolbarAction(tr("建造", "Build"), { GlyphIcon(Glyph.HAMMER, contentDescription = null) }, "btn-build", vm::enterBuildMode)
                         ToolbarAction(tr("專注", "Focus"), { GlyphIcon(Glyph.HOURGLASS, contentDescription = null) }, "btn-focus") { vm.selectTab(Tab.FOCUS) }
-                        ToolbarAction(tr("釣魚", "Fish"), { GlyphIcon(Glyph.FISH, contentDescription = null) }, "btn-fish") { vm.openFishing() }
                     }
                 }
             }

@@ -40,7 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.clip
 
 /** What the player has to do for a step to move on by itself. */
-enum class TutorialGoal { BOUGHT, PLACED, FOCUSED, SPUN, EVENT_PLAYED, FISHED, FRIENDS_OPENED }
+enum class TutorialGoal { BOUGHT, PLACED, FOCUSED, SPUN, EVENT_PLAYED, FRIENDS_OPENED }
 
 object TutorialRules {
     /**
@@ -51,19 +51,18 @@ object TutorialRules {
 }
 
 /**
- * 0.81.5: the tour is told by 露米 in four short chapters, each done hands-on and closed with a
+ * 0.81.5: the tour is told by 露米 in short chapters (three since 1.0.0 took fishing out), each done hands-on and closed with a
  * gift ([reward], once per save: replaying the tour shows it as already received).
  */
 enum class TutorialChapter(private val titleText: Txt, val reward: EventReward) {
     ISLAND(Txt("島醒了", "The island wakes"), EventReward(coins = 80)),
     DAILY(Txt("每天的小驚喜", "Little daily surprises"), EventReward(diamonds = 3)),
-    SEA(Txt("海邊時光", "By the sea"), EventReward(coins = 50)),
     FRIENDS(Txt("朋友", "Friends"), EventReward(diamonds = 5, flags = 1)),
     ;
 
     val title: String get() = titleText.toString()
 
-    /** 1..4. */
+    /** 1..3. */
     val number: Int get() = ordinal + 1
 
     val steps: List<TutorialStep> get() = TutorialStep.entries.filter { it.chapter == this }
@@ -79,8 +78,8 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
         TutorialChapter.ISLAND, Tab.ISLAND, null,
         Txt("我是露米，燈塔守護者", "I’m Lumi, the lighthouse keeper"),
         Txt(
-            "嗨，島主！這座島原本只是一片小沙洲，要靠你的專注才會長大。我會陪你走四個小章節：蓋出第一樣東西、每天的小驚喜、海邊釣魚、認識朋友。每完成一章都有禮物喔！",
-            "Hi there! This island was just a sandbar; it grows on your focus. I’ll walk you through four short chapters: your first building, little daily surprises, fishing, and friends. There’s a gift at the end of each!",
+            "嗨，島主！這座島原本只是一片小沙洲，要靠你的專注才會長大。我會陪你走三個小章節：蓋出第一樣東西、每天的小驚喜、認識朋友。每完成一章都有禮物喔！",
+            "Hi there! This island was just a sandbar; it grows on your focus. I’ll walk you through three short chapters: your first building, little daily surprises, and friends. There’s a gift at the end of each!",
         ),
     ),
     BUY(
@@ -133,17 +132,7 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
         ),
     ),
 
-    // ---- 第 3 章　海邊時光
-    FISH(
-        TutorialChapter.SEA, Tab.ISLAND, TutorialGoal.FISHED,
-        Txt("去海邊釣魚", "Go fishing"),
-        Txt(
-            "專注累了就來釣魚！這次是練習，不會用掉今天的次數。拋竿後等浮標沉下去就收竿，再連點收線；魚甩頭（按鈕變橘色）時準備停手，掙扎（變紅色）時別點。",
-            "Tired of focusing? Go fishing! This one is practice and doesn’t use today’s casts. Cast, strike when the float goes under, then tap to reel in; when it shakes its head (orange) get ready, while it fights (red) stop.",
-        ),
-    ),
-
-    // ---- 第 4 章　鄰居和朋友
+    // ---- 第 3 章　鄰居和朋友
     FRIENDS_BUTTON(
         TutorialChapter.FRIENDS, Tab.ISLAND, TutorialGoal.FRIENDS_OPENED,
         Txt("朋友", "Friends"),
@@ -161,8 +150,8 @@ enum class TutorialStep(val chapter: TutorialChapter, val tab: Tab, val goal: Tu
         TutorialChapter.FRIENDS, Tab.ISLAND, null,
         Txt("接下來交給你了", "Over to you"),
         Txt(
-            "四章都走完了！專注讓島長大；每天回來轉轉盤、做任務、玩事件，累了去釣魚，有空找朋友。公告、禮物和朋友的消息都會放在「信箱」。想再聽我說一次，到「我的 → 我的島」重看教學就好。",
-            "That’s all four chapters! Focus grows the island; come back each day for the wheel, quests and events, fish when you’re tired and visit friends. News, gifts and friends’ messages land in the Inbox. To hear it again, replay the tutorial from Me → My island.",
+            "三章都走完了！專注讓島長大；每天回來轉轉盤、做任務、玩事件，有空找朋友。公告、禮物和朋友的消息都會放在「信箱」。想再聽我說一次，到「我的 → 我的島」重看教學就好。",
+            "That’s all three chapters! Focus grows the island; come back each day for the wheel, quests and events, and visit friends. News, gifts and friends’ messages land in the Inbox. To hear it again, replay the tutorial from Me → My island.",
         ),
     ),
     ;
@@ -459,7 +448,7 @@ fun GameViewModel.coach(): Coach? {
             buildMode || expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
             else -> Coach("btn-focus", tr("點「專注」", "Tap “Focus”"))
         }
-        // 0.81.5: the wheel opens from the card (轉轉看); the event and the fishing are pointed at.
+        // 0.81.5: the wheel opens from the card (轉轉看); the event is pointed at.
         TutorialStep.WHEEL -> if (wheel != null) null else home()
         TutorialStep.EVENT -> when {
             islandEventOpen -> null
@@ -467,13 +456,6 @@ fun GameViewModel.coach(): Coach? {
                 buildMode || expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
                 eventSlot != null -> Coach("island-event-chip", tr("點「今日事件」，玩一場小遊戲", "Tap “Today on the island” and play"))
                 else -> null
-            }
-        }
-        TutorialStep.FISH -> when {
-            fishing != null -> null
-            else -> home() ?: when {
-                buildMode || expandMode -> Coach("build-done", tr("先按「完成」", "Tap “Done” first"))
-                else -> Coach("btn-fish", tr("點「釣魚」，來練習一竿", "Tap “Fish” for a practice cast"))
             }
         }
         TutorialStep.FRIENDS_BUTTON -> home() ?: when {

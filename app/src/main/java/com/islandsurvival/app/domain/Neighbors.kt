@@ -191,7 +191,7 @@ object NpcNeighbor {
     fun reply(body: String): String {
         val lines = listOf(
             tr("哈哈，謝啦！今天的浪很適合專注。", "Ha, thanks! The waves are perfect for focusing today."),
-            tr("收到！我也要去釣魚專心一下了。", "Got it! I’m off to fish and focus for a bit too."),
+            tr("收到！我也要去專心一下了。", "Got it! I’m off to focus for a bit too."),
             tr("你的島越來越熱鬧了，我也不能輸！", "Your island’s getting lively. I can’t fall behind!"),
             tr("寫得好！放下手機的時候，記得抬頭看看海。", "Nicely put! When you put the phone down, look at the sea."),
             tr("嘿嘿，我把你的留言貼在燈塔旁邊了。", "Heh, I pinned your note up by the lighthouse."),

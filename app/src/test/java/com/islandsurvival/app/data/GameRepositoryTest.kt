@@ -484,9 +484,9 @@ class GameRepositoryTest {
         repo.claimTile(1, 4, t0.wallMs)
         repo.setBlocked("com.instagram.android", "Instagram", true)
         repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs)
-        // 0.80.0: and fishing once, and a visit next door.
+        // 0.80.0: and an island event (fishing once, before 1.0.0), and a visit next door.
         assertFalse(repo.newbieProgress().allDone)
-        repo.finishCast(LocalDate.now(), 0, null, t0.wallMs)
+        repo.claimIslandEvent(today, t0.wallMs, slot = 0, score = 1)
         repo.noteNeighborVisit(t0.wallMs)
         assertTrue(repo.newbieProgress().allDone)
         val before = repo.player.first()
@@ -1056,23 +1056,7 @@ class GameRepositoryTest {
         assertEquals(600, repo.player.first().coins)
     }
 
-    // ---- 競賽版 0.80.0: fishing, the day's event, hearts, helping a neighbour build ----------
-
-    @Test
-    fun `fishing pays once per cast and stops when the casts run out`() = runBlocking {
-        val day = LocalDate.now()
-        val coins = repo.player.first().coins
-        val paid = repo.finishCast(day, 0, com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs)
-        assertEquals(com.islandsurvival.app.domain.FishingRules.coins(com.islandsurvival.app.domain.Fish.SARDINE, 1), paid)
-        assertEquals(coins + paid!!, repo.player.first().coins)
-        assertNull(repo.finishCast(day, 0, com.islandsurvival.app.domain.Fish.TUNA, t0.wallMs)) // the same cast again
-        assertEquals(0, repo.finishCast(day, 1, null, t0.wallMs)) // a miss uses the cast
-        assertEquals(2, repo.fishCastsUsed(day))
-        // No focus today: only the free casts.
-        assertNull(repo.finishCast(day, 2, com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs))
-        assertEquals(mapOf(com.islandsurvival.app.domain.Fish.SARDINE to 1), repo.fishLog())
-        assertTrue(com.islandsurvival.app.domain.NewbieTask.FIRST_FISH in repo.newbieProgress().done)
-    }
+    // ---- 競賽版 0.80.0: the day's event, hearts, helping a neighbour build ----------
 
     // ---- 競賽版 0.80.2: the daily login wheel ------------------------------------------
 
@@ -1123,16 +1107,11 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `tutorial chapter gifts are paid once a save, and the practice cast is not one of today's`() = runBlocking {
+    fun `tutorial chapter gifts are paid once a save`() = runBlocking {
         val before = repo.player.first()
         assertTrue(repo.grantTutorialChapter(1, com.islandsurvival.app.domain.EventReward(coins = 80), t0.wallMs))
         assertFalse(repo.grantTutorialChapter(1, com.islandsurvival.app.domain.EventReward(coins = 80), t0.wallMs))
         assertEquals(before.coins + 80, repo.player.first().coins)
-        val used = repo.fishCastsUsed(today)
-        assertTrue(repo.finishPracticeCast(com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs) > 0)
-        assertEquals(0, repo.finishPracticeCast(com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs)) // pays the first time only
-        assertEquals(0, repo.finishPracticeCast(null, t0.wallMs))
-        assertEquals(used, repo.fishCastsUsed(today))
     }
 
     @Test
@@ -1200,12 +1179,6 @@ class GameRepositoryTest {
     fun `a session keeps its subcategory`() = runBlocking {
         val id = repo.insertSession(com.islandsurvival.app.domain.FocusEngine.start(25, t0), com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.STUDY, "數學"))
         assertEquals("STUDY/數學", db.dao().session(id)?.tag)
-    }
-
-    @Test
-    fun `a diamond crab pays diamonds too`() = runBlocking {
-        repo.finishCast(LocalDate.now(), 0, com.islandsurvival.app.domain.Fish.DIAMOND_CRAB, t0.wallMs)
-        assertEquals(com.islandsurvival.app.domain.Fish.DIAMOND_CRAB.diamonds, repo.player.first().diamonds)
     }
 
     @Test

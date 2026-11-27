@@ -256,8 +256,8 @@ class SettlementTest {
             session(FocusStatus.COMPLETED, 25), emptyList(), true, oldPlayer.copy(hp = 50), today, now,
             emptyList(), IslandRules.allTiles(), Random(1), zone = neutralZone, bond = BondRules.buff(10),
         )
-        assertEquals(plain.coins * 115 / 100, bonded.coins)
-        assertEquals(plain.xp * 115 / 100, bonded.xp)
+        assertEquals(plain.coins * 118 / 100, bonded.coins)
+        assertEquals(plain.xp * 118 / 100, bonded.xp)
         assertTrue(bonded.notes.any { it.startsWith("友誼加成") })
         // Not for a session given up.
         val quit = Settlement.compute(

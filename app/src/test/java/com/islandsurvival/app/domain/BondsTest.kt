@@ -61,12 +61,12 @@ class BondsParseTest {
         var last = BondRules.buff(1)
         for (lv in 2..BondRules.MAX_LEVEL) {
             val b = BondRules.buff(lv)
-            assertTrue("Lv$lv", b.coinPercent >= last.coinPercent && b.xpPercent >= last.xpPercent && b.extraCasts >= last.extraCasts)
+            assertTrue("Lv$lv", b.coinPercent >= last.coinPercent && b.xpPercent >= last.xpPercent)
             last = b
         }
-        assertEquals(BondBuff(coinPercent = 15, xpPercent = 15, extraCasts = 3), BondRules.buff(10))
+        assertEquals(BondBuff(coinPercent = 18, xpPercent = 18), BondRules.buff(10))
         // Every level gives something, and items come too.
         (2..BondRules.MAX_LEVEL).forEach { assertTrue(BondRules.reward(it).lines().size >= 2) }
-        assertTrue(BondRules.perk(5)!!.contains("每天釣魚 +1 次"))
+        assertTrue(BondRules.perk(5)!!.contains("專注金幣 +6%"))
     }
 }

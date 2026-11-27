@@ -193,7 +193,8 @@ enum class NewbieTask(private val labelText: Txt) {
     BLOCK_APP(Txt("選一個要封印的 App", "Pick an app to seal")),
     FIRST_ITEM(Txt("在商店買一個道具", "Buy an item in the shop")),
     // 競賽版 0.80.0: things to try once the tutorial is over.
-    FIRST_FISH(Txt("去海邊釣一次魚", "Go fishing once")),
+    // 1.0.0: took the place of 釣一次魚 (fishing is gone).
+    FIRST_EVENT(Txt("玩一次今日事件", "Play an island event")),
     MEET_NEIGHBOR(Txt("拜訪一位朋友的島", "Visit a friend’s island")),
     ;
 

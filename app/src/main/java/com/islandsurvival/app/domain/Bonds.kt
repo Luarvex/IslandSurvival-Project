@@ -66,13 +66,12 @@ data class BondReward(
  * 友誼加成 (0.80.20): lasting bonuses from the player's closest friendship (the highest level
  * among their friends). Both friends share a level, so both get it; unfriending takes it away.
  */
-data class BondBuff(val coinPercent: Int = 0, val xpPercent: Int = 0, val extraCasts: Int = 0) {
-    val none: Boolean get() = coinPercent == 0 && xpPercent == 0 && extraCasts == 0
+data class BondBuff(val coinPercent: Int = 0, val xpPercent: Int = 0) {
+    val none: Boolean get() = coinPercent == 0 && xpPercent == 0
 
     fun lines(): List<String> = buildList {
         if (coinPercent > 0) add(tr("專注金幣 +$coinPercent%", "Focus coins +$coinPercent%"))
         if (xpPercent > 0) add(tr("專注經驗 +$xpPercent%", "Focus XP +$xpPercent%"))
-        if (extraCasts > 0) add(tr("每天釣魚 +$extraCasts 次", "+$extraCasts fishing casts a day"))
     }
 }
 
@@ -127,12 +126,13 @@ object BondRules {
 
     /** 友誼加成 at [level] (the player's highest friendship level); grows level by level. */
     fun buff(level: Int): BondBuff = when {
-        level >= 10 -> BondBuff(coinPercent = 15, xpPercent = 15, extraCasts = 3)
-        level >= 9 -> BondBuff(coinPercent = 12, xpPercent = 12, extraCasts = 2)
-        level >= 8 -> BondBuff(coinPercent = 10, xpPercent = 10, extraCasts = 2)
-        level >= 7 -> BondBuff(coinPercent = 8, xpPercent = 10, extraCasts = 1)
-        level >= 6 -> BondBuff(coinPercent = 8, xpPercent = 5, extraCasts = 1)
-        level >= 5 -> BondBuff(coinPercent = 5, xpPercent = 5, extraCasts = 1)
+        // 1.0.0: fishing is gone; the extra casts from Lv5 up became more coins and XP.
+        level >= 10 -> BondBuff(coinPercent = 18, xpPercent = 18)
+        level >= 9 -> BondBuff(coinPercent = 14, xpPercent = 14)
+        level >= 8 -> BondBuff(coinPercent = 12, xpPercent = 12)
+        level >= 7 -> BondBuff(coinPercent = 9, xpPercent = 11)
+        level >= 6 -> BondBuff(coinPercent = 9, xpPercent = 6)
+        level >= 5 -> BondBuff(coinPercent = 6, xpPercent = 6)
         level >= 4 -> BondBuff(coinPercent = 5, xpPercent = 5)
         level >= 3 -> BondBuff(coinPercent = 5)
         level >= 2 -> BondBuff(coinPercent = 3)

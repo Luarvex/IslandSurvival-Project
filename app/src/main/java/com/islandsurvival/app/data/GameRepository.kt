@@ -82,8 +82,6 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlin.random.Random
 
-/** 0.81.5: the ledger key of the tutorial's practice cast (never one of a day's "fish:<day>:<n>" casts). */
-private const val PRACTICE_CAST_KEY = "fish:practice"
 
 class GameRepository(private val db: GameDatabase) {
     private val dao = db.dao()
@@ -571,47 +569,8 @@ class GameRepository(private val db: GameDatabase) {
 
     private val NEIGHBOR_MET = "neighbor:met"
 
-    // ---- Island life (競賽版 0.80.0): fishing, the day's event, islanders' hearts ---------
+    // ---- Island life (競賽版 0.80.0): the day's event, islanders' hearts ---------
 
-    /** Casts used today and what was caught on each, by cast number. */
-    suspend fun fishCastsUsed(today: LocalDate): Int = dao.ledgerKeysWithPrefix("fish:$today:").size
-
-    /** Fish caught so far, by kind (the 釣魚圖鑑). */
-    suspend fun fishLog(): Map<com.islandsurvival.app.domain.Fish, Int> =
-        com.islandsurvival.app.domain.Fish.entries.associateWith { dao.countLedgerReason("FISH_${it.name}") }.filterValues { it > 0 }
-
-    /**
-     * Cast number [n] today ended: [fish] caught pays its coins (and diamonds), a miss is noted
-     * so the cast is used. Once per cast; returns the coins paid (0 for a miss), null if the cast
-     * was already used or there are no casts left.
-     */
-    suspend fun finishCast(today: LocalDate, n: Int, fish: com.islandsurvival.app.domain.Fish?, nowMs: Long, extraCasts: Int = 0): Int? = db.withTransaction {
-        val rules = com.islandsurvival.app.domain.FishingRules
-        if (fishCastsUsed(today) >= rules.casts(dayDigest(today).focusMinutes) + extraCasts) return@withTransaction null
-        val key = rules.key(today, n)
-        if (fish == null) {
-            val id = dao.insertLedger(LedgerEntity(currency = "COINS", delta = 0, reason = "FISH_MISS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
-            return@withTransaction if (id == -1L) null else 0
-        }
-        val level = Progression.levelFor(player().xp)
-        val coins = rules.coins(fish, level)
-        if (!addCoins(coins, "FISH_${fish.name}", key, nowMs)) return@withTransaction null
-        if (fish.diamonds > 0) addDiamonds(fish.diamonds, "FISH_DIAMONDS", "$key:d", nowMs)
-        coins
-    }
-
-    /**
-     * 0.81.5: the tutorial's practice cast — not one of today's casts. A catch pays its coins
-     * (and goes in the fish log) the first time ever; later practice casts pay nothing. Returns
-     * the coins paid.
-     */
-    suspend fun finishPracticeCast(fish: com.islandsurvival.app.domain.Fish?, nowMs: Long): Int = db.withTransaction {
-        if (fish == null) return@withTransaction 0
-        val coins = com.islandsurvival.app.domain.FishingRules.coins(fish, Progression.levelFor(player().xp))
-        if (!addCoins(coins, "FISH_${fish.name}", PRACTICE_CAST_KEY, nowMs)) return@withTransaction 0
-        if (fish.diamonds > 0) addDiamonds(fish.diamonds, "FISH_DIAMONDS", "$PRACTICE_CAST_KEY:d", nowMs)
-        coins
-    }
 
     /**
      * 0.81.5: the gift for finishing tutorial chapter [n] — once per save, so replaying the
@@ -1552,7 +1511,8 @@ class GameRepository(private val db: GameDatabase) {
             if (dao.countLedgerReason("CLAIM_%") > 0) add(NewbieTask.FIRST_CLAIM)
             if (dao.enabledBlockedApps().isNotEmpty()) add(NewbieTask.BLOCK_APP)
             if (dao.countLedgerReason("ITEM_BUY_%") > 0) add(NewbieTask.FIRST_ITEM)
-            if (dao.ledgerKeysWithPrefix("fish:").isNotEmpty()) add(NewbieTask.FIRST_FISH)
+            // An earlier fishing cast still counts (the task it replaced).
+            if (dao.ledgerKeysWithPrefix("event:").isNotEmpty() || dao.ledgerKeysWithPrefix("fish:").isNotEmpty()) add(NewbieTask.FIRST_EVENT)
             if (dao.countLedgerKey(NEIGHBOR_MET) > 0) add(NewbieTask.MEET_NEIGHBOR)
         }
         return NewbieProgress(done, dao.countLedgerKey(NewbieRewards.LEDGER_KEY) > 0)

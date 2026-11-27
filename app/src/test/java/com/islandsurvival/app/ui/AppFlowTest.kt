@@ -640,9 +640,9 @@ class AppFlowTest : FlowTestBase("") {
         org.junit.Assert.assertEquals(25, kotlinx.coroutines.runBlocking { dao.tiles().count { it.damaged } })
     }
 
-    /** A friend's island from the Friends page (0.81.8), fishing and an islander up close. */
+    /** A friend's island from the Friends page (0.81.8), and an islander up close. */
     @Test
-    fun neighbourIslandBoardFishingAndIslanders() {
+    fun neighbourIslandBoardAndIslanders() {
         waitTag("island-map", 30_000)
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
@@ -707,49 +707,9 @@ class AppFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("neighbor-home").performClick()
         settle { vm.neighborIndex == null }
         rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
-        waitTag("btn-fish")
         waitTag("island-map")
-
-        // Fishing: two free casts; a pull far too early scares the fish off but uses the cast.
-        rule.onNodeWithTag("btn-fish").performClick()
-        waitTag("fishing-sheet")
-        waitText("今天還能拋 2 次")
-        // A tap on the cast button is a short cast (hold-and-release, with no time to charge).
-        rule.onNodeWithTag("fishing-cast").performClick()
-        settle { vm.fishing?.inWater == true }
-        rule.runOnUiThread { vm.hookFish(0) }
-        settle { vm.fishing?.result == com.islandsurvival.app.domain.CatchResult.TOO_EARLY }
-        waitText("今天還能拋 1 次")
-        // 0.82.1: right after a cast ends the button says 再拋一竿 but waits a moment, so taps
-        // still coming from reeling in don't throw the next line.
-        rule.mainClock.autoAdvance = false
-        repeat(3) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
-        rule.onNodeWithTag("fishing-cast").assertIsNotEnabled()
-        rule.onNodeWithText("再拋一竿").assertExists()
-        rule.onNodeWithTag("fishing-cast").performClick()
-        rule.waitForIdle()
-        org.junit.Assert.assertEquals(null, vm.fishing?.cast) // the stray tap cast nothing
-        rule.mainClock.advanceTimeBy(com.islandsurvival.app.domain.FishingRules.RECAST_PAUSE_MS + 100)
-        rule.waitForIdle()
-        rule.onNodeWithTag("fishing-cast").assertIsEnabled()
-        rule.mainClock.autoAdvance = true
-        // On time: hooked, then reeled in — the meter and the hold-to-reel button show.
-        rule.runOnUiThread { vm.castLine(0.8f) }
-        val f = vm.fishing!!
-        // The fight runs on frames: hold the clock so it stays on the line for the picture.
-        rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { vm.hookFish(f.biteMs + 10) }
-        repeat(20) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
-        assertTrue(vm.fishing?.fighting == true)
-        rule.onNodeWithTag("fishing-reel").assertExists()
-        shotDialog("33a_fishing_reel")
-        // Landed: paid, and in the fish log.
-        rule.runOnUiThread { vm.endFight(landed = true) }
-        rule.mainClock.autoAdvance = true
-        settle { vm.fishing?.caught != null }
-        waitText("釣魚圖鑑 1 /")
-        shotDialog("33_fishing")
-        rule.runOnUiThread { vm.closeFishing() }
+        // 1.0.0: no fishing any more.
+        assertTrue(rule.onAllNodesWithTag("btn-fish").fetchSemanticsNodes().isEmpty())
 
         // 0.81.6: 露米 is not on the map any more; today's island event pays once.
         assertTrue(rule.onAllNodesWithTag("open-guide").fetchSemanticsNodes().isEmpty())
@@ -993,26 +953,8 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         chapterDone(2, "露米送你：鑽石 ×3")
         rule.onNodeWithTag("tutorial-chapter-next").performClick()
 
-        // Chapter 3. Fishing: a practice cast that doesn't use one of today's.
-        waitText("第 3 章・海邊時光")
-        waitText("點「釣魚」")
-        rule.onNodeWithTag("btn-fish").performClick()
-        waitTag("fishing-tutorial")
-        waitText("拋竿（練習）")
-        waitText("今天還能拋 2 次")
-        shotDialog("0b_tutorial_fishing")
-        rule.onNodeWithTag("fishing-cast").performClick()
-        settle { vm.fishing?.inWater == true }
-        rule.runOnUiThread { vm.hookFish(0) } // too early: it still counts as the practice
-        waitText("做得好！")
-        waitText("今天還能拋 2 次")
-        org.junit.Assert.assertEquals(false, vm.fishing?.practice) // the next cast is a real one
-        rule.onNodeWithTag("fishing-close").performClick()
-        chapterDone(3, "露米送你：金幣 ×50")
-        rule.onNodeWithTag("tutorial-chapter-next").performClick()
-
-        // Chapter 4. Friends: the arrow points at 朋友 on the left of the island page.
-        waitText("第 4 章・朋友")
+        // Chapter 3 (1.0.0: fishing's chapter is gone). Friends: the arrow points at 朋友.
+        waitText("第 3 章・朋友")
         waitText("點左邊的「朋友」")
         shot("0b_tutorial_coach_friends")
         rule.onNodeWithTag("home-friends").performClick()
@@ -1022,7 +964,7 @@ class OnboardingFlowTest : FlowTestBase("", onboarded = false) {
         rule.onNodeWithTag("tutorial-next").performClick()
         waitText("接下來交給你了")
         rule.onNodeWithTag("tutorial-next").performClick()
-        chapterDone(4, "露米送你：鑽石 ×5、開拓旗 ×1")
+        chapterDone(3, "露米送你：鑽石 ×5、開拓旗 ×1")
         rule.onNodeWithTag("tutorial-chapter-next").performClick()
         rule.waitUntil(5_000) { prefs.getBoolean("tutorial_done", false) }
         org.junit.Assert.assertTrue(vm.tutorialPracticeUsed)
@@ -1146,11 +1088,40 @@ class SignOutFlowTest : FlowTestBase("signout_") {
      * runs [action] right away, both on the main thread, so the game can't change the island in
      * between (it would then try to upload, and this test has no server).
      */
-    private fun cloudHasItThen(action: () -> Unit) = rule.runOnUiThread {
+    private fun cloudHasItThen(action: () -> Unit) {
+        // Let the start-up work (the day's events, hunger, the wheel) finish writing first: the
+        // island has to stay the same between noting it as uploaded and signing out.
+        val autosave = app.getSharedPreferences("autosave", Context.MODE_PRIVATE)
+        var last: String? = null
+        for (i in 0 until 20) {
+            rule.waitForIdle()
+            kotlinx.coroutines.runBlocking { com.islandsurvival.app.platform.AutoSave(app).saveLocal() }
+            val fp = autosave.getString("local_fp", null)
+            if (fp != null && fp == last) break
+            last = fp
+            Thread.sleep(300)
+        }
+        uploadedThen(action)
+    }
+
+    private fun uploadedThen(action: () -> Unit) = rule.runOnUiThread {
         kotlinx.coroutines.runBlocking { com.islandsurvival.app.platform.AutoSave(app).saveLocal() }
         val autosave = app.getSharedPreferences("autosave", Context.MODE_PRIVATE)
         autosave.edit().putString("uploaded_fp", autosave.getString("local_fp", null)).commit()
         action()
+    }
+
+    /**
+     * Waits (real time, letting the app's background work run) until [done]: signing out goes
+     * through the database and the save on other threads, which a tight wait loop can starve.
+     */
+    private fun awaitState(timeoutMs: Long = 30_000, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!done()) {
+            check(System.currentTimeMillis() < end) { "Timed out (message: ${vm.message})" }
+            Thread.sleep(100)
+            rule.waitForIdle()
+        }
     }
 
     @Test
@@ -1158,6 +1129,7 @@ class SignOutFlowTest : FlowTestBase("signout_") {
         if (!com.islandsurvival.app.platform.CloudConfig.configured) return // no Supabase project: no accounts
         signedInAsA()
         cloudHasItThen { vm.signOut() }
+        awaitState { !store.signedIn }
         waitTag("login", timeoutMs = 30_000)
         waitText("先不登入，直接玩")
         assertFalse(store.signedIn)
@@ -1175,7 +1147,7 @@ class SignOutFlowTest : FlowTestBase("signout_") {
         if (!com.islandsurvival.app.platform.CloudConfig.configured) return
         signedInAsA()
         cloudHasItThen { vm.switchToGuest() }
-        waitText("已改用訪客模式", timeoutMs = 30_000)
+        awaitState { store.playsOffline }
         assertFalse(store.signedIn)
         rule.waitForIdle()
         // Still on the same island, no sign-in page, and it is still A's (B can't take it).
@@ -2430,6 +2402,7 @@ class AdChestFlowTest : FlowTestBase("") {
         waitTag("island-map")
         tab("today")
         rule.onNodeWithTag("today-tab-QUESTS").performClick()
+        waitText("今日任務")
         rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("ad-card"))
         waitText("今天還有 3 / 3 次")
         rule.onNodeWithTag("watch-ad").performClick()

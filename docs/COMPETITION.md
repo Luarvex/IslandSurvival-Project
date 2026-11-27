@@ -56,6 +56,8 @@
 
 ## 比賽後合併回 `main`
 
+**2026-11-27 已照下面的做法合併成 `main` 的 1.0.0**（見 [`releases/1.0.0.md`](releases/1.0.0.md)）。之後 `competition` 若還有修正要帶回 `main`，直接 `git merge origin/competition` 即可（拿掉營利的 commit 已經記為合併過）。
+
 目標：把比賽期間在 `competition` 做的**新功能和修正**合併進 `main`，但**不要**把「拿掉營利」也帶過去。
 
 做法：先讓 `main` 把最後一個 `Competition build:` commit（以及它之前的所有 commit）記成「已合併、但內容不採用」，再正常合併 `competition`。這樣只會帶進那之後的 commit。

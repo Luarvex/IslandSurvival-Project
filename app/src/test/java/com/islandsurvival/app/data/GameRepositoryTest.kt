@@ -503,11 +503,19 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `the ad reward is once a day and members get the daily gift`() = runBlocking {
-        val coins = repo.player.first().coins
-        assertTrue(repo.claimAdReward(today, t0.wallMs))
-        assertFalse(repo.claimAdReward(today, t0.wallMs))
-        assertEquals(coins + 50, repo.player.first().coins)
+    fun `three ad chests a day, each paid once, and members get the daily gift`() = runBlocking {
+        // 1.0.0: three 廣告禮包 a day; each pays the chest picked, once.
+        for (n in 1..com.islandsurvival.app.domain.AdChestRules.PER_DAY) {
+            val (next, chests) = repo.nextAdChests(today)!!
+            assertEquals(n, next)
+            assertEquals(chests, repo.nextAdChests(today)!!.second) // the same three until one is opened
+            assertEquals(chests[1], repo.claimAdChest(today, n, 1, t0.wallMs))
+            assertNull(repo.claimAdChest(today, n, 0, t0.wallMs))
+        }
+        assertEquals(3, repo.adChestsOpened(today))
+        assertNull(repo.nextAdChests(today))
+        assertNull(repo.claimAdChest(today, 4, 0, t0.wallMs))
+        assertNotNull(repo.nextAdChests(today.plusDays(1)))
 
         assertFalse(repo.claimMemberDaily(today, t0.wallMs)) // not a member yet
         assertTrue(repo.subscribe("tok-1", t0.wallMs))

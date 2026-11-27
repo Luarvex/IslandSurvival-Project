@@ -2404,3 +2404,31 @@ class OpsFlowTest : FlowTestBase("ops_") {
         rule.waitUntil(5_000) { prefs.getInt("tutorial_reached", -1) == TutorialStep.DONE.ordinal }
     }
 }
+
+/** 1.0.0: the 廣告禮包, three a day; after the ad, pick one of three chests. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class AdChestFlowTest : FlowTestBase("") {
+
+    @Test
+    fun watchAnAdAndPickAChest() {
+        waitTag("island-map")
+        tab("today")
+        rule.onNodeWithTag("today-tab-QUESTS").performClick()
+        rule.onNodeWithTag("today-list").performScrollToNode(hasTestTag("ad-card"))
+        waitText("今天還有 3 / 3 次")
+        rule.onNodeWithTag("watch-ad").performClick()
+        waitTag("finish-ad")
+        rule.onNodeWithTag("finish-ad").performClick()
+        waitTag("ad-chests")
+        waitText("選一個寶箱")
+        shotDialog("17_ad_chests")
+        rule.onNodeWithTag("ad-chest-1").performClick()
+        waitTag("ad-chest-won")
+        waitText("打開了！")
+        shotDialog("17a_ad_chest_open")
+        rule.onNodeWithTag("ad-chest-close").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("ad-chests").fetchSemanticsNodes().isEmpty() }
+        waitText("今天還有 2 / 3 次")
+    }
+}

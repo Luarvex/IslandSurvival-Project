@@ -55,7 +55,8 @@ import com.islandsurvival.app.domain.isFloor
 import com.islandsurvival.app.domain.DayPhase
 import com.islandsurvival.app.domain.CoinPack
 import com.islandsurvival.app.domain.Subscription
-import com.islandsurvival.app.domain.AdReward
+import com.islandsurvival.app.domain.AdChestRules
+import com.islandsurvival.app.domain.AdPrize
 import com.islandsurvival.app.domain.NewbieProgress
 import com.islandsurvival.app.domain.ItemCheck
 import com.islandsurvival.app.domain.ItemKind
@@ -157,6 +158,9 @@ enum class TodaySection(private val labelText: Txt) {
     val label: String get() = labelText.toString()
 
 }
+
+/** 廣告禮包 on screen: the [n]th of the day, its three chests, and (once picked) what was won. */
+data class AdChestUi(val n: Int, val chests: List<AdPrize>, val picked: Int? = null, val won: AdPrize? = null)
 
 enum class ShopSection(private val labelText: Txt) {
     BUILDINGS(Txt("建築", "Buildings")), ITEMS(Txt("道具", "Items")), DIAMONDS(Txt("儲值", "Top up")), MEMBERSHIP(Txt("月卡", "Pass")),
@@ -1085,7 +1089,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The current part of the day (re-read every minute by the island). */
     fun dayPhase(): DayPhase = DayPhase.at(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
-    var adClaimed by mutableStateOf(true); private set
+    /** 廣告禮包 still to open today (1.0.0: three a day). */
+    var adChestsLeft by mutableStateOf(0); private set
+    /** The three chests on screen, after the ad. */
+    var adChest by mutableStateOf<AdChestUi?>(null); private set
     var memberDailyClaimed by mutableStateOf(true); private set
 
     fun subscribed(): Boolean = player.value?.subscribed(System.currentTimeMillis()) == true
@@ -1533,23 +1540,54 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadDaily()
     }
 
-    /** Members skip the ad; everyone else watches it (a dialog stands in for it in the test build). */
+    /**
+     * 廣告禮包: members skip the ad; everyone else watches it (Google's rewarded ad in the release
+     * build, a dialog standing in for it in debug builds). Then three chests to pick from.
+     */
     fun watchAd() {
-        if (subscribed()) finishAd() else showAd = true
+        if (adChestsLeft <= 0 || adChest != null) return
+        when {
+            subscribed() -> openAdChests()
+            com.islandsurvival.app.platform.RewardedAds.real -> {
+                val a = host?.get() ?: return
+                com.islandsurvival.app.platform.RewardedAds.show(a, onReward = { openAdChests() }) { error ->
+                    if (error != null) message = tr("廣告暫時載入不了，晚點再試", "The ad couldn’t load. Try again later")
+                }
+            }
+            else -> showAd = true
+        }
     }
 
     fun cancelAd() {
         showAd = false
     }
 
-    fun finishAd() = viewModelScope.launch {
+    fun finishAd() {
         showAd = false
-        val mult = if (subscribed()) 2 else 1
-        if (repo.claimAdReward(LocalDate.now(), System.currentTimeMillis())) {
-            Sounds.play(Sfx.COIN)
-            message = "廣告獎勵：金幣 +${AdReward.COINS * mult}、開拓旗 +${AdReward.FLAGS * mult}"
+        openAdChests()
+    }
+
+    private fun openAdChests() = viewModelScope.launch {
+        val next = repo.nextAdChests(LocalDate.now()) ?: return@launch loadDaily()
+        adChest = AdChestUi(next.first, next.second)
+    }
+
+    /** Opens chest [i]; the others are shown afterwards. */
+    fun pickAdChest(i: Int) = viewModelScope.launch {
+        val ui = adChest ?: return@launch
+        if (ui.picked != null) return@launch
+        val won = repo.claimAdChest(LocalDate.now(), ui.n, i, System.currentTimeMillis())
+        if (won == null) {
+            adChest = null
+        } else {
+            Sounds.play(if (won.rare) Sfx.CHEST else Sfx.COIN)
+            adChest = ui.copy(picked = i, won = won)
         }
         loadDaily()
+    }
+
+    fun closeAdChest() {
+        if (adChest?.picked != null) adChest = null
     }
 
     fun claimMemberDaily() = viewModelScope.launch {
@@ -5183,7 +5221,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         newbie = repo.newbieProgress()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true
-        adClaimed = repo.adClaimed(today)
+        adChestsLeft = (AdChestRules.PER_DAY - repo.adChestsOpened(today)).coerceAtLeast(0)
         memberDailyClaimed = repo.memberDailyClaimed(today)
         val digest = repo.dayDigest(today)
         val claimed = repo.claimedToday(today)

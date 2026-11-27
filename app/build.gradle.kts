@@ -36,6 +36,10 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"${prop("supabaseUrl")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${prop("supabaseAnonKey")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${prop("googleWebClientId")}\"")
+        // AdMob (1.0.0): the app ID goes into the manifest; Google's sample app ID keeps the SDK
+        // from stopping the app when none is set. Debug builds never load an ad (no unit ID).
+        manifestPlaceholders["admobAppId"] = prop("admobAppId").ifBlank { "ca-app-pub-3940256099942544~3347511713" }
+        buildConfigField("String", "ADMOB_REWARDED_ID", "\"\"")
         // Public privacy-policy and terms pages (gradle.properties privacyPolicyUrl / termsUrl): 設定 → 關於,
         // and the "signing in means agreeing" line under the sign-in buttons (0.85.6).
         buildConfigField("String", "PRIVACY_URL", "\"${prop("privacyPolicyUrl")}\"")
@@ -87,7 +91,11 @@ android {
             val playBilling = (project.findProperty("playBilling") as String?)?.trim() == "true"
             buildConfigField("boolean", "PAYMENTS", playBilling.toString())
             buildConfigField("boolean", "PLAY_BILLING", playBilling.toString())
-            buildConfigField("boolean", "ADS", "true")
+            // Real rewarded ads once the AdMob app and ad unit are in gradle.properties
+            // (admobAppId, admobRewardedId); without them the release build shows no ad card.
+            val adUnit = (project.findProperty("admobRewardedId") as String?).orEmpty().trim()
+            buildConfigField("boolean", "ADS", adUnit.isNotEmpty().toString())
+            buildConfigField("String", "ADMOB_REWARDED_ID", "\"$adUnit\"")
             buildConfigField("boolean", "DEV_TOOLS", "true")
         }
     }
@@ -165,6 +173,8 @@ dependencies {
 
     // Google Play Billing (used only when PLAY_BILLING is on; see platform/PlayBilling.kt).
     implementation("com.android.billingclient:billing-ktx:7.1.1")
+    // AdMob rewarded ads for the 廣告禮包 (platform/RewardedAds.kt; release build only).
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
     // Google Play in-app updates (platform/PlayUpdates.kt): forced and background updates for Play installs.
     implementation("com.google.android.play:app-update:2.1.0")
 

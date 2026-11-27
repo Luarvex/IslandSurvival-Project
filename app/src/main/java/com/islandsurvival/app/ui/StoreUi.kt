@@ -1,6 +1,8 @@
 package com.islandsurvival.app.ui
 
 import com.islandsurvival.app.domain.tr
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.islandsurvival.app.domain.AdReward
+import com.islandsurvival.app.domain.AdChestRules
 import com.islandsurvival.app.domain.BuildingCategory
 import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.DiamondPack
@@ -141,15 +143,92 @@ private fun ShopRow(
 fun StoreDialogs(vm: GameViewModel) {
     if (vm.showAd) {
         AlertDialog(
+            modifier = Modifier.buttonSounds(),
             onDismissRequest = vm::cancelAd,
-            title = { Text("廣告") },
-            text = { Text("（測試版：代替廣告影片）\n金幣 +${AdReward.COINS}、開拓旗 +${AdReward.FLAGS}，每天一次。") },
+            title = { Text(tr("廣告", "Ad")) },
+            text = { Text(tr("（測試版：代替廣告影片）\n看完就能從 3 個寶箱選一個打開。", "(Test build: stands in for the ad video)\nWhen it ends, pick one of 3 chests to open.")) },
             confirmButton = {
-                TextButton(onClick = { vm.finishAd() }, modifier = Modifier.testTag("finish-ad")) { Text("看完了，領取獎勵") }
+                TextButton(onClick = { vm.finishAd() }, modifier = Modifier.testTag("finish-ad")) { Text(tr("看完了，選寶箱", "Done, pick a chest")) }
             },
-            dismissButton = { TextButton(onClick = vm::cancelAd) { Text("關閉") } },
+            dismissButton = { TextButton(onClick = vm::cancelAd) { Text(tr("關閉", "Close")) } },
         )
     }
+    vm.adChest?.let { AdChestDialog(vm, it) }
+}
+
+/** 廣告禮包 (1.0.0): three closed chests; pick one, then all three are shown. */
+@Composable
+private fun AdChestDialog(vm: GameViewModel, ui: AdChestUi) {
+    val picked = ui.picked
+    AlertDialog(
+        modifier = Modifier.buttonSounds().testTag("ad-chests"),
+        // Not dismissed by tapping outside before a pick: the ad was watched for this one.
+        onDismissRequest = { vm.closeAdChest() },
+        title = { Text(if (picked == null) tr("選一個寶箱", "Pick a chest") else tr("打開了！", "Opened!")) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                    ui.chests.forEachIndexed { i, prize ->
+                        val mine = picked == i
+                        Surface(
+                            onClick = { vm.pickAdChest(i) },
+                            enabled = picked == null,
+                            shape = MaterialTheme.shapes.large,
+                            color = when {
+                                mine -> MaterialTheme.colorScheme.tertiaryContainer
+                                picked != null -> MaterialTheme.colorScheme.surfaceContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 120.dp).testTag("ad-chest-$i"),
+                        ) {
+                            Column(
+                                Modifier.padding(Spacing.sm),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                SpriteIcon(
+                                    com.islandsurvival.app.domain.BuildingType.TREASURE_CHEST,
+                                    Modifier.size(56.dp).then(if (picked != null && !mine) Modifier.alpha(0.4f) else Modifier),
+                                )
+                                Spacer(Modifier.size(Spacing.xs))
+                                Text(
+                                    when {
+                                        picked == null -> tr("寶箱 ${i + 1}", "Chest ${i + 1}")
+                                        mine -> (ui.won ?: prize).label
+                                        else -> prize.label
+                                    },
+                                    style = if (mine) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                                    color = if (picked != null && !mine) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.size(Spacing.md))
+                if (picked == null) {
+                    HelpText(
+                        if (vm.subscribed()) tr("月卡會員：獎勵加倍", "Island Owner pass: double rewards") else tr("點一個寶箱打開", "Tap a chest to open it"),
+                    )
+                } else {
+                    Text(tr("得到 ${ui.won?.label}", "You got ${ui.won?.label}"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("ad-chest-won"))
+                    HelpText(tr("沒選的兩箱裡原本是這些", "The other two held these"))
+                }
+                Spacer(Modifier.size(Spacing.sm))
+                val level = vm.player.value?.let { com.islandsurvival.app.domain.Progression.levelFor(it.xp) } ?: 1
+                Text(
+                    tr("每箱機率：", "Odds per chest: ") + AdChestRules.odds(level).joinToString(tr("、", ", ")) { (p, pct) -> "${p.label} ${"%.0f".format(pct)}%" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        confirmButton = {
+            if (picked != null) TextButton(onClick = { vm.closeAdChest() }, modifier = Modifier.testTag("ad-chest-close")) { Text(tr("收下", "Collect")) }
+        },
+    )
 }
 
 // ---- Bag and fertilizer (island tab) -------------------------------------------------------
@@ -365,17 +444,20 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
 fun AdCard(vm: GameViewModel) {
     if (!vm.ads) return
     val member = vm.subscribed()
-    AppCard {
-        SectionTitle("看廣告領獎勵")
+    val left = vm.adChestsLeft
+    AppCard(Modifier.testTag("ad-card")) {
+        SectionTitle(tr("廣告禮包", "Ad chests")) {
+            Text(tr("今天還有 $left / ${AdChestRules.PER_DAY} 次", "$left of ${AdChestRules.PER_DAY} left today"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         HelpText(
-            if (member) "會員免看廣告，獎勵加倍"
-            else "每天一次",
+            if (member) tr("月卡會員免看廣告，獎勵加倍。從 3 個寶箱選一個打開。", "Island Owner pass: no ad and double rewards. Pick one of 3 chests.")
+            else tr("看一段廣告，從 3 個寶箱選一個打開：金幣、開拓旗、道具，運氣好有鑽石。", "Watch an ad, then pick one of 3 chests: coins, flags, items, and diamonds if you’re lucky."),
         )
         FilledTonalButton(
             onClick = vm::watchAd,
-            enabled = !vm.adClaimed,
+            enabled = left > 0,
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("watch-ad"),
-        ) { Text(if (vm.adClaimed) "今天已領取" else if (member) "直接領取" else "看廣告") }
+        ) { Text(if (left <= 0) tr("今天的都開完了", "All opened today") else if (member) tr("直接開寶箱", "Open the chests") else tr("看廣告開寶箱", "Watch an ad")) }
     }
 }
 

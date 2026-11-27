@@ -213,14 +213,6 @@ object NewbieRewards {
     const val LEDGER_KEY = "newbie:reward"
 }
 
-// ---- Daily ad reward ---------------------------------------------------------------------
-
-object AdReward {
-    const val COINS = 50
-    const val FLAGS = 1
-    fun key(day: LocalDate) = "ad:$day"
-}
-
 // ---- Subscription ------------------------------------------------------------------------
 
 /** Monthly membership (月卡). The test build grants it after a confirmation dialog, no payment. */

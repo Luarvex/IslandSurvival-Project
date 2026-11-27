@@ -50,7 +50,9 @@ import com.islandsurvival.app.domain.WeekSession
 import com.islandsurvival.app.domain.WeeklyGoal
 import com.islandsurvival.app.domain.WeeklyGoals
 import java.time.YearMonth
-import com.islandsurvival.app.domain.AdReward
+import com.islandsurvival.app.domain.AdChestRules
+import com.islandsurvival.app.domain.AdPrize
+import com.islandsurvival.app.domain.AdPrizeKind
 import com.islandsurvival.app.domain.NewbieRewards
 import com.islandsurvival.app.domain.NewbieTask
 import com.islandsurvival.app.domain.NewbieProgress
@@ -1564,19 +1566,50 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
-    suspend fun adClaimed(today: LocalDate): Boolean = dao.countLedgerKey(AdReward.key(today)) > 0
+    /** 廣告禮包 already opened on [today] (0..[AdChestRules.PER_DAY]). */
+    suspend fun adChestsOpened(today: LocalDate): Int =
+        dao.ledgerKeysWithPrefix("ad:$today:").count { it.removePrefix("ad:$today:").toIntOrNull() != null }
 
-    /** The daily ad reward (members get it doubled without an ad). Once per day. */
-    suspend fun claimAdReward(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
+    /** The chests of today's next 廣告禮包, or null when all of today's are opened. */
+    suspend fun nextAdChests(today: LocalDate): Pair<Int, List<AdPrize>>? {
+        val n = adChestsOpened(today) + 1
+        if (n > AdChestRules.PER_DAY) return null
         val p = player().toDomain()
-        val mult = if (p.subscribed(nowMs)) 2 else 1
-        val id = dao.insertLedger(
-            LedgerEntity(currency = "COINS", delta = AdReward.COINS * mult, reason = "AD", sessionId = null,
-                idempotencyKey = AdReward.key(today), createdAtMs = nowMs),
-        )
-        if (id == -1L) return@withTransaction false
-        dao.updatePlayer(p.copy(coins = p.coins + AdReward.COINS * mult, flags = p.flags + AdReward.FLAGS * mult).toEntity())
-        true
+        return n to AdChestRules.chests(today, n, Progression.levelFor(p.xp), p.createdAtMs)
+    }
+
+    /**
+     * Opens chest [pick] of the [n]th 廣告禮包 of [today] (members get twice as much). Paid once:
+     * null when that 廣告禮包 was already opened or the day's are used up; otherwise what was won.
+     */
+    suspend fun claimAdChest(today: LocalDate, n: Int, pick: Int, nowMs: Long): AdPrize? = db.withTransaction {
+        if (n !in 1..AdChestRules.PER_DAY || pick !in 0 until AdChestRules.CHESTS) return@withTransaction null
+        val p = player().toDomain()
+        val chests = AdChestRules.chests(today, n, Progression.levelFor(p.xp), p.createdAtMs)
+        val key = AdChestRules.key(today, n)
+        val first = dao.insertLedger(LedgerEntity(currency = "AD", delta = 0, reason = "AD_CHEST", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        val prize = chests[pick].times(if (p.subscribed(nowMs)) 2 else 1)
+        when (prize.kind) {
+            AdPrizeKind.COINS -> addCoins(prize.amount, "AD", "$key:c", nowMs)
+            AdPrizeKind.DIAMONDS -> addDiamonds(prize.amount, "AD", "$key:d", nowMs)
+            AdPrizeKind.FLAGS -> {
+                dao.insertLedger(LedgerEntity(currency = "FLAGS", delta = prize.amount, reason = "AD", sessionId = null, idempotencyKey = "$key:f", createdAtMs = nowMs))
+                val q = player().toDomain()
+                dao.updatePlayer(q.copy(flags = q.flags + prize.amount).toEntity())
+            }
+            AdPrizeKind.REST_TICKET -> {
+                dao.insertLedger(LedgerEntity(currency = "ITEM", delta = prize.amount, reason = "AD_REST_TICKET", sessionId = null, idempotencyKey = "$key:t", createdAtMs = nowMs))
+                val q = player().toDomain()
+                dao.updatePlayer(q.copy(streak = StreakRules.addTickets(q.streak, prize.amount)).toEntity())
+            }
+            AdPrizeKind.ITEM -> {
+                val item = prize.item!!
+                dao.insertLedger(LedgerEntity(currency = "ITEM", delta = prize.amount, reason = "AD_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
+                giveItem(item, prize.amount)
+            }
+        }
+        prize
     }
 
     /** Starts or extends the membership by a month and hands out the welcome pack (once per token). */

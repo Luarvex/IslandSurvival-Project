@@ -1228,8 +1228,16 @@ class FriendsFlowTest : FlowTestBase("") {
         // 友誼等級 (0.80.10): each friend shows the level, the bar, today's points and a waiting gift.
         rule.runOnUiThread {
             vm.bondsForTest(
-                listOf(com.islandsurvival.app.domain.Bond("b", points = 75, today = 12, claimed = setOf(2))),
-                listOf(friend),
+                listOf(
+                    com.islandsurvival.app.domain.Bond("b", points = 75, today = 12, claimed = setOf(2)),
+                    com.islandsurvival.app.domain.Bond("c", points = 25, today = 0, claimed = setOf(2)),
+                    com.islandsurvival.app.domain.Bond("d", points = 5, today = 0, claimed = emptySet()),
+                ),
+                listOf(
+                    friend,
+                    com.islandsurvival.app.domain.Friend("c", "carol", "卡蘿", null, 12, "accepted", false, true, false, null),
+                    com.islandsurvival.app.domain.Friend("d", "dave", "大衛", null, 3, "accepted", false, true, false, null),
+                ),
             )
             vm.openFriends()
         }
@@ -1239,6 +1247,14 @@ class FriendsFlowTest : FlowTestBase("") {
         waitText("再 45 點升級")
         waitText("還能再拿 18 點")
         waitText("領 Lv3 友誼禮")
+        // 0.85.14: each friend's row says what that friendship gives, and which one is in use.
+        waitText("友誼加成：來自和 鮑伯 的友誼（Lv3）")
+        rule.onNodeWithTag("bond-buff-bob").assertExists()
+        waitText("友誼加成生效中：專注金幣 +5%（你們倆都有）")
+        rule.onNodeWithTag("bond-buff-carol").assertTextEquals("友誼加成：專注金幣 +3%（沒生效：加成不疊加，現在用的是和 鮑伯 的）")
+        rule.onNodeWithTag("bond-buff-dave").assertTextEquals("友誼到 Lv2，你們倆都會有加成：專注金幣 +3%")
+        rule.onNodeWithTag("bond-buff-carol").performScrollTo()
+        shot("16a_friend_bond_others")
         shot("16a_friend_bond")
         rule.onNodeWithTag("bond-info-open").performClick()
         waitTag("bond-info")

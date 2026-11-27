@@ -128,14 +128,15 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().testTag("bond-buff"),
             ) {
                 Column(Modifier.padding(Spacing.sm)) {
+                    val from = vm.bondBuffFriend
                     Text(
-                        if (buff.none) tr("友誼加成：還沒有", "Friendship bonus: none yet")
-                        else tr("友誼加成（友誼 Lv${vm.bestBondLevel}）", "Friendship bonus (Lv${vm.bestBondLevel})"),
+                        if (buff.none || from == null) tr("友誼加成：還沒有", "Friendship bonus: none yet")
+                        else tr("友誼加成：來自和 ${from.name} 的友誼（Lv${vm.bestBondLevel}）", "Friendship bonus: from ${from.name} (Lv${vm.bestBondLevel})"),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        if (buff.none) tr("和任一位好友的友誼到 Lv2，就會有永久加成，等級越高越多，雙方都有。", "Reach friendship Lv2 with anyone for a lasting bonus that grows with the level, for both of you.")
-                        else buff.lines().joinToString(tr("、", ", ")) + tr("（雙方都有，解除好友就沒了）", " (both of you; gone if you unfriend)"),
+                        if (buff.none || from == null) tr("和任一位好友的友誼到 Lv2，就會有永久加成，等級越高越多，雙方都有。", "Reach friendship Lv2 with anyone for a lasting bonus that grows with the level, for both of you.")
+                        else buff.lines().joinToString(tr("、", ", ")) + tr("。加成不會疊加，只算友誼最高的那一位；每位好友的加成寫在各自的友誼欄位裡。", ". Bonuses don’t stack: only your closest friendship counts. Each friend’s bonus is under their friendship."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -319,6 +320,7 @@ private fun BondRow(vm: GameViewModel, f: Friend, b: com.islandsurvival.app.doma
             if (b.todayLeft > 0) tr("今天一起累積了 ${b.today} 點，還能再拿 ${b.todayLeft} 點", "${b.today} points together today; ${b.todayLeft} more to go")
             else tr("今天的 ${rules.DAILY_CAP} 點拿滿了，明天再一起加油", "Today’s ${rules.DAILY_CAP} points are in. More tomorrow"),
         )
+        BondBuffLine(vm, f, b)
         b.unclaimed.firstOrNull()?.let { level ->
             FilledTonalButton(
                 onClick = { vm.claimBond(f) },
@@ -332,6 +334,38 @@ private fun BondRow(vm: GameViewModel, f: Friend, b: com.islandsurvival.app.doma
                 )
             }
         }
+    }
+}
+
+/**
+ * 0.85.14: the 友誼加成 this friendship gives, on the friend's own row, and whether it is the
+ * one in effect (bonuses don't stack: only the closest friendship counts).
+ */
+@Composable
+private fun BondBuffLine(vm: GameViewModel, f: Friend, b: com.islandsurvival.app.domain.Bond) {
+    val rules = com.islandsurvival.app.domain.BondRules
+    val buff = rules.buff(b.level)
+    val tag = Modifier.testTag("bond-buff-${f.username ?: f.userId}")
+    if (buff.none) {
+        HelpText(tr("友誼到 Lv2，你們倆都會有加成：", "At friendship Lv2 you both get: ") + rules.buff(2).lines().joinToString(tr("、", ", ")), modifier = tag)
+        return
+    }
+    val active = vm.bondBuffFriend
+    val lines = buff.lines().joinToString(tr("、", ", "))
+    if (active?.userId == f.userId) {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small, modifier = tag) {
+            Text(
+                tr("友誼加成生效中：$lines（你們倆都有）", "Friendship bonus active: $lines (both of you)"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+            )
+        }
+    } else {
+        HelpText(
+            tr("友誼加成：$lines（沒生效：加成不疊加，現在用的是和 ${active?.name ?: ""} 的）", "Friendship bonus: $lines (not in use: bonuses don’t stack, ${active?.name ?: ""}’s counts now)"),
+            modifier = tag,
+        )
     }
 }
 

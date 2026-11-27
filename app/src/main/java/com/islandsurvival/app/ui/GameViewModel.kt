@@ -1853,6 +1853,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     val bondBuff: com.islandsurvival.app.domain.BondBuff get() = com.islandsurvival.app.domain.BondRules.buff(bestBondLevel)
+    /**
+     * 0.85.14: the friend whose friendship gives the 友誼加成 in effect (bonuses don't stack, so
+     * it is the highest level; on a tie, the first in the list). Null when no friendship gives one.
+     */
+    val bondBuffFriend: com.islandsurvival.app.domain.Friend?
+        get() = if (!bondsReady) null else friends
+            .filter { it.accepted && com.islandsurvival.app.domain.BondRules.buff(bonds[it.userId]?.level ?: 0).none.not() }
+            .maxByOrNull { bonds[it.userId]?.level ?: 0 }
     /** The server has 友誼等級 (bonds.sql ran); the friends page shows it only then. */
     var bondsReady by mutableStateOf(false); private set
     var bondInfoOpen by mutableStateOf(false)

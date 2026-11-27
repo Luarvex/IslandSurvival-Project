@@ -3,48 +3,90 @@ package com.islandsurvival.app.domain
 import kotlin.random.Random
 
 /** Animals that roam a big enough island. [land] = owned tiles needed. Art: 8×8, sprite palette. */
-enum class Critter(val label: String, val land: Int, val art: List<String>) {
+enum class Critter(private val labelText: Txt, val land: Int, val art: List<String>) {
     CHICKEN(
-        "雞", 50,
+        Txt("雞", "Chicken"), 50,
         listOf(
             "....RR..", "...VVVV.", "...VkVVY", "..VVVVV.", ".VVVVVV.", "VVVVVVV.", ".VVVVV..", "..Y..Y..",
         ),
     ),
     CAT(
-        "貓", 50,
+        Txt("貓", "Cat"), 50,
         listOf(
             ".O....O.", ".OO..OO.", ".OOOOOO.", ".OkOOkO.", ".OOrrOO.", "..OOOO.O", ".OOOOOOO", ".O.O.O..",
         ),
     ),
     DOG(
-        "狗", 80,
+        Txt("狗", "Dog"), 80,
         listOf(
             "WW....WW", "WWWWWWW.", ".WkWWkW.", ".WWWkWW.", "..WWWW.W", ".WWWWWWW", ".WWWWWW.", ".W.W.W.W",
         ),
     ),
     RABBIT(
-        "兔子", 120,
+        Txt("兔子", "Rabbit"), 120,
         listOf(
             ".V..V...", ".Vh.Vh..", ".V..V...", ".VVVV...", ".VkVkV..", ".VVVVVV.", "..VVVVVV", "..V..V..",
         ),
     ),
+    ;
+
+    val label: String get() = labelText.toString()
 }
 
 /** Something walking: who it is, and the route of tiles it goes back and forth on. */
 data class WalkerPlan(val id: String, val route: List<Tile>)
 
 object WalkerRules {
-    /** Owned tiles needed before the islanders come out to walk. */
-    const val ISLANDERS_LAND = 30
+    /** The free tile beside [house] where its islander steps out and goes back in; null if none. */
+    fun door(house: Tile, free: Set<Tile>): Tile? =
+        listOf(Tile(house.x, house.y + 1), Tile(house.x + 1, house.y), Tile(house.x - 1, house.y), Tile(house.x, house.y - 1))
+            .firstOrNull { it in free }
+
     /** Tiles in one walk (one way): long enough to wander across the whole island (0.56.0, was 6). */
     const val ROUTE_STEPS = 40
-
-    fun islandersOut(land: Int): Boolean = land >= ISLANDERS_LAND
+    /** A new island's tiles (5×5): on it only the owner walks. */
+    val START_LAND: Int get() = IslandRules.SIZE * IslandRules.SIZE
+    /** One more villager out walking for every this many tiles beyond the start (0.60.16). */
+    const val TILES_PER_PERSON = 9
+    /** At most this many villagers; islanders living in houses don't count (0.60.17). */
+    const val MAX_VILLAGERS = 10
+    /** Everyone out at once, the owner included, outside special events (0.60.17). */
+    const val MAX_OUT = 15
 
     fun critters(land: Int): List<Critter> = Critter.entries.filter { land >= it.land }
 
-    /** Villagers out and about: one on a small island, one more for every 12 tiles, up to 10 (0.58.0). */
-    fun villagers(land: Int): Int = if (land < 9) 0 else (1 + (land - 9) / 12).coerceAtMost(10)
+    /** Villagers the land allows: none on a new island, one more every [TILES_PER_PERSON] tiles. */
+    fun people(land: Int): Int = ((land - START_LAND) / TILES_PER_PERSON).coerceIn(0, MAX_VILLAGERS)
+
+    /**
+     * Which of the [residents] islanders living in the player's houses are out walking at
+     * [nowMinute] (minutes since the epoch), as indexes. Each keeps their own rhythm, out for
+     * about 3/5 of a 30–50 minute cycle and home for the rest; and they are never all out at
+     * once: when the rhythms line up, one of them (a different one every 15 minutes) stays in.
+     * So a single islander stays home, and on a new island only the owner walks.
+     */
+    fun islandersOut(residents: Int, nowMinute: Long): List<Int> {
+        if (residents <= 1) return emptyList()
+        val out = (0 until residents).filter { i ->
+            val period = 30 + (i * 7) % 21
+            val offset = (i * 13 + 5) % period
+            ((nowMinute + offset) % period) < period * 3 / 5
+        }
+        if (out.size < residents) return out
+        val stays = ((nowMinute / 15) % residents).toInt()
+        return out - stays
+    }
+
+    /**
+     * Who is out at [nowMinute] besides the owner: the islanders' indexes ([islandersOut]) and
+     * how many villagers ([people]), together never more than [MAX_OUT] with the owner;
+     * islanders first.
+     */
+    fun walking(land: Int, residents: Int, nowMinute: Long): Pair<List<Int>, Int> {
+        val islanders = islandersOut(residents, nowMinute).take(MAX_OUT - 1)
+        val villagers = people(land).coerceAtMost(MAX_OUT - 1 - islanders.size)
+        return islanders to villagers
+    }
 
     /**
      * A random walk over [free] tiles (owned, not burnt, nothing standing on them), moving to a
@@ -78,13 +120,31 @@ object WalkerRules {
         val legs = route.size - 1
         val p = ((phase % 1f) + 1f) % 1f
         val along = if (p < 0.5f) p * 2f * legs else (1f - p) * 2f * legs
+        return at(route, along, forward = p < 0.5f)
+    }
+
+    /** How far along [route] (in tiles from its start) a walker is at [phase]. */
+    fun along(route: List<Tile>, phase: Float): Float {
+        val legs = (route.size - 1).coerceAtLeast(0)
+        val p = ((phase % 1f) + 1f) % 1f
+        return if (p < 0.5f) p * 2f * legs else (1f - p) * 2f * legs
+    }
+
+    /**
+     * A walker [along] tiles from the start of [route], heading away from the start ([forward])
+     * or back towards it; as [position]. Islanders going home walk back to the start, their door.
+     */
+    fun at(route: List<Tile>, along: Float, forward: Boolean): Triple<Float, Float, Boolean> {
+        if (route.isEmpty()) return Triple(0f, 0f, true)
+        if (route.size == 1) return Triple(route[0].x.toFloat(), route[0].y.toFloat(), true)
+        val legs = route.size - 1
+        @Suppress("NAME_SHADOWING") val along = along.coerceIn(0f, legs.toFloat())
         val i = along.toInt().coerceIn(0, legs - 1)
         val f = along - i
         val a = route[i]
         val b = route[i + 1]
         val x = a.x + (b.x - a.x) * f
         val y = a.y + (b.y - a.y) * f
-        val forward = p < 0.5f
         val dx = (b.x - a.x) - (b.y - a.y) // screen x grows with x − y
         return Triple(x, y, if (forward) dx >= 0 else dx < 0)
     }

@@ -4,9 +4,19 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What the leaderboard ranks by. */
-enum class LeaderBy(val wire: String, val label: String) {
-    LEVEL("level", "等級"),
-    FOCUS("focus", "專注時間"),
+enum class LeaderBy(val wire: String, private val labelText: Txt) {
+    LEVEL("level", Txt("等級", "Level")),
+    FOCUS("focus", Txt("專注時間", "Focus time")),
+    /**
+     * 島嶼繁榮度 (0.84.0, docs/supabase/leaderboard_prosperity.sql): buildings and land. It
+     * replaces 島嶼面積 (owned tiles only), which flags saved up from quests could top.
+     */
+    PROSPERITY("prosperity", Txt("繁榮度", "Prosperity")),
+    /** How much the 繁榮度 grew this calendar month (Taiwan time); starts again each month. */
+    MONTH("month", Txt("本月成長", "This month")),
+    ;
+
+    val label: String get() = labelText.toString()
 }
 
 /** One island owner on the leaderboard ([me]: the player). */
@@ -18,10 +28,26 @@ data class LeaderRow(
     val level: Int,
     val focusMinutes: Long,
     val me: Boolean,
+    /** Owned tiles; 0 from a server without leaderboard_land.sql. */
+    val land: Int = 0,
+    /** 島嶼繁榮度; 0 from a server without leaderboard_prosperity.sql. */
+    val prosperity: Int = 0,
+    /** 繁榮度 gained this month. */
+    val monthGain: Int = 0,
 )
 
 object Leaderboard {
     const val TOP = 500
+
+    /** The main number for [by] and the one beside it, as shown on a row. */
+    fun figures(r: LeaderRow, by: LeaderBy): Pair<String, String> = when (by) {
+        LeaderBy.LEVEL -> "Lv ${r.level}" to FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        LeaderBy.FOCUS -> FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) to "Lv ${r.level}"
+        LeaderBy.PROSPERITY -> tr("繁榮度 ${formatPoints(r.prosperity)}", "${formatPoints(r.prosperity)} pts") to Prosperity.name(Prosperity.tier(r.prosperity))
+        LeaderBy.MONTH -> "+${formatPoints(r.monthGain)}" to tr("繁榮度 ${formatPoints(r.prosperity)}", "${formatPoints(r.prosperity)} pts")
+    }
+
+    private fun formatPoints(n: Int): String = "%,d".format(n)
 }
 
 /** A player's focus record as friends see it: the last [FocusShareRules.DAYS] days and totals. */

@@ -55,4 +55,41 @@ class StatsTest {
         assertEquals(FocusTag.WORK, FocusTag.from("WORK"))
         assertNull(FocusTag.from("nope"))
     }
+
+    // ---- 0.80.3: subcategories ----------------------------------------------------------
+
+    @Test
+    fun `labels carry an optional subcategory`() {
+        assertEquals(FocusLabel(FocusTag.STUDY, "數學"), FocusLabel.parse("STUDY/數學"))
+        assertEquals(FocusLabel(FocusTag.STUDY), FocusLabel.parse("STUDY"))
+        assertEquals("STUDY/數學", FocusLabel(FocusTag.STUDY, "數學").key)
+        assertEquals("讀書・數學", FocusLabel(FocusTag.STUDY, "數學").label)
+        assertNull(FocusLabel.parse("nope/數學"))
+        assertNull(FocusLabel.parse(""))
+        assertEquals(FocusLabel(FocusTag.WORK), FocusLabel.parse("WORK/ "))
+    }
+
+    @Test
+    fun `subcategory names are short, unique and slash-free`() {
+        assertNull(FocusSubs.problem("數學", listOf("英文")))
+        org.junit.Assert.assertNotNull(FocusSubs.problem(" ", emptyList()))
+        org.junit.Assert.assertNotNull(FocusSubs.problem("數學", listOf("數學")))
+        org.junit.Assert.assertNotNull(FocusSubs.problem("a/b", emptyList()))
+        org.junit.Assert.assertNotNull(FocusSubs.problem("一二三四五六七八九十十", emptyList()))
+        org.junit.Assert.assertNotNull(FocusSubs.problem("x", (1..FocusSubs.MAX_PER_TAG).map { "s$it" }))
+    }
+
+    @Test
+    fun `the statistics break a category down by subcategory`() {
+        val records = listOf(
+            SessionRecord(at(mon, 9), 25, true, FocusTag.STUDY, "數學"),
+            SessionRecord(at(mon, 10), 50, true, FocusTag.STUDY, "英文"),
+            SessionRecord(at(mon, 11), 30, true, FocusTag.STUDY, "數學"),
+            SessionRecord(at(mon, 12), 15, true, FocusTag.STUDY),
+        )
+        val s = FocusStats.summarize(records, mon, mon, zone)
+        val study = s.byTag.single()
+        assertEquals(120, study.minutes)
+        assertEquals(listOf(SubTotal("數學", 55, 2), SubTotal("英文", 50, 1)), study.subs)
+    }
 }

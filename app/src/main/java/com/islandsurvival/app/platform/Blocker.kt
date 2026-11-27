@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -64,6 +65,7 @@ class BlockStateStore(context: Context) {
                 .putLong("target", state.targetMs)
                 .putLong("pausedUntilElapsed", state.pausedUntilElapsedMs)
                 .putLong("pausedUntilWall", state.pausedUntilWallMs)
+                .putBoolean("canPause", state.canPause)
         }
         e.apply()
     }
@@ -79,6 +81,7 @@ class BlockStateStore(context: Context) {
             targetMs = prefs.getLong("target", 0),
             pausedUntilElapsedMs = prefs.getLong("pausedUntilElapsed", 0),
             pausedUntilWallMs = prefs.getLong("pausedUntilWall", 0),
+            canPause = prefs.getBoolean("canPause", false),
         )
     }
 }
@@ -94,6 +97,10 @@ object FocusSync {
         val state = BlockState.from(session, blocked, now)
         BlockStateStore(context).write(state)
         FocusGuard.sync(context)
+        FocusLive.update(context, session, now)
+        // Paused, resumed or ended outside the app (the shield, the notification): the widgets
+        // would otherwise keep their old countdown.
+        IslandWidget.updateAll(context)
     }
 
     /** Pause requested from the shield. Returns false when no pause is left. */
@@ -101,8 +108,28 @@ object FocusSync {
         val repo = GameRepository(GameDatabase.get(context))
         val s = repo.activeSession() ?: return@withContext false
         val now = AndroidTimeSource(context).now()
+        // A 星期一礦坑 run doesn't pause: it ends with the diamonds dug so far (0.80.22). The app
+        // settles it the next time it opens.
+        if (repo.isMineSession(s.id)) {
+            val done = FocusEngine.finish(s, now)
+            repo.saveSession(done)
+            apply(context, done, repo.blockedPackages(), now)
+            return@withContext true
+        }
         val n = FocusEngine.pause(s, now)
         if (n.status != FocusStatus.PAUSED) return@withContext false
+        repo.saveSession(n)
+        apply(context, n, repo.blockedPackages(), now)
+        true
+    }
+
+    /** 繼續專注 from the focus notification. Returns false when there was no pause to end. */
+    suspend fun resumeFromNotification(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val repo = GameRepository(GameDatabase.get(context))
+        val s = repo.activeSession() ?: return@withContext false
+        val now = AndroidTimeSource(context).now()
+        if (s.status != FocusStatus.PAUSED) return@withContext false
+        val n = FocusEngine.resume(s, now)
         repo.saveSession(n)
         apply(context, n, repo.blockedPackages(), now)
         true
@@ -292,7 +319,12 @@ class ShieldOverlay(
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            if (Build.VERSION.SDK_INT >= 28) {
+            // Over the camera cutout too. SHORT_EDGES is deprecated since Android 15; ALWAYS (30+)
+            // also covers cutouts on the long edges, which is what a full-screen shield wants.
+            if (Build.VERSION.SDK_INT >= 30) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= 28) {
+                @Suppress("DEPRECATION")
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
@@ -309,7 +341,7 @@ class ShieldOverlay(
     private fun sleepBypass() {
         SleepMode.bypass(SleepStore(service))
         hide()
-        Toast.makeText(service, "今晚的睡眠獎勵取消了，${SleepRules.BYPASS_MINUTES} 分鐘內可以使用手機", Toast.LENGTH_SHORT).show()
+        Toast.makeText(service, tr("今晚的睡眠獎勵取消了，${SleepRules.BYPASS_MINUTES} 分鐘內可以使用手機", "Tonight’s sleep reward is cancelled. You can use your phone for ${SleepRules.BYPASS_MINUTES} minutes."), Toast.LENGTH_SHORT).show()
     }
 
     private fun closeApp() {
@@ -331,7 +363,7 @@ class ShieldOverlay(
             val ok = FocusSync.failFromShield(service, label)
             withContext(Dispatchers.Main) {
                 hide()
-                if (ok) Toast.makeText(service, "這場專注失敗了，回到孤島求生看結算", Toast.LENGTH_LONG).show()
+                if (ok) Toast.makeText(service, tr("這場專注失敗了，回到孤島求生看結算", "This focus session failed. Back in Island Survival to see the result."), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -342,7 +374,7 @@ class ShieldOverlay(
             withContext(Dispatchers.Main) {
                 if (ok) {
                     hide()
-                    Toast.makeText(service, "已暫停專注，時間到會自動恢復封印", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(service, tr("已暫停專注，時間到會自動恢復封印", "Focus paused. Sealing comes back when the pause ends."), Toast.LENGTH_SHORT).show()
                 } else {
                     uiState = uiState?.copy(pausesLeft = 0)
                 }

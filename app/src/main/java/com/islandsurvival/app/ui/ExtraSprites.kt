@@ -2203,5 +2203,64 @@ object ExtraSprites {
             "VVVVVVVVVVVV", ".V.V.V.V.V..", ".V.V.V.V.V..", ".V.V.V.V.V..",
             ".V.V.V.V.V..", "VVVVVVVVVVVV", "llllllllllll", "SSSSSSSSSSSS",
         ),
+        BuildingType.LEMONADE_STAND to listOf(
+            "YVYVYVYVYVYV", "YVYVYVYVYVYV", ".VYVYVYVYVY.", ".w........w.", ".w.YY..cc.w.", ".w.Yy..Cc.w.",
+            "WWWWWWWWWWWW", "WyyyyyyyyyyW", "WyYYyyccyyyW", "WyyyyyyyyyyW", "WWWWWWWWWWWW", "............",
+        ),
+        BuildingType.NOODLE_STALL to listOf(
+            "..R......R..", "..r......r..", "nnnnnnnnnnnn", "nVnVnVnVnVnn", ".D........D.", ".D.VVVV...D.",
+            ".D.ESSE.R.D.", "DDDDDDDDDDDD", "DwwwwwwwwwwD", "DwwwwwwwwwwD", "DDDDDDDDDDDD", "............",
+        ),
+        BuildingType.TAKOYAKI_STALL to listOf(
+            "OVOVOVOVOVOV", "OVOVOVOVOVOV", ".VOVOVOVOVO.", ".K........K.", ".K.eeeeee.K.", ".K.kekeke.K.",
+            "KKKKKKKKKKKK", "KSSSSSSSSSSK", "KSkkkkkkkkSK", "KSSSSSSSSSSK", "KKKKKKKKKKKK", "............",
+        ),
+        BuildingType.BOBA_STALL to listOf(
+            "MmMmMmMmMmMm", "MmMmMmMmMmMm", ".mMmMmMmMmM.", ".W........W.", ".W.uu.uu..W.", ".W.uk.uk..W.",
+            "WWWWWWWWWWWW", "WmmmmmmmmmmW", "WmMMmmMMmmmW", "WmmmmmmmmmmW", "WWWWWWWWWWWW", "............",
+        ),
+        BuildingType.FLOWER_STALL to listOf(
+            "GVGVGVGVGVGV", "GVGVGVGVGVGV", ".VGVGVGVGVG.", ".T........T.", ".ThR.Yh.MRT.", ".TgGgGgGgGT.",
+            "TTTTTTTTTTTT", "TZZZZZZZZZZT", "ThZRZYZhZMZT", "TZZZZZZZZZZT", "TTTTTTTTTTTT", "............",
+        ),
+        BuildingType.BBQ_STALL to listOf(
+            "...S..S.....", "..S..S..S...", "KKKKKKKKKKKK", "KkKkKkKkKkKK", ".K........K.", ".K.FfFfFf.K.",
+            ".K.XXXXXX.K.", "KKKKKKKKKKKK", "KssssssssssK", "KsFFFFFFFFsK", "KKKKKKKKKKKK", "............",
+        ),
+        BuildingType.TEA_HOUSE_STALL to listOf(
+            "....JJJJ....", "..JJJJJJJJ..", "JJJJJJJJJJJJ", ".D........D.", ".D.qq..qq.D.", ".D.qV..qV.D.",
+            "DDDDDDDDDDDD", "DuuuuuuuuuuD", "DuJJuuJJuuuD", "DuuuuuuuuuuD", "DDDDDDDDDDDD", "............",
+        ),
+        BuildingType.SPICE_BAZAAR to listOf(
+            "UAUAUAUAUAUA", "UAUAUAUAUAUA", ".AUAUAUAUAU.", ".w........w.", ".wF.U.R.A.w.", ".wFFUURRAAw.",
+            "WWWWWWWWWWWW", "WeeeeeeeeeeW", "WeFFeUUeRReW", "WeeeeeeeeeeW", "WWWWWWWWWWWW", "............",
+        ),
+        BuildingType.CANDY_FLOSS_CART to listOf(
+            "....LLL.....", "...LhLLL....", "..LLLhLL....", "...LLLL.....", "....ll......", "LLLLLLLLLLL.",
+            "LVhVhVhVhVL.", "LhhhhhhhhhL.", "LVVVVVVVVVL.", "LLLLLLLLLLL.", ".kk.....kk..", ".kk.....kk..",
+        ),
+        BuildingType.PASTRY_STALL to listOf(
+            "hVhVhVhVhVhV", "hVhVhVhVhVhV", ".VhVhVhVhVh.", ".T........T.", ".T.yR.oL..T.", ".T.yy.oo..T.",
+            "TTTTTTTTTTTT", "ToooooooooTT", "ToRRohhoyyTT", "ToooooooooTT", "TTTTTTTTTTTT", "............",
+        ),
+        BuildingType.STARGAZE_CAFE to listOf(
+            "NNNNNNNNNNNN", "NYNNNYNNNYNN", "NNNYNNNYNNNN", ".K........K.", ".K.dd..VV.K.", ".K.dD..Vk.K.",
+            "KKKKKKKKKKKK", "KNNNNNNNNNNK", "KNYNNNNYNNNK", "KNNNNNNNNNNK", "KKKKKKKKKKKK", "............",
+        ),
+        BuildingType.GOLDEN_FEAST_STALL to listOf(
+            "AHAHAHAHAHAH", "AHAHAHAHAHAH", ".HAHAHAHAHA.", ".A........A.", ".A.RR.HH.EA.", ".A.Rn.He.EA.",
+            "AAAAAAAAAAAA", "AnnnnnnnnnnA", "AnHHnRRnHHnA", "AnnnnnnnnnnA", "AAAAAAAAAAAA", "............",
+        ),
+        // 友誼等級 (0.80.10): two hearts over a bench, and a blossom tree with heart fruit.
+        BuildingType.FRIEND_BENCH to listOf(
+            ".R.R...h.h..", "RRRRR.hhhhh.", ".RRR...hhh..", "..R.....h...",
+            "............", "WWWWWWWWWWWW", "WwwwwwwwwwwW", "WWWWWWWWWWWW",
+            "TTTTTTTTTTTT", "TtTTTTTTTTtT", ".t........t.", ".t........t.",
+        ),
+        BuildingType.FRIEND_TREE to listOf(
+            "...hhhhhh...", ".hhLhhhhLhh.", "hhRhhLhhRhhh", "hLhhhRhhhhLh",
+            "hhhRhhhhRhhh", ".hhhhLhhhhh.", "...hhTThh...", ".....TT.....",
+            ".....TT.....", "....TTTT....", "...tT..Tt...", "..GgGgGgGg..",
+        ),
     )
 }

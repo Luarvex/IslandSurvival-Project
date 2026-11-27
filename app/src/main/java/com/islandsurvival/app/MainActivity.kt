@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -39,10 +40,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandsurvival.app.platform.FocusNotifications
 import com.islandsurvival.app.platform.Sounds
 import com.islandsurvival.app.ui.BagTab
@@ -66,11 +71,11 @@ import com.islandsurvival.app.ui.IconSize
 import com.islandsurvival.app.ui.IslandTab
 import com.islandsurvival.app.ui.IslandTheme
 import com.islandsurvival.app.ui.LocalReducedMotion
+import com.islandsurvival.app.ui.coachMark
 import com.islandsurvival.app.ui.OnboardingScreen
 import com.islandsurvival.app.ui.ResultScreen
 import com.islandsurvival.app.ui.Route
 import com.islandsurvival.app.ui.RunningScreen
-import com.islandsurvival.app.ui.SettingsTab
 import com.islandsurvival.app.ui.StatsScreen
 import com.islandsurvival.app.ui.AchievementsScreen
 import com.islandsurvival.app.ui.Adaptive
@@ -80,15 +85,43 @@ import com.islandsurvival.app.ui.LevelUpOverlay
 import com.islandsurvival.app.ui.CollectionScreen
 import com.islandsurvival.app.ui.Spacing
 import com.islandsurvival.app.ui.Tab
+import com.islandsurvival.app.ui.RedDot
+import com.islandsurvival.app.domain.tr
 import com.islandsurvival.app.ui.TodayTab
+import com.islandsurvival.app.ui.buttonSounds
 
 class IslandApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The language first: everything after shows text.
+        applyLanguage(this)
         com.islandsurvival.app.platform.CrashLog.install(this)
         FocusNotifications.createChannel(this)
         com.islandsurvival.app.platform.Reminders.createChannel(this)
         Sounds.init(this)
+        com.islandsurvival.app.platform.Music.init(this)
+        forgetGitHubUpdater()
+    }
+
+    companion object {
+        /** Picks Chinese or English from the setting and the phone's language. */
+        fun applyLanguage(context: Context) {
+            val choice = com.islandsurvival.app.domain.LanguageChoice.from(com.islandsurvival.app.platform.UiPrefs(context).language)
+            com.islandsurvival.app.domain.I18n.lang = com.islandsurvival.app.domain.I18n.resolve(choice, context.resources.configuration.locales[0])
+        }
+    }
+
+    /**
+     * 0.60.8 removed the GitHub updater (updates come only from Google Play): drop what it left
+     * on the phone, the tester's GitHub token and any downloaded APK.
+     */
+    private fun forgetGitHubUpdater() {
+        Thread {
+            runCatching {
+                getSharedPreferences("updater", MODE_PRIVATE).edit().clear().commit()
+                java.io.File(cacheDir, "updates").deleteRecursively()
+            }
+        }.start()
     }
 }
 
@@ -114,7 +147,7 @@ class MainActivity : ComponentActivity() {
         vm.attachActivity(this)
         setContent {
             IslandTheme(dynamicColor = vm.dynamicColor, palette = vm.palette) {
-                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().buttonSounds()) {
                     AppRoot(vm)
                 }
             }
@@ -126,13 +159,28 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.islandsurvival.app.platform.Music.onStart()
+    }
+
+    override fun onStop() {
+        com.islandsurvival.app.platform.Music.onStop()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
     }
 
-    /** The home-screen widget's 開始專注 opens the focus page. */
+    /** The home-screen widget's 開始專注 opens the focus page; the browser sign-in comes back here. */
     private fun handleIntent(intent: android.content.Intent?) {
+        val data = intent?.data
+        if (data != null && data.scheme == com.islandsurvival.app.domain.BrowserAuth.SCHEME && data.host == com.islandsurvival.app.domain.BrowserAuth.HOST) {
+            intent.data = null // not again when the activity is recreated
+            vm.finishBrowserSignIn(data.toString())
+        }
         if (intent?.getStringExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN) == com.islandsurvival.app.platform.IslandWidget.OPEN_FOCUS) {
             intent.removeExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN)
             vm.openFocusFromWidget()
@@ -144,9 +192,40 @@ class MainActivity : ComponentActivity() {
 private fun AppRoot(vm: GameViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onStop() }
+    // The background music follows the screen (and, on the island, the time of day).
+    val phase by androidx.compose.runtime.produceState(vm.dayPhase()) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            value = vm.dayPhase()
+        }
+    }
+    val me by vm.player.collectAsStateWithLifecycle()
+    val onVacation = me?.let { com.islandsurvival.app.domain.VacationRules.on(it.restUntilMs) } == true
+    val track = com.islandsurvival.app.ui.MusicChoice.track(
+        signIn = vm.ready && (vm.showLogin || !vm.onboarded || vm.story != null),
+        gameOver = vm.gameOver != null,
+        focusing = vm.active != null,
+        tab = vm.tab,
+        phase = phase,
+        vacation = onVacation,
+    )
+    androidx.compose.runtime.LaunchedEffect(track) { com.islandsurvival.app.platform.Music.want(track) }
 
     if (!vm.ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }
+        return
+    }
+
+    // Google Play's update screens open from here; a required update blocks everything else.
+    val updateLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+    ) { r -> vm.onPlayFlowResult(r.resultCode == android.app.Activity.RESULT_OK) }
+    androidx.compose.runtime.LaunchedEffect(vm.playFlow) { if (vm.playFlow != null) vm.launchPlayFlow(updateLauncher) }
+    vm.requiredUpdate?.let { policy ->
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            ReadableWidth { com.islandsurvival.app.ui.ForceUpdateScreen(vm, policy) }
+            Toast(vm)
+        }
         return
     }
 
@@ -181,6 +260,23 @@ private fun AppRoot(vm: GameViewModel) {
         return
     }
 
+    // 度假模式: the vacation page is the whole app until the vacation ends.
+    // 停權 (0.85.2): a full ban is the whole app until it ends.
+    val ban = vm.activeBan
+    if (ban != null && ban.kind == com.islandsurvival.app.domain.BanKind.FULL && vm.active == null) {
+        com.islandsurvival.app.ui.BanScreen(ban)
+        return
+    }
+
+    if (onVacation && vm.active == null) {
+        Box(Modifier.fillMaxSize()) {
+            com.islandsurvival.app.ui.VacationScreen(vm)
+            vm.gameOver?.let { com.islandsurvival.app.ui.GameOverOverlay(it, onDismiss = vm::dismissGameOver) }
+            Toast(vm)
+        }
+        return
+    }
+
     val active = vm.active
     // Predictable back: page → tab, mode → map, tab → island, island → leave.
     BackHandler(enabled = active == null && vm.canHandleBack()) { vm.back() }
@@ -200,16 +296,44 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
             route is Route.Leaderboard -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.LeaderboardScreen(vm) } }
             route is Route.FriendFocus -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.FriendFocusScreen(vm) } }
+            route is Route.Feedback -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.FeedbackScreen(vm, route.kind) } }
             route is Route.Gift -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.GiftScreen(vm) } }
             else -> TabsScaffold(vm)
         }
         StoreDialogs(vm)
         com.islandsurvival.app.ui.CloudChoiceDialog(vm)
+        if (vm.vacationAsk) com.islandsurvival.app.ui.VacationConfirmDialog(vm)
+        vm.stallGame?.let { com.islandsurvival.app.ui.StallGameSheet(vm, it) }
+        vm.fishing?.let { com.islandsurvival.app.ui.FishingSheet(vm, it) }
+        vm.board?.let { com.islandsurvival.app.ui.BoardSheet(vm, it) }
+        if (vm.neighborPickerOpen) com.islandsurvival.app.ui.NeighborPicker(vm)
+        vm.islanderOpen?.let { com.islandsurvival.app.ui.IslanderSheet(vm, it) }
+        if (vm.guideOpen) com.islandsurvival.app.ui.GuideSheet(vm)
+        if (vm.islandEventOpen) com.islandsurvival.app.ui.IslandEventDialog(vm)
+        if (vm.playUpdateDownloaded) com.islandsurvival.app.ui.UpdateReadyBar(vm, Modifier.align(Alignment.BottomCenter))
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
+        vm.gameOver?.let { com.islandsurvival.app.ui.GameOverOverlay(it, onDismiss = vm::dismissGameOver) }
         // A story chapter waits until the level-up celebration is closed.
-        if (vm.levelUp == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
+        if (vm.levelUp == null && vm.gameOver == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
-        if (active == null && vm.levelUp == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
+        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
+        // The daily wheel waits for the announcements and the tour.
+        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+            vm.popupAnnouncement == null && (vm.tutorialStep == null || vm.tutorialStep == com.islandsurvival.app.ui.TutorialStep.WHEEL) &&
+            vm.tutorialChapterDone == null
+        ) vm.wheel?.let { com.islandsurvival.app.ui.DailyWheelDialog(vm, it) }
+        // 「鬧鐘與提醒」 for sleep mode (0.80.11): after the celebrations, the news, the tour and the wheel.
+        if (vm.sleepAlarmAsk && vm.onboarded && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+            vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null
+        ) com.islandsurvival.app.ui.SleepAlarmDialog(vm)
+        // 一起專注 (0.81.7): after the celebrations, the news, the tour and the wheel.
+        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+            vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null
+        ) vm.cofocusNews.firstOrNull()?.let { com.islandsurvival.app.ui.CoFocusDialog(vm, it) }
+        // 天氣 (0.82.4): asked once, after everything else that pops up.
+        if (vm.weatherAsk && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+            vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null && !vm.sleepAlarmAsk && vm.cofocusNews.isEmpty()
+        ) com.islandsurvival.app.ui.WeatherAskDialog(vm)
         if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
         Toast(vm)
     }
@@ -226,11 +350,39 @@ private fun TabsScaffold(vm: GameViewModel) {
             // Tablet: the tabs move to a rail on the start side; the page gets the full height.
             Row(Modifier.fillMaxSize()) {
                 TabRail(vm)
-                Box(Modifier.weight(1f).padding(padding.withoutStart())) { TabPages(vm, wide = true) }
+                Box(Modifier.weight(1f)) { TabPages(vm, wide = true, padding = padding.withoutStart()) }
             }
         } else {
-            Box(Modifier.padding(padding)) { TabPages(vm, wide = false) }
+            TabPages(vm, wide = false, padding = padding)
         }
+    }
+}
+
+/** The page's padding without the top (the island draws under the status bar). */
+@Composable
+private fun PaddingValues.withoutTop(): PaddingValues {
+    val dir = LocalLayoutDirection.current
+    return PaddingValues(start = calculateStartPadding(dir), end = calculateEndPadding(dir), bottom = calculateBottomPadding())
+}
+
+/**
+ * Dark status-bar icons on light pages ([light] and the light theme), white ones over the
+ * island's sea, which is dark at every time of day.
+ */
+@Composable
+private fun StatusBarIcons(light: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    val lightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val dark = light && lightTheme
+    androidx.compose.runtime.DisposableEffect(dark, lightTheme) {
+        val window = (view.context as? android.app.Activity)?.window
+        fun set(darkIcons: Boolean) {
+            if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
+        }
+        set(dark)
+        // Leaving the tabs (a full page opens): back to the theme's own icons.
+        onDispose { set(lightTheme) }
     }
 }
 
@@ -242,21 +394,30 @@ private fun PaddingValues.withoutStart(): PaddingValues {
 }
 
 @Composable
-private fun TabPages(vm: GameViewModel, wide: Boolean) {
+private fun TabPages(vm: GameViewModel, wide: Boolean, padding: PaddingValues) {
+    // The island's sea runs up under the status bar (white icons over it); its HUD and buttons
+    // keep clear of the bar. Every other page stays below it.
+    StatusBarIcons(light = vm.tab != Tab.ISLAND)
     val reduced = LocalReducedMotion.current
     Crossfade(
         targetState = vm.tab,
         animationSpec = tween(if (reduced) 0 else 180),
         label = "tab",
     ) { tab ->
-        when (tab) {
-            // The map and the shop's grid use all the room they get.
-            Tab.ISLAND -> IslandTab(vm)
-            Tab.SHOP -> ShopTab(vm)
-            Tab.TODAY -> ReadableWidth { TodayTab(vm) }
-            Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
-            Tab.BAG -> ReadableWidth { BagTab(vm) }
-            Tab.SETTINGS -> ReadableWidth { SettingsTab(vm) }
+        if (tab == Tab.ISLAND) {
+            IslandTab(vm, Modifier.padding(padding.withoutTop()), statusBar = padding.calculateTopPadding())
+        } else {
+            Box(Modifier.padding(padding)) {
+                when (tab) {
+                    // The shop's grid uses all the room it gets.
+                    Tab.SHOP -> ShopTab(vm)
+                    Tab.TODAY -> ReadableWidth { TodayTab(vm) }
+                    Tab.FOCUS -> ReadableWidth { FocusTab(vm) }
+                    Tab.BAG -> ReadableWidth { BagTab(vm) }
+                    Tab.SETTINGS -> ReadableWidth { com.islandsurvival.app.ui.MeTab(vm) }
+                    Tab.ISLAND -> Unit
+                }
+            }
         }
     }
 }
@@ -269,16 +430,29 @@ private fun TabBar(vm: GameViewModel) {
             ShortNavigationBarItem(
                 selected = vm.tab == t,
                 onClick = { vm.selectTab(t) },
-                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                icon = { TabIcon(vm, t) },
                 label = { Text(t.label) },
                 colors = ShortNavigationBarItemDefaults.colors(
                     selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
                 ),
-                modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
+                modifier = Modifier.coachMark("tab-${t.name}").testTag("tab-${t.name.lowercase()}"),
             )
         }
+    }
+}
+
+/** A tab's icon; 任務 gets a red dot while a finished quest or reward waits to be collected (0.83.5). */
+@Composable
+private fun TabIcon(vm: GameViewModel, t: Tab) {
+    val waiting = if (t == Tab.TODAY) vm.claimableToday else 0
+    if (waiting > 0) {
+        BadgedBox(badge = { RedDot(Modifier.testTag("tab-dot-${t.name.lowercase()}")) }) {
+            GlyphIcon(t.glyph, contentDescription = tr("有 $waiting 個獎勵可以領", "$waiting rewards to collect"), size = IconSize.lg)
+        }
+    } else {
+        GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg)
     }
 }
 
@@ -294,14 +468,14 @@ private fun TabRail(vm: GameViewModel) {
             NavigationRailItem(
                 selected = vm.tab == t,
                 onClick = { vm.selectTab(t) },
-                icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                icon = { TabIcon(vm, t) },
                 label = { Text(t.label) },
                 colors = NavigationRailItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
                 ),
-                modifier = Modifier.padding(vertical = Spacing.xs).testTag("tab-${t.name.lowercase()}"),
+                modifier = Modifier.padding(vertical = Spacing.xs).coachMark("tab-${t.name}").testTag("tab-${t.name.lowercase()}"),
             )
         }
         Spacer(Modifier.weight(1f))

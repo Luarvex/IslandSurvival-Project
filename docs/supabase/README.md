@@ -43,6 +43,23 @@ SHA-256: 6F:63:42:AE:B9:9F:9E:E5:1A:7D:63:26:B2:3D:B2:16:A7:85:3F:21:C3:6E:51:63
 
 上架 Google Play 時改用正式簽章（Play Console → App 完整性 的 SHA-1），要另外加一個 Android client。
 
+### 用瀏覽器登入（0.60.14 起，沒有 Google 服務的手機）
+
+同一個「使用 Google 帳號登入」按鈕，在手機沒有 Google Play 服務、手機上沒有 Google 帳號，或 Google 登入視窗沒辦法登入時，自動改走瀏覽器。App 打開 Supabase 的 Google 登入頁，登入後經由 `islandsurvival://auth-callback` 回到 App（PKCE，別的 App 攔到連結也沒用）。要設定三個地方：
+
+1. **Supabase → Authentication → URL Configuration → Redirect URLs** → **Add URL**，填：
+   ```
+   islandsurvival://auth-callback
+   ```
+   沒加的話，登入完會跳到 Site URL 的網頁，回不到 App。
+2. **Supabase → Authentication → Sign In / Providers → Google**：**Client ID** 填網頁用戶端的 ID（`136994270154-…`），**Client Secret** 填同一個網頁用戶端的密鑰。只用 App 內 Google 登入時密鑰可以空著，用瀏覽器登入一定要填。
+3. **Google Cloud → API 和服務 → 憑證 → 網頁用戶端** → **已授權的重新導向 URI** 要有：
+   ```
+   https://pwravxqccmfcrubshrhd.supabase.co/auth/v1/callback
+   ```
+
+這條路不需要 Android 用戶端和 SHA-1：登入是在瀏覽器裡用網頁用戶端完成的。
+
 ### Facebook
 
 1. 到 [Meta for Developers](https://developers.facebook.com) 建一個 App，加入 **Facebook 登入**。
@@ -192,7 +209,7 @@ SQL Editor 執行 [`social.sql`](social.sql)（要先跑過 `schema.sql`、`role
 - 第一次上傳就有超過 30 天不間斷的專注時間。
 - 距離上次上傳，專注時間增加得比實際經過的時間還多（多給 10 小時緩衝）。
 
-被標記的帳號**不會出現在排行榜**，也**不能送免費禮物**（`gift_blocked`），其他功能照常。誤判時手動解除：
+被標記的帳號**不會出現在排行榜**，也**不能送免費禮物**（`gift_blocked`），其他功能照常。管理員例外，可以送（見 10a-14 的 `gift_admin.sql`），但一樣不上排行榜。誤判時手動解除：
 
 ```sql
 update public.saves set flagged = false where user_id = (select id from public.profiles where username = 'alice_01');
@@ -218,6 +235,293 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 - `friends.sql` 新增 `app_settings`：`verify_purchases` 改成 `on` 之後，付費送禮必須是伺服器確認過的付款（`purchase_unverified`）。
 - App 的首購折扣在 Google Play 版改用伺服器的 `purchase_discount_percent()`，重裝 App 也不會再拿到首購價。
 
+## 10a. 公告用 Markdown（競賽版）
+
+SQL Editor 執行 [`announcements_md.sql`](announcements_md.sql)，把 `announcements.body` 的上限從 1000 字放寬到 10000 字。管理員在 App 裡上傳 .md 檔或直接寫 Markdown 發布，玩家端照格式顯示。
+
+## 10a-2. 公告排程發布（競賽版 0.71.6）
+
+SQL Editor 執行 [`announcements_schedule.sql`](announcements_schedule.sql)（要先跑過 `roles.sql`；可重複執行，已在 PostgreSQL 16 實測）。`announcements` 多一欄 `publish_at`（發布時間），玩家（含未登入）只讀得到時間已經到的公告，排程中的只有管理員看得到；時間由伺服器判斷。舊公告的 `publish_at` 會補成建立時間。
+
+- App：「設定 → 管理員 → 發布公告」選「**指定時間**」，挑日期和時間，按「排程發布」。時間到之後，玩家下次打開 App 就會跳出。
+- 排程中的公告會列在「已發布與排程中的公告」，標著「排程中・幾點發布」，可以在發布前刪掉。
+- 還沒執行這份 SQL 時，「立即發布」照常可用，「指定時間」會提示要先執行。
+
+```sql
+-- 排程中的公告
+select id, title, publish_at from public.announcements where publish_at > now() order by publish_at;
+-- 改發布時間
+update public.announcements set publish_at = '2026-11-20 20:00+08' where id = 12;
+```
+
+## 10a-3. 公告收回、編輯、確認率（競賽版 0.71.7）
+
+SQL Editor 執行 [`announcements_admin.sql`](announcements_admin.sql)（要先跑過 `announcements_schedule.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **收回**：`announcements.retracted_at`。收回的公告玩家讀不到，玩家下次打開 App 時信箱裡的這則也會被移除（`retracted_announcements()`）。管理員還看得到，按「恢復」就放回去。
+- **編輯**：管理員改標題、內容（排程中的也能改時間），`updated_at` 自動記下；玩家下次打開 App 時信箱內容換成新的，不會再跳出一次。
+- **確認率**：玩家按公告的「確認」或在信箱打開它時呼叫 `confirm_announcement()`，一個帳號（沒登入就是一支手機）只算一次，存在 `announcement_reads`（玩家讀不到這張表）。`admin_announcement_stats()` 只給管理員：確認人數、其中登入的帳號數、發布後有上線的登入玩家數（雲端存檔在發布後更新過，或確認過）。管理員帳號不算。
+- App：「設定 → 管理員 → 已發布與排程中的公告」每則多了 **編輯／收回（恢復）／刪除**，和「已確認 N 人・確認率 67.67%」（百分比到小數點第 2 位）。
+- 還沒執行這份 SQL 時：發布、刪除照常可用，收回會提示要先執行，確認率不顯示。
+- 刪除帳號時，那個帳號的確認紀錄一起刪除（2026-11-12 起；第一版只清空 `user_id`，`reader` 欄還留著帳號 id）。重跑這份 SQL 會改好並清掉殘留。
+
+```sql
+-- 每則公告誰確認了
+select a.title, count(r.*) from public.announcements a
+  left join public.announcement_reads r on r.announcement_id = a.id group by a.id order by a.id desc;
+```
+
+## 10a-3a. 公告下架時間（競賽版 0.83.5）
+
+SQL Editor 執行 [`announcements_expire.sql`](announcements_expire.sql)（要先跑過 `announcements_schedule.sql` 和 `announcements_admin.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- `announcements` 多一欄 `expire_at`（下架時間，`null` = 不下架；一定要晚於 `publish_at`）。
+- 時間到了：玩家（含未登入）讀不到、不會再跳出；`retracted_announcements()` 也會列出它，玩家下次打開 App 時信箱裡的這則會被移除；不再計入新的確認。時間由伺服器判斷。
+- 管理員還看得到，列表標示「已下架」或「張貼到 …」；編輯時把下架時間改晚或改成「不下架」就放回去。
+- App：「設定 → 管理員 → 發布公告」和編輯畫面多了「下架時間」：不下架／指定時間（預設發布後 7 天，至少要張貼 10 分鐘、最多一年）。
+- 還沒執行這份 SQL 時：沒設下架時間的發布、編輯照常可用；設了下架時間會提示要先執行。
+
+```sql
+-- 張貼中、會下架的公告
+select id, title, publish_at, expire_at from public.announcements where expire_at > now() order by expire_at;
+-- 改下架時間／改成不下架
+update public.announcements set expire_at = '2026-11-30 23:59+08' where id = 12;
+update public.announcements set expire_at = null where id = 12;
+```
+
+## 10a-3b. 排行榜「繁榮度」和「本月成長」（競賽版 0.84.0）
+
+SQL Editor 執行 [`leaderboard_prosperity.sql`](leaderboard_prosperity.sql)（要先跑過 `schema.sql`、`social.sql`、`friends.sql`、`leaderboard_land.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **繁榮度**：App 依島上建築和土地算好（`domain/Prosperity.kt`），0.84.0 起放在雲端存檔的 `data->'prosperity'`。觸發器 `saves_set_prosperity` 每次上傳時抄到 `saves.prosperity`（限制在 0～1,000,000，而且不超過存檔裡的島最多值多少：每棟建築 100、每格土地 5，只改數字衝不上榜）；還沒用 0.84.0 上傳過的存檔先以「土地格數 × 5」計算。
+- **本月成長**：`prosperity_months` 記每位玩家每個月（台灣時間）第一次上傳**前**的繁榮度當起點，成長＝現在的繁榮度 − 起點（不小於 0）。舊存檔第一次帶著 `prosperity` 上傳時，起點就是那次的值，換算方式的改變不算成長。玩家讀不到這張表；刪除帳號時一起刪除。
+- `leaderboard(p_by)` 多了 `'prosperity'` 和 `'month'`，每列多了 `prosperity`、`month_gain`。月榜只列出本月有成長的人（自己那列一定會回傳）。舊版 App 用的 `'level'`、`'focus'`、`'land'` 照舊。
+- 還沒執行時：App 的兩個新排行榜顯示「這個排行榜還沒開放，稍後再試」。
+
+```sql
+-- 繁榮度前 10 名
+select p.username, s.prosperity from public.saves s join public.profiles p on p.id = s.user_id
+ order by s.prosperity desc limit 10;
+-- 這個月的起點
+select * from public.prosperity_months where month = date_trunc('month', now() at time zone 'Asia/Taipei')::date;
+```
+
+## 10a-3c. 雲端存檔的大小與資料庫用量（監看用，0.84.2）
+
+不用執行任何 SQL，這裡只是查詢。存檔上限 2 MB（`save_game` 的 `save_too_large`）；0.84.2 起超過時 App 會停止重試並在「設定 → 存檔」告訴玩家。每個帳號在資料庫裡有「目前的存檔＋最近 3 份歷史」，Supabase 免費方案的資料庫是 500 MB，玩家多了以後資料庫用量會比單一存檔的 2 MB 更早成為問題。
+
+```sql
+-- 存檔大小分布（MB）：中位數、95 百分位、最大，和快到上限（1.5 MB 以上）的人數
+select round((percentile_cont(0.5)  within group (order by octet_length(data::text)) / 1048576.0)::numeric, 2) as p50_mb,
+       round((percentile_cont(0.95) within group (order by octet_length(data::text)) / 1048576.0)::numeric, 2) as p95_mb,
+       round(max(octet_length(data::text)) / 1048576.0, 2) as max_mb,
+       count(*) filter (where octet_length(data::text) > 1.5 * 1048576) as near_limit,
+       count(*) as saves
+  from public.saves;
+
+-- 資料庫裡實際占用（壓縮後）：存檔和歷史各多少
+select relname, pg_size_pretty(pg_total_relation_size(oid)) from pg_class
+ where relname in ('saves', 'save_history') order by 1;
+select pg_size_pretty(pg_database_size(current_database())) as whole_database;
+
+-- 0.85.0 起（format 2）歷史表（focus_session、focus_event、ledger）壓縮後放在 data->>'packed'，
+-- 伺服器讀不到內容、只看得到大小；tile、building 等其他表照舊放在 data->'tables'。
+select round(avg(octet_length(data->>'packed')) / 1048576.0, 3) as packed_avg_mb,
+       count(*) filter (where data ? 'packed') as format2_saves, count(*) as saves
+  from public.saves;
+
+-- 存檔裡哪張表最大（以最大的那份存檔為例）
+select t.key as table_name, jsonb_array_length(t.value) as rows, pg_size_pretty(octet_length(t.value::text)::bigint) as size
+  from (select data from public.saves order by octet_length(data::text) desc limit 1) s,
+       jsonb_each(s.data->'tables') t
+ order by octet_length(t.value::text) desc;
+```
+
+## 10a-4. 摯友、幫忙蓋、島嶼留言板（競賽版 0.80.0）
+
+SQL Editor 執行 [`neighbors.sql`](neighbors.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。還沒執行時，App 的摯友按鈕和留言板會顯示「這個功能還沒開放（伺服器還沒更新）」，NPC 汐川（0.80.6 以前叫阿潮）的島照常可以玩。
+
+| 名稱 | 用途 |
+| --- | --- |
+| `best_friends` | 摯友關係，一對一筆；`pending` 等對方答應。每人最多 3 筆（含還沒回覆的）。解除好友時一起刪掉（`friendships_end_best` 觸發器） |
+| `request_best_friend(friend)`、`respond_best_friend(from, accept)`、`remove_best_friend(friend)`、`list_best_friends()` | 邀請、回覆、取消、列出。只能邀請好友，封鎖的人不行 |
+| `help_build(owner, building, x, y)`、`help_build_left(owner)` | 在摯友的島上放一個建築：每人每天每座島 3 次（台灣日期），對方還沒處理的最多 30 個。寫進 `build_contributions`，對方的 App 用 `claim_contributions()`（`friends.sql`）領取 |
+| `island_messages` | 島嶼留言板，只能透過函式讀寫 |
+| `post_island_message(owner, body)` | 自己或好友留言：1～80 字，`name_ok()` 的字詞表擋髒話（`bad_words`），`message_has_contact()` 擋連結、8 位以上數字、LINE ID（`has_link`），每人每天 20 則 |
+| `island_messages(owner)` | 最新 50 則；只有島主和好友能讀，封鎖的人的留言不顯示 |
+| `delete_island_message(id)` | 作者或島主可以刪 |
+
+## 10a-5. 重新下發新手教學（競賽版 0.80.0）
+
+SQL Editor 執行 [`tutorial.sql`](tutorial.sql)。每個玩家有一個「教學版本」（預設 0），App 記得上次播過的版本；伺服器的數字比較大時，玩家下次登入打開 App 就會重新走一次新手教學（練習專注也會再給一次正常獎勵）。
+
+```sql
+select public.reissue_tutorial('玩家ID');                          -- 一位，回傳新版本；找不到回傳 null
+select public.reissue_tutorial_many(array['id_a', 'id_b', 'id_c']); -- 多位，回傳成功幾位
+```
+
+這兩支函式**只能在 SQL Editor 執行**（App 呼叫不到）。沒登入的玩家收不到。查詢誰被下發過：
+
+```sql
+select p.username, t.generation, t.reissued_at from public.tutorial_reissues t
+  join public.profiles p on p.id = t.user_id order by t.reissued_at desc;
+```
+
+## 10a-6. 回覆回報／建議、撤回、處理謝禮（競賽版 0.80.3）
+
+SQL Editor 執行 [`feedback_replies.sql`](feedback_replies.sql)（要先跑過 `roles.sql`、`feedback.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **回覆**：「設定 → 管理員 → 回報與閃退紀錄」每則回報／建議多了「回覆」。回覆會出現在送出那則的玩家的 **信箱**（登入的話跟著帳號，沒登入就跟著那支手機），玩家下次打開 App 時收到。
+- **撤回回覆**：送出的回覆列在那則下面，按「撤回回覆」，玩家信箱裡的那封會被移除。
+- **撤回整則**：「撤回」把整則回報／建議刪掉（已送出的回覆和謝禮不受影響）。
+- **謝禮**（0.85.1 起改成另外按「送謝禮」，見 10a-17）：第一次「標記已處理」時，自動送那位玩家 **100 金幣＋10 鑽石**，同一則只送一次（改回未處理再標記也不會再送）。玩家下次打開 App 時入帳，信箱也有一封感謝信；管理員看得到玩家領了沒。
+- 還沒執行這份 SQL 時：標記已處理照常（但不送謝禮），回覆和撤回會提示要先執行。
+
+```sql
+-- 送出的回覆和謝禮
+select m.id, f.kind, m.kind, left(m.body, 40), m.coins, m.diamonds, m.retracted_at, m.claimed_at
+  from public.feedback_messages m left join public.feedback f on f.id = m.feedback_id order by m.id desc;
+```
+
+## 10a-7. 友誼等級（競賽版 0.80.10）
+
+SQL Editor 執行 [`bonds.sql`](bonds.sql)（要先跑過 `schema.sql`、`friends.sql`、`social.sql`、`neighbors.sql`；可重複執行，已在 PostgreSQL 16 實測）。**之後如果重跑 `neighbors.sql`，要再跑一次 `bonds.sql`**（它換掉了 `help_build_left`）。還沒執行時，App 的好友頁不會顯示友誼等級，其他功能照常。
+
+| 名稱 | 用途 |
+| --- | --- |
+| `friendships.bond_points` | 兩人共用的友誼值（新欄位）。解除好友就歸零 |
+| `bond_events` | 每次加分一筆：誰做的、哪一種、哪一天（台灣日期）、幾點。只能透過函式寫 |
+| `bond_rewards` | 誰領過和哪位好友的哪一級友誼禮 |
+| 觸發器 `bond_on_gift`、`bond_on_help`、`bond_on_message` | 送免費禮物 +10、幫摯友蓋一棟 +4、在對方留言板留言 +3（每天一次），App 不用多呼叫什麼 |
+| `bond_visit(friend)` | 參觀對方的島 +2（每天一次） |
+| `my_bonds()` | 每位好友的友誼值、等級、今天的點數、領過的等級；順便結算過去 7 天的「一起專注」（兩人同一天都專注 25 分鐘以上，每天 +6） |
+| `claim_bond_reward(friend, level)` | 領某一級的友誼禮，每人每位好友每級一次；回傳 true 時 App 才發獎勵 |
+| `help_build_left(owner)` | 換成看友誼等級：每天 3 棟，Lv3 起 4 棟，Lv6 起 5 棟 |
+
+每對好友每天最多 30 點。等級門檻 0、20、60、120、200、300、420、560、720、900（Lv1～Lv10），和 App 的 `domain/Bonds.kt` 一樣。刪除帳號時這些紀錄會一起刪掉（外鍵 `on delete cascade`）。
+
+```sql
+-- 友誼值最高的 20 對
+select public.player_name(f.requester) a, public.player_name(f.addressee) b, f.bond_points, public.bond_level(f.bond_points)
+  from public.friendships f where f.status = 'accepted' order by f.bond_points desc limit 20;
+```
+
+## 10a-8. 每日幸運轉盤一個帳號一天一次（競賽版 0.80.15）
+
+SQL Editor 執行 [`daily_wheel.sql`](daily_wheel.sql)（可重複執行，已在 PostgreSQL 16 實測）。登入的玩家轉之前，App 會先向伺服器登記（`daily_wheel_spins`，一個帳號一天一筆），重設遊戲資料、換手機或從雲端載入舊存檔都不能再轉；沒登入的訪客還是記在手機上。
+
+- 還沒執行這份 SQL 時，轉盤照舊只記在手機上（重設後可以再轉）。
+- 執行之後，登入的玩家沒網路時轉盤不會跳出來（等連上伺服器再說）。
+
+```sql
+-- 今天誰轉了、轉到什麼
+select p.username, s.prize, s.spun_at from public.daily_wheel_spins s join public.profiles p on p.id = s.user_id
+ where s.day = current_date order by s.spun_at desc;
+```
+
+## 10a-9. 好友頭像用島主外觀（競賽版 0.80.17）
+
+SQL Editor 執行 [`friend_avatars.sql`](friend_avatars.sql)（要先跑過 `friends.sql`；可重複執行，已在 PostgreSQL 16 實測）。`friend_avatars()` 從好友的雲端存檔讀出島主外觀（`data → prefs → ui → avatar`），只有已經是好友的人讀得到。還沒執行時，好友和隔壁摯友顯示預設的島主外觀。
+
+## 10a-10. 取消送免費禮物的門檻（競賽版 0.80.19）
+
+SQL Editor 執行 [`gift_no_minimum.sql`](gift_no_minimum.sql)（只換掉 `send_gift` 一個函式，不用重跑整份 `friends.sql`）。以前送免費禮物要「註冊滿 3 天、島嶼 Lv5 以上」，現在加了好友就能送；每天 1 次、被標記異常的存檔不能送，都照舊。還沒執行時，新帳號送禮會看到「伺服器還沒更新」。
+
+## 10a-11. 一起專注（競賽版 0.81.7）
+
+在 SQL Editor 執行 `cofocus.sql`（要先跑過 friends.sql、social.sql、neighbors.sql、bonds.sql）；可重複執行。
+
+- App 每次專注完成、上傳雲端存檔後，會把最近 2 天完成的專注（開始時間和分鐘數）上傳到 `focus_sessions`。
+- 兩位好友的專注時間重疊 **20 分鐘以上**，就算「一起專注」：兩人各領一次獎勵（每位好友每天一次，一天最多 3 位好友），友誼值 +10（每對每天一次）。
+- 不需要即時連線：後上傳的人當下就會看到，先完成的人下次同步時看到。
+- 沒跑這支 SQL 時，App 不會出錯，只是不會出現一起專注。
+
+## 10a-12. 鄰居併入朋友（競賽版 0.81.8）
+
+在 SQL Editor 執行 `friends_visit.sql`（要先跑過 friends.sql、neighbors.sql、bonds.sql）；可重複執行。
+
+- 不再有「摯友」：**所有朋友**都能到你的島上幫忙蓋建築（每天每位 3 棟，友誼 Lv3、Lv6 再多 1、2 棟，照 bonds.sql），留言板本來就是朋友都能用。
+- `best_friends` 資料表留著不動（App 已經不讀它）。
+- 沒跑這支 SQL 時，只有原本的摯友能幫忙蓋，其他朋友按「幫忙蓋」會失敗。
+
+## 10a-13. 幫忙蓋要先經過島主同意（競賽版 0.81.9）
+
+在 SQL Editor 執行 `build_requests.sql`（要先跑過 friends_visit.sql）；可重複執行。
+
+- 朋友要到你的島上幫忙蓋，得先「申請幫忙蓋」，你在朋友頁按「同意」後才能蓋；你也可以直接「允許」某位朋友，或隨時「取消權限」。
+- 資料在新的 `build_permissions` 表（不用舊的 build_invites：重跑 friends.sql 會清空它）。
+- 這支 SQL 會換掉 `help_build`：跑完之後，沒經過同意的朋友就不能幫忙蓋。
+
+## 10a-14. 管理員送免費禮物（競賽版 0.82.2）
+
+SQL Editor 執行 [`gift_admin.sql`](gift_admin.sql)（要先跑過 `friends.sql`、`roles.sql`；只換掉 `send_gift` 一個函式，可重複執行，已在 PostgreSQL 16 實測）。
+
+- 管理員用測試工具調等級，存檔一定會被標記（`flagged`），以前因此送不了免費禮物（`gift_blocked`）。跑完之後 `role = 'admin'` 的帳號不受這項限制，**每天 1 次的上限照舊**。
+- **排行榜不變**：`leaderboard()` 本來就排除 `role = 'admin'`；管理員的存檔也仍然保持標記，就算身份組改回 `default` 也不會上榜。
+- 其他被標記的帳號（不是管理員）照樣不能送。
+- 之後如果重跑 `friends.sql` 或 `gift_no_minimum.sql`，要再跑一次 `gift_admin.sql`（它們會把 `send_gift` 換回沒有管理員例外的版本）。
+
+## 10a-15. 幫忙蓋可以按「上一步」（競賽版 0.82.3）
+
+SQL Editor 執行 [`help_build_undo.sql`](help_build_undo.sql)（要先跑過 `friends.sql`、`build_requests.sql`；有 `bonds.sql` 的話友誼值也會一起扣回；可重複執行，已在 PostgreSQL 16 實測）。
+
+- `undo_help_build(id)`：收回自己放在朋友島上、對方還沒收下（`applied_at is null`）的建築，`id` 是 `help_build()` 回傳的值。刪掉那筆 `build_contributions`，今天的幫忙次數（`help_build_left`）自然加回 1；那次加的友誼值（同一個交易寫進 `bond_events`）也扣回。
+- 對方已經收下 → `help_already_taken`；不是自己放的或找不到 → `help_not_found`。
+- 建築退回背包、金幣謝禮扣回都在 App 裡做。還沒執行時，App 按上一步會顯示「伺服器還沒更新」。
+
+## 10a-16. 島上的天氣：中央氣象署資料（競賽版 0.83.1）
+
+0.83.1 起，App 的天氣不再直接連 Open-Meteo（免費版不能商用），改成向自己的 Supabase 拿中央氣象署的資料。**先做完下面三步再發布 0.83.1**；沒做的話，新版的天氣按鈕不會出現（不會壞，只是沒天氣）。
+
+1. **建快取表**：SQL Editor 執行 [`weather.sql`](weather.sql)（可重複執行）。
+2. **部署 Edge Function**：Supabase 後台 → **Edge Functions** → **Deploy a new function** → **Via Editor**，名稱填 `weather`，把 [`functions/weather/index.ts`](functions/weather/index.ts) 整份貼上取代範例，按 Deploy。部署後到這個 function 的 **Details**，把 **Enforce JWT verification（Verify JWT）關掉**（這是公開、唯讀的天氣，App 不帶登入也要能讀）。
+3. **存授權碼**：Edge Functions → **Secrets** → 新增 `CWA_API_KEY`，值是中央氣象署開放資料平台的授權碼（`CWA-` 開頭）。`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY` 是 Supabase 自動提供的，不用設。
+
+驗證：瀏覽器打開 `https://<你的專案>.supabase.co/functions/v1/weather`，應該看到 `{"updatedAt":…,"cities":{"基隆市":{…},…}}`，22 個縣市。看到 `no_cwa_key` 是第 3 步沒做；`cwa_unavailable` 是授權碼錯或氣象署暫時連不上。
+
+- 資料：`F-C0032-001` 今明 36 小時預報（晴、雲、霧、雷、雪）＋ `O-A0002-001` 自動雨量站（過去 10 分鐘、1 小時雨量，取每個縣市政府附近 10 公里內雨量站的中位數，不夠 3 站就取 25 公里內最近的 3 站）。怎麼合併成 App 的天氣在 `domain/Weather.kt` 的 `WeatherRules.combine`：雨量站正在下雨就下雨，沒下就看預報。
+- 最多 10 分鐘向氣象署查一次（快取在 `weather_cache`），玩家再多，氣象署一天也只被查大約 300 次。App 每 15 分鐘問一次 function，一次拿 22 個縣市，自己挑玩家選的那個，所以**伺服器不知道玩家選了哪個城市**。
+- Edge Function 的呼叫次數算在 Supabase 方案的額度裡（免費方案每月 50 萬次）。
+- 授權：政府資料開放授權條款，可商用，要註明出處；App 在 設定 → 外觀與音效 → 島上的天氣 標示「天氣資料來源：中央氣象署」。
+- 本機測試：`node --experimental-strip-types docs/supabase/functions/weather/test.ts`（Node 22 以上；用 `fixtures/` 裡 2026-11-14 實際查到的兩份回傳）。
+
+## 10a-17. 「標記已處理」和「送謝禮」分開（競賽版 0.85.1）
+
+SQL Editor 執行 [`feedback_thanks.sql`](feedback_thanks.sql)（要先跑過 `feedback_replies.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **標記已處理**：只改狀態，不再自動送東西。
+- **送謝禮**：每則回報／建議多一個「送謝禮」按鈕（100 金幣＋10 鑽石，每則只能送一次）。管理後台網站可以自訂金額。
+- **不寄感謝信**：謝禮在玩家下次打開 App 時入帳（畫面上方跳一行「收到回饋謝禮」），信箱不會多一封信；要說明原因請用「回覆」。這份 SQL 也讓伺服器只把「回覆」送進信箱，所以舊版 App 也不會再出現感謝信。
+- 還沒執行這份 SQL 時：「送謝禮」會提示要先執行；「標記已處理」仍會照舊自動送謝禮。
+
+## 10a-18. 系統信件、限時活動、停權、管理員看玩家的島（競賽版 0.85.2）
+
+SQL Editor 執行 [`ops.sql`](ops.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+- **系統信件** `admin_mail`：寄給一位玩家或全部玩家，可附禮物（格式和禮包碼一樣）。玩家打開 App 時收到、自動領禮物（每個帳號一次）。撤回後還沒收到的人不會收到。
+- **限時活動** `live_events`：`coins`（專注金幣 +percent%）、`xp`（專注經驗 +percent%）、`shop_sale`（商店半價）。App 每次打開會讀。
+- **停權** `bans`：`social` 擋掉加好友、送禮、留言、檢舉、幫忙蓋、一起專注（用資料表觸發器擋，所有相關函式都算）；`full` 連雲端存檔都不能上傳，App 只顯示停權說明。停權期間不上排行榜。
+- **每日上線** `daily_active`：App 每次打開時（`my_status`）記下今天有上線，給管理後台算留存率。
+- **無限資源** `admin_prefs`：管理員帳號試玩用，在管理後台「App 設定」打開或關掉；關掉時 App 會把金幣、鑽石、開拓旗、道具恢復成打開前的數量。
+- **管理員看玩家的島** `admin_visit_island(玩家 ID)`：只有管理員能用。
+- 寄信、開活動、停權、存檔回復、操作紀錄、留存率、教學完成率、經濟監控都在管理後台網站做（它的 `admin_web.sql` 要在這份之後執行）。
+
+## 10b. 排行榜：島嶼面積（競賽版）
+
+SQL Editor 執行 [`leaderboard_land.sql`](leaderboard_land.sql)（可重複執行，已在 PostgreSQL 16 實測）。`saves` 多一欄 `land`（擁有的地格數），由觸發器從每份雲端存檔自動算，舊存檔執行時一次補上；`leaderboard()` 多一種排序 `land`，每列也多回傳 `land`。`save_game` 不用改，正式版 App 照常上傳。還沒執行時，App 的「島嶼面積」分頁會顯示「這個排行榜還沒開放」。
+
+## 10c. 強制更新（Google Play 應用程式內更新）
+
+SQL Editor 執行 [`app_update.sql`](app_update.sql)（可重複執行）。App 每次打開都會讀 `app_update_policy()`（不用登入），versionCode 低於 `min_version_code` 的 App 會被擋住直到更新：
+
+```sql
+update public.app_settings set value = '96' where key = 'min_version_code';   -- 要求 96 以上
+update public.app_settings set value = '修正存檔問題，請更新' where key = 'update_message';
+update public.app_settings set value = '0' where key = 'min_version_code';    -- 取消
+```
+
+App 斷線時沿用上次讀到的設定。**競賽版 0.85.3 起，只有這個最低版本會強制更新**：版本號的 A 或 B 改變、或 Google Play 的 in-app update priority，都不再強制（0.85.2 以前的 App 仍照舊規則）。平常用管理後台網站「App 設定 → 強制更新」輸入版本號（例如 0.85.3）就好，不用寫 SQL。正式版和競賽版共用這個後端，設定前確認兩邊的 versionCode。
+
 ## 11. 禮包碼（0.56.0 起）
 
 SQL Editor 執行 [`gift_codes.sql`](gift_codes.sql)（可重複執行，已在 PostgreSQL 16 實測）。玩家在 **設定 → 帳號與雲端存檔 → 兌換禮包碼** 輸入，每個帳號每個碼只能用一次；猜錯每小時最多 10 次。
@@ -237,6 +541,58 @@ insert into public.gift_codes (code, reward, max_uses, starts_at, ends_at, note)
 
 也可以在 **Table Editor → gift_codes** 直接新增一列。
 
-## 12. 之後要做的事
+## 12. 檢舉、封鎖與名稱過濾（上架前必跑）
+
+SQL Editor 執行 [`moderation.sql`](moderation.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`；可重複執行，已在 PostgreSQL 16 實測）。這是 Google Play「使用者產生內容」政策要求的三件事：
+
+| 功能 | 玩家在哪裡用 | 伺服器做什麼 |
+| --- | --- | --- |
+| 名稱過濾 | 改島名時 App 先擋；暱稱來自 Google 帳號 | `name_ok()`：不當的暱稱、島名存檔時直接清空（存檔照常成功），不當的玩家 ID 拒絕設定 |
+| 檢舉 | 排行榜點別人、好友列的「檢舉」 | `report_player()`：每人每天最多 20 次，同一人同一原因只算一筆 |
+| 封鎖 | 同一個對話框的「封鎖」；好友頁最下方「封鎖名單」可解除 | `block_player()`：解除好友、雙方都不能再送好友邀請；App 把對方從排行榜藏起來 |
+
+**處理檢舉**：Admin 帳號在 **設定 → 管理員** 最上面的「玩家檢舉」按「載入」。每一位被檢舉的玩家可以「清除暱稱」「清除島名」或「略過」。清除的名字對那位玩家永久不能再用（存在 `moderated_names`），重新上傳同一個名字會被清空。
+
+**增加過濾字詞**：
+
+```sql
+insert into public.banned_words (word) values ('新的字') on conflict do nothing;
+```
+
+App 裡也有一份同樣的清單（`domain/Moderation.kt` 的 `NameFilter`），讓玩家改島名時馬上知道不能用；兩邊不一致時以伺服器為準，單元測試會檢查伺服器的字 App 也擋得到。
+
+## 13. 問題回報、建議回饋、在 App 裡看閃退紀錄（0.60.13 起）
+
+SQL Editor 執行 [`feedback.sql`](feedback.sql)（要先跑過 `schema.sql`、`roles.sql`、`crash_reports.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+
+| 誰 | 在哪裡 | 做什麼 |
+| --- | --- | --- |
+| 玩家（登不登入都可以） | **設定 → 關於 → 問題回報／建議回饋** | `send_feedback()`：每支手機每天最多 10 則，全體每小時 500 則；問題回報可以附上最近一次閃退紀錄 |
+| Admin | **設定 → 管理員 → 回報與閃退紀錄** | `admin_feedback()` 看回報、`admin_set_feedback_done()` 標記已處理；`admin_crashes()` 看最近 90 天的閃退紀錄，同一種閃退合併計數 |
+
+回報存在 `feedback` 表，保留一年；有登入的玩家刪除帳號時一起刪除。
+
+**線上的表跟這份檔案不一樣時**（2026-11-12 發生過：線上的 `feedback` 少了 `android`、`done` 等欄位，管理員頁面顯示「column f.android does not exist」）：`create table if not exists` 遇到已經存在的表會整段跳過，所以 `feedback.sql` 和 `crash_reports.sql` 在建表後面加了一串 `add column if not exists`，重跑就會補上缺的欄位，已有的不動。查目前的欄位：
+
+```sql
+select table_name, column_name, data_type from information_schema.columns
+ where table_schema = 'public' and table_name in ('feedback', 'crash_reports') order by table_name, ordinal_position;
+```直接用 SQL 看也可以：
+
+```sql
+select created_at, kind, body, app_version, device, done from public.feedback order by created_at desc limit 50;
+```
+
+## 13a. 安全修正（2026-11-12，必跑）
+
+跑 [`security_fixes.sql`](security_fixes.sql)（可重複執行）：
+
+1. 收回 `saves`、`save_history` 的直接寫入權限，存檔只能走 `save_game`。以前可以直接把自己的存檔改成 Lv100、`flagged = false`。
+2. 停用 `test1`～`test3` 測試兌換碼（`test_codes.sql` 現在插入時就是停用的）。
+3. 忘記密碼答錯鎖定逐級加長：每連續錯 5 次鎖一次，依序 15 分鐘、1 小時、1 天，第 20 次起 7 天；答對才歸零。玩家真的忘記答案時，要手動解鎖：`update public.account_recovery set failed = 0, total_failed = 0, locked_until = null where user_id = (select id from public.profiles where username = '帳號');`
+
+使用者在 2026-11-12 跑過第 1、2 點；第 3 點要另外跑（整份重跑也可以）。
+
+## 14. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。

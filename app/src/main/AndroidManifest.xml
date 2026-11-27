@@ -2,17 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Network: the optional account and cloud save (Supabase), and in test builds the in-app
-         updater (the "store" build type removes the install permission). Playing never needs it;
-         nothing is sent unless the player signs in. -->
+    <!-- Network: the optional account and cloud save (Supabase), the update policy and the
+         anonymous crash reports (which the player can turn off). Playing never needs it. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Usage access (user grants it in system settings; optional). -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 Live Updates: the focus countdown in the status bar (FocusLive). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- Overlay guard: draws the shield over a sealed app; runs as a foreground service during
          focus sessions and while sleep mode is on. -->
@@ -20,12 +20,24 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Sleep mode (0.80.11): an exact alarm starts the seal guard at bedtime, so it doesn't have
+         to wait all day with a notification. Optional: the player allows it in the system's
+         「鬧鐘與提醒」 page; without it (Android 15+) the guard just waits on standby. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- Only launcher apps are visible, so we don't need QUERY_ALL_PACKAGES. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Google Play services, to know whether Google sign-in can open here (else the browser). -->
+        <package android:name="com.google.android.gms" />
+        <!-- A browser for that sign-in. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
         </intent>
     </queries>
 
@@ -48,6 +60,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Back from the browser sign-in (domain/BrowserAuth.kt). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="islandsurvival" android:host="auth-callback" />
+            </intent-filter>
         </activity>
 
         <receiver
@@ -65,10 +84,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Home-screen widget: today's focus, the streak, and a button to start. -->
+        <!-- Home-screen widgets (platform/Widget.kt): ① 我的島, ② 今日進度, ③ 專注按鈕. -->
         <receiver
             android:name=".platform.IslandWidgetProvider"
-            android:exported="false">
+            android:exported="false"
+            android:label="@string/widget_island_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -76,6 +96,33 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/island_widget_info" />
         </receiver>
+        <receiver
+            android:name=".platform.ProgressWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_progress_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/progress_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".platform.FocusButtonWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_button_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/button_widget_info" />
+        </receiver>
+
+        <!-- 暫停 / 繼續專注 on the focus notification (FocusLive). -->
+        <receiver
+            android:name=".platform.FocusActionReceiver"
+            android:exported="false" />
 
         <!-- Island reminders (hunger); re-planned after a reboot or an update. -->
         <receiver
@@ -94,11 +141,20 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
         <!-- The blocker: watches the foreground app (usage access) during focus sessions and while
              sleep mode is on, and draws the shield over sealed apps ("display over other apps"). -->
+        <!-- Uploads the autosave to the cloud once the phone is online again (docs/COMPETITION.md). -->
+        <service
+            android:name=".platform.CloudUploadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".platform.FocusGuardService"
             android:exported="false"

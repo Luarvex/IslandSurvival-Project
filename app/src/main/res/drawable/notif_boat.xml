@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pixel sailboat that travels along the focus notification's progress bar (FocusLive). 12×12 pixels. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="12" android:viewportHeight="12">
+    <!-- mast -->
+    <path android:fillColor="#5D4037" android:pathData="M6,1h1v7h-1z" />
+    <!-- sail -->
+    <path android:fillColor="#FFF8E1" android:pathData="M3,2h3v1h-3zM2,3h4v1h-4zM2,4h4v1h-4zM1,5h5v1h-5zM1,6h5v1h-5z" />
+    <path android:fillColor="#E8A33D" android:pathData="M7,3h1v1h-1zM7,4h2v1h-2zM7,5h3v1h-3zM7,6h3v1h-3z" />
+    <!-- hull -->
+    <path android:fillColor="#8D4E2A" android:pathData="M0,8h12v1h-12zM1,9h10v1h-10zM2,10h8v1h-8z" />
+</vector>

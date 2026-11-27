@@ -1,106 +1,84 @@
-# Google Play 上架清單
+# Google Play 送審準備
 
-整體時程與還差的功能見 [`../LAUNCH_PLAN.md`](../LAUNCH_PLAN.md)。
+這個資料夾是送審要用的文件，依目前 `competition` 分支的內容寫：沒有付款、沒有廣告、只從 Google Play 更新。
+正式版（`main`）有自己的一份 `docs/play/`，比賽後合併時以 `main` 的為準，再把這裡新增的內容補過去。
 
-這個資料夾是送審要用的所有資料。**App 這邊已經做好的**列在第 1 節；**你要在網站上做的**照第 2～6 節的順序做。
-
-## 1. App 已經準備好的（0.49.0，0.54.0 更新）
-
-| 項目 | 說明 |
+| 文件 | 用途 |
 | --- | --- |
-| 商店版建置 | `./gradlew bundleStore` 產生 AAB。CI 每次都會建一份（Actions → 該次執行 → Artifacts → `island-survival-play-aab`） |
-| 商店版內容 | 沒有模擬付款（儲值、禮包、月卡、豪華通行證單買都不顯示）、沒有模擬廣告、沒有測試工具、沒有 App 內更新、沒有「安裝未知 App」權限 |
-| 權限 | 移除 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（Play 限制用途），改帶玩家到系統設定 |
-| 帳號 | **只用 Google 登入**（0.49.0 起拿掉帳號密碼註冊、忘記密碼、安全提問）。登入後設定一次**玩家 ID**，好友用它找人 |
-| 刪除帳號／重設遊戲資料 | 設定 → 帳號與雲端存檔：刪除帳號（帳號和雲端資料全刪），或重設遊戲資料（只清島嶼和雲端存檔，帳號、好友、推薦碼保留）。伺服器：`docs/supabase/account_delete.sql` |
-| 匯出／匯入存檔 | **已移除**（存檔檔案可以被改過再匯入）。換手機改用 Google 登入取回雲端存檔 |
-| 回報問題 | 設定 → 關於 → 回報問題：附上版本、機型、最近一次閃退紀錄，玩家自己選擇用什麼 App 傳 |
-| 隱私權政策連結 | 設定 → 關於 → 隱私權政策（`gradle.properties` 的 `privacyPolicyUrl` 填了才會出現） |
-| Android 版本 | `targetSdk`／`compileSdk` 36（Android 16），符合新 App 的目標 API 規定（0.54.0） |
-| 閃退回報 | 閃退後下次開啟自動傳一份匿名紀錄到 Supabase（可在設定 → 關於關閉；`docs/supabase/crash_reports.sql`） |
-| 防作弊 | 伺服器標記不合理的存檔（不上排行榜、不能送免費禮物）；免費禮物限註冊滿 3 天、Lv5 以上 |
-| 服務條款 | 草稿 [`terms-of-service.md`](terms-of-service.md)，開始收費前要填資料並確認 |
-| Google Play 付款 | 程式和伺服器驗證都寫好了，預設關閉；開啟步驟見 [`billing.md`](billing.md)，商品清單見 [`products.md`](products.md)（0.55.0） |
-| 推薦碼 | 新的 Google 帳號第一次登入時在登入頁填邀請碼（伺服器只接受建立 1 小時內的帳號）；每個 Google 帳號只算一次、不能填自己的；滿 2 人 100 鑽石，之後每人 75，沒有上限（`docs/supabase/referral.sql`） |
+| [`privacy-policy.md`](privacy-policy.md) | 隱私權政策，要發布成公開網頁 |
+| [`account-deletion.md`](account-deletion.md) | 刪除帳號說明，要發布成公開網頁 |
+| [`data-safety.md`](data-safety.md) | 「資料安全性」表單怎麼填 |
+| [`permissions.md`](permissions.md) | 權限說明、前景服務聲明與示範影片腳本、審查備註 |
+| [`content-rating.md`](content-rating.md) | 內容分級問卷、目標對象、其他「應用程式內容」項目 |
+| [`store-listing.md`](store-listing.md) | 商店資訊文字與圖片素材 |
 
-測試版（GitHub pre-release 的 APK）**照舊**有模擬付款、廣告和測試工具，方便測試。
+## App 已經準備好的（0.60.8）
 
-## 2. Supabase（5 分鐘）
+| 項目 | 狀態 |
+| --- | --- |
+| 更新 | **只從 Google Play 更新**（Play 應用程式內更新，A 或 B 變了強制更新）。GitHub 自動更新已刪除，也拿掉「安裝未知應用程式」權限（`REQUEST_INSTALL_PACKAGES`） |
+| 付款、廣告 | 沒有 |
+| 測試工具 | 只有 Admin 帳號看得到（伺服器 `profiles.role = 'admin'`，玩家改不了）。**不要提供 Admin 帳號給審查人員** |
+| 帳號 | Google 登入；不登入也能完整遊玩（登入頁「先不登入，直接玩」） |
+| 刪除帳號 | 我的 → 設定 → 帳號與雲端存檔 → 刪除帳號（伺服器 `account_delete.sql`） |
+| 使用者產生內容 | 暱稱、島名、玩家 ID 有字詞過濾；排行榜與好友頁可以 **檢舉**、**封鎖**；Admin 在 設定 → 管理員 處理檢舉。伺服器要先跑 `docs/supabase/moderation.sql` |
+| 閃退回報 | 匿名；第一次設定時詢問，同意才傳（0.70.1 起），之後可在 我的 → 設定 → 關於 更改；Admin 在 設定 → 管理員 → 回報與閃退紀錄 看 |
+| 問題回報、建議回饋 | 我的 → 設定 → 關於，送到伺服器（`docs/supabase/feedback.sql`），不用登入 |
+| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://luarvex.com/products/islandsurvival/privacy/>（Cloudflare Pages，repo DynityTW/Luarvex-Website 的 products/islandsurvival/privacy/；第 9 節是刪除帳號說明）（`gradle.properties` 的 `privacyPolicyUrl`）。服務條款 <https://islandsurvival-terms.pages.dev/>（repo DynityTW/IslandSurvival-Terms，`termsUrl`），關於頁和登入按鈕下方都有連結（0.85.6） |
+| 使用情況存取的揭露 | 引導頁按「前往設定」會先跳出說明（讀什麼、做什麼用、不上傳），按「同意並前往設定」才開系統設定 |
+| Android 版本 | `targetSdk`／`compileSdk` 36 |
 
-SQL Editor 依序執行（都可以重複跑）：
+## 你要做的（依序）
 
-1. `docs/supabase/schema.sql`（0.54.0 防作弊：存檔標記、只保留 3 個舊版本）
-2. `docs/supabase/friends.sql`（0.52.0 送禮、0.54.0 免費禮物門檻）
-3. `docs/supabase/social.sql`（排行榜、好友專注紀錄）
-4. `docs/supabase/crash_reports.sql`（匿名閃退紀錄）
-4b. `docs/supabase/gift_codes.sql`（禮包碼）
-5. `docs/supabase/account_delete.sql`（刪除帳號、重設遊戲資料）
-6. `docs/supabase/referral.sql`（推薦碼、玩家 ID）
-7. **Authentication → Sign In / Providers → Email**：關掉（不再用帳號密碼登入）。舊的帳號密碼帳號會登入不了，要改用 Google 登入
+1. ~~發布公開網頁~~ 已發布：https://luarvex.com/products/islandsurvival/privacy/（隱私權政策，第 9 節是刪除帳號說明）。Play Console 的「隱私權政策」填這個網址，「刪除帳號網址」填 https://luarvex.com/products/islandsurvival/privacy/#delete-account。網頁的內容在 DynityTW/IslandSurvival-Privacy repo 的 `index.html`（0.85.6 起以網頁為準，這裡的 `privacy-policy.md`、`account-deletion.md` 是舊稿）。
+2. **上傳金鑰**：做 AAB 時一起處理（上傳金鑰不能用 repo 裡的測試金鑰）。可以讓 GitHub 包 AAB，見下一節。
+3. **Play Console**：建立應用程式 → 應用程式內容（照上面的文件填）→ 商店資訊 → 封閉測試（個人開發者帳號要 12 位以上測試者、連續 14 天）→ 正式版送審。
+4. **Google 登入**（見下一節）：每一把簽過 App 的金鑰都要在 Google Cloud 有一個 Android OAuth 用戶端，不然從 Play 安裝的版本不能用 Google 登入。
 
-`roles.sql` 之前跑過就不用再跑；`account.sql` 已經不需要。
+## 用 GitHub 包 AAB（0.60.22 起）
 
-## 3. 發布兩個公開網頁（Play 規定要網址）
+`.github/workflows/build-aab.yml` 用上傳金鑰建置 AAB，不用自己在電腦上包。
 
-要公開的是 [`privacy-policy.md`](privacy-policy.md) 和 [`account-deletion.md`](account-deletion.md)。
+**第一次：把上傳金鑰放進 GitHub Secrets**（repo → Settings → Secrets and variables → Actions → New repository secret）：
 
-1. 把兩份文件裡的 **〈開發者名稱〉、〈聯絡信箱〉** 換成真的。聯絡信箱會公開，建議另開一個專用信箱。
-2. 發布成網頁，最簡單的是 **Google 協作平台（sites.google.com）**：新增網站 → 兩個頁面各貼一份 → 發布，拿到兩個網址。也可以用 Notion 的「發布到網路」。
-3. 把隱私權政策網址填進 `gradle.properties` 的 `privacyPolicyUrl=`，告訴我，我推一版讓 App 裡也有連結。
+| Secret | 內容 |
+| --- | --- |
+| `UPLOAD_KEYSTORE_BASE64` | 上傳金鑰檔轉成 base64：macOS／Linux `base64 -w0 upload.jks`（macOS 用 `base64 -i upload.jks`），Windows PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.jks"))` |
+| `UPLOAD_KEYSTORE_PASSWORD` | 金鑰庫密碼 |
+| `UPLOAD_KEY_ALIAS` | 金鑰別名 |
+| `UPLOAD_KEY_PASSWORD` | 金鑰密碼 |
 
-## 4. 上傳金鑰（只做一次，**金鑰要自己保管好，不要放進 repo**）
+金鑰檔本身**不要提交進 repo**，原檔自己另外備份好。
 
-在自己電腦（有裝 Java 就有 keytool）：
+**每次發版**：
 
-```bash
-keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
-```
+1. 改 `versionName`、推到 `competition`（照 `HANDOFF.md` 第 3 節）。**Build AAB 會自己跑**，不用按按鈕（手動的 Run workflow 按鈕只會出現在預設分支 `main` 上的 workflow，競賽期間不動 `main`）。
+2. GitHub → Actions → **Build AAB** → 點最新那次執行。還沒設 Secrets 時，它會顯示「No upload key」並略過，不會變紅。
+3. 跑完（約 5 分鐘）在那次執行的 Artifacts 下載 `island-survival-aab-<版本>`，解壓縮得到 `.aab`。
+4. Play Console → 測試與發布 → 選軌道 → 建立新版本 → 上傳 `.aab`。
 
-然後二選一：
+workflow 會擋下用測試金鑰簽的 AAB，並在日誌印出簽章的 SHA-1，可以和 Play Console → 應用程式完整性 → 上傳金鑰憑證對照。AAB 只留在 Actions 的 Artifacts（30 天），不會出現在 Releases。
 
-- **讓 CI 幫你簽**：GitHub repo → Settings → Secrets and variables → Actions → New repository secret，新增四個：
-  - `UPLOAD_KEYSTORE_BASE64`：`base64 -w0 upload.jks` 的輸出（Mac 用 `base64 -i upload.jks`）
-  - `UPLOAD_STORE_PASSWORD`、`UPLOAD_KEY_PASSWORD`：剛剛設的密碼
-  - `UPLOAD_KEY_ALIAS`：`upload`
-  之後每次 CI 的 `island-survival-play-aab` 就是簽好的。
-- **自己電腦建置**：專案根目錄建 `keystore.properties`（已在 .gitignore）：
-  ```
-  storeFile=upload.jks
-  storePassword=…
-  keyAlias=upload
-  keyPassword=…
-  ```
-  再跑 `./gradlew bundleStore`。
+## Google 登入：要登記的三把金鑰
 
-上傳金鑰弄丟可以向 Google 申請重設，但很麻煩，請備份到安全的地方。
+Google 登入會核對「這支手機上的 App 是用哪一把金鑰簽的」。只在 Google Cloud 做，Supabase 和 App 都不用改。
 
-## 5. Play Console（第一次約 1～2 小時）
+| 金鑰 | 什麼時候用到 | SHA-1 從哪裡拿 |
+| --- | --- | --- |
+| 測試金鑰 `64:46:C9:D5:D3:54:CF:27:9E:AA:FC:7A:CB:85:EC:6D:73:B5:E0:3E` | GitHub 上的 APK、Android Studio 直接按 Run | 已登記，別刪 |
+| 自己的上傳金鑰 | 包 AAB 時選的那把 | Play Console → 應用程式完整性 → 上傳金鑰憑證；或 `keytool -list -v -keystore 金鑰.jks -alias 別名` |
+| Play 的應用程式簽署金鑰 | 從 Play（含內部、封閉測試）安裝的版本 | Play Console → 應用程式完整性 → 應用程式簽署金鑰憑證 |
 
-1. 註冊開發者帳號（play.google.com/console，US$25，個人帳號要驗證身分）。
-2. **建立應用程式**：名稱「孤島求生：專注養島」，預設語言「中文（台灣）」，類型「遊戲」，免費。
-3. **App 完整性 → Play 應用程式簽署**：使用 Google 產生的金鑰（預設）。完成後在這一頁可以看到 **應用程式簽署金鑰的 SHA-1**：
-   - 到 Google Cloud → 憑證 → 再建一個 **Android** OAuth 用戶端：套件名稱 `com.islandsurvival.app`，SHA-1 填這個。不做的話，從 Play 安裝的版本**不能用 Google 登入**。
-   - 上傳金鑰的 SHA-1 也建一個，內部測試時用得到。
-4. **應用程式內容**（左側選單最下面），每一項照文件填：
-   - 隱私權政策：第 3 步的網址
-   - 廣告：不含廣告
-   - 應用程式存取權、權限：[`permissions.md`](permissions.md)（**前景服務要附影片**，腳本在裡面）
-   - 內容分級、目標對象：[`content-rating.md`](content-rating.md)
-   - 資料安全性：[`data-safety.md`](data-safety.md)
-   - 刪除帳戶：App 內路徑＋第 3 步的網址
-5. **主要商店資訊**：文字照 [`store-listing.md`](store-listing.md)，圖片素材也列在裡面。
-6. **測試 → 封閉測試**：建立測試群組，加入測試者的 Google 帳號（或用 Google 群組），上傳 AAB，送審。
-   - **個人開發者帳號要 12 位以上測試者、連續 14 天**，之後才能申請正式版。越早開始越好。
-7. 14 天後：**正式版 → 建立新版本**，送審。第一次審查通常要幾天到一兩週。
+1. Google Cloud（網頁用戶端 ID 開頭是 `136994270154-` 的專案）→ API 和服務 → 憑證（新版：Google Auth Platform → 用戶端）。
+2. 建立憑證 → OAuth 用戶端 ID → 類型 **Android**，套件名稱 `com.islandsurvival.app`，貼上 SHA-1。一個用戶端只能填一組 SHA-1，上傳金鑰和應用程式簽署金鑰各建一個。建好的 Client ID 不用抄：App 用的一直是網頁用戶端的 ID。
+3. OAuth 同意畫面（新版：目標對象）的發布狀態如果是「測試中」，只有測試使用者能登入：按「發布應用程式」改成正式版（只要信箱和名稱，不用審查）。
+4. 等 5～10 分鐘，強制停止 App 再登入。
 
-## 6. 正式送審前最後確認
+App 裡不再顯示簽章 SHA-1（0.60.12～0.70.0 在「我的 → 設定 → 關於」最下面，0.70.1 拿掉）；要比對就看上表各金鑰的出處。登入失敗的訊息也會說明是帳號、簽章還是伺服器（Supabase）的問題。
 
-- [ ] 用封閉測試的版本（從 Play 安裝）實際走一遍：註冊、Google 登入、專注、封印、雲端存檔、刪除帳號。
-- [ ] 至少 2～3 個不同廠牌的手機測過封印（三星、小米、OPPO/realme 差最多）。
-- [ ] 測試者回報的閃退都看過（他們用「回報問題」傳來）。
-- [ ] 版本號：正式上架建議用 `1.0.0`，跟我說一聲我改。
+## 送審前最後確認
 
-## 之後再做
-
-- **Google Play 付款**：接好之後商店版才會出現儲值、月卡、豪華通行證。需要在 Play Console 建立商品，並在 Supabase 加收據驗證。上架後可以用更新加上。
-- **廣告**：要接真的廣告 SDK（例如 AdMob），資料安全性表單也要改。
+- [ ] 從 Play（封閉測試）安裝後實際走一遍：Google 登入、先不登入直接玩、專注、封印、雲端存檔、刪除帳號。
+- [ ] 至少 2～3 個不同廠牌的手機測過封印。
+- [ ] 版本號：正式上架建議用 `1.0.0`。
+- [ ] 比賽期間上架可能被認定「商品化」，送審時間請自己對照競賽規定。

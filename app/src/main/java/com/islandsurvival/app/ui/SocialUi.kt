@@ -1,5 +1,12 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,13 +46,18 @@ import com.islandsurvival.app.domain.LeaderBy
 import com.islandsurvival.app.domain.LeaderRow
 import com.islandsurvival.app.domain.Leaderboard
 
-/** 排行榜: the top island owners by level or focus time, and your own place (admins aren't ranked). */
+/** 排行榜: the top island owners by level, focus time, 繁榮度 or this month's growth, and your own place (admins aren't ranked). */
 @Composable
 fun LeaderboardScreen(vm: GameViewModel) {
-    val rows = vm.leaderRows
+    val rows = vm.leaderRows?.let { com.islandsurvival.app.domain.NameFilter.visible(it, vm.blockedNames) }
     val mine = rows?.firstOrNull { it.me }
+    // Tapping another player opens 檢舉／封鎖.
+    var acting by remember { mutableStateOf<LeaderRow?>(null) }
+    acting?.let { r ->
+        PlayerActionsDialog(vm, r.username ?: return@let, r.name) { acting = null }
+    }
     Column(Modifier.fillMaxSize().testTag("leaderboard")) {
-        ScreenHeader("排行榜", "前 ${Leaderboard.TOP} 名島主", onBack = { vm.back() })
+        ScreenHeader(tr("排行榜", "Leaderboard"), tr("前 ${Leaderboard.TOP} 名島主", "Top ${Leaderboard.TOP} island owners"), onBack = { vm.back() })
         PrimaryTabRow(selectedTabIndex = vm.leaderBy.ordinal) {
             LeaderBy.entries.forEach { by ->
                 Tab(
@@ -56,17 +68,32 @@ fun LeaderboardScreen(vm: GameViewModel) {
                 )
             }
         }
+        when (vm.leaderBy) {
+            LeaderBy.PROSPERITY -> HelpText(
+                tr("繁榮度＝島上建築的價值＋土地，越稀有、越大的建築越多分", "Prosperity = the worth of your buildings + your land; rarer, bigger buildings count more"),
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs).testTag("leader-hint"),
+            )
+            LeaderBy.MONTH -> HelpText(
+                tr("${java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei")).monthValue} 月繁榮度漲了多少，每月 1 日重新計算", "Prosperity gained in ${java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei")).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}; starts again on the 1st"),
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs).testTag("leader-hint"),
+            )
+            else -> Unit
+        }
+        // The month board lists only those who grew; your own +0 stays in the bar below.
+        val top = rows?.filter { it.place <= Leaderboard.TOP && (vm.leaderBy != LeaderBy.MONTH || it.monthGain > 0) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                rows == null -> LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp))
+                top == null -> LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp))
                 vm.leaderError != null -> HelpText(vm.leaderError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.Center).padding(Spacing.lg))
-                rows.isEmpty() -> HelpText("還沒有人上榜", modifier = Modifier.align(Alignment.Center))
+                top.isEmpty() -> HelpText(
+                    if (vm.leaderBy == LeaderBy.MONTH) tr("這個月還沒有人成長", "Nobody has grown this month yet") else tr("還沒有人上榜", "Nobody on the board yet"),
+                    modifier = Modifier.align(Alignment.Center).testTag("leader-empty"),
+                )
                 else -> LazyColumn(
                     Modifier.fillMaxSize().testTag("leader-list"),
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                 ) {
-                    val top = rows.filter { it.place <= Leaderboard.TOP }
-                    items(top, key = { "${it.place}-${it.name}-${it.me}" }) { r -> LeaderRowView(r, vm.leaderBy) }
+                    items(top, key = { "${it.place}-${it.name}-${it.me}" }) { r -> LeaderRowView(r, vm.leaderBy, onClick = { acting = r }) }
                 }
             }
         }
@@ -74,11 +101,16 @@ fun LeaderboardScreen(vm: GameViewModel) {
         if (rows != null && vm.leaderError == null) {
             Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().testTag("leader-me")) {
                 Box(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
-                    if (mine != null) {
+                    if (mine != null && vm.leaderBy == LeaderBy.MONTH && mine.monthGain <= 0) {
+                        HelpText(
+                            tr("這個月還沒有成長：蓋建築、開拓土地，備份到雲端後就會上榜", "No growth this month yet: build or claim land, and you’re on once your island is backed up"),
+                            modifier = Modifier.padding(vertical = Spacing.sm).testTag("leader-month-none"),
+                        )
+                    } else if (mine != null) {
                         LeaderRowView(mine, vm.leaderBy, highlight = false)
                     } else {
                         HelpText(
-                            if (vm.role.unlimited) "管理員不列入排名" else "還沒有你的名次：把島備份到雲端後就會更新",
+                            if (vm.role.unranked) tr("管理員不列入排名", "Admins aren’t ranked") else tr("還沒有你的名次：把島備份到雲端後就會更新", "You’re not ranked yet: it updates after your island is backed up"),
                             modifier = Modifier.padding(vertical = Spacing.sm),
                         )
                     }
@@ -93,11 +125,14 @@ private val Silver = Color(0xFFA8B2BD)
 private val Bronze = Color(0xFFC07A45)
 
 @Composable
-private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true) {
+private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true, onClick: (() -> Unit)? = null) {
     val bg = if (r.me && highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    val tappable = onClick != null && !r.me && r.username != null
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .then(if (tappable) Modifier.clickable(onClickLabel = tr("檢舉或封鎖", "Report or block")) { onClick?.invoke() } else Modifier)
             .background(bg, MaterialTheme.shapes.medium)
             .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
             .testTag(if (r.me) "leader-row-me" else "leader-row-${r.place}"),
@@ -124,13 +159,13 @@ private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true)
         }
         Column(Modifier.weight(1f)) {
             Text(
-                r.name + if (r.me) "（你）" else "",
+                r.name + if (r.me) tr("（你）", " (you)") else "",
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                listOfNotNull(r.islandName?.let { "「$it」" }, r.username?.let { "@$it" }).joinToString(" ").ifBlank { "　" },
+                listOfNotNull(r.islandName?.let { tr("「$it」", "“$it”") }, r.username?.let { "@$it" }).joinToString(" ").ifBlank { tr("　", " ") },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -138,14 +173,14 @@ private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true)
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            val levelFirst = by == LeaderBy.LEVEL
+            val (main, side) = Leaderboard.figures(r, by)
             Text(
-                if (levelFirst) "Lv ${r.level}" else FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                main,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                if (levelFirst) FocusStats.formatMinutes(r.focusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) else "Lv ${r.level}",
+                side,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -160,10 +195,10 @@ fun LeaderboardCard(vm: GameViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             BadgeArt(listOf(ArtPart(Badge.CROWN, 0.12f, 0.0f, 0.76f), ArtPart(Badge.MEDAL, 0.3f, 0.36f, 0.6f)), 48.dp)
             Column(Modifier.weight(1f)) {
-                Text("排行榜", style = MaterialTheme.typography.titleMedium)
-                HelpText("前 ${Leaderboard.TOP} 名島主：等級、專注時間")
+                Text(tr("排行榜", "Leaderboard"), style = MaterialTheme.typography.titleMedium)
+                HelpText(tr("前 ${Leaderboard.TOP} 名島主：等級、專注時間", "Top ${Leaderboard.TOP} island owners: level, focus time"))
             }
-            FilledTonalButton(onClick = vm::openLeaderboard, modifier = Modifier.heightIn(min = TouchTarget).testTag("open-leaderboard")) { Text("查看") }
+            FilledTonalButton(onClick = vm::openLeaderboard, modifier = Modifier.heightIn(min = TouchTarget).testTag("open-leaderboard")) { Text(tr("查看", "View")) }
         }
     }
 }
@@ -175,12 +210,12 @@ fun FriendFocusScreen(vm: GameViewModel) {
     val f = vm.focusFriend ?: return
     val s = vm.friendFocus
     Column(Modifier.fillMaxSize().testTag("friend-focus")) {
-        ScreenHeader("${f.name} 的專注紀錄", f.username?.let { "@$it" }, onBack = vm::closeFriendFocus)
+        ScreenHeader(tr("${f.name} 的專注紀錄", "${f.name}’s focus"), f.username?.let { "@$it" }, onBack = vm::closeFriendFocus)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 vm.friendFocusLoading -> LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp))
                 vm.friendFocusError != null -> HelpText(vm.friendFocusError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.Center).padding(Spacing.lg))
-                s == null -> HelpText("${f.name} 還沒有分享專注紀錄（更新 App 並備份到雲端後就會出現）", modifier = Modifier.align(Alignment.Center).padding(Spacing.lg))
+                s == null -> HelpText(tr("${f.name} 還沒有分享專注紀錄（更新 App 並備份到雲端後就會出現）", "${f.name} hasn’t shared their focus yet (it appears once they update the app and back up)"), modifier = Modifier.align(Alignment.Center).padding(Spacing.lg))
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
@@ -189,37 +224,37 @@ fun FriendFocusScreen(vm: GameViewModel) {
                     item(key = "totals") {
                         AppCard(Modifier.testTag("friend-focus-totals")) {
                             Text(FocusStats.formatMinutes(s.totalMinutes), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                            HelpText("完成的專注合計")
+                            HelpText(tr("完成的專注合計", "Completed sessions in total"))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                                 maxItemsInEachRow = 2,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                StatTile("最近 7 天", FocusStats.formatMinutes(s.weekMinutes), Modifier.weight(1f))
-                                StatTile("最近 30 天", FocusStats.formatMinutes(s.recentMinutes), Modifier.weight(1f))
-                                StatTile("連續專注", "${s.streak} 天", Modifier.weight(1f))
-                                StatTile("完成場數", "${s.sessions} 場", Modifier.weight(1f))
+                                StatTile(tr("最近 7 天", "Last 7 days"), FocusStats.formatMinutes(s.weekMinutes), Modifier.weight(1f))
+                                StatTile(tr("最近 30 天", "Last 30 days"), FocusStats.formatMinutes(s.recentMinutes), Modifier.weight(1f))
+                                StatTile(tr("連續專注", "Streak"), tr("${s.streak} 天", "${s.streak} days"), Modifier.weight(1f))
+                                StatTile(tr("完成場數", "Sessions"), tr("${s.sessions} 場", "${s.sessions}"), Modifier.weight(1f))
                             }
                         }
                     }
                     item(key = "bars") {
                         AppCard(Modifier.testTag("friend-focus-bars")) {
-                            SectionTitle("最近 30 天")
+                            SectionTitle(tr("最近 30 天", "Last 30 days"))
                             DayBars(s.days, s.goal)
-                            HelpText("橫線是 ${f.name} 的每日目標 ${s.goal} 分・有專注的天數 ${s.activeDays} 天")
+                            HelpText(tr("橫線是 ${f.name} 的每日目標 ${s.goal} 分・有專注的天數 ${s.activeDays} 天", "The line is ${f.name}’s daily goal, ${s.goal} min・${s.activeDays} days with focus"))
                         }
                     }
                     item(key = "days") {
                         AppCard {
-                            SectionTitle("每天")
+                            SectionTitle(tr("每天", "Each day"))
                             val shown = s.days.filter { it.minutes > 0 }.asReversed()
-                            if (shown.isEmpty()) HelpText("最近 30 天沒有專注")
+                            if (shown.isEmpty()) HelpText(tr("最近 30 天沒有專注", "No focus in the last 30 days"))
                             shown.forEachIndexed { i, d ->
                                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(d.day.format(java.time.format.DateTimeFormatter.ofPattern("M/d（E）", java.util.Locale.TAIWAN)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                    Text("${d.sessions} 場", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(d.day.format(java.time.format.DateTimeFormatter.ofPattern(tr("M/d（E）", "EEE M/d"), com.islandsurvival.app.domain.I18n.locale)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                    Text(tr("${d.sessions} 場", "${d.sessions} sessions"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     androidx.compose.foundation.layout.Spacer(Modifier.width(Spacing.md))
                                     Text(FocusStats.formatMinutes(d.minutes), style = MaterialTheme.typography.titleSmall)
                                 }

@@ -21,13 +21,13 @@ data class PassGift(
     val buildings: List<BuildingType> = emptyList(),
 ) {
     fun lines(): List<String> = buildList {
-        if (buildings.isNotEmpty()) add("建物禮包：" + buildings.joinToString("、") { it.label })
-        if (maxHp > 0) add("最大 HP +$maxHp（永久）")
-        if (hungerCap > 0) add("飢餓上限 +$hungerCap（永久）")
-        if (diamonds > 0) add("鑽石 ×$diamonds")
-        if (xp > 0) add("經驗值 +$xp")
-        if (coins > 0) add("金幣 ×$coins")
-        if (flags > 0) add("開拓旗 ×$flags")
+        if (buildings.isNotEmpty()) add(tr("建物禮包：", "Building bundle: ") + buildings.joinToString(tr("、", ", ")) { it.label })
+        if (maxHp > 0) add(tr("最大 HP +$maxHp（永久）", "Max HP +$maxHp (permanent)"))
+        if (hungerCap > 0) add(tr("土地養分上限 +$hungerCap（永久）", "Soil nutrient cap +$hungerCap (permanent)"))
+        if (diamonds > 0) add(tr("鑽石 ×$diamonds", "Diamonds ×$diamonds"))
+        if (xp > 0) add(tr("經驗值 +$xp", "XP +$xp"))
+        if (coins > 0) add(tr("金幣 ×$coins", "Coins ×$coins"))
+        if (flags > 0) add(tr("開拓旗 ×$flags", "Flags ×$flags"))
         items.forEach { (item, n) -> add("${item.label} ×$n") }
     }
 
@@ -161,16 +161,20 @@ object MonthlyPass {
 }
 
 /** This week's pass goals. A new set every Monday. */
-enum class WeeklyGoal(val title: String, val target: Int) {
-    SESSIONS("本週完成 10 場專注", 10),
-    MINUTES("本週累積專注 300 分鐘", 300),
-    GOAL_DAYS("本週有 4 天達成每日目標", 4),
-    QUESTS("本週完成 12 個每日任務", 12),
-    LONG("本週完成 3 場 45 分鐘以上的專注", 3),
-    NO_PAUSE("本週完成 5 場不暫停的專注", 5),
-    MORNING("本週有 3 場專注在中午前完成", 3),
-    BUILD("本週在島上放 5 個新東西", 5),
-    ACTIVE_DAYS("本週有 5 天完成專注", 5),
+enum class WeeklyGoal(private val titleText: Txt, val target: Int) {
+    SESSIONS(Txt("本週完成 10 場專注", "Finish 10 focus sessions this week"), 10),
+    MINUTES(Txt("本週累積專注 300 分鐘", "Focus 300 minutes in total this week"), 300),
+    GOAL_DAYS(Txt("本週有 4 天達成每日目標", "Reach your daily goal on 4 days this week"), 4),
+    QUESTS(Txt("本週完成 12 個每日任務", "Finish 12 daily quests this week"), 12),
+    LONG(Txt("本週完成 3 場 45 分鐘以上的專注", "Finish 3 sessions of 45+ minutes this week"), 3),
+    NO_PAUSE(Txt("本週完成 5 場不暫停的專注", "Finish 5 sessions without pausing this week"), 5),
+    MORNING(Txt("本週有 3 場專注在中午前完成", "Finish 3 sessions before noon this week"), 3),
+    BUILD(Txt("本週在島上放 5 個新東西", "Place 5 new things on the island this week"), 5),
+    ACTIVE_DAYS(Txt("本週有 5 天完成專注", "Focus on 5 days this week"), 5),
+    ;
+
+    val title: String get() = titleText.toString()
+
 }
 
 /** One settled focus session, as the weekly goals see it. */

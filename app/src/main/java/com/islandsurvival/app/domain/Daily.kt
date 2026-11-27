@@ -60,12 +60,22 @@ object StreakRules {
     const val MAX_TICKETS = 3
     const val TICKET_EVERY = 7
 
-    /** Special buildings that can only be earned through streaks (each once). */
-    val MILESTONES: Map<Int, BuildingType> = linkedMapOf(
-        3 to BuildingType.CAMPFIRE,
-        7 to BuildingType.LIGHTHOUSE,
-        14 to BuildingType.WINDMILL,
-    )
+    /** Special buildings that can only be earned through streaks, in the order they come. */
+    val MILESTONE_TYPES: List<BuildingType> = listOf(BuildingType.CAMPFIRE, BuildingType.LIGHTHOUSE, BuildingType.WINDMILL)
+
+    /** One round of the streak: 營火 on day 3, 燈塔 on day 7, 風車 on day 14 of it. */
+    const val MILESTONE_ROUND_DAYS = 14
+    private val ROUND: Map<Int, BuildingType> = mapOf(3 to BuildingType.CAMPFIRE, 7 to BuildingType.LIGHTHOUSE, 14 to BuildingType.WINDMILL)
+
+    /**
+     * The building reaching a [day]-day streak earns, or null. The round repeats (0.85.11):
+     * 3 營火, 7 燈塔, 14 風車, 17 營火, 21 燈塔, 28 風車, 31 營火 … Each day pays once per island ("milestone:<day>").
+     */
+    fun milestone(day: Int): BuildingType? =
+        if (day <= 0) null else ROUND[(day - 1) % MILESTONE_ROUND_DAYS + 1]
+
+    /** The day of the round [type] comes on (3, 7 or 14), or null if it isn't a streak building. */
+    fun firstDay(type: BuildingType): Int? = ROUND.entries.firstOrNull { it.value == type }?.key
 
     data class Rollover(val streak: Streak, val ticketsUsed: Int, val broken: Boolean)
 
@@ -107,7 +117,8 @@ object StreakRules {
 
     fun vacationKey(day: LocalDate) = "vacation:$day"
 
-    fun nextMilestone(count: Int): Pair<Int, BuildingType>? = MILESTONES.entries.firstOrNull { it.key > count }?.toPair()
+    fun nextMilestone(count: Int): Pair<Int, BuildingType>? =
+        ((count + 1)..(count + MILESTONE_ROUND_DAYS)).firstNotNullOfOrNull { d -> milestone(d)?.let { d to it } }
 }
 
 /** Decorations from the daily chest. Probabilities are shown to the player. */
@@ -134,15 +145,19 @@ object DriftLoot {
     }
 }
 
-enum class QuestType(val title: String, val target: Int, val reward: Int) {
-    SESSION_25("完成一場 25 分鐘以上的專注", 1, 20),
-    SESSION_45("完成一場 45 分鐘以上的專注", 1, 30),
-    TWO_SESSIONS("完成 2 場專注", 2, 20),
-    TOTAL_45("今天累積專注 45 分鐘", 45, 20),
-    NO_PAUSE("完成一場不暫停、15 分鐘以上的專注", 1, 20),
-    MORNING("中午 12 點前完成一場專注", 1, 20),
-    NOT_BLOCKED("完成一場沒被封印畫面擋下的專注", 1, 20),
-    BUILD("在島上放一個新東西", 1, 15),
+enum class QuestType(private val titleText: Txt, val target: Int, val reward: Int) {
+    SESSION_25(Txt("完成一場 25 分鐘以上的專注", "Finish a focus session of 25 minutes or more"), 1, 20),
+    SESSION_45(Txt("完成一場 45 分鐘以上的專注", "Finish a focus session of 45 minutes or more"), 1, 30),
+    TWO_SESSIONS(Txt("完成 2 場專注", "Finish 2 focus sessions"), 2, 20),
+    TOTAL_45(Txt("今天累積專注 45 分鐘", "Focus 45 minutes in total today"), 45, 20),
+    NO_PAUSE(Txt("完成一場不暫停、15 分鐘以上的專注", "Finish a session of 15+ minutes without pausing"), 1, 20),
+    MORNING(Txt("中午 12 點前完成一場專注", "Finish a focus session before noon"), 1, 20),
+    NOT_BLOCKED(Txt("完成一場沒被封印畫面擋下的專注", "Finish a session without hitting the seal screen"), 1, 20),
+    BUILD(Txt("在島上放一個新東西", "Place something new on the island"), 1, 15),
+    ;
+
+    val title: String get() = titleText.toString()
+
 }
 
 /** What happened today, enough to evaluate quests. */

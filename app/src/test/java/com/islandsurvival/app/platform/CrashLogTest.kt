@@ -3,6 +3,7 @@ package com.islandsurvival.app.platform
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,5 +39,17 @@ class CrashLogTest {
         assertEquals(listOf(first[1].first), left.map { it.first })
         assertTrue(CrashLog.pending(ctx, first.map { it.first }.toSet()).isEmpty())
         CrashLog.clear(ctx)
+    }
+
+    @Test
+    fun `crash reports wait for the player's answer on the setup page`() {
+        ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().commit()
+        val prefs = UiPrefs(ctx)
+        prefs.onboarded = false
+        assertFalse(prefs.crashUpload) // a new install: nothing is sent before the player agrees
+        prefs.onboarded = true
+        assertTrue(prefs.crashUpload) // set up before the app asked: the old default
+        prefs.crashUpload = false
+        assertFalse(prefs.crashUpload)
     }
 }

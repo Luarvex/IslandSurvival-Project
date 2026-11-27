@@ -7,19 +7,72 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /** What a focus session was for (picked before starting; optional). */
-enum class FocusTag(val label: String) {
-    STUDY("讀書"),
-    WORK("工作"),
-    READING("閱讀"),
-    WRITING("寫作"),
-    CREATIVE("創作"),
-    EXERCISE("運動"),
-    CHORES("家事"),
-    OTHER("其他"),
+enum class FocusTag(private val labelText: Txt) {
+    STUDY(Txt("讀書", "Study")),
+    WORK(Txt("工作", "Work")),
+    READING(Txt("閱讀", "Reading")),
+    WRITING(Txt("寫作", "Writing")),
+    CREATIVE(Txt("創作", "Creative")),
+    EXERCISE(Txt("運動", "Exercise")),
+    CHORES(Txt("家事", "Chores")),
+    OTHER(Txt("其他", "Other")),
     ;
+
+    val label: String get() = labelText.toString()
+
 
     companion object {
         fun from(name: String?): FocusTag? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/**
+ * What a session was for (0.80.3): a category, or one of the player's own subcategories under it
+ * (讀書 › 數學). Saved on the session as "STUDY" or "STUDY/數學".
+ */
+data class FocusLabel(val tag: FocusTag, val sub: String? = null) {
+    val key: String get() = if (sub == null) tag.name else "${tag.name}/$sub"
+    val label: String get() = if (sub == null) tag.label else "${tag.label}・$sub"
+
+    companion object {
+        fun parse(key: String?): FocusLabel? {
+            if (key.isNullOrBlank()) return null
+            val tag = FocusTag.from(key.substringBefore('/')) ?: return null
+            return FocusLabel(tag, key.substringAfter('/', "").trim().ifBlank { null })
+        }
+    }
+}
+
+/** The player's own subcategories (科目、專案…) under each category. */
+object FocusSubs {
+    const val MAX_LENGTH = 10
+    const val MAX_PER_TAG = 12
+
+    /** Why [name] can't be added to [existing], or null. */
+    fun problem(name: String, existing: List<String>): String? {
+        val n = name.trim()
+        return when {
+            n.isEmpty() -> tr("請輸入名稱", "Enter a name")
+            n.length > MAX_LENGTH -> tr("最多 $MAX_LENGTH 個字", "At most $MAX_LENGTH characters")
+            '/' in n -> tr("名稱不能有「/」", "Names can’t contain “/”")
+            existing.any { it.equals(n, ignoreCase = true) } -> tr("已經有「$n」了", "“$n” is already there")
+            existing.size >= MAX_PER_TAG -> tr("每個類別最多 $MAX_PER_TAG 個子分類", "At most $MAX_PER_TAG per category")
+            else -> null
+        }
+    }
+
+    fun encode(subs: Map<FocusTag, List<String>>): String {
+        val o = org.json.JSONObject()
+        subs.filterValues { it.isNotEmpty() }.forEach { (t, list) -> o.put(t.name, org.json.JSONArray(list)) }
+        return o.toString()
+    }
+
+    fun decode(json: String?): Map<FocusTag, List<String>> {
+        val o = runCatching { org.json.JSONObject(json ?: "") }.getOrNull() ?: return emptyMap()
+        return FocusTag.entries.mapNotNull { t ->
+            val a = o.optJSONArray(t.name) ?: return@mapNotNull null
+            t to (0 until a.length()).mapNotNull { a.optString(it).trim().ifBlank { null }?.take(MAX_LENGTH) }.distinct().take(MAX_PER_TAG)
+        }.filter { it.second.isNotEmpty() }.toMap()
     }
 }
 
@@ -30,11 +83,21 @@ data class SessionRecord(
     val minutes: Int,
     val completed: Boolean,
     val tag: FocusTag? = null,
+    /** The subcategory under [tag], if one was picked (0.80.3). */
+    val sub: String? = null,
 )
 
 data class DayTotal(val day: LocalDate, val minutes: Int, val sessions: Int)
 
-data class TagTotal(val tag: FocusTag?, val minutes: Int, val sessions: Int)
+data class TagTotal(
+    val tag: FocusTag?,
+    val minutes: Int,
+    val sessions: Int,
+    /** Its subcategories' share (0.80.3), most time first; the category alone is left out. */
+    val subs: List<SubTotal> = emptyList(),
+)
+
+data class SubTotal(val name: String, val minutes: Int, val sessions: Int)
 
 data class StatsSummary(
     /** Every day from the first to the last of the range, empty days included. */
@@ -52,10 +115,14 @@ data class StatsSummary(
 }
 
 /** Ranges the statistics page offers. */
-enum class StatsRange(val label: String, val days: Int) {
-    WEEK("近 7 天", 7),
-    MONTH("近 30 天", 30),
-    QUARTER("近 12 週", 84),
+enum class StatsRange(private val labelText: Txt, val days: Int) {
+    WEEK(Txt("近 7 天", "Last 7 days"), 7),
+    MONTH(Txt("近 30 天", "Last 30 days"), 30),
+    QUARTER(Txt("近 12 週", "Last 12 weeks"), 84),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 object FocusStats {
@@ -77,7 +144,12 @@ object FocusStats {
             DayTotal(d, rs.sumOf { it.minutes }, rs.size)
         }
         val byTag = inRange.groupBy { it.tag }
-            .map { (tag, rs) -> TagTotal(tag, rs.sumOf { it.minutes }, rs.size) }
+            .map { (tag, rs) ->
+                val subs = rs.filter { it.sub != null }.groupBy { it.sub!! }
+                    .map { (name, ss) -> SubTotal(name, ss.sumOf { it.minutes }, ss.size) }
+                    .sortedWith(compareByDescending<SubTotal> { it.minutes }.thenBy { it.name })
+                TagTotal(tag, rs.sumOf { it.minutes }, rs.size, subs)
+            }
             .sortedWith(compareByDescending<TagTotal> { it.minutes }.thenBy { it.tag?.ordinal ?: Int.MAX_VALUE })
         return StatsSummary(
             days = days,
@@ -101,8 +173,8 @@ object FocusStats {
 
     /** Minutes as "1 小時 25 分" / "40 分". */
     fun formatMinutes(m: Int): String = when {
-        m >= 60 && m % 60 == 0 -> "${m / 60} 小時"
-        m >= 60 -> "${m / 60} 小時 ${m % 60} 分"
-        else -> "$m 分"
+        m >= 60 && m % 60 == 0 -> tr("${m / 60} 小時", "${m / 60} h")
+        m >= 60 -> tr("${m / 60} 小時 ${m % 60} 分", "${m / 60} h ${m % 60} min")
+        else -> tr("$m 分", "$m min")
     }
 }

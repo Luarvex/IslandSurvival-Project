@@ -1,17 +1,21 @@
 package com.islandsurvival.app.domain
 
 /** Land types of the wider world. Cosmetic for now; production buildings may use them later. */
-enum class Terrain(val label: String) {
-    GRASS("草地"),
-    MEADOW("花草地"),
-    FOREST("森林"),
-    HILL("丘陵"),
-    SAND("沙灘"),
+enum class Terrain(private val labelText: Txt) {
+    GRASS(Txt("草地", "Grass")),
+    MEADOW(Txt("花草地", "Meadow")),
+    FOREST(Txt("森林", "Forest")),
+    HILL(Txt("丘陵", "Hills")),
+    SAND(Txt("沙灘", "Beach")),
     // 0.58.0: more kinds of land (new tiles only; land already claimed keeps its look).
-    BAMBOO("竹林"),
-    ROCKY("岩地"),
-    FLOWERS("花田"),
-    MUSHROOM("蘑菇地"),
+    BAMBOO(Txt("竹林", "Bamboo grove")),
+    ROCKY(Txt("岩地", "Rocky ground")),
+    FLOWERS(Txt("花田", "Flower field")),
+    MUSHROOM(Txt("蘑菇地", "Mushroom patch")),
+    ;
+
+    val label: String get() = labelText.toString()
+
 }
 
 data class WorldTile(
@@ -56,12 +60,30 @@ object World {
     }
 }
 
-enum class ClaimCheck(val message: String) {
-    OK("OK"),
-    ALREADY_OWNED("這裡已經是你的領土"),
-    NOT_ADJACENT("只能開拓和領土相鄰的土地"),
-    NO_FLAGS("開拓旗不夠：完成每日任務可以獲得"),
-    NEXT_TO_BURNT("燒焦的土地旁邊不能插旗，先把焦土修好"),
+enum class ClaimCheck(private val messageText: Txt) {
+    OK(Txt("OK", "OK")),
+    ALREADY_OWNED(Txt("這裡已經是你的領土", "This land is already yours")),
+    NOT_ADJACENT(Txt("只能開拓和領土相鄰的土地", "You can only claim land next to your island")),
+    NO_FLAGS(Txt("開拓旗不夠：完成每日任務可以獲得", "Not enough flags: daily quests give more")),
+    NEXT_TO_BURNT(Txt("燒焦的土地旁邊不能插旗，先把焦土修好", "You can’t plant a flag next to burnt land. Repair it first")),
+    ;
+
+    val message: String get() = messageText.toString()
+
+}
+
+/** Why a piece of land can or can't be given back for its flag (開拓 tool, tapping your own land). */
+enum class ReleaseCheck(private val messageText: Txt) {
+    OK(Txt("OK", "OK")),
+    NOT_OWNED(Txt("這塊地還不是你的領土", "This land isn’t yours yet")),
+    START(Txt("一開始的島不能收回", "Your starting island can’t be given back")),
+    NOT_FLAG(Txt("這塊地不是用開拓旗開拓的，不能收回", "This land wasn’t claimed with a flag, so it can’t be given back")),
+    BUILDING(Txt("上面還有建築，先用「移除」收回背包", "There’s a building on it. Put it back in the bag with Remove first")),
+    BURNT(Txt("焦土要先修好才能收回", "Repair the burnt land before giving it back")),
+    SPLITS(Txt("收回這塊地會把領土切開，先收回外側的土地", "Giving this back would split your land. Give back the outer tiles first")),
+    ;
+
+    val message: String get() = messageText.toString()
 }
 
 /** Territory grows one tile at a time, paid with expansion flags earned from daily quests. */
@@ -89,6 +111,33 @@ object Territory {
             .toSet()
 
     fun nextToBurnt(t: Tile, damaged: Set<Tile>): Boolean = neighbors(t).any { it in damaged }
+
+    /**
+     * Whether [t] can be given back for its flag: claimed with a flag ([claimedWithFlag]), not
+     * part of the starting island, empty, not burnt, and the rest of the land still in one piece
+     * with the starting island.
+     */
+    fun checkRelease(t: Tile, owned: Set<Tile>, claimedWithFlag: Boolean, hasBuilding: Boolean, damaged: Set<Tile> = emptySet()): ReleaseCheck = when {
+        t !in owned -> ReleaseCheck.NOT_OWNED
+        World.isStart(t.x, t.y) -> ReleaseCheck.START
+        !claimedWithFlag -> ReleaseCheck.NOT_FLAG
+        hasBuilding -> ReleaseCheck.BUILDING
+        t in damaged -> ReleaseCheck.BURNT
+        !connected(owned - t) -> ReleaseCheck.SPLITS
+        else -> ReleaseCheck.OK
+    }
+
+    /** Every tile of [land] reachable from the starting island (or from one tile, without it). */
+    fun connected(land: Set<Tile>): Boolean {
+        if (land.isEmpty()) return true
+        val seeds = land.filter { World.isStart(it.x, it.y) }.ifEmpty { listOf(land.first()) }
+        val seen = HashSet<Tile>(seeds)
+        val queue = ArrayDeque(seeds)
+        while (queue.isNotEmpty()) {
+            neighbors(queue.removeFirst()).forEach { n -> if (n in land && seen.add(n)) queue.addLast(n) }
+        }
+        return seen.size == land.size
+    }
 
     fun checkClaim(t: Tile, owned: Set<Tile>, flags: Int, damaged: Set<Tile> = emptySet()): ClaimCheck = when {
         t in owned -> ClaimCheck.ALREADY_OWNED

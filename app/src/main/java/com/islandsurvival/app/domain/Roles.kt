@@ -6,18 +6,24 @@ package com.islandsurvival.app.domain
  * - [GLORY]: 豪華通行證 every month for free.
  * - [DEFAULT]: everyone else (and anyone not signed in).
  */
-enum class Role(val key: String, val label: String) {
-    ADMIN("admin", "Admin"),
-    GLORY("glory", "Glory"),
-    DEFAULT("default", "一般"),
+enum class Role(val key: String, private val labelText: Txt) {
+    ADMIN("admin", Txt("Admin", "Admin")),
+    GLORY("glory", Txt("Glory", "Glory")),
+    DEFAULT("default", Txt("一般", "Regular")),
     ;
+
+    val label: String get() = labelText.toString()
 
     /** 豪華通行證 comes with the role. */
     val freePremiumPass: Boolean get() = this == ADMIN || this == GLORY
 
     val unlimited: Boolean get() = this == ADMIN
 
+    /** Admins aren't ranked on the leaderboard. */
+    val unranked: Boolean get() = this == ADMIN
+
     val canAnnounce: Boolean get() = this == ADMIN
+
 
     companion object {
         fun from(key: String?): Role = entries.firstOrNull { it.key == key?.trim()?.lowercase() } ?: DEFAULT
@@ -30,22 +36,135 @@ object AdminRules {
     const val ITEMS = 99
 }
 
+/**
+ * 0.85.2: an admin's balances just before 無限資源 was switched on (管理後台 → App 設定), put
+ * back when it's switched off, so the admin can play with the real amounts again.
+ */
+data class UnlimitedSnapshot(
+    val coins: Int,
+    val diamonds: Int,
+    val flags: Int,
+    val restTickets: Int,
+    val items: Map<ShopItem, Int>,
+) {
+    /** "coins|diamonds|flags|rest|ITEM:n,ITEM:n" (kept in the ui prefs, so it travels with the save). */
+    fun encode(): String = listOf(coins, diamonds, flags, restTickets).joinToString("|") + "|" +
+        items.entries.joinToString(",") { "${it.key.name}:${it.value}" }
+
+    companion object {
+        fun decode(s: String): UnlimitedSnapshot? {
+            val f = s.split('|')
+            if (f.size != 5) return null
+            val n = f.take(4).map { it.toIntOrNull() ?: return null }
+            val items = f[4].split(',').filter { it.isNotBlank() }.mapNotNull { e ->
+                val (k, v) = e.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+                val item = runCatching { ShopItem.valueOf(k) }.getOrNull() ?: return@mapNotNull null
+                item to (v.toIntOrNull() ?: return@mapNotNull null)
+            }.toMap()
+            return UnlimitedSnapshot(n[0], n[1], n[2], n[3], items)
+        }
+    }
+}
+
 /** A message from an admin, shown to everyone on the 今日 page. */
-data class Announcement(val id: Long, val title: String, val body: String, val createdAt: String) {
+data class Announcement(
+    val id: Long,
+    val title: String,
+    val body: String,
+    val createdAt: String,
+    /** When it goes out (docs/supabase/announcements_schedule.sql); null from a server without it = when it was made. */
+    val publishAt: String? = null,
+    /** Last edit of the title or text (docs/supabase/announcements_admin.sql); null = never edited. */
+    val updatedAt: String? = null,
+    /** Taken back (only admins get these rows). */
+    val retracted: Boolean = false,
+    /** 下架時間 (docs/supabase/announcements_expire.sql): from then on players don't get it; null = stays up. */
+    val expireAt: String? = null,
+) {
+    /** The moment players get it. */
+    val shownAt: String get() = publishAt ?: createdAt
+
     /** "2026-11-05" out of Supabase's timestamp. */
-    val date: String get() = createdAt.take(10)
+    val date: String get() = shownAt.take(10)
+
+    /** Out by [nowMs]: players see it (only admins get the scheduled ones from the server). */
+    fun isOut(nowMs: Long): Boolean = Inbox.timeOf(shownAt, 0L) <= nowMs
+
+    /** When it comes down, in ms; null = it stays up (an unreadable time counts as that too). */
+    val expireAtMs: Long? get() = expireAt?.let { Inbox.timeOf(it, Long.MAX_VALUE) }?.takeIf { it != Long.MAX_VALUE }
+
+    /** Past its 下架時間: gone from the popups and the 信箱 (only admins still get the row). */
+    fun isExpired(nowMs: Long): Boolean = expireAtMs?.let { it <= nowMs } ?: false
+
+    /** Players see it now: out, not expired, not taken back. */
+    fun isLive(nowMs: Long): Boolean = isOut(nowMs) && !isExpired(nowMs) && !retracted
+}
+
+/** Admins: how many confirmed an announcement (announcements_admin.sql). */
+data class AnnouncementStats(
+    val confirmed: Int,
+    /** Of [confirmed], the signed-in accounts. */
+    val confirmedSignedIn: Int,
+    /** Signed-in players who have been on since it went out (their cloud save was updated after it). */
+    val activeSince: Int,
+) {
+    /** Signed-in confirmations over signed-in players on since, in percent; null when nobody has been on yet. */
+    val rate: Double? get() = if (activeSince <= 0) null else 100.0 * minOf(confirmedSignedIn, activeSince) / activeSince
+
+    /** "67.67%": two decimal places, rounded half up; null when nobody has been on yet. */
+    val ratePercent: String?
+        get() = rate?.let { java.math.BigDecimal(it).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + "%" }
 }
 
 object AnnouncementRules {
     const val TITLE_MAX = 40
-    const val BODY_MAX = 1_000
+    /** Long announcements are fine (docs/supabase/announcements_md.sql raises the server's limit to match). */
+    const val BODY_MAX = 10_000
+
+    /** How far ahead an announcement can be scheduled. */
+    const val SCHEDULE_MAX_DAYS = 366
+
+    /** Null when [atMs] works as a publish time, otherwise what to fix. */
+    fun scheduleProblem(atMs: Long, nowMs: Long): String? = when {
+        atMs <= nowMs + 60_000L -> tr("發布時間要晚於現在", "Pick a time in the future")
+        atMs > nowMs + SCHEDULE_MAX_DAYS * 86_400_000L -> tr("最多只能排程一年內", "Schedule at most a year ahead")
+        else -> null
+    }
+
+    /** The shortest time an announcement can stay up. */
+    const val MIN_UP_MS = 10 * 60_000L
+
+    /**
+     * Null when [expireAtMs] works as a 下架時間 for one going out at [publishAtMs] (null = now),
+     * otherwise what to fix.
+     */
+    fun expireProblem(expireAtMs: Long, publishAtMs: Long?, nowMs: Long): String? {
+        val from = maxOf(publishAtMs ?: nowMs, nowMs)
+        return when {
+            expireAtMs <= nowMs -> tr("下架時間要晚於現在", "The take-down time must be in the future")
+            expireAtMs < from + MIN_UP_MS -> tr("下架時間要比發布時間晚至少 ${MIN_UP_MS / 60_000} 分鐘", "Keep it up at least ${MIN_UP_MS / 60_000} minutes after it goes out")
+            expireAtMs > from + SCHEDULE_MAX_DAYS * 86_400_000L -> tr("最多只能張貼一年", "It can stay up at most a year")
+            else -> null
+        }
+    }
+
+    /**
+     * An edit's 下架時間 ([newExpireMs], null = 不下架): checked when it changed, or when the
+     * announcement is still scheduled and goes out at [newPublishMs] (its take-down time must stay
+     * after that; the server refuses it otherwise). Null when it works.
+     */
+    fun editExpireProblem(newExpireMs: Long?, oldExpireMs: Long?, newPublishMs: Long?, nowMs: Long): String? {
+        if (newExpireMs == null) return null
+        if (newExpireMs == oldExpireMs && newPublishMs == null) return null
+        return expireProblem(newExpireMs, newPublishMs, nowMs)
+    }
 
     /** Null when it can be posted, otherwise what to fix. */
     fun problem(title: String, body: String): String? = when {
-        title.isBlank() -> "請輸入標題"
-        body.isBlank() -> "請輸入內容"
-        title.trim().length > TITLE_MAX -> "標題最多 $TITLE_MAX 個字"
-        body.trim().length > BODY_MAX -> "內容最多 $BODY_MAX 個字"
+        title.isBlank() -> tr("請輸入標題", "Enter a title")
+        body.isBlank() -> tr("請輸入內容", "Enter the text")
+        title.trim().length > TITLE_MAX -> tr("標題最多 $TITLE_MAX 個字", "The title can be at most $TITLE_MAX characters")
+        body.trim().length > BODY_MAX -> tr("內容最多 $BODY_MAX 個字", "The text can be at most $BODY_MAX characters")
         else -> null
     }
 }

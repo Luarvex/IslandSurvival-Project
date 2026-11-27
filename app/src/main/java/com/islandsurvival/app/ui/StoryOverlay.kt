@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -118,7 +119,7 @@ fun StoryOverlay(vm: GameViewModel, chapter: StoryChapter) {
                 )
                 if (!naming) {
                     TextButton(onClick = vm::finishStory, modifier = Modifier.testTag("story-skip")) {
-                        Text("略過", color = Paper.copy(alpha = 0.7f))
+                        Text(tr("略過", "Skip"), color = Paper.copy(alpha = 0.7f))
                     }
                 }
             }
@@ -139,7 +140,7 @@ fun StoryOverlay(vm: GameViewModel, chapter: StoryChapter) {
                     onValueChange = { if (it.length <= IslandName.MAX_LENGTH + 4) name = it },
                     singleLine = true,
                     placeholder = { Text(IslandName.DEFAULT) },
-                    label = { Text("島的名字（最多 ${IslandName.MAX_LENGTH} 個字）") },
+                    label = { Text(tr("島的名字（最多 ${IslandName.MAX_LENGTH} 個字）", "Island name (up to ${IslandName.MAX_LENGTH} characters)")) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Paper, unfocusedTextColor = Paper,
@@ -158,7 +159,7 @@ fun StoryOverlay(vm: GameViewModel, chapter: StoryChapter) {
                     shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCF4D), contentColor = Color(0xFF3B2A12)),
                     modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 56.dp).testTag("story-name-done"),
-                ) { Text("就叫這個名字", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(tr("就叫這個名字", "That’s the name"), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     chapter.pages.indices.forEach { i ->
@@ -172,7 +173,7 @@ fun StoryOverlay(vm: GameViewModel, chapter: StoryChapter) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    if (typing) "點一下顯示全部" else if (last) "點一下繼續" else "點一下看下一頁",
+                    if (typing) tr("點一下顯示全部", "Tap to show all") else if (last) tr("點一下繼續", "Tap to continue") else tr("點一下看下一頁", "Tap for the next page"),
                     color = Paper.copy(alpha = 0.5f),
                     fontSize = 13.sp,
                     modifier = Modifier.testTag("story-hint"),

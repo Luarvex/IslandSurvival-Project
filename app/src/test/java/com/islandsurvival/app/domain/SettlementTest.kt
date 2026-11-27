@@ -216,6 +216,75 @@ class SettlementTest {
     }
 
     @Test
+    fun `hp reaching zero is a game over - one level down and its xp gone`() {
+        val lv5 = Progression.xpForLevel(5) + 100 // part way through Lv5
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 10), player = oldPlayer.copy(hp = 5, xp = lv5))
+        val g = r.gameOver!!
+        assertEquals(5, g.fromLevel)
+        assertEquals(4, g.toLevel)
+        assertEquals(Progression.xpForLevel(4), r.newPlayer.xp) // the start of Lv4: 0 XP into it
+        assertEquals(lv5 + r.xp - Progression.xpForLevel(4), g.xpLost) // what the session earned goes too
+        assertNull(r.levelUp)
+        assertTrue(r.notes.any { "Game Over" in it })
+        assertTrue(r.ledger.any { it.currency == "XP_LOST" && it.delta == -g.xpLost })
+    }
+
+    @Test
+    fun `game over at lv1 keeps lv1 with no xp`() {
+        val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 5, xp = 40))
+        assertEquals(GameOver(1, 1, 40 + r.xp), r.gameOver)
+        assertEquals(0, r.newPlayer.xp)
+    }
+
+    @Test
+    fun `no game over when hp was already zero or a fire charm holds it at 1`() {
+        val already = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = oldPlayer.copy(hp = 0, xp = 1_000), damaged = IslandRules.allTiles())
+        assertNull(already.gameOver)
+        assertEquals(1_000 + already.xp, already.newPlayer.xp)
+        val charm = Settlement.compute(
+            session(FocusStatus.ABANDONED, 25, activeMin = 1), emptyList(), true, oldPlayer.copy(hp = 5, xp = 1_000), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), hasFireCharm = true, zone = neutralZone,
+        )
+        assertNull(charm.gameOver)
+        assertEquals(1, charm.newPlayer.hp)
+    }
+
+    @Test
+    fun `the friendship bonus adds focus coins and xp`() {
+        val plain = settle(session(FocusStatus.COMPLETED, 25), player = oldPlayer.copy(hp = 50))
+        val bonded = Settlement.compute(
+            session(FocusStatus.COMPLETED, 25), emptyList(), true, oldPlayer.copy(hp = 50), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), zone = neutralZone, bond = BondRules.buff(10),
+        )
+        assertEquals(plain.coins * 115 / 100, bonded.coins)
+        assertEquals(plain.xp * 115 / 100, bonded.xp)
+        assertTrue(bonded.notes.any { it.startsWith("友誼加成") })
+        // Not for a session given up.
+        val quit = Settlement.compute(
+            session(FocusStatus.ABANDONED, 25, activeMin = 1), emptyList(), true, oldPlayer.copy(hp = 50), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), zone = neutralZone, bond = BondRules.buff(10),
+        )
+        val quitPlain = Settlement.compute(
+            session(FocusStatus.ABANDONED, 25, activeMin = 1), emptyList(), true, oldPlayer.copy(hp = 50), today, now,
+            emptyList(), IslandRules.allTiles(), Random(1), zone = neutralZone,
+        )
+        assertEquals(quitPlain.coins, quit.coins)
+        assertEquals(quitPlain.xp, quit.xp)
+    }
+
+    @Test
+    fun `game over rules`() {
+        assertTrue(GameOverRules.happens(3, 0))
+        assertFalse(GameOverRules.happens(0, 0))
+        assertFalse(GameOverRules.happens(3, 1))
+        val (xp, g) = GameOverRules.penalty(Progression.xpForLevel(100) + 5_000) // past the top
+        assertEquals(Progression.xpForLevel(99), xp)
+        assertEquals(100, g.fromLevel)
+        assertEquals(99, g.toLevel)
+        assertEquals(0 to GameOver(1, 1, 0), GameOverRules.penalty(0))
+    }
+
+    @Test
     fun `new players are not protected from the fire`() {
         val p = PlayerState.new(now - 3_600_000).copy(hp = 5)
         val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)
@@ -263,21 +332,39 @@ class SettlementTest {
     }
 
     @Test
-    fun `the monday mine pays at most 20 diamonds a day`() {
-        val monday = LocalDate.of(2026, 11, 2)
-        fun dig(p: PlayerState, minutes: Int) = Settlement.compute(
-            session(FocusStatus.COMPLETED, minutes), emptyList(), true, p, monday, now, emptyList(),
-            IslandRules.allTiles(), Random(1),
+    fun `a mine run pays a diamond every five minutes, nothing when given up`() {
+        // A stopwatch run: the target is the longest session, stopped after 47 minutes.
+        fun run(status: FocusStatus, minutes: Int, mine: Boolean = true) = Settlement.compute(
+            session(status, MineRules.MAX_MINUTES, activeMin = minutes), emptyList(), true, oldPlayer, today, now, emptyList(),
+            IslandRules.allTiles(), Random(1), zone = neutralZone, mine = mine,
         )
-        val r1 = dig(oldPlayer, 45) // 3 layers
-        assertEquals(3, r1.mineLayers)
-        assertEquals(2 + 2 + 3, r1.diamonds)
-        assertEquals(7, r1.newPlayer.diamonds)
-        val r2 = dig(r1.newPlayer, 120) // capped at 8 layers in total
-        assertEquals(5, r2.mineLayers)
-        assertEquals(MineRules.MAX_DIAMONDS, r2.newPlayer.diamonds)
-        assertEquals(0, dig(r2.newPlayer, 60).diamonds) // nothing left today
-        assertEquals(0, settle(session(FocusStatus.COMPLETED, 60)).diamonds) // not a Monday
+        val r = run(FocusStatus.COMPLETED, 47)
+        assertEquals(9, r.diamonds)
+        assertEquals(9, r.newPlayer.diamonds)
+        assertEquals(47, r.newPlayer.mineMinutes)
+        // HP, diamonds and XP; no coins (0.80.23), even with a coin buff or the friendship bonus.
+        assertEquals(0, r.coins)
+        assertTrue(r.xp > 0)
+        val boosted = Settlement.compute(
+            session(FocusStatus.COMPLETED, MineRules.MAX_MINUTES, activeMin = 47), emptyList(), true,
+            oldPlayer.copy(hp = 30, coinBoosts = 1), today, now, emptyList(), IslandRules.allTiles(), Random(1),
+            zone = neutralZone, mine = true, bond = BondRules.buff(10),
+        )
+        assertEquals(0, boosted.coins)
+        assertEquals(1, boosted.newPlayer.coinBoosts) // the coupon is kept for a normal session
+        assertTrue(boosted.hpDelta > 0)
+        assertTrue(r.notes.any { it.contains("挖到鑽石 +9") })
+        assertEquals(MineRules.MAX_DIAMONDS, run(FocusStatus.COMPLETED, MineRules.MAX_MINUTES).diamonds)
+        // Given up or a sealed app opened: the try is spent, nothing dug.
+        val quit = run(FocusStatus.ABANDONED, 40)
+        assertEquals(0, quit.diamonds)
+        assertEquals(0, quit.newPlayer.mineMinutes)
+        // The emergency exit pays what was dug (and nothing else).
+        val out = run(FocusStatus.EMERGENCY, 40)
+        assertEquals(8, out.diamonds)
+        assertEquals(0, out.coins)
+        // An ordinary session (even on a Monday) digs nothing.
+        assertEquals(0, run(FocusStatus.COMPLETED, 60, mine = false).diamonds)
     }
 
     @Test
@@ -301,10 +388,10 @@ class SettlementTest {
     @Test
     fun `hunger pauses during focus and the session feeds the island`() {
         val start = now - 25 * min
-        val p = oldPlayer.copy(hp = 40, hunger = HungerState(60, start - 2 * 3_600_000)) // +10 before the session
+        val p = oldPlayer.copy(hp = 40, hunger = HungerState(60, start - 288 * min)) // +10 before the session (28.8 min a point)
         val r = settle(session(FocusStatus.COMPLETED, 25), player = p)
         assertEquals(70 - 50, r.newPlayer.hunger.hunger)
-        assertTrue(r.notes.any { "餵飽" in it })
+        assertTrue(r.notes.any { "補充了土地養分" in it })
     }
 
     @Test

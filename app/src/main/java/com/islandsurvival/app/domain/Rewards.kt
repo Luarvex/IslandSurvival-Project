@@ -37,13 +37,17 @@ object FocusRewards {
  * Phases of the local day, each with its own bonus for sessions started in it:
  * 清晨 5–8, 白天 8–12, 下午 12–18, 夜晚 18–23, 深夜 23–5 (across midnight).
  */
-enum class DayPhase(val label: String, val startHour: Int, val endHour: Int, val effect: String) {
-    DAWN("清晨", 5, 8, "晨光加成：專注 XP 提升"),
-    DAY("白天", 8, 12, "陽光充足：專注更能消除飢餓"),
-    AFTERNOON("下午", 12, 18, "午後市集：專注金幣提升"),
-    NIGHT("夜晚", 18, 23, "燈火通明：島上的燈飾越多，專注金幣越多"),
-    LATE_NIGHT("深夜", 23, 5, "月光療癒：專注回復的 HP 更多"),
+enum class DayPhase(private val labelText: Txt, val startHour: Int, val endHour: Int, private val effectText: Txt) {
+    DAWN(Txt("清晨", "Dawn"), 5, 8, Txt("晨光加成：專注 XP 提升", "Morning light: more XP from focus")),
+    DAY(Txt("白天", "Day"), 8, 12, Txt("陽光充足：專注補充更多土地養分", "Sunshine: focus feeds the soil more")),
+    AFTERNOON(Txt("下午", "Afternoon"), 12, 18, Txt("午後市集：專注金幣提升", "Afternoon market: more coins from focus")),
+    NIGHT(Txt("夜晚", "Evening"), 18, 23, Txt("燈火通明：島上的燈飾越多，專注金幣越多", "Lights on: the more lights on the island, the more coins from focus")),
+    LATE_NIGHT(Txt("深夜", "Late night"), 23, 5, Txt("月光療癒：專注回復的 HP 更多", "Moonlight: focus restores more HP")),
     ;
+
+    val label: String get() = labelText.toString()
+    val effect: String get() = effectText.toString()
+
 
     /** "05:00–08:00" */
     val hours: String get() = "%02d:00–%02d:00".format(startHour, endHour)
@@ -66,16 +70,30 @@ enum class DayPhase(val label: String, val startHour: Int, val endHour: Int, val
 // ---- Buffs --------------------------------------------------------------------------------
 
 /** Active effects from buff items: either time-limited ([BuffState.untilMs]) or charge-based. */
-enum class BuffType(val label: String, val description: String, val hours: Int = 0, val charges: Int = 0) {
-    FOCUS_TEA("專注之茶", "接下來幾場專注的 XP 提升", charges = 3),
-    COIN_MAGNET("金幣磁鐵", "一段時間內專注的金幣提升", hours = 24),
-    XP_BOOK("經驗之書", "下一場專注的 XP 翻倍", charges = 1),
-    GUARD_SHIELD("守護盾", "一段時間內，堅持使用封印 App 而失敗時扣分減少", hours = 24),
-    LUCKY_CLOVER("幸運草", "打開寶箱時多得漂流物", hours = 24),
-    VITALITY_DEW("回春露", "接下來幾場專注的 HP 回復更多", charges = 3),
-    MINER_LAMP("礦工頭燈", "下次星期一礦坑挖到更多鑽石", charges = 1),
-    GRIT_BADGE("堅毅徽章", "一段時間內放棄的扣分減少", hours = 24),
-    FLAG_COUPON("雙倍旗幟券", "一段時間內每日任務的開拓旗翻倍", hours = 24),
+enum class BuffType(private val labelText: Txt, private val descriptionText: Txt, val hours: Int = 0, val charges: Int = 0) {
+    FOCUS_TEA(Txt("專注之茶", "Focus tea"), Txt("接下來幾場專注的 XP 提升", "More XP for the next few sessions"), charges = 3),
+    COIN_MAGNET(Txt("金幣磁鐵", "Coin magnet"), Txt("一段時間內專注的金幣提升", "More coins from focus for a while"), hours = 24),
+    XP_BOOK(Txt("經驗之書", "Book of XP"), Txt("下一場專注的 XP 翻倍", "Double XP for the next session"), charges = 1),
+    GUARD_SHIELD(Txt("守護盾", "Guard shield"), Txt("一段時間內，堅持使用封印 App 而失敗時扣分減少", "For a while, using a sealed app and failing costs less"), hours = 24),
+    LUCKY_CLOVER(Txt("幸運草", "Lucky clover"), Txt("打開寶箱時多得漂流物", "More driftwood finds from chests"), hours = 24),
+    VITALITY_DEW(Txt("回春露", "Vitality dew"), Txt("接下來幾場專注的 HP 回復更多", "More HP back from the next few sessions"), charges = 3),
+    MINER_LAMP(Txt("礦工頭燈", "Miner’s lamp"), Txt("下次星期一礦坑挖到更多鑽石", "More diamonds in the next Monday mine"), charges = 1),
+    GRIT_BADGE(Txt("堅毅徽章", "Grit badge"), Txt("一段時間內放棄的扣分減少", "Giving up costs less for a while"), hours = 24),
+    FLAG_COUPON(Txt("雙倍旗幟券", "Double flag coupon"), Txt("一段時間內每日任務的開拓旗翻倍", "Double flags from daily quests for a while"), hours = 24),
+    /** From a 禮包碼 (競賽版): everything in the shop at [ShopSale.PERCENT]% for a while. */
+    SHOP_SALE(Txt("商店半價", "Shop sale"), Txt("一段時間內，商店的建築和道具都是半價", "Buildings and items in the shop are half price for a while"), hours = 24),
+    ;
+
+    val label: String get() = labelText.toString()
+    val description: String get() = descriptionText.toString()
+
+}
+
+/** The shop's prices while [BuffType.SHOP_SALE] is on: half, rounded up (a 5-coin path costs 3). */
+object ShopSale {
+    const val PERCENT = 50
+
+    fun price(base: Int, onSale: Boolean): Int = if (!onSale || base <= 0) base else (base * PERCENT + 99) / 100
 }
 
 data class BuffState(val untilMs: Long = 0, val charges: Int = 0) {
@@ -132,6 +150,23 @@ object SleepRules {
 
     /** Window length in minutes for [startMin]..[endMin] (minutes of the day), crossing midnight if needed. */
     fun durationMinutes(startMin: Int, endMin: Int): Int = ((endMin - startMin) + 24 * 60) % (24 * 60)
+
+    /** Minutes from [minuteOfDay] until the sleep hours next start (0 right at the start). */
+    fun minutesUntilStart(minuteOfDay: Int, startMin: Int): Int = ((startMin - minuteOfDay) % (24 * 60) + 24 * 60) % (24 * 60)
+
+    /**
+     * The seal guard runs in the sleep hours and the [leadMin] minutes before them (0.80.11);
+     * the rest of the day it is off, with no notification, and an alarm brings it back.
+     */
+    fun guardTime(minuteOfDay: Int, startMin: Int, endMin: Int, leadMin: Int): Boolean =
+        isAsleep(minuteOfDay, startMin, endMin) || (startMin != endMin && minutesUntilStart(minuteOfDay, startMin) <= leadMin)
+
+    /** When the guard has to come up next: [leadMin] before the sleep hours, strictly after [now]. */
+    fun nextGuardStart(now: LocalDateTime, startMin: Int, leadMin: Int): LocalDateTime {
+        var t = now.toLocalDate().atStartOfDay().plusMinutes((startMin - leadMin).toLong())
+        while (!t.isAfter(now)) t = t.plusDays(1)
+        return t
+    }
 
     fun isAsleep(minuteOfDay: Int, startMin: Int, endMin: Int): Boolean {
         if (startMin == endMin) return false

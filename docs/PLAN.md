@@ -9,6 +9,24 @@
 | 計畫 v3.2（本文件） | 介面重寫：底部分頁、設計系統（見 `docs/DESIGN.md`） |
 | App 0.6.0 | 5 個底部分頁、淺色／深色主題、像素圖示、地圖按鈕、無障礙與減少動態效果 |
 | App 0.6.1 | 起始島改為 3×3；測試版固定簽章、release 版編譯、模擬器冒煙測試、自動發布 |
+| App 0.71.7 | 競賽版（另一個 session）：管理員可以收回、編輯公告，看確認率（`announcements_admin.sql`、`announcement_reads`）；自動測試不再連到正式的 Supabase |
+| App 0.71.6 | 競賽版（另一個 session）：公告排程發布（`announcements_schedule.sql`）；信箱可以刪信、刪除已讀 |
+| App 0.71.5 | 競賽版（使用者的決定）：小工具改版。②今日進度：島嶼當背景加深色漸層、大圓圈（App 畫成圖片 `IslandWidget.ring`，圓頭金色弧）跟著可用空間置中放大、底部連續天數＋圓形按鈕；③專注按鈕：倒數只佔一行，寬度不到 170dp 時拿掉島嶼小圖；專注中小工具每分鐘更新進度（有封印守護時）、暫停／繼續／結束時立刻更新、時間到就換成「完成！」 |
+| App 0.71.4 | 競賽版：完整安全檢查後的修正。App：參觀好友島嶼時限制資料量和座標（惡意存檔不能讓參觀的人當機）；睡眠模式開著、專注沒封印 App 時專注通知沒出現（修正）。資料庫（`security_fixes.sql`）：`save_game` 改 security definer（先前收回寫入權限後雲端存檔全壞）、存檔上限 2 MB、假大島標記、閃退／回報防灌爆、內部函式和帳號密碼函式不對外、玩家 ID 建立時過濾 |
+| App 0.71.3 | 競賽版（使用者的決定）：專注通知加「暫停」（還有暫停次數時）和暫停中的「繼續專注」按鈕（`FocusActionReceiver`）；`BlockState.canPause` 讓守護的通知也知道能不能暫停；`FocusActionReceiverTest` |
+| App 0.71.2 | 競賽版：專注通知美化（使用者嫌醜）：守護每分鐘重發時標題寫「還剩 N 分鐘」，內文「HH:mm 完成，放下手機吧」；琥珀色進度條、Android 16 上一艘像素小船沿進度條前進（`notif_boat.xml`）；大圖示用島嶼目前的樣子（小工具的截圖）；「回到島上」按鈕。沒做每分鐘背景更新、沒放暫停按鈕 |
+| App 0.71.1 | 競賽版（使用者那邊另一個 session 做的）：度假模式（我的 → 度假模式；飢餓暫停、只顯示度假頁，存成永不結束的休息 `VacationRules.ON`）；飢餓變慢，Lv1 48 小時、Lv100 78 小時到滿（原本 20～30） |
+| App 0.71.0 | 競賽版（使用者的決定）：專注進行中的通知（`FocusLive`：倒數＋進度條，Android 16 申請成「即時更新」顯示在狀態列；有封印守護時由守護的前景通知顯示、每分鐘更新進度；`androidx.core` 1.15 → 1.17、`POST_PROMOTED_NOTIFICATIONS`）；島嶼頁沉浸式狀態列（海一路畫到頂、白色圖示，HUD 和按鈕避開狀態列）；頂欄拿掉「HP」「飢餓」字樣、數字放不下就縮小字級（`HudNumber`）；飢餓條改顯示飽足度（不餓是滿的，越餓越短；規則和存檔不變）；`FocusLiveTest` |
+| App 0.70.4 | 競賽版（使用者的決定）：閃退詢問卡片拿掉「會傳／不會傳」清單，說明文字手動斷行，不再剩「問題。」一行 |
+| App 0.70.3 | 競賽版：閃退紀錄的詢問改成自己的卡片（兩側留白、列出會傳和不會傳的內容、兩顆全寬按鈕），原本的 AlertDialog 頂到螢幕邊緣（使用者嫌醜） |
+| App 0.70.2 | 競賽版（使用者的決定）：封印守護的權限只剩「使用情況存取」「顯示在其他應用程式上層」兩項，拿掉「不限制背景耗電」「允許背景執行」（怎麼開都顯示沒開）；第一次設定頁的步驟 3 只問「顯示在其他應用程式上層」，不再重複步驟 2 的使用情況存取；`BlockerPlanTest`、`OnboardingFlowTest`（加了閃退詢問對話框的截圖 `0b_crash_consent`） |
+| App 0.70.1 | 競賽版（使用者的決定）：第一次設定頁按完成時跳出詢問「要自動傳送閃退紀錄嗎？」，同意前不傳（新安裝預設關；舊玩家維持原本的預設開）；設定 → 關於不再顯示 App 簽章 SHA-1（`AppSignature.kt` 刪除）；`CrashLogTest`、`AppFlowTest` |
+| App 0.70.0 | 競賽版（版本號是使用者的決定；原本編 0.60.26，內容相同）：release 版開啟 R8（縮減、最佳化、混淆程式碼，移除沒用到的資源），處理 Play Console 的「DEX 程式碼最佳化程度低於門檻（模糊化 0%）」；功能沒有變 |
+| App 0.60.25 | 競賽版（使用者的決定）：**登出**先上傳，再清掉手機上的島、回到登入頁（先不登入＝新島＋開場故事；登入帳號＝載入它的島，手機上是全新島時不再問要用哪一份，`SyncRules` 的 `localFresh`）。**改用訪客模式（保留這座島）**：先上傳、登出，繼續離線玩這座島，島主不變。島主從 `cloud.xml` 搬到 `island.xml`，列入 `backup_rules.xml`／`data_extraction_rules.xml`，重裝 App 還原的島也知道是誰的（`AutoSaveTest` 檢查兩個檔案）。伺服器的登出改在背景送，不讓玩家等網路。`SignOutFlowTest` |
+| App 0.60.24 | 競賽版：登出後回到登入頁（和第一次打開 App 一樣：登入，或先不登入、繼續玩這座島），使用者的決定；`SignOutFlowTest` |
+| App 0.60.23 | 競賽版：換帳號不再接手別人的島。`CloudStore.islandOwner` 記住島屬於哪個帳號（登出也保留）；另一個帳號登入時，`SyncRules.afterSignIn` 回 `NEW_ISLAND`（它沒有島：自動建新島、播開場故事）或 `LOAD_CLOUD`（載入它自己的島），**不提供把別人的島帶進來的選項**（使用者的決定）；`AutoSave.upload` 不上傳別人的島（`FOREIGN_ISLAND`，連背景工作也擋）；登出前先上傳，沒網路不能登出。0.60.23 以前已登入的玩家，開 App 時把島記成目前帳號的 |
+| App 0.60.22 | 競賽版：修正擁有 x 座標為負的「花田」時，島嶼畫面每一幀都閃退（`IsoIsland.kt` 用 `Math.floorMod` 選花瓣顏色；`IsoTerrainDetailTest`）。Google Play 的 AAB 可由 GitHub Actions「Build AAB」用上傳金鑰建置（`.github/workflows/build-aab.yml`） |
+| App 0.60.21 | 競賽版：繁體中文與英文。`domain/I18n.kt` 的 `tr`／`Txt`，設定 → 外觀與音效 → 語言（跟隨系統／繁體中文／English；跟隨系統時 zh-Hant 用中文、其他用英文）；App 名稱與小工具名稱的資源分 `values`（英文）和 `values-zh-rTW` 等（中文）。0.60.11～0.60.20 見 `docs/releases/competition-0.60.*.md` |
 | App 0.59.0 | 大型建築：BuildingType.size（預設 1，大型 2），IslandRules.footprint／fits／onDamaged，occupied 依佔地重疊判斷；PlacedBuilding.tiles／covers；repo 修復、取消開拓、好友建築與 VM 點擊都用 covers。IsoIsland：byTile 對應每個佔地格、standingOrder 依最前格深度排序、drawStanding 以佔地中心放大 n 倍、拖曳預覽與島民遮擋都依佔地。6 款：BIG_WINDMILL、GIANT_TREE、CAROUSEL、FERRIS_WHEEL、GRAND_CASTLE、BIG_TEMPLE；商店「大型（2×2）」篩選 |
 | App 0.58.0 | 內容：BuildingCategory.FUNNY（12 款搞笑建築）、ANIMAL（12 種可購買動物，isAnimal；非建造模式不畫在格子上，改成 animalWalker 從所在格出發走動，WalkerRules.route(start)）。村民 WalkerRules.villagers(land)：9 格 1 位、每 12 格 +1、最多 10（villagerWalker 不同配色）。新地形 BAMBOO／ROCKY／FLOWERS／MUSHROOM（World.terrainAt 第二層雜訊，只影響新開拓的格子）。非建造模式點建築顯示名稱（vm.inspectTile）。重畫 AMBER_CRYSTAL、WHEELBARROW、SPINNING_WHEEL |
 | App 0.57.0 | 拖曳建造：IsoIslandView 長按（awaitLongPressOrCancellation）後拖曳，移動既有建築（vm.dragMove，可上一步）或放置背包選好的建築（vm.dragPlaceType），半透明預覽（DragGhost），DragBuildTest。島主外觀（domain/Avatar.kt：7 種髮型、髮色、膚色、上衣、褲子、眼鏡／八字鬍／腮紅；UiPrefs.avatar；ownerWalker 永遠在島上走；設定 → 我的島 AvatarCard）。平衡：LevelScale.coinFactor (L−1)/50 → (L−1)/12，每日任務金幣也隨等級；XP_EXPONENT 1.35 → 1.25；docs/economy-report.md 重新產生 |
@@ -194,7 +212,7 @@ stateDiagram-v2
 | 封印畫面 | TYPE_APPLICATION_OVERLAY 視窗（需要「顯示在其他應用程式上層」）；「關閉」改為開啟桌面 |
 | 何時執行 | 專注進行中（含暫停）執行；睡眠模式開啟時常駐，不在睡眠時段時每 30 秒檢查一次、不讀事件；開機與更新後由 `GuardBootReceiver` 恢復 |
 | 通知 | 「專注中：封印守護開啟」／「睡眠時間：封印守護開啟」／「睡眠模式待命中」 |
-| 必要權限 | 使用情況存取、顯示在其他應用程式上層；建議不限制背景耗電，ColorOS／MIUI／EMUI／vivo 另需允許背景執行（設定頁會開對應的系統頁） |
+| 必要權限 | 使用情況存取、顯示在其他應用程式上層（設定頁會開對應的系統頁）。0.70.2 起不再列「不限制背景耗電」「允許背景執行」：玩家怎麼開都顯示沒開 |
 
 **封印畫面的選項**
 
@@ -349,7 +367,7 @@ stateDiagram-v2
 
 **島名**（`IslandName`）：1～12 個字，前後空白去掉；沒取名時顯示「無名島」。存在 `ui` prefs 的 `island_name`（會跟著匯出存檔）。
 
-**走動的島民與動物**（`domain/Walkers.kt`）：領土 ≥ 30 格時，住在島上的島民（依房屋數，見 6i）出來走；動物依領土：雞、貓 50 格，狗 80 格，兔子 120 格。每個角色在沒有建築、沒燒焦的領土上有一條 6 步的固定路線，來回走一趟約 13 秒；畫在所在的地格上，前面的建築會擋住它。島民是 8×10 的像素小人（帽子和衣服依身分換色），動物 8×8。
+**走動的島民與動物**（`domain/Walkers.kt`）：島主一直在島上走。村民：新的島（5×5＝25 格）沒有，之後領土每多 9 格多 1 個（最多 10 個，0.60.16）。住在房屋裡的島民（依房屋數，見 6i）不受 10 個限制，各自 30～50 分鐘一輪出門、回家，從不全部同時在外面（只有一位時他待在家）；同時在外面的人含島主最多 15 個；島民的路線從自家門口（房屋旁的空地）開始，地圖開著時出門的人從門口走出來，回家的人轉身走回門口才消失（`IsoIsland.kt` 的 `DoorWalks`，0.60.17）；動物依領土：雞、貓 50 格，狗 80 格，兔子 120 格。每個角色在沒有建築、沒燒焦的領土上有一條 6 步的固定路線，來回走一趟約 13 秒；畫在所在的地格上，前面的建築會擋住它。島民是 8×10 的像素小人（帽子和衣服依身分換色），動物 8×8。
 
 **付費**：鑽石方案 NT$30／150／290／590／1,490／2,990（0.32.0 起，顆數不變）。禮包價依內容換算（`BundlePricing`），含鑽石的禮包跟著變便宜：NT$40、65、110、160、250、355、430、655、710、1,160。首購優惠（`FirstPurchase`）：所有付費商品（鑽石、金幣、禮包、月卡），第一次 75 折、第二次 8 折、之後原價，四捨五入到整數元；次數依帳本裡的購買筆數（`purchase:<token>`）。商品卡顯示折後價並劃掉原價，付款頁列出折扣。接上帳號後改用伺服器的 `purchase_discount_percent()`，換手機才不會重新享有首購價。
 
@@ -842,7 +860,7 @@ flowchart LR
 | 內容不夠每天新鮮 | 風險 | 漂流物、里程碑、任務種類要持續增加（P2） |
 | 3D 地圖在低階手機掉幀 | 風險 | 真機測試；必要時只重畫有變動的區塊或關閉海浪動畫 |
 | 192 格開拓完後沒有目標 | 待決策 | 擴大世界、加入新島嶼或地形挑戰（P2～P3） |
-| 部分廠牌在背景關掉封印守護（前景服務） | 風險 | 引導使用者把電池最佳化設為不限制、允許背景執行 |
+| 部分廠牌在背景關掉封印守護（前景服務） | 風險 | 0.70.2 前會引導使用者設電池不限制、允許背景執行；這兩項已拿掉（顯示不出已開啟），之後有守護被系統關掉的回報再想別的辦法 |
 | 各廠牌使用紀錄延遲或漏報 | 風險 | 不承諾偵測精準；不確定的紀錄不扣 HP |
 | 「1 分鐘專注」測試開關仍在正式畫面 | 已處理（0.24.0） | 測試工具預設隱藏，點設定最下方的版本號 7 次才出現 |
 | 測試間資料殘留（Robolectric） | 已處理（0.12.0） | 原因是 `AndroidViewModelFactory` 的靜態單例保留第一個測試的 Application；`FlowTestBase` 每個測試前以反射重設（見 `docs/HANDOFF.md`） |

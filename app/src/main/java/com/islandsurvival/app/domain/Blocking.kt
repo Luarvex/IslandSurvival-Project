@@ -15,6 +15,8 @@ data class BlockState(
     val targetMs: Long = 0,
     val pausedUntilElapsedMs: Long = 0,
     val pausedUntilWallMs: Long = 0,
+    /** A pause is still allowed (the focus notification's 暫停 button). */
+    val canPause: Boolean = false,
 ) {
     companion object {
         fun from(session: FocusSession?, blocked: Set<String>, now: TimeReading): BlockState? {
@@ -31,6 +33,7 @@ data class BlockState(
                 targetMs = session.targetMs,
                 pausedUntilElapsedMs = if (pauseLeft > 0) now.elapsedMs + pauseLeft else 0,
                 pausedUntilWallMs = if (pauseLeft > 0) now.wallMs + pauseLeft else 0,
+                canPause = FocusEngine.canPause(FocusEngine.normalize(session, now)),
             )
         }
     }

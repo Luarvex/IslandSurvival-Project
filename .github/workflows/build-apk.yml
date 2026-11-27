@@ -1,6 +1,8 @@
 # Test builds: a release APK signed with the shared test key (app/signing), unit tests, and an
-# emulator smoke test. A push to main with a new versionName (or a v* tag) publishes a GitHub
-# pre-release with the APK, tagged v<versionName>.
+# emulator smoke test, plus (on `main` and `claude/**`) the Google Play bundle signed with the
+# upload key (build-aab.yml, called below). A push to main with a new versionName (or a v* tag)
+# publishes a GitHub release tagged v<versionName> carrying the APK and the AAB (the app itself
+# doesn't check GitHub; updates come from Google Play).
 name: Build APK
 
 on:
@@ -15,6 +17,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A hung build fails here instead of waiting out GitHub's 6-hour default (0.83.0's APK build
+    # hung for 35+ minutes on one runner while the same code built fine everywhere else).
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -32,6 +37,7 @@ jobs:
         run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
+        timeout-minutes: 20
         run: |
           ./gradlew --no-daemon assembleRelease
           mkdir -p dist
@@ -44,31 +50,8 @@ jobs:
           name: island-survival-apk
           path: dist/
 
-      # The Google Play bundle. Signed only when the upload key is set up as repository secrets
-      # (UPLOAD_KEYSTORE_BASE64, UPLOAD_STORE_PASSWORD, UPLOAD_KEY_ALIAS, UPLOAD_KEY_PASSWORD);
-      # otherwise it is built unsigned, which still proves the store build compiles.
-      - name: Build Google Play bundle
-        env:
-          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
-          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
-          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
-        run: |
-          if [ -n "$UPLOAD_KEYSTORE_BASE64" ]; then
-            echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            export UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks"
-          fi
-          ./gradlew --no-daemon bundleStore
-          mkdir -p play
-          cp app/build/outputs/bundle/store/app-store.aab "play/island-survival-${{ steps.version.outputs.version }}.aab"
-
-      - name: Upload Google Play bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: island-survival-play-aab
-          path: play/
-
       - name: Unit tests
+        timeout-minutes: 30
         env:
           # The UI tests save a screenshot of each screen here, for reviewing the UI.
           SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
@@ -89,9 +72,16 @@ jobs:
           name: test-report
           path: app/build/reports/tests/
 
+  # The Play bundle, built alongside (build-aab.yml).
+  bundle:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/claude/')
+    uses: ./.github/workflows/build-aab.yml
+    secrets: inherit
+
   smoke:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -124,9 +114,12 @@ jobs:
           path: smoke/
 
   release:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    needs: [build, smoke]
+    # Waits for the bundle too, but publishes the APK even when the bundle failed (a wrong key
+    # password shouldn't hold back the testers' build).
+    if: always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.build.result == 'success' && needs.smoke.result == 'success'
+    needs: [build, smoke, bundle]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -137,22 +130,39 @@ jobs:
           name: island-survival-apk
           path: dist
 
+      - name: Download the AAB
+        if: needs.bundle.result == 'success' && needs.bundle.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: island-survival-aab-${{ needs.build.outputs.version }}
+          path: dist
+
       - name: Publish pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           tag="v${VERSION}"
+          shopt -s nullglob
+          aab=(dist/*.aab)
+          (cd dist && sha256sum *.apk *.aab > SHA256SUMS.txt)
           if gh release view "$tag" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            echo "Release $tag already exists; bump versionName to publish a new one."
+            # Published already: only a missing AAB is added (0.83.0's went out before the AAB
+            # was built here). The APK and notes are never replaced.
+            if [ ${#aab[@]} -gt 0 ] && ! gh release view "$tag" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' | grep -q '\.aab$'; then
+              gh release upload "$tag" --repo "${GITHUB_REPOSITORY}" "${aab[@]}"
+              echo "Added the AAB to the existing release $tag."
+            else
+              echo "Release $tag already exists; bump versionName to publish a new one."
+            fi
             exit 0
           fi
+          [ ${#aab[@]} -gt 0 ] || echo "::warning::No AAB this time (no upload key, or Build AAB failed): the release has the APK only."
           notes="docs/releases/${VERSION}.md"
           [ -f "$notes" ] || notes=/dev/null
           gh release create "$tag" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --prerelease \
-            --title "孤島求生 ${VERSION}（測試版）" \
+            --title "孤島求生 ${VERSION}" \
             --notes-file "$notes" \
-            dist/*.apk dist/SHA256SUMS.txt
+            dist/*.apk "${aab[@]}" dist/SHA256SUMS.txt

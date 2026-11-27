@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: cloud backup and phone-to-phone transfer carry the island and sleep settings. -->
+<!-- Android 12+: cloud backup and phone-to-phone transfer carry the island, whose island it is
+     (island.xml, which must stay with the database; see backup_rules.xml) and the sleep settings. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="database" path="." />
+        <include domain="sharedpref" path="island.xml" />
         <include domain="sharedpref" path="sleep.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
+        <include domain="sharedpref" path="island.xml" />
         <include domain="sharedpref" path="sleep.xml" />
     </device-transfer>
 </data-extraction-rules>

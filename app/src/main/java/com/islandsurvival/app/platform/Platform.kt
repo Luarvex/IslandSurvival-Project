@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.NotificationChannel
@@ -88,14 +89,14 @@ class UsageAccess(private val context: Context) {
     fun diagnose(packages: Set<String>, startMs: Long, endMs: Long): List<String> {
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
         val out = mutableListOf<String>()
-        out += "使用情況存取：" + if (hasAccess()) "已授權" else "未授權"
-        out += "查詢時間：${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}"
+        out += tr("使用情況存取：", "Usage access: ") + if (hasAccess()) tr("已授權", "granted") else tr("未授權", "not granted")
+        out += tr("查詢時間：${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}", "Window: ${fmt.format(java.util.Date(startMs))} – ${fmt.format(java.util.Date(endMs))}")
         if (!hasAccess()) return out
         try {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val events = usm.queryEvents(startMs, endMs)
             if (events == null) {
-                out += "系統回傳 null"
+                out += tr("系統回傳 null", "The system returned null")
                 return out
             }
             val e = UsageEvents.Event()
@@ -117,13 +118,13 @@ class UsageAccess(private val context: Context) {
                     }
                 }
             }
-            out += "系統回報前景／背景事件共 $total 筆"
-            if (packages.isEmpty()) out += "黑名單是空的"
-            packages.forEach { p -> out += "封印 $p：前景 ${fg[p] ?: 0} 次、背景 ${bg[p] ?: 0} 次" }
-            out += "這段時間到過前景的 App："
+            out += tr("系統回報前景／背景事件共 $total 筆", "$total foreground/background events from the system")
+            if (packages.isEmpty()) out += tr("黑名單是空的", "The sealed list is empty")
+            packages.forEach { p -> out += tr("封印 $p：前景 ${fg[p] ?: 0} 次、背景 ${bg[p] ?: 0} 次", "Sealed $p: foreground ${fg[p] ?: 0}, background ${bg[p] ?: 0}") }
+            out += tr("這段時間到過前景的 App：", "Apps in the foreground in this window:")
             firstSeen.entries.take(12).forEach { (p, t) -> out += "  ${fmt.format(java.util.Date(t))}  $p" }
         } catch (ex: SecurityException) {
-            out += "查詢被拒絕：${ex.message}"
+            out += tr("查詢被拒絕：${ex.message}", "Query refused: ${ex.message}")
         }
         return out
     }
@@ -198,7 +199,8 @@ object InstalledApps {
         return pm.queryIntentActivities(intent, 0)
             .asSequence()
             .map { it.activityInfo }
-            .filter { it.packageName != context.packageName }
+            // System apps can't be sealed, so they aren't offered (SystemAppRules).
+            .filter { it.packageName != context.packageName && !SystemApps.isSystem(context, it.packageName) }
             .distinctBy { it.packageName }
             .map { info ->
                 InstalledApp(
@@ -221,8 +223,8 @@ object FocusNotifications {
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "專注完成提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "專注時間結束時提醒你回島上結算（只有這一種通知）"
+            NotificationChannel(CHANNEL_ID, tr("專注完成提醒", "Focus complete"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("專注時間結束時提醒你回島上結算（只有這一種通知）", "Tells you when a focus session ends so you can collect the rewards (the only notification of this kind)")
             },
         )
     }
@@ -261,8 +263,8 @@ object FocusNotifications {
         )
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("專注完成！")
-            .setContentText("回到島上領取這次的獎勵吧")
+            .setContentTitle(tr("專注完成！", "Focus complete!"))
+            .setContentText(tr("回到島上領取這次的獎勵吧", "Head back to your island for this session’s rewards"))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -277,6 +279,8 @@ object FocusNotifications {
 class FocusAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         FocusNotifications.showCompleted(context)
+        // The widgets' countdown says 完成！ until the app hands out the rewards.
+        IslandWidget.updateAll(context)
     }
 }
 
@@ -287,7 +291,7 @@ class DevPrefs(context: Context) {
     val skipLogin: Boolean
         get() = prefs.getBoolean("skip_login", false)
 
-    /** The test tools card in settings is hidden until the version line is tapped seven times. */
+    /** UI tests only: show the test tools without an Admin account (競賽版: admins only). */
     var toolsVisible: Boolean
         get() = prefs.getBoolean("tools_visible", false)
         set(v) = prefs.edit().putBoolean("tools_visible", v).apply()
@@ -302,8 +306,12 @@ class DevPrefs(context: Context) {
 class UiPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
     var dynamicColor: Boolean
-        get() = prefs.getBoolean("dynamic_color", true)
+        get() = prefs.getBoolean("dynamic_color", false) // amber unless the player turns Material You on (0.60.20)
         set(v) = prefs.edit().putBoolean("dynamic_color", v).apply()
+    /** 語言: "system", "zh" or "en" ([com.islandsurvival.app.domain.LanguageChoice]). */
+    var language: String
+        get() = prefs.getString("language", "system") ?: "system"
+        set(v) = prefs.edit().putString("language", v).apply()
     /** [com.islandsurvival.app.ui.ThemePalette] name used when dynamic colour is off. */
     var palette: String
         get() = prefs.getString("palette", "AMBER") ?: "AMBER"
@@ -312,6 +320,16 @@ class UiPrefs(context: Context) {
     var sound: Boolean
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()
+
+    /** When 度假模式 was turned on here (0 = off, or turned on on another phone). */
+    var vacationSinceMs: Long
+        get() = prefs.getLong("vacation_since", 0L)
+        set(v) = prefs.edit().putLong("vacation_since", v).apply()
+
+    /** The 8-bit background music ([Music]). */
+    var music: Boolean
+        get() = prefs.getBoolean("music", true)
+        set(v) = prefs.edit().putBoolean("music", v).apply()
 
     /** The island's name, chosen by the player ("" = not named yet). */
     var islandName: String
@@ -346,9 +364,33 @@ class UiPrefs(context: Context) {
         get() = prefs.getStringSet("announcements_seen", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("announcements_seen", v).apply()
 
-    /** Send crashes anonymously the next time the app starts (設定 → 關於); on by default. */
+    /** Announcements confirmed here but not yet counted on the server (sent at the next sync). */
+    /** 0.81.8: social notices already put in the 信箱 (friend requests, board messages...), so each comes once. */
+    var noticeSeen: Set<String>
+        get() = prefs.getStringSet("notice_seen", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("notice_seen", v).apply()
+
+    /** 0.81.8: the first look at friends and the board was taken (what was there then isn't news). */
+    var socialSeeded: Boolean
+        get() = prefs.getBoolean("social_seeded", false)
+        set(v) = prefs.edit().putBoolean("social_seeded", v).apply()
+
+    var announcementConfirmsUnsent: Set<String>
+        get() = prefs.getStringSet("announcement_confirms_unsent", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("announcement_confirms_unsent", v).apply()
+
+    /** 信箱 messages the player deleted (ids), so an announcement doesn't come back on the next sync. */
+    var inboxDeleted: Set<String>
+        get() = prefs.getStringSet("inbox_deleted", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("inbox_deleted", v).apply()
+
+    /**
+     * Send crashes anonymously the next time the app starts. The first-launch setup asks
+     * (0.70.1) and nothing is sent before the player agrees there; it can be changed in
+     * 設定 → 關於. Players who set the app up before it asked keep the old default, on.
+     */
     var crashUpload: Boolean
-        get() = prefs.getBoolean("crash_upload", true)
+        get() = prefs.getBoolean("crash_upload", onboarded)
         set(v) = prefs.edit().putBoolean("crash_upload", v).apply()
 
     /** Crash files already sent. */
@@ -370,6 +412,20 @@ class UiPrefs(context: Context) {
     var pendingGifts: Set<String>
         get() = prefs.getStringSet("pending_gifts", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("pending_gifts", v).apply()
+    /** The session that is a 星期一礦坑 run (0.80.21), so the running screen shows it as one; 0 = none. */
+    var mineSessionId: Long
+        get() = prefs.getLong("mine_session_id", 0L)
+        set(v) = prefs.edit().putLong("mine_session_id", v).apply()
+
+    /** The highest friendship level among the player's friends, as last read (0.80.20: 友誼加成 offline too). */
+    var bestBondLevel: Int
+        get() = prefs.getInt("best_bond_level", 0)
+        set(v) = prefs.edit().putInt("best_bond_level", v).apply()
+
+    /** The player's own focus subcategories, JSON {"STUDY":["數學","英文"]} (0.80.3). */
+    var focusSubs: String
+        get() = prefs.getString("focus_subs", "") ?: ""
+        set(v) = prefs.edit().putString("focus_subs", v).apply()
 
     /** The tag picked for the next focus session ([com.islandsurvival.app.domain.FocusTag] name); "" = none. */
     var focusTag: String
@@ -393,9 +449,85 @@ class UiPrefs(context: Context) {
         set(v) = prefs.edit().putBoolean("hunger_reminder", v).apply()
 
     /** The first-time tour has been seen (or skipped). */
+    /** 0.80.11: already asked for 「鬧鐘與提醒」 for sleep mode (asked once, then only on request). */
+    var sleepAlarmAsked: Boolean
+        get() = prefs.getBoolean("sleep_alarm_asked", false)
+        set(v) = prefs.edit().putBoolean("sleep_alarm_asked", v).apply()
+
     var tutorialDone: Boolean
         get() = prefs.getBoolean("tutorial_done", false)
         set(v) = prefs.edit().putBoolean("tutorial_done", v).apply()
+
+    /** The server's tutorial generation last played here (docs/supabase/tutorial.sql). */
+    var tutorialGeneration: Int
+        get() = prefs.getInt("tutorial_generation", 0)
+        set(v) = prefs.edit().putInt("tutorial_generation", v).apply()
+
+    /**
+     * 0.85.2: the furthest tutorial step reached (TutorialStep's order; −1: none). It travels in
+     * the cloud save, so the admins can see where new players stop (admin_tutorial_funnel).
+     */
+    var tutorialReached: Int
+        get() = prefs.getInt("tutorial_reached", -1)
+        set(v) = prefs.edit().putInt("tutorial_reached", v).apply()
+
+    // 0.85.2: kept on this phone only (not in the cloud save): the admins' events and this
+    // account's ban, as last read from the server, so they still hold offline.
+    private val ops = context.applicationContext.getSharedPreferences("ops", Context.MODE_PRIVATE)
+
+    var liveEventsJson: String
+        get() = ops.getString("live_events", "[]") ?: "[]"
+        set(v) = ops.edit().putString("live_events", v).apply()
+
+    var banJson: String
+        get() = ops.getString("ban", "") ?: ""
+        set(v) = ops.edit().putString("ban", v).apply()
+
+    /** 無限資源 is on for this admin account (管理後台 → App 設定), as last read. */
+    var unlimited: Boolean
+        get() = ops.getBoolean("unlimited", false)
+        set(v) = ops.edit().putBoolean("unlimited", v).apply()
+
+    /** The balances from before 無限資源 was switched on ([com.islandsurvival.app.domain.UnlimitedSnapshot]); travels with the save. */
+    var unlimitedSnapshot: String
+        get() = prefs.getString("unlimited_snapshot", "") ?: ""
+        set(v) = prefs.edit().putString("unlimited_snapshot", v).apply()
+
+    /** The tutorial generation whose practice focus has been paid (−1: none yet). */
+    var tutorialFocusGeneration: Int
+        get() = prefs.getInt("tutorial_focus_generation", -1)
+        set(v) = prefs.edit().putInt("tutorial_focus_generation", v).apply()
+
+    /** The player's messages on 阿潮's board and his replies (JSON, [com.islandsurvival.app.domain.NpcBoard]). */
+    var npcBoard: String
+        get() = prefs.getString("npc_board", "[]") ?: "[]"
+        set(v) = prefs.edit().putString("npc_board", v).apply()
+
+    /** Buildings the player put on 阿潮's island. */
+    var npcHelped: String
+        get() = prefs.getString("npc_helped", "") ?: ""
+        set(v) = prefs.edit().putString("npc_helped", v).apply()
+
+    /** 天氣 (0.82.4): the city whose weather the island shows ([com.islandsurvival.app.domain.TwCity] name; "" = off). */
+    var weatherCity: String
+        get() = prefs.getString("weather_city", "") ?: ""
+        set(v) = prefs.edit().putString("weather_city", v).apply()
+
+    /** The player has answered the one-time 「選城市」 question (picked a city or said no). */
+    var weatherAsked: Boolean
+        get() = prefs.getBoolean("weather_asked", false)
+        set(v) = prefs.edit().putBoolean("weather_asked", v).apply()
+
+    /** The last reading: what it was ([com.islandsurvival.app.domain.Weather] name; "" = none), when, and for which city. */
+    var weatherKind: String
+        get() = prefs.getString("weather_kind", "") ?: ""
+        set(v) = prefs.edit().putString("weather_kind", v).apply()
+    var weatherAtMs: Long
+        get() = prefs.getLong("weather_at", 0L)
+        set(v) = prefs.edit().putLong("weather_at", v).apply()
+    var weatherCodeCity: String
+        get() = prefs.getString("weather_code_city", "") ?: ""
+        set(v) = prefs.edit().putString("weather_code_city", v).apply()
 
     /** False until the first-launch permission setup has been finished or skipped. */
     var onboarded: Boolean

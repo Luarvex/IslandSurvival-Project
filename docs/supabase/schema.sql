@@ -154,7 +154,7 @@ create or replace function public.save_game(
 )
 returns bigint
 language plpgsql
-security invoker
+security definer -- players can't write saves directly (see the revokes below); it only ever touches auth.uid()'s rows
 set search_path = public
 as $$
 declare
@@ -168,9 +168,13 @@ begin
   if uid is null then
     raise exception 'not_signed_in';
   end if;
-  if octet_length(p_data::text) > 5 * 1024 * 1024 then
+  -- 2 MB: a Lv100 town with 961 tiles and 833 buildings is about 0.4 MB.
+  if p_data is null or octet_length(p_data::text) > 2 * 1024 * 1024 then
     raise exception 'save_too_large';
   end if;
+  p_app_version := left(coalesce(p_app_version, '?'), 40);
+  p_device_id := left(p_device_id, 64);
+  p_island_name := left(p_island_name, 12);
 
   select revision, focus_minutes, updated_at into current_rev, prev_minutes, prev_at
     from public.saves where user_id = uid for update;
@@ -181,7 +185,10 @@ begin
   suspicious := p_level not between 1 and 100 or p_focus_minutes < 0
     or p_level > public.level_cap(p_focus_minutes)
     or (current_rev is null and p_focus_minutes > 30 * 24 * 60)
-    or (current_rev is not null and p_focus_minutes - prev_minutes > extract(epoch from now() - prev_at) / 60 + 600);
+    or (current_rev is not null and p_focus_minutes - prev_minutes > extract(epoch from now() - prev_at) / 60 + 600)
+    -- An island far bigger than any honest one (the land leaderboard counts owned tiles).
+    or jsonb_array_length(case when jsonb_typeof(p_data->'tables'->'tile') = 'array'
+                               then p_data->'tables'->'tile' else '[]'::jsonb end) > 5000;
 
   if current_rev is null then
     if p_expected_revision <> 0 then
@@ -261,6 +268,11 @@ drop policy if exists "own history: delete" on public.save_history;
 create policy "own history: read"   on public.save_history for select to authenticated using (user_id = auth.uid());
 create policy "own history: insert" on public.save_history for insert to authenticated with check (user_id = auth.uid());
 create policy "own history: delete" on public.save_history for delete to authenticated using (user_id = auth.uid());
+
+-- Saves are written only through save_game (which checks the numbers and flags cheats): no
+-- direct writes, whatever the policies above allow.
+revoke insert, update, delete on public.saves        from anon, authenticated;
+revoke insert, update, delete on public.save_history from anon, authenticated;
 
 -- Purchases: read your own; no insert/update/delete policy, so only the service role writes.
 drop policy if exists "own purchases: read" on public.purchases;

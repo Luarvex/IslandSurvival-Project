@@ -29,6 +29,22 @@ class DailyTest {
     }
 
     @Test
+    fun `streak buildings come round every 14 days`() {
+        val c = BuildingType.CAMPFIRE
+        val l = BuildingType.LIGHTHOUSE
+        val w = BuildingType.WINDMILL
+        val got = (1..45).mapNotNull { d -> StreakRules.milestone(d)?.let { d to it } }
+        assertEquals(listOf(3 to c, 7 to l, 14 to w, 17 to c, 21 to l, 28 to w, 31 to c, 35 to l, 42 to w, 45 to c), got)
+        assertEquals(null, StreakRules.milestone(0))
+        // The next one is always shown, also after the windmill.
+        assertEquals(3 to c, StreakRules.nextMilestone(0))
+        assertEquals(17 to c, StreakRules.nextMilestone(14))
+        assertEquals(21 to l, StreakRules.nextMilestone(17))
+        assertEquals(3, StreakRules.firstDay(c))
+        assertEquals(14, StreakRules.firstDay(w))
+    }
+
+    @Test
     fun `streak grows once per day and grants a rest ticket every 7 days`() {
         var s = Streak(restTickets = 0)
         for (d in 0 until 7) {

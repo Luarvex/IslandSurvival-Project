@@ -1,5 +1,7 @@
 package com.islandsurvival.app.data
 
+import com.islandsurvival.app.domain.isAnimal
+
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.islandsurvival.app.domain.BuildingType
@@ -8,6 +10,7 @@ import com.islandsurvival.app.domain.DailyQuests
 import com.islandsurvival.app.domain.DailyRules
 import com.islandsurvival.app.domain.QuestType
 import com.islandsurvival.app.domain.ClaimCheck
+import com.islandsurvival.app.domain.ReleaseCheck
 import com.islandsurvival.app.domain.Territory
 import com.islandsurvival.app.domain.EconomyRules
 import com.islandsurvival.app.domain.FocusEngine
@@ -163,6 +166,27 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a long streak gets every streak building it reached, each once`() = runBlocking {
+        val day = java.time.Instant.ofEpochMilli(t0.wallMs).atZone(zone).toLocalDate()
+        // A 29-day streak from before 0.85.11: only the first round's buildings were ever given.
+        val dao = db.dao()
+        dao.updatePlayer(dao.player()!!.copy(streakCount = 29, bestStreak = 29, streakDate = day.minusDays(1).toString()))
+        completeSession(45, t0.wallMs)
+        assertEquals(30, repo.updateStreak(day, t0.wallMs, zone))
+        // Days 3, 7, 14, 17, 21 and 28: two of each.
+        val bag = repo.inventory.first()
+        assertEquals(2, bag[BuildingType.CAMPFIRE])
+        assertEquals(2, bag[BuildingType.LIGHTHOUSE])
+        assertEquals(2, bag[BuildingType.WINDMILL])
+        // Starting over later doesn't pay the same days again.
+        dao.updatePlayer(dao.player()!!.copy(streakCount = 2, streakDate = day.toString()))
+        val next = day.plusDays(1)
+        completeSession(45, t0.wallMs + 24 * 3_600_000L)
+        assertEquals(3, repo.updateStreak(next, t0.wallMs + 24 * 3_600_000L, zone))
+        assertEquals(2, repo.inventory.first()[BuildingType.CAMPFIRE])
+    }
+
+    @Test
     fun `a day counts once any daily quest is done, and a vacation day keeps the streak`() = runBlocking {
         val day = java.time.Instant.ofEpochMilli(t0.wallMs).atZone(zone).toLocalDate() // 21:00 local
         assertNull(repo.updateStreak(day, t0.wallMs, zone)) // nothing done yet
@@ -235,6 +259,32 @@ class GameRepositoryTest {
         giveCoins(100)
         assertEquals(PlaceCheck.OK, repo.place(BuildingType.PALM, 1, 4, t0.wallMs).check)
         assertFalse(repo.unclaimTile(1, 4, t0.wallMs))
+    }
+
+    @Test
+    fun `claimed land can be given back for its flag any time, but not the start or a bridge`() = runBlocking {
+        giveFlags(3)
+        assertEquals(ClaimCheck.OK, repo.claimTile(1, 4, t0.wallMs).check)
+        assertEquals(ClaimCheck.OK, repo.claimTile(0, 4, t0.wallMs).check)
+        val flags = repo.player.first().flags
+        // The starting island and the tile holding the arm on stay.
+        assertEquals(ReleaseCheck.START, repo.releaseTile(2, 4, t0.wallMs))
+        assertEquals(ReleaseCheck.SPLITS, repo.releaseTile(1, 4, t0.wallMs))
+        // Burnt land is repaired first.
+        db.dao().setTileDamaged(0, 4, true)
+        assertEquals(ReleaseCheck.BURNT, repo.releaseTile(0, 4, t0.wallMs))
+        db.dao().setTileDamaged(0, 4, false)
+        // The tip goes back, then the one before it.
+        assertEquals(ReleaseCheck.OK, repo.releaseCheck(0, 4))
+        assertEquals(ReleaseCheck.OK, repo.releaseTile(0, 4, t0.wallMs))
+        assertEquals(ReleaseCheck.OK, repo.releaseTile(1, 4, t0.wallMs))
+        assertEquals(flags + 2, repo.player.first().flags)
+        assertEquals(25, repo.world.first().count { it.owned })
+        assertEquals(ReleaseCheck.NOT_OWNED, repo.releaseTile(1, 4, t0.wallMs))
+        // Claimed again later, it can go back again (one flag each way).
+        assertEquals(ClaimCheck.OK, repo.claimTile(1, 4, t0.wallMs).check)
+        assertEquals(ReleaseCheck.OK, repo.releaseTile(1, 4, t0.wallMs))
+        assertEquals(flags + 2, repo.player.first().flags)
     }
 
     @Test
@@ -343,6 +393,34 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `on vacation the island doesn't get hungry, and after it hunger carries on from the end`() = runBlocking {
+        val hour = 3_600_000L
+        repo.applyHunger(t0.wallMs + 24 * hour) // a day: half way to the Lv1 cap
+        assertEquals(50, repo.player.first().hunger.hunger)
+        assertTrue(repo.startVacation(t0.wallMs + 24 * hour))
+        assertTrue(com.islandsurvival.app.domain.VacationRules.on(repo.player.first().restUntilMs))
+        // Ten days away: no hunger, no HP lost.
+        val away = repo.applyHunger(t0.wallMs + 11 * 24 * hour)
+        assertEquals(0, away.hpLoss)
+        assertEquals(50, repo.player.first().hunger.hunger)
+        assertEquals(50, repo.player.first().hp)
+        // Back: a day later it is full (the other half), not starving for ten days.
+        repo.endVacation(t0.wallMs + 11 * 24 * hour)
+        assertFalse(com.islandsurvival.app.domain.VacationRules.on(repo.player.first().restUntilMs))
+        repo.applyHunger(t0.wallMs + 12 * 24 * hour)
+        assertEquals(100, repo.player.first().hunger.hunger)
+        assertEquals(50, repo.player.first().hp)
+    }
+
+    @Test
+    fun `no vacation in the middle of a focus session`() = runBlocking {
+        val id = repo.insertSession(com.islandsurvival.app.domain.FocusEngine.start(25, t0), null)
+        assertTrue(id > 0)
+        assertFalse(repo.startVacation(t0.wallMs + 60_000L))
+        assertFalse(com.islandsurvival.app.domain.VacationRules.on(repo.player.first().restUntilMs))
+    }
+
+    @Test
     fun `a rest ticket stops hunger for the rest of the day`() = runBlocking {
         val zone = java.time.ZoneOffset.UTC
         assertEquals(ItemCheck.NONE_OWNED, repo.useItem(ShopItem.REST_TICKET, t0.wallMs, zone)) // none at the start
@@ -358,11 +436,27 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `starving to hp 0 is a game over - one level down, once`() = runBlocking {
+        val dao = db.dao()
+        val lv5 = com.islandsurvival.app.domain.Progression.xpForLevel(5) + 50
+        dao.updatePlayer(dao.player()!!.copy(xp = lv5))
+        val r = repo.applyHunger(t0.wallMs + 52 * 3_600_000L) // Lv5: full after 49.2 h, then starving to HP 0
+        assertEquals(com.islandsurvival.app.domain.GameOver(5, 4, lv5 - com.islandsurvival.app.domain.Progression.xpForLevel(4)), r.gameOver)
+        val p = repo.player.first()
+        assertEquals(0, p.hp)
+        assertEquals(com.islandsurvival.app.domain.Progression.xpForLevel(4), p.xp)
+        assertTrue(r.burned.isNotEmpty())
+        // Still at 0 later: no second Game Over until HP has come back up.
+        assertNull(repo.applyHunger(t0.wallMs + 58 * 3_600_000L).gameOver)
+        assertEquals(com.islandsurvival.app.domain.Progression.xpForLevel(4), repo.player.first().xp)
+    }
+
+    @Test
     fun `a fire charm saves the island from starvation`() = runBlocking {
         val dao = db.dao()
         dao.updatePlayer(dao.player()!!.copy(coins = 1_000, xp = 1_000)) // Lv5
         assertEquals(ItemCheck.OK, repo.buyItem(ShopItem.FIRE_CHARM, t0.wallMs))
-        val r = repo.applyHunger(t0.wallMs + 34 * 3_600_000L) // Lv5: full after 20.4 h, then starving to HP 0
+        val r = repo.applyHunger(t0.wallMs + 52 * 3_600_000L) // Lv5: full after 49.2 h, then starving to HP 0
         assertTrue(r.burned.isEmpty())
         assertEquals(1, repo.player.first().hp)
         assertEquals(0, repo.items.first()[ShopItem.FIRE_CHARM] ?: 0)
@@ -390,6 +484,10 @@ class GameRepositoryTest {
         repo.claimTile(1, 4, t0.wallMs)
         repo.setBlocked("com.instagram.android", "Instagram", true)
         repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs)
+        // 0.80.0: and fishing once, and a visit next door.
+        assertFalse(repo.newbieProgress().allDone)
+        repo.finishCast(LocalDate.now(), 0, null, t0.wallMs)
+        repo.noteNeighborVisit(t0.wallMs)
         assertTrue(repo.newbieProgress().allDone)
         val before = repo.player.first()
         val potions = repo.items.first()[ShopItem.POTION_SMALL] ?: 0
@@ -579,17 +677,17 @@ class GameRepositoryTest {
     @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
-        // 20 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
-        val r1 = repo.applyHunger(t0.wallMs + 20 * hour + 20 * 60_000L)
+        // 48 h to reach the Lv1 cap, then HP 50 lasts 50 more minutes.
+        val r1 = repo.applyHunger(t0.wallMs + 48 * hour + 20 * 60_000L)
         assertEquals(20, r1.hpLoss)
         assertEquals(30, repo.player.first().hp)
         assertTrue(r1.burned.isEmpty())
-        val r2 = repo.applyHunger(t0.wallMs + 21 * hour)
+        val r2 = repo.applyHunger(t0.wallMs + 49 * hour)
         assertEquals(30, r2.hpLoss)
         assertEquals(0, repo.player.first().hp)
         assertEquals(25, r2.burned.size)
         assertEquals(25, repo.damagedTiles.first().size)
-        assertEquals(0, repo.applyHunger(t0.wallMs + 21 * hour).hpLoss) // nothing new
+        assertEquals(0, repo.applyHunger(t0.wallMs + 49 * hour).hpLoss) // nothing new
     }
 
     @Test
@@ -648,24 +746,43 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `stalls earn while focusing and the till is collected once`() = runBlocking {
+    fun `each stall's bar fills with focus, a full bar pays one round, and land limits the stalls`() = runBlocking {
         val dao = db.dao()
-        // Two stalls on the island.
-        val stall = BuildingType.entries.first { com.islandsurvival.app.domain.BuildingCategory.of(it) == com.islandsurvival.app.domain.BuildingCategory.STALL }
-        dao.insertBuilding(BuildingEntity(type = stall.name, x = 3, y = 3, createdAtMs = t0.wallMs))
-        dao.insertBuilding(BuildingEntity(type = stall.name, x = 4, y = 3, createdAtMs = t0.wallMs))
-        assertEquals(2, repo.stallCount())
+        val tent = BuildingType.TENT // the first stall: 30 minutes
+        val id1 = dao.insertBuilding(BuildingEntity(type = tent.name, x = 3, y = 3, createdAtMs = t0.wallMs))
+        val id2 = dao.insertBuilding(BuildingEntity(type = BuildingType.SEAFOOD_STALL.name, x = 4, y = 3, createdAtMs = t0.wallMs))
+        repo.stalls().forEach { assertEquals(0, it.minutes); assertFalse(it.ready) }
+        assertEquals(0, repo.runStall(id1, 0, t0.wallMs)) // not full yet
+        // 30 focused minutes: the tent is full, the seafood stall (Lv38, 80 minutes) isn't.
         val id = repo.insertSession(FocusEngine.start(30, t0))
         repo.saveSession(FocusEngine.normalize(repo.activeSession()!!, after(30 * 60_000L)))
         repo.settle(id, emptyList(), true, today, after(31 * 60_000L).wallMs, zone)
-        val till = repo.player.first().harvestCoins
-        assertEquals(com.islandsurvival.app.domain.HarvestRules.after(0, 30, 2), till)
-        assertTrue(till > 0)
+        val (a, b) = repo.stalls()
+        assertTrue(a.ready)
+        assertEquals(30, a.minutes)
+        assertFalse(b.ready)
+        assertEquals(30f / com.islandsurvival.app.domain.StallRules.minutesToFill(BuildingType.SEAFOOD_STALL), b.progress)
+        // A full bar pays the stall's coins plus the game's tip, once; the bar starts over.
         val coins = repo.player.first().coins
-        assertEquals(till, repo.collectHarvest(after(40 * 60_000L).wallMs))
-        assertEquals(coins + till, repo.player.first().coins)
-        assertEquals(0, repo.player.first().harvestCoins)
-        assertEquals(0, repo.collectHarvest(after(41 * 60_000L).wallMs))
+        val paid = repo.runStall(id1, 45, after(40 * 60_000L).wallMs)
+        assertEquals(com.islandsurvival.app.domain.StallGame.total(com.islandsurvival.app.domain.StallRules.reward(tent), 45), paid)
+        assertEquals(coins + paid, repo.player.first().coins)
+        assertEquals(0, repo.runStall(id1, 45, after(41 * 60_000L).wallMs))
+        assertEquals(0, repo.stalls().first { it.id == id1 }.minutes)
+        // The first island (25 tiles) runs 2 stalls: a third can't be placed, and one put there anyway rests.
+        dao.upsertInventory(com.islandsurvival.app.data.InventoryEntity(tent.name, 1, 1))
+        val taken = dao.buildings().map { it.x to it.y }.toSet()
+        val free = dao.tiles().filter { it.owned && !it.damaged && (it.x to it.y) !in taken }.first()
+        assertEquals(PlaceCheck.STALL_LIMIT, repo.placeCollected(tent, free.x, free.y, t0.wallMs).check)
+        val id3 = dao.insertBuilding(BuildingEntity(type = tent.name, x = free.x, y = free.y, createdAtMs = t0.wallMs))
+        assertFalse(repo.stalls().first { it.id == id3 }.open)
+        // The old till (before progress bars) is paid out once.
+        dao.updatePlayer(dao.player()!!.copy(harvestCoins = 50))
+        val before = repo.player.first().coins
+        assertEquals(50, repo.cashOldTill(t0.wallMs))
+        assertEquals(before + 50, repo.player.first().coins)
+        assertEquals(0, repo.cashOldTill(t0.wallMs))
+        assertTrue(id2 > 0)
     }
 
     @Test
@@ -711,7 +828,7 @@ class GameRepositoryTest {
         assertEquals(before.maxHpBonus + com.islandsurvival.app.domain.LevelRewards.maxHp(2), p.maxHpBonus)
         assertEquals(before.hungerCapBonus + com.islandsurvival.app.domain.LevelRewards.hungerCap(2), p.hungerCapBonus)
         assertTrue(settled.notes!!.contains("升到 Lv 2"))
-        assertTrue(settled.notes!!.contains("飢餓上限"))
+        assertTrue(settled.notes!!.contains("土地養分上限"))
         val gift = com.islandsurvival.app.domain.LevelRewards.items(2, before.createdAtMs)
         val bag = repo.items.first()
         gift.forEach { (item, n) -> assertEquals(n, bag[item]) }
@@ -861,5 +978,301 @@ class GameRepositoryTest {
         assertFalse(repo.undoAdminFill()) // only once
         // Tier 2 can be claimed again from the real points.
         assertNotNull(repo.claimPassTier(month, 2, true, t0.wallMs))
+    }
+
+    @Test
+    fun `animals are bought straight onto the island and come and go through the bag`() = runBlocking {
+        val duck = BuildingType.entries.filter { it.isAnimal }.minBy { it.unlockLevel }
+        repo.setLevel(duck.unlockLevel)
+        giveCoins(10_000)
+        val before = db.dao().buildings().count { it.type == duck.name }
+        val r = repo.buyAnimal(duck, t0.wallMs, quantity = 2, random = kotlin.random.Random(1))
+        assertEquals(PlaceCheck.OK, r.check)
+        assertEquals(2, r.placed)
+        assertEquals(before + 2, db.dao().buildings().count { it.type == duck.name })
+        assertEquals(0, repo.inventory.first()[duck] ?: 0) // nothing waits in the bag
+        // − calls one back into the bag, + lets it out again.
+        assertEquals(PlaceCheck.OK, repo.recallAnimal(duck))
+        assertEquals(before + 1, db.dao().buildings().count { it.type == duck.name })
+        assertEquals(1, repo.inventory.first()[duck])
+        assertEquals(PlaceCheck.OK, repo.releaseAnimal(duck, t0.wallMs))
+        assertEquals(before + 2, db.dao().buildings().count { it.type == duck.name })
+        assertEquals(PlaceCheck.NOT_IN_COLLECTION, repo.releaseAnimal(duck, t0.wallMs)) // the bag is empty
+        // Each one stands on its own free tile of the island.
+        val owned = db.dao().tiles().filter { it.owned }.map { com.islandsurvival.app.domain.Tile(it.x, it.y) }.toSet()
+        val ducks = db.dao().buildings().filter { it.type == duck.name }
+        assertTrue(ducks.all { com.islandsurvival.app.domain.Tile(it.x, it.y) in owned })
+        assertEquals(ducks.size, ducks.map { it.x to it.y }.toSet().size)
+        // They count for the animal achievements.
+        assertEquals(ducks.size, repo.achievementStats().animals)
+    }
+
+    @Test
+    fun `the three test codes - half-price shop, 100 diamonds, coins x1_5 with flags and fertilizers`() = runBlocking {
+        giveCoins(1_000)
+        // test1: half price for 24 hours, buildings and items.
+        assertTrue(repo.grantCodeReward(com.islandsurvival.app.domain.CodeReward("TEST1", shopSaleHours = 24), t0.wallMs))
+        assertTrue(repo.player.first().onSale(t0.wallMs + 23 * 3_600_000L))
+        assertFalse(repo.player.first().onSale(t0.wallMs + 25 * 3_600_000L))
+        assertEquals(com.islandsurvival.app.domain.ItemCheck.OK, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs))
+        assertEquals(1_000 - 30, repo.player.first().coins) // 60 → 30
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs))
+        assertEquals(1_000 - 30 - (BuildingType.PALM.cost + 1) / 2, repo.player.first().coins)
+        // test2: 100 diamonds.
+        val d = repo.player.first().diamonds
+        assertTrue(repo.grantCodeReward(com.islandsurvival.app.domain.CodeReward("TEST2", diamonds = 100), t0.wallMs))
+        assertEquals(d + 100, repo.player.first().diamonds)
+        // test3: the coins the player has now ×1.5, 5 flags, one of each fertilizer.
+        giveCoins(400)
+        val flags = repo.player.first().flags
+        val r = com.islandsurvival.app.domain.CodeReward(
+            "TEST3", flags = 5, coinMultiplier = 1.5,
+            items = listOf(ShopItem.FERTILIZER_SMALL to 1, ShopItem.FERTILIZER_MEDIUM to 1, ShopItem.FERTILIZER_LARGE to 1),
+        )
+        assertTrue(repo.grantCodeReward(r, t0.wallMs))
+        assertEquals(600, repo.player.first().coins)
+        assertEquals(flags + 5, repo.player.first().flags)
+        listOf(ShopItem.FERTILIZER_SMALL, ShopItem.FERTILIZER_MEDIUM, ShopItem.FERTILIZER_LARGE).forEach { assertEquals(1, repo.items.first()[it]) }
+        // Once each on this save.
+        assertFalse(repo.grantCodeReward(r, t0.wallMs))
+        assertEquals(600, repo.player.first().coins)
+    }
+
+    // ---- 競賽版 0.80.0: fishing, the day's event, hearts, helping a neighbour build ----------
+
+    @Test
+    fun `fishing pays once per cast and stops when the casts run out`() = runBlocking {
+        val day = LocalDate.now()
+        val coins = repo.player.first().coins
+        val paid = repo.finishCast(day, 0, com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs)
+        assertEquals(com.islandsurvival.app.domain.FishingRules.coins(com.islandsurvival.app.domain.Fish.SARDINE, 1), paid)
+        assertEquals(coins + paid!!, repo.player.first().coins)
+        assertNull(repo.finishCast(day, 0, com.islandsurvival.app.domain.Fish.TUNA, t0.wallMs)) // the same cast again
+        assertEquals(0, repo.finishCast(day, 1, null, t0.wallMs)) // a miss uses the cast
+        assertEquals(2, repo.fishCastsUsed(day))
+        // No focus today: only the free casts.
+        assertNull(repo.finishCast(day, 2, com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs))
+        assertEquals(mapOf(com.islandsurvival.app.domain.Fish.SARDINE to 1), repo.fishLog())
+        assertTrue(com.islandsurvival.app.domain.NewbieTask.FIRST_FISH in repo.newbieProgress().done)
+    }
+
+    // ---- 競賽版 0.80.2: the daily login wheel ------------------------------------------
+
+    /** A "random" that always lands on [prize]. */
+    private fun landOn(prize: com.islandsurvival.app.domain.WheelPrize) = object : kotlin.random.Random() {
+        override fun nextBits(bitCount: Int) = 0
+        override fun nextInt(until: Int): Int =
+            com.islandsurvival.app.domain.WheelPrize.entries.takeWhile { it != prize }.sumOf { it.weight }
+    }
+
+    @Test
+    fun `the wheel spins once a day and pays what it lands on`() = runBlocking {
+        val before = repo.player.first()
+        assertFalse(repo.wheelSpun(today))
+        val (prize, coins) = repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.COINS_M))!!
+        assertEquals(com.islandsurvival.app.domain.WheelPrize.COINS_M, prize)
+        assertEquals(60, coins)
+        assertEquals(before.coins + 60, repo.player.first().coins)
+        assertTrue(repo.wheelSpun(today))
+        // Not twice the same day, whatever it would land on.
+        assertNull(repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.DIAMONDS_L)))
+        assertEquals(before.diamonds, repo.player.first().diamonds)
+        // The next day it spins again.
+        assertFalse(repo.wheelSpun(today.plusDays(1)))
+        repo.spinWheel(today.plusDays(1), t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.DIAMONDS_L))
+        assertEquals(before.diamonds + 15, repo.player.first().diamonds)
+    }
+
+    @Test
+    fun `a spin noted from the account stops the wheel here without paying`() = runBlocking {
+        val before = repo.player.first()
+        repo.markWheelSpun(today, t0.wallMs)
+        assertTrue(repo.wheelSpun(today))
+        assertNull(repo.spinWheel(today, t0.wallMs, drawn = com.islandsurvival.app.domain.WheelPrize.DIAMONDS_L))
+        assertEquals(before.diamonds, repo.player.first().diamonds)
+        assertEquals(before.coins, repo.player.first().coins)
+    }
+
+    @Test
+    fun `focusing together pays once per friend and day`() = runBlocking {
+        val before = repo.player.first()
+        val r = repo.grantCofocus("u1", today, t0.wallMs)!!
+        assertEquals(before.coins + r.coins, repo.player.first().coins)
+        assertEquals(before.diamonds + 1, repo.player.first().diamonds)
+        assertNull(repo.grantCofocus("u1", today, t0.wallMs))
+        assertNotNull(repo.grantCofocus("u2", today, t0.wallMs))
+        assertNotNull(repo.grantCofocus("u1", today.plusDays(1), t0.wallMs))
+    }
+
+    @Test
+    fun `tutorial chapter gifts are paid once a save, and the practice cast is not one of today's`() = runBlocking {
+        val before = repo.player.first()
+        assertTrue(repo.grantTutorialChapter(1, com.islandsurvival.app.domain.EventReward(coins = 80), t0.wallMs))
+        assertFalse(repo.grantTutorialChapter(1, com.islandsurvival.app.domain.EventReward(coins = 80), t0.wallMs))
+        assertEquals(before.coins + 80, repo.player.first().coins)
+        val used = repo.fishCastsUsed(today)
+        assertTrue(repo.finishPracticeCast(com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs) > 0)
+        assertEquals(0, repo.finishPracticeCast(com.islandsurvival.app.domain.Fish.SARDINE, t0.wallMs)) // pays the first time only
+        assertEquals(0, repo.finishPracticeCast(null, t0.wallMs))
+        assertEquals(used, repo.fishCastsUsed(today))
+    }
+
+    @Test
+    fun `wheel flags go to the player and items into the bag`() = runBlocking {
+        val flags = repo.player.first().flags
+        repo.spinWheel(today, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.FLAG))
+        assertEquals(flags + 1, repo.player.first().flags)
+        // 0.81.4: the food slice gives the best food the level has opened (a small potion at Lv1).
+        val level = com.islandsurvival.app.domain.Progression.levelFor(repo.player.first().xp)
+        val day = today.plusDays(1)
+        val food = com.islandsurvival.app.domain.WheelPrize.FOOD.item(level, day)!!
+        assertTrue(food.unlockLevel <= level)
+        val before = db.dao().inventory(food.key)?.count ?: 0
+        repo.spinWheel(day, t0.wallMs, landOn(com.islandsurvival.app.domain.WheelPrize.FOOD))
+        assertEquals(before + 1, db.dao().inventory(food.key)?.count)
+    }
+
+    @Test
+    fun `the monday mine is one stopwatch run a monday that pays diamonds`() = runBlocking {
+        val monday = LocalDate.of(2026, 11, 2)
+        val run = com.islandsurvival.app.domain.FocusEngine.start(com.islandsurvival.app.domain.MineRules.MAX_MINUTES, t0)
+        assertNull(repo.startMine(run, monday.plusDays(1))) // not a Monday
+        val id = repo.startMine(run, monday)!!
+        assertNull(repo.startMine(run, monday)) // one try a Monday
+        assertTrue(repo.player.first().mineTried(monday))
+        // Stopped after 32 minutes: 6 diamonds.
+        val stopped = com.islandsurvival.app.domain.FocusEngine.finish(
+            run.copy(id = id), com.islandsurvival.app.domain.TimeReading(t0.wallMs + 32 * 60_000L, t0.elapsedMs + 32 * 60_000L, t0.bootCount),
+        )
+        repo.saveSession(stopped)
+        val before = repo.player.first().diamonds
+        repo.settle(id, emptyList(), true, monday, t0.wallMs + 32 * 60_000L)
+        assertEquals(before + 6, repo.player.first().diamonds)
+        assertEquals(32, repo.player.first().mineMinutes)
+        // Next Monday it opens again.
+        assertNotNull(repo.startMine(com.islandsurvival.app.domain.FocusEngine.start(com.islandsurvival.app.domain.MineRules.MAX_MINUTES, t0), monday.plusDays(7)))
+    }
+
+    @Test
+    fun `a feedback thank-you pays once`() = runBlocking {
+        val before = repo.player.first()
+        assertTrue(repo.grantFeedbackThanks(4, 100, 10, t0.wallMs))
+        assertFalse(repo.grantFeedbackThanks(4, 100, 10, t0.wallMs))
+        assertEquals(before.coins + 100, repo.player.first().coins)
+        assertEquals(before.diamonds + 10, repo.player.first().diamonds)
+    }
+
+    @Test
+    fun `a friendship level gift pays once per friend and level`() = runBlocking {
+        val before = repo.player.first()
+        assertTrue(repo.grantBondReward("friend-a", 5, t0.wallMs))
+        assertFalse(repo.grantBondReward("friend-a", 5, t0.wallMs))
+        // The same level with another friend is its own gift.
+        assertTrue(repo.grantBondReward("friend-b", 5, t0.wallMs))
+        val lv5 = com.islandsurvival.app.domain.BondRules.reward(5)
+        assertEquals(before.coins + 2 * lv5.coins, repo.player.first().coins)
+        assertEquals(2, repo.inventory.first()[BuildingType.FRIEND_BENCH])
+        assertEquals(2, db.dao().inventory(com.islandsurvival.app.domain.ShopItem.COIN_MAGNET.key)?.count) // its items too
+        assertTrue(repo.grantBondReward("friend-a", 10, t0.wallMs))
+        assertEquals(before.diamonds + com.islandsurvival.app.domain.BondRules.reward(10).diamonds, repo.player.first().diamonds)
+        assertEquals(1, repo.inventory.first()[BuildingType.FRIEND_TREE])
+    }
+
+    @Test
+    fun `a session keeps its subcategory`() = runBlocking {
+        val id = repo.insertSession(com.islandsurvival.app.domain.FocusEngine.start(25, t0), com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.STUDY, "數學"))
+        assertEquals("STUDY/數學", db.dao().session(id)?.tag)
+    }
+
+    @Test
+    fun `a diamond crab pays diamonds too`() = runBlocking {
+        repo.finishCast(LocalDate.now(), 0, com.islandsurvival.app.domain.Fish.DIAMOND_CRAB, t0.wallMs)
+        assertEquals(com.islandsurvival.app.domain.Fish.DIAMOND_CRAB.diamonds, repo.player.first().diamonds)
+    }
+
+    @Test
+    fun `each of the day's island events pays once`() = runBlocking {
+        val slots = com.islandsurvival.app.domain.EventSchedule.slots(today)
+        val before = repo.player.first()
+        assertTrue(repo.eventsPlayed(today).isEmpty())
+        val (e, got) = repo.claimIslandEvent(today, t0.wallMs, slot = 0, score = 1)!!
+        assertEquals(slots[0].event, e)
+        assertEquals(e.reward(today, 1), got) // Lv1: no scaling
+        assertNull(repo.claimIslandEvent(today, t0.wallMs, slot = 0, score = 2))
+        assertEquals(setOf(0), repo.eventsPlayed(today))
+        val after = repo.player.first()
+        assertEquals(before.coins + got.coins, after.coins)
+        assertEquals(before.diamonds + got.diamonds, after.diamonds)
+        // The others are separate, and the next day starts over.
+        assertNotNull(repo.claimIslandEvent(today, t0.wallMs, slot = 1))
+        assertEquals(setOf(0, 1), repo.eventsPlayed(today))
+        assertNull(repo.claimIslandEvent(today, t0.wallMs, slot = 9)) // no such event
+        assertTrue(repo.eventsPlayed(today.plusDays(1)).isEmpty())
+    }
+
+    @Test
+    fun `hearts come from requests done and pay once each`() = runBlocking {
+        val who = com.islandsurvival.app.domain.Islander.FISHER
+        assertNull(repo.claimAffection(who, 1, t0.wallMs))
+        repeat(3) { d ->
+            db.dao().insertLedger(LedgerEntity(currency = "COINS", delta = 0, reason = "TEST", sessionId = null,
+                idempotencyKey = com.islandsurvival.app.domain.Islander.key(who, today.plusDays(d.toLong())), createdAtMs = t0.wallMs))
+        }
+        // The flag key of a request isn't another request.
+        db.dao().insertLedger(LedgerEntity(currency = "FLAG", delta = 0, reason = "TEST", sessionId = null,
+            idempotencyKey = com.islandsurvival.app.domain.Islander.key(who, today) + ":flag", createdAtMs = t0.wallMs))
+        assertEquals(3, repo.islanderRequestsDone()[who])
+        assertEquals(0, repo.islanderRequestsDone()[com.islandsurvival.app.domain.Islander.BAKER])
+        val coins = repo.player.first().coins
+        assertEquals(com.islandsurvival.app.domain.Affection.coins(1), repo.claimAffection(who, 1, t0.wallMs))
+        assertNull(repo.claimAffection(who, 1, t0.wallMs))
+        assertNull(repo.claimAffection(who, 2, t0.wallMs))
+        assertEquals(coins + com.islandsurvival.app.domain.Affection.coins(1), repo.player.first().coins)
+    }
+
+    @Test
+    fun `helping a neighbour takes from the bag, can be put back, and thanks three times a day`() = runBlocking {
+        giveCoins(1_000)
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs, quantity = 5))
+        assertTrue(repo.takeFromBag(BuildingType.PALM, t0.wallMs))
+        assertEquals(4, repo.inventory.first()[BuildingType.PALM])
+        repo.returnToBag(BuildingType.PALM)
+        assertEquals(5, repo.inventory.first()[BuildingType.PALM])
+        assertFalse(repo.takeFromBag(BuildingType.ROCK, t0.wallMs))
+        val coins = repo.player.first().coins
+        val thanks = (0 until 4).map { repo.helpReward(today, BuildingType.PALM, t0.wallMs) }
+        assertEquals(listOf(10, 10, 10, 0), thanks)
+        assertEquals(coins + 30, repo.player.first().coins)
+        // 阿潮 takes three a day too.
+        repeat(3) { assertTrue(repo.useNpcHelp(today, t0.wallMs)) }
+        assertFalse(repo.useNpcHelp(today, t0.wallMs))
+        assertEquals(3, repo.npcHelpsToday(today))
+        repo.noteNeighborVisit(t0.wallMs)
+        repo.noteNeighborVisit(t0.wallMs)
+        assertTrue(com.islandsurvival.app.domain.NewbieTask.MEET_NEIGHBOR in repo.newbieProgress().done)
+    }
+
+    @Test
+    fun `undoing a help gives the building back and pays back the thank-you`() = runBlocking {
+        giveCoins(1_000)
+        assertEquals(PlaceCheck.OK, repo.buyBuilding(BuildingType.PALM, t0.wallMs, quantity = 3))
+        val coins = repo.player.first().coins
+        assertTrue(repo.takeFromBag(BuildingType.PALM, t0.wallMs))
+        val thanks = repo.helpReward(today, BuildingType.PALM, t0.wallMs)
+        assertTrue(repo.useNpcHelp(today, t0.wallMs))
+        assertEquals(coins + thanks, repo.player.first().coins)
+
+        assertTrue(repo.undoHelp(BuildingType.PALM, today, thanks, t0.wallMs))
+        repo.undoNpcHelp(today)
+        assertEquals(coins, repo.player.first().coins)
+        assertEquals(3, repo.inventory.first()[BuildingType.PALM])
+        assertEquals(0, repo.npcHelpsToday(today))
+        // The thank-you slot is free again: three more a day, as before.
+        assertEquals(listOf(10, 10, 10, 0), (0 until 4).map { repo.helpReward(today, BuildingType.PALM, t0.wallMs) })
+
+        // Coins already spent: the thank-you can't be paid back, so nothing changes.
+        giveCoins(5)
+        assertFalse(repo.undoHelp(BuildingType.PALM, today, 10, t0.wallMs))
+        assertEquals(3, repo.inventory.first()[BuildingType.PALM])
     }
 }

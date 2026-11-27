@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ToggleButton
@@ -73,12 +73,12 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            item { ScreenHeader("專注", if (d != null) "今天已專注 ${d.minutes} / ${d.goal} 分鐘" else null, modifier = Modifier.bleed(Spacing.lg)) }
+            item { ScreenHeader(tr("專注", "Focus"), if (d != null) tr("今天已專注 ${d.minutes} / ${d.goal} 分鐘", "${d.minutes} / ${d.goal} minutes today") else null, modifier = Modifier.bleed(Spacing.lg)) }
 
             item(key = "duration") {
                 AppCard {
-                    SectionTitle("專注時長") {
-                        Text("$minutes 分鐘", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    SectionTitle(tr("專注時長", "Length")) {
+                        Text(tr("$minutes 分鐘", "$minutes minutes"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     val presets = (if (vm.shortSessions) listOf(1) else emptyList()) + FocusRules.PRESET_MINUTES
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -87,7 +87,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                                 checked = minutes == m,
                                 onCheckedChange = { minutes = m },
                                 modifier = Modifier.heightIn(min = TouchTarget),
-                            ) { Text(if (m == 1) "1 分（測試）" else "$m 分") }
+                            ) { Text(if (m == 1) tr("1 分（測試）", "1 min (test)") else tr("$m 分", "$m min")) }
                         }
                     }
                     Slider(
@@ -95,52 +95,34 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         onValueChange = { minutes = (it / 5).toInt() * 5 },
                         valueRange = 5f..FocusRules.MAX_MINUTES.toFloat(),
                         steps = (FocusRules.MAX_MINUTES - 5) / 5 - 1,
-                        modifier = Modifier.semantics { stateDescription = "$minutes 分鐘" },
+                        modifier = Modifier.semantics { stateDescription = tr("$minutes 分鐘", "$minutes minutes") },
                     )
-                    HelpText("新手建議 15～30 分鐘")
+                    HelpText(tr("新手建議 15～30 分鐘", "New here? Try 15–30 minutes"))
                 }
             }
 
-            item(key = "tag") {
-                AppCard(Modifier.testTag("focus-tags")) {
-                    SectionTitle("這次專注在做什麼")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        ToggleButton(
-                            checked = vm.focusTag == null,
-                            onCheckedChange = { vm.selectFocusTag(null) },
-                            modifier = Modifier.heightIn(min = TouchTarget).testTag("tag-none"),
-                        ) { Text("不分類") }
-                        FocusTag.entries.forEach { t ->
-                            ToggleButton(
-                                checked = vm.focusTag == t,
-                                onCheckedChange = { vm.selectFocusTag(t) },
-                                modifier = Modifier.heightIn(min = TouchTarget).testTag("tag-${t.name}"),
-                            ) { Text(t.label) }
-                        }
-                    }
-                }
-            }
+            item(key = "tag") { FocusLabelPicker(vm) }
 
             item(key = "apps") {
                 AppCard {
-                    SectionTitle("封印的 App（${blocked.size}）")
+                    SectionTitle(tr("封印的 App（${blocked.size}）", "Sealed apps (${blocked.size})"))
                     HelpText(
-                        if (blocked.isEmpty()) "還沒有選擇"
-                        else blocked.joinToString("、") { it.label },
+                        if (blocked.isEmpty()) tr("還沒有選擇", "None picked yet")
+                        else blocked.joinToString(tr("、", ", ")) { it.label },
                         color = if (blocked.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
                     OutlinedButton(
                         onClick = { vm.route = Route.AppPicker(Tab.FOCUS) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
-                    ) { Text("選擇要封印的 App") }
+                    ) { Text(tr("選擇要封印的 App", "Pick apps to seal")) }
                 }
             }
 
             item(key = "block") {
                 AppCard {
                     ListRow(
-                        title = if (vm.blockerEnabled) "封印守護：已開啟" else "封印守護：未開啟",
-                        supporting = if (vm.blockerEnabled) null else "沒開啟時封印的 App 仍打得開",
+                        title = if (vm.blockerEnabled) tr("封印守護：已開啟", "Seal guard: on") else tr("封印守護：未開啟", "Seal guard: off"),
+                        supporting = if (vm.blockerEnabled) null else tr("沒開啟時封印的 App 仍打得開", "Without it, sealed apps still open"),
                         glyph = Glyph.SHIELD,
                         glyphTint = if (vm.blockerEnabled) LocalGameTokens.current.success else MaterialTheme.colorScheme.error,
                     )
@@ -148,12 +130,12 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         Button(
                             onClick = { showBlockerInfo = true },
                             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("btn-blocker-setup"),
-                        ) { Text("開啟封印守護") }
+                        ) { Text(tr("開啟封印守護", "Turn on the seal guard")) }
                     }
                     if (!vm.canNotify) {
                         ListRow(
-                            title = "完成提醒未開啟",
-                            supporting = "專注結束時不會通知你",
+                            title = tr("完成提醒未開啟", "Completion alerts are off"),
+                            supporting = tr("專注結束時不會通知你", "You won’t be notified when a session ends"),
                             glyph = Glyph.BELL,
                             glyphTint = MaterialTheme.colorScheme.onSurfaceVariant,
                             trailing = {
@@ -165,7 +147,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                                         )
                                     }
-                                }, modifier = Modifier.heightIn(min = TouchTarget)) { Text("開啟") }
+                                }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("開啟", "Turn on")) }
                             },
                         )
                     }
@@ -177,18 +159,18 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = TouchTarget)
                             .clickable(role = Role.Button) { showRules = !showRules }
-                            .semantics { stateDescription = if (showRules) "已展開" else "已收合" },
+                            .semantics { stateDescription = if (showRules) tr("已展開", "Expanded") else tr("已收合", "Collapsed") },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("規則說明", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text(tr("規則說明", "How it works"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         GlyphIcon(Glyph.CHEVRON, contentDescription = null, size = IconSize.md)
                     }
                     AnimatedVisibility(showRules) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            HelpText("完成：XP、金幣、回 HP，越久越多")
-                            HelpText("每日任務：做完一個，連續天數 +1")
-                            HelpText("飢餓：不專注會變餓，太餓扣 HP")
-                            HelpText("放棄會扣分；緊急退出不扣分也沒獎勵")
+                            HelpText(tr("完成：XP、金幣、回 HP，越久越多", "Finishing gives XP, coins and HP; longer gives more"))
+                            HelpText(tr("每日任務：做完一個，連續天數 +1", "Daily quests: finish one, streak +1"))
+                            HelpText(tr("土地養分：不專注會流失，土地貧瘠時扣 HP", "Soil nutrients: they drain without focus; barren land costs HP"))
+                            HelpText(tr("放棄會扣分；緊急退出不扣分也沒獎勵", "Giving up costs HP; an emergency exit costs nothing and gives nothing"))
                         }
                     }
                 }
@@ -205,7 +187,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 GlyphIcon(Glyph.PLAY, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
-                    "開始專注 $minutes 分鐘",
+                    tr("開始專注 $minutes 分鐘", "Start a $minutes-minute focus"),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }

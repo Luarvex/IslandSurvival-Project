@@ -3,8 +3,9 @@
 --
 -- The app sends a crash the next time it starts (the player can turn this off in 設定 → 關於).
 -- Reports are anonymous: app version, Android version, phone model, the error text and a
--- random install id (to count repeats); no account or game data. Nobody can read them through
--- the app: look at them in the dashboard (Table Editor → crash_reports) or with SQL:
+-- random install id (to count repeats); no account or game data. Admins read them in the app
+-- (設定 → 管理員 → 回報與閃退紀錄, admin_crashes() in feedback.sql), or in the dashboard
+-- (Table Editor → crash_reports) or with SQL:
 --   select created_at, app_version, android, device, left(report, 300) from public.crash_reports order by created_at desc limit 50;
 
 create table if not exists public.crash_reports (
@@ -16,6 +17,14 @@ create table if not exists public.crash_reports (
   report      text not null check (char_length(report) <= 16000),
   created_at  timestamptz not null default now()
 );
+
+-- An older table made some other way: add whatever is missing (see feedback.sql).
+alter table public.crash_reports add column if not exists install_id  text not null default '?';
+alter table public.crash_reports add column if not exists app_version text not null default '?';
+alter table public.crash_reports add column if not exists android     int  not null default 0;
+alter table public.crash_reports add column if not exists device      text not null default '?';
+alter table public.crash_reports add column if not exists report      text not null default '';
+alter table public.crash_reports add column if not exists created_at  timestamptz not null default now();
 create index if not exists crash_reports_install_day on public.crash_reports (install_id, created_at);
 create index if not exists crash_reports_recent on public.crash_reports (created_at desc);
 alter table public.crash_reports enable row level security;
@@ -29,11 +38,14 @@ begin
   if (select count(*) from public.crash_reports where install_id = p_install_id and created_at > now() - interval '1 day') >= 10 then
     return;
   end if;
-  if (select count(*) from public.crash_reports where created_at > now() - interval '1 hour') >= 2000 then
+  -- The install id comes from the caller, so the limits that hold are the ones for everybody:
+  -- 200 an hour and 5,000 kept (about 40 MB at most), so nobody can fill the database.
+  if (select count(*) from public.crash_reports where created_at > now() - interval '1 hour') >= 200
+     or (select count(*) from public.crash_reports) >= 5000 then
     return;
   end if;
   insert into public.crash_reports (install_id, app_version, android, device, report)
-  values (p_install_id, left(coalesce(p_app_version, '?'), 40), coalesce(p_android, 0), left(coalesce(p_device, '?'), 120), left(coalesce(p_report, ''), 16000));
+  values (p_install_id, left(coalesce(p_app_version, '?'), 40), coalesce(p_android, 0), left(coalesce(p_device, '?'), 120), left(coalesce(p_report, ''), 8000));
 end;
 $$;
 

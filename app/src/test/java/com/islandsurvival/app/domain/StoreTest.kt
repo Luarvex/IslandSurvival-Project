@@ -40,8 +40,25 @@ class StoreTest {
         assertTrue(MineRules.isOpen(LocalDate.of(2026, 11, 2)))
         assertFalse(MineRules.isOpen(LocalDate.of(2026, 11, 3)))
         assertEquals(LocalDate.of(2026, 11, 9), MineRules.nextMonday(LocalDate.of(2026, 11, 2)))
-        assertEquals(20, MineRules.MAX_DIAMONDS)
-        assertEquals(40, MineRules.dig(0, 500, subscribed = true).diamonds)
+        // One diamond every 5 minutes, up to the longest session (180 minutes, 36 diamonds).
+        assertEquals(0, MineRules.diamonds(4))
+        assertEquals(1, MineRules.diamonds(5))
+        assertEquals(9, MineRules.diamonds(47))
+        assertEquals(36, MineRules.MAX_DIAMONDS)
+        assertEquals(36, MineRules.diamonds(500))
+        assertEquals(5 * 60_000L, MineRules.toNextMs(0))
+        assertEquals(60_000L, MineRules.toNextMs(4 * 60_000L))
+    }
+
+    @Test
+    fun `the shop shows the next level see-through and hides the rest`() {
+        assertEquals(ShopReveal.OPEN, ShopReveal.of(unlockLevel = 3, level = 3))
+        assertEquals(ShopReveal.OPEN, ShopReveal.of(unlockLevel = 1, level = 3))
+        assertEquals(ShopReveal.NEXT, ShopReveal.of(unlockLevel = 4, level = 3))
+        assertEquals(ShopReveal.HIDDEN, ShopReveal.of(unlockLevel = 5, level = 3))
+        assertEquals(ShopReveal.HIDDEN, ShopReveal.of(unlockLevel = 100, level = 1))
+        // Already owned (say, bought before a Game Over took a level): shown as it is.
+        assertEquals(ShopReveal.OPEN, ShopReveal.of(unlockLevel = 10, level = 3, owned = true))
     }
 
     @Test

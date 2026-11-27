@@ -9,17 +9,6 @@ import java.time.LocalDate
 
 class VillageTest {
     @Test
-    fun `stalls fill their till while the player focuses`() {
-        assertEquals(0, HarvestRules.after(0, 60, 0)) // no stalls, nothing
-        assertEquals(12, HarvestRules.after(0, 60, 1))
-        assertEquals(36, HarvestRules.after(0, 60, 3))
-        assertEquals(60, HarvestRules.after(50, 120, 1)) // capped per stall
-        assertEquals(10, HarvestRules.after(10, 0, 1))
-        // A stall moved away doesn't take coins already in the till.
-        assertEquals(80, HarvestRules.after(80, 10, 1))
-    }
-
-    @Test
     fun `islanders move in with houses and ask for something new each day`() {
         assertEquals(listOf(Islander.FISHER), Islander.livingWith(1))
         assertEquals(Islander.CARPENTER, Islander.next(3))
@@ -49,5 +38,25 @@ class VillageTest {
         )
         assertEquals(Achievement.entries.size, Achievement.entries.map { it.key }.toSet().size)
         assertEquals(Achievement.entries.size, Achievement.entries.map { it.title }.toSet().size)
+    }
+
+    @Test
+    fun `twenty more achievements, four on each of five new counts, harder as they go`() {
+        val added = listOf(
+            AchievementMetric.LONG_SESSIONS, AchievementMetric.BUILDINGS, AchievementMetric.ANIMALS,
+            AchievementMetric.CUSTOMERS, AchievementMetric.QUESTS,
+        )
+        assertEquals(50, Achievement.entries.size)
+        for (m in added) {
+            val tier = Achievement.entries.filter { it.metric == m }
+            assertEquals(4, tier.size)
+            assertTrue(tier.zipWithNext().all { (a, b) -> a.target < b.target && a.coins < b.coins })
+        }
+        val s = AchievementStats(longSessions = 1, buildings = 10, animals = 5, customers = 99, quests = 10)
+        val got = AchievementRules.claimable(s, emptySet())
+        assertEquals(
+            listOf(Achievement.LONG_1, Achievement.BUILDINGS_1, Achievement.ANIMALS_1, Achievement.ANIMALS_2, Achievement.CUSTOMERS_1, Achievement.QUESTS_1),
+            got,
+        )
     }
 }

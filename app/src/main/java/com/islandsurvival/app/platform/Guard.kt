@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.AlarmManager
@@ -17,7 +18,6 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
@@ -64,13 +64,9 @@ object DeviceInfo {
 object BlockerSetup {
     fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    fun batteryUnrestricted(context: Context): Boolean =
-        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
-
     fun grants(context: Context) = BlockerGrants(
         usageAccess = UsageAccess(context).hasAccess(),
         overlay = canDrawOverlays(context),
-        batteryUnrestricted = batteryUnrestricted(context),
     )
 
     fun plan(context: Context): BlockerPlan = BlockerPlanner.plan(DeviceInfo.rom, grants(context))
@@ -81,7 +77,6 @@ object BlockerSetup {
     private fun appUri(context: Context) = Uri.fromParts("package", context.packageName, null)
 
     /** Opens the system page for [step], trying the skin's own page first where it has one. */
-    @SuppressLint("BatteryLife")
     fun open(context: Context, step: BlockerStep) {
         val pkg = context.packageName
         val tries: List<Intent> = when (step) {
@@ -94,10 +89,6 @@ object BlockerSetup {
                 add(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg")))
                 add(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
             }
-            // The battery-optimization list (the direct per-app prompt needs a permission Google
-            // Play restricts, so the player picks the app in this list instead).
-            BlockerStep.BATTERY -> listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            BlockerStep.BACKGROUND -> backgroundPages(pkg)
         } + appInfoIntent(context)
         for (intent in tries) {
             val ok = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
@@ -108,38 +99,6 @@ object BlockerSetup {
     private fun miuiPermissions(pkg: String) = Intent("miui.intent.action.APP_PERM_EDITOR")
         .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
         .putExtra("extra_pkgname", pkg)
-
-    /** Each skin's autostart / background-running page (they move between versions, so several). */
-    private fun backgroundPages(pkg: String): List<Intent> {
-        fun page(p: String, c: String) = Intent().setComponent(ComponentName(p, c))
-        return when (DeviceInfo.rom) {
-            RomFamily.COLOROS -> listOf(
-                page("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
-                page("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
-                page("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"),
-                page("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
-                page("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
-            )
-            RomFamily.MIUI -> listOf(
-                page("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-                miuiPermissions(pkg),
-                page("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
-                    .putExtra("package_name", pkg).putExtra("package_label", "孤島求生"),
-            )
-            RomFamily.EMUI -> listOf(
-                page("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-                page("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
-                page("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-            )
-            RomFamily.VIVO -> listOf(
-                page("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-                page("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
-                page("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
-            )
-            RomFamily.SAMSUNG -> listOf(page("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"))
-            RomFamily.STOCK -> emptyList()
-        }
-    }
 }
 
 /**
@@ -214,16 +173,26 @@ object FocusGuard {
     fun wanted(context: Context): Boolean {
         if (!BlockerSetup.plan(context).ready) return false
         val focus = BlockPolicy.remainingMs(BlockStateStore(context).read(), AndroidTimeSource(context).now()) > 0
-        return focus || SleepStore(context).enabled
+        if (focus) return true
+        val sleep = SleepStore(context)
+        if (!sleep.enabled) return false
+        // 0.80.11: outside the sleep hours the guard is off (no notification all day) and
+        // BedtimeAlarm brings it back; a phone that can't start it from an alarm keeps it waiting.
+        if (!BedtimeAlarm.canWake(context)) return true
+        val t = SleepMode.now()
+        return com.islandsurvival.app.domain.SleepRules.guardTime(t.hour * 60 + t.minute, sleep.startMin, sleep.endMin, BedtimeAlarm.LEAD_MIN)
     }
 
-    fun sync(context: Context) {
+    /** Starts or stops the guard as needed now, and sets the bedtime alarm. [atBedtime]: called by that alarm. */
+    fun sync(context: Context, atBedtime: Boolean = false) {
         val intent = Intent(context, FocusGuardService::class.java)
         if (wanted(context)) {
             runCatching { androidx.core.content.ContextCompat.startForegroundService(context, intent) }
+                .onFailure { if (atBedtime) BedtimeAlarm.notifyMissed(context) }
         } else {
             runCatching { context.stopService(intent) }
         }
+        BedtimeAlarm.schedule(context)
     }
 }
 
@@ -234,7 +203,9 @@ object FocusGuard {
  */
 class GuardBootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        FocusGuard.sync(context)
+        // Also the bedtime alarm (BedtimeAlarm), the clock or time zone changing, and
+        // 「鬧鐘與提醒」 being allowed or taken away: each sets the next alarm again.
+        FocusGuard.sync(context, atBedtime = intent?.action == BedtimeAlarm.ACTION)
     }
 
     companion object {
@@ -290,6 +261,8 @@ class FocusGuardService : Service() {
     }
     private var started = false
     private var shownState: GuardState? = null
+    private var shownAt = 0L
+    private var shownLabel: Any? = null
     private var polls = 0
 
     private enum class GuardState { FOCUS, SLEEP, STANDBY }
@@ -323,18 +296,35 @@ class FocusGuardService : Service() {
         )
         val sleep = SleepStore(this)
         val window = "${com.islandsurvival.app.domain.SleepRules.format(sleep.startMin)}–${com.islandsurvival.app.domain.SleepRules.format(sleep.endMin)}"
+        // A focus session: the guard shows the live countdown (FocusLive) as its notification.
+        if (state == GuardState.FOCUS) {
+            FocusLive.Snapshot.of(store.read(), time.now())?.let { return FocusLive.build(this, it, CHANNEL_ID, refreshed = true) }
+        }
         val (title, text) = when (state) {
-            GuardState.FOCUS -> "專注中：封印守護開啟" to "打開封印的 App 會看到封印畫面"
-            GuardState.SLEEP -> "睡眠時間：封印守護開啟" to "好好休息，明天起床再用手機"
-            GuardState.STANDBY -> "睡眠模式待命中" to "$window 會封鎖 App"
+            GuardState.FOCUS -> tr("專注中：封印守護開啟", "Focusing: the seal guard is on") to tr("打開封印的 App 會看到封印畫面", "Sealed apps show the seal screen")
+            GuardState.SLEEP -> tr("睡眠時間：封印守護開啟", "Bedtime: the seal guard is on") to tr("好好休息，明天起床再用手機", "Get some rest; the phone can wait until morning")
+            GuardState.STANDBY -> when {
+                // Only waits all day on a phone the bedtime alarm can't wake (Android 15+ without 鬧鐘與提醒).
+                BedtimeAlarm.needsExactPermission(this) ->
+                    tr("睡眠模式待命中（$window）", "Sleep mode on standby ($window)") to
+                        tr("點這裡允許「鬧鐘與提醒」，白天就不會再顯示這則通知", "Tap to allow “Alarms & reminders” and this won’t show during the day")
+                else -> tr("睡眠時間快到了", "Bedtime is coming") to tr("$window 會封鎖 App", "Apps are sealed $window")
+            }
+        }
+        // On standby the tap goes to the system page that ends the all-day wait.
+        val tap = if (state == GuardState.STANDBY && BedtimeAlarm.needsExactPermission(this)) {
+            PendingIntent.getActivity(this, 4, BedtimeAlarm.permissionIntent(this), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            open
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(open)
+            .setContentIntent(tap)
             .build()
     }
 
@@ -349,9 +339,20 @@ class FocusGuardService : Service() {
         while (scope.isActive) {
             if (!FocusGuard.wanted(this)) break
             val state = currentState()
-            if (state != shownState) {
+            // In focus, also as soon as the minutes left change (checked every poll, so at most
+            // half a second late), so the title, the status-bar pill and the bar never lag the
+            // chronometer; the once-a-minute redraw stays as a backstop.
+            val now = SystemClock.elapsedRealtime()
+            val label = if (state == GuardState.FOCUS) FocusLive.Snapshot.of(store.read(), time.now())?.label else null
+            val stale = state == GuardState.FOCUS && (label != shownLabel || now - shownAt >= LIVE_REFRESH_MS)
+            if (state != shownState || stale) {
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state)) }
+                // The widgets' bars move once a minute too, and say 完成！ as soon as the time is up
+                // (their countdown would otherwise run on below zero until the completion alarm).
+                if (state == GuardState.FOCUS || shownState == GuardState.FOCUS) IslandWidget.updateAll(this)
                 shownState = state
+                shownAt = now
+                shownLabel = label
             }
             // Re-applied now and then: opening the app from its icon may start a fresh task.
             if (polls++ % RECENTS_EVERY == 0) RecentsGuard.hide(this, state != GuardState.STANDBY)
@@ -367,13 +368,16 @@ class FocusGuardService : Service() {
         }
         overlay.hide()
         RecentsGuard.hide(this, false)
+        // Off until the next bedtime (or session): the alarm brings it back.
+        BedtimeAlarm.schedule(this)
         stopSelf()
     }
 
     /** Decides the shield for the app now in front (also called directly by tests). */
     internal fun onForeground(fg: String?) {
         if (fg == null || isTransient(fg)) return
-        if (fg == packageName) {
+        // The game itself and system apps (the share sheet, permission dialogs, settings...) are never sealed.
+        if (fg == packageName || SystemApps.isSystem(this, fg)) {
             overlay.hide()
             return
         }
@@ -425,6 +429,7 @@ class FocusGuardService : Service() {
     companion object {
         const val CHANNEL_ID = "guard"
         private const val NOTIFICATION_ID = 1101
+        private const val LIVE_REFRESH_MS = 60_000L
         const val POLL_MS = 500L
         const val STANDBY_POLL_MS = 30_000L
         private const val RECENTS_EVERY = 10
@@ -432,8 +437,8 @@ class FocusGuardService : Service() {
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "封印守護", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "專注時與睡眠模式開啟時的封印守護"
+                NotificationChannel(CHANNEL_ID, tr("封印守護", "Seal guard"), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = tr("專注時與睡眠模式開啟時的封印守護", "Seals apps during focus sessions and sleep mode")
                     setShowBadge(false)
                 },
             )

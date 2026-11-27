@@ -73,6 +73,14 @@ class IsoCameraState {
         pan = Offset(viewport.width / 2f, viewport.height / 2f) - focus * scale
     }
 
+    /** Where the camera would be to put tile ([x], [y]) (tile units) in the middle of the screen at today's zoom. */
+    fun panFor(x: Float, y: Float): Offset {
+        val w = viewport.width / VIEW_TILES
+        val s = if (scale == 0f) DEFAULT_SCALE else scale
+        val focus = Offset((x - y) * w / 2f, (x + y) * w / 4f - w * 0.22f)
+        return Offset(viewport.width / 2f, viewport.height / 2f) - focus * s
+    }
+
     /** When the zoom last changed (System.nanoTime); not state, so it never recomposes. */
     var lastZoomNanos = 0L
         private set
@@ -176,6 +184,8 @@ fun IsoIslandView(
     onFireDone: () -> Unit = {},
     /** Islanders and animals walking around (a big enough island has them). */
     walkers: List<WalkerSprite> = emptyList(),
+    /** Land the walkers keep to (the player's island when a neighbour's is on the same map); null: all of it. */
+    walkArea: Set<Tile>? = null,
     /** Build mode: long-press and drag places this bag building where the finger is let go. */
     dragPlaceType: BuildingType? = null,
     onDragPlace: ((Int, Int) -> Unit)? = null,
@@ -257,11 +267,19 @@ fun IsoIslandView(
     // Animals walk instead of standing on their tile, except in build mode (to move or remove them).
     val showAnimals = mode == IsoMode.BUILD
     val standing = remember(byTile) { byTile.filterValues { !it.type.isAnimal } }
-    val freeTiles = remember(world, standing) { world.filter { it.owned && !it.damaged }.map { it.tile }.toSet() - standing.keys }
+    val freeTiles = remember(world, standing, walkArea) { world.filter { it.owned && !it.damaged && (walkArea == null || it.tile in walkArea) }.map { it.tile }.toSet() - standing.keys }
     val routes = remember(freeTiles, walkers) {
-        walkers.mapIndexed { i, w -> w to com.islandsurvival.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31 + i, start = w.home) }
-            .filter { it.second.isNotEmpty() }
+        // Seeded by who it is, not where in the list, so nobody jumps when someone goes home.
+        // An islander's walk starts at their front door.
+        walkers.map { w ->
+            val start = w.home ?: w.house?.let { com.islandsurvival.app.domain.WalkerRules.door(it, freeTiles) }
+            w to com.islandsurvival.app.domain.WalkerRules.route(freeTiles, w.id.hashCode() * 31, start = start)
+        }.filter { it.second.isNotEmpty() }
     }
+    // Islanders coming out and going home (0.60.17): who stepped out of their door while the map
+    // was showing (and when), and who is walking back to it. Plain maps, read while drawing.
+    val doors = remember { DoorWalks() }
+    LaunchedEffect(routes) { doors.update(routes, System.currentTimeMillis(), animate) }
     val walkState = rememberInfiniteTransition(label = "walk").animateFloat(
         0f, 1f, infiniteRepeatable(tween(WALK_LOOP_MS, easing = LinearEasing), RepeatMode.Restart), label = "w",
     )
@@ -276,6 +294,8 @@ fun IsoIslandView(
     }
     val hut = remember(buildings) { buildings.firstOrNull { it.type == BuildingType.HUT } }
     val lights = remember(buildings) { buildings.filter { BuildingCategory.of(it.type) == BuildingCategory.LIGHT } }
+    // 0.84.0: lighthouses light up at night too, with a turning beam.
+    val beacons = remember(buildings) { buildings.filter { it.type in LighthouseLamps.AT } }
     val ringTiles = remember(sorted) { sorted.filter { !it.owned } }
     // Where the recorded content sits in world space (buildings stand up to a tile above their tile).
     val bounds = remember(sorted, geo) {
@@ -430,13 +450,8 @@ fun IsoIslandView(
         val pan = camera.pan
         drawSeaColour(phase)
         if (scale == 0f) return@Canvas
-        // The swells and foam belong to the world: they pan and zoom with the island.
-        withTransform({
-            translate(pan.x, pan.y)
-            scale(scale, scale, pivot = Offset.Zero)
-        }) {
-            drawSeaPattern(sea, phase, Offset(-pan.x / scale, -pan.y / scale), androidx.compose.ui.geometry.Size(this@Canvas.size.width / scale, this@Canvas.size.height / scale), this@Canvas.size)
-        }
+        // The swells and foam stay put on screen (0.80.0): dragging moves the islands, not the sea.
+        drawSeaPattern(sea, phase, Offset.Zero, this@Canvas.size, this@Canvas.size)
         // Sun, moon, clouds, birds and stars are far away: drawn under the island, so zooming in
         // makes the land cover them instead of the sky lying on the ground.
         drawPhaseScenery(phase, t, drift, sky = true)
@@ -495,15 +510,17 @@ fun IsoIslandView(
                 for (tile in damagedTiles) drawEmber(geo, tile, t)
             }
             // Walkers, then any building just in front of them again so it still covers them.
-            val placed = routes.mapIndexed { i, (w, route) ->
-                w to com.islandsurvival.app.domain.WalkerRules.position(route, walkT + i * 0.37f)
-            }.sortedBy { (_, p) -> p.first + p.second }
+            val now = System.currentTimeMillis()
+            val placed = (
+                routes.map { (w, route) -> w to doors.position(w, route, walkT, now) } +
+                    doors.goingHome(now)
+                ).sortedBy { (_, p) -> p.first + p.second }
             for ((w, p) in placed) {
                 val (fx, fy, right) = p
                 val ground = Offset((fx - fy) * geo.w / 2f, (fx + fy) * geo.w / 4f - geo.ownedElev + geo.w * 0.05f)
                 val step = ((t * 6f) % 1f) > 0.5f
                 val bob = if (step) geo.w * 0.02f else 0f
-                drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right)
+                drawWalker(if (step) w.frameB else w.frameA, ground.copy(y = ground.y - bob), geo.w * 0.045f, right != w.facesLeft)
                 // Anything standing in front (deeper on screen) whose picture reaches the walker
                 // covers it: tall houses up to three rows ahead, fences and trees right beside it.
                 val wx = kotlin.math.floor(fx).toInt()
@@ -558,6 +575,11 @@ fun IsoIslandView(
                     drawCircle(Color(0xFFFFE08A), radius = geo.w * 0.7f, center = Offset(c.x, c.y - geo.w * 0.45f), alpha = glowAlpha * 0.35f * flicker)
                     drawCircle(Color(0xFFFFF4C2), radius = geo.w * 0.35f, center = Offset(c.x, c.y - geo.w * 0.5f), alpha = glowAlpha * 0.6f * flicker)
                 }
+                for (b in beacons) {
+                    val c = geo.center(b.x, b.y, geo.ownedElev)
+                    val at = LighthouseLamps.AT.getValue(b.type)
+                    drawLighthouseBeam(Offset(c.x + at.x * geo.w, c.y + at.y * geo.w), geo.w, t + (b.x * 0.13f + b.y * 0.29f), glowAlpha)
+                }
             }
         }
         if (fire != null && fireP < 1f) {
@@ -572,7 +594,67 @@ fun IsoIslandView(
 private data class DragGhost(val type: BuildingType, val tile: Tile, val moving: PlacedBuilding?)
 
 /** One there-and-back walk on a route of [com.islandsurvival.app.domain.WalkerRules.ROUTE_STEPS] tiles: about a tile a second. */
-private const val WALK_LOOP_MS = 80_000
+internal const val WALK_LOOP_MS = 80_000
+
+/**
+ * Islanders stepping out of their house and walking back in (0.60.17). Someone who appears while
+ * the map is showing starts at their door ([since]); someone who leaves the walker list turns
+ * round and walks back to it at the usual pace ([leaving]), then goes in. Those already out
+ * when the map opens are mid-walk, as before.
+ */
+internal class DoorWalks {
+    private class Leaving(val sprite: WalkerSprite, val route: List<com.islandsurvival.app.domain.Tile>, val along: Float, val atMs: Long)
+
+    private var known: Map<String, Pair<WalkerSprite, List<com.islandsurvival.app.domain.Tile>>>? = null
+    /** The shared walking clock as last drawn, so someone leaving turns round where they were seen. */
+    private var walkT = 0f
+    private val since = HashMap<String, Long>()
+    private val leaving = HashMap<String, Leaving>()
+
+    /** A walker's usual clock: from when they stepped out, or the shared one. */
+    private fun phase(w: WalkerSprite, walkT: Float, now: Long): Float =
+        since[w.id]?.let { ((now - it).toFloat() / WALK_LOOP_MS) } ?: (walkT + (w.id.hashCode() and 0xFFFF) / 65_536f)
+
+    fun position(w: WalkerSprite, route: List<com.islandsurvival.app.domain.Tile>, walkT: Float, now: Long): Triple<Float, Float, Boolean> {
+        this.walkT = walkT
+        return com.islandsurvival.app.domain.WalkerRules.position(route, phase(w, walkT, now))
+    }
+
+    /** Islanders still on their way home, where they are now; those who got in are dropped. */
+    fun goingHome(now: Long): List<Pair<WalkerSprite, Triple<Float, Float, Boolean>>> {
+        if (leaving.isEmpty()) return emptyList()
+        val out = ArrayList<Pair<WalkerSprite, Triple<Float, Float, Boolean>>>()
+        val it = leaving.values.iterator()
+        while (it.hasNext()) {
+            val l = it.next()
+            val tilesPerMs = 2f * (l.route.size - 1).coerceAtLeast(1) / WALK_LOOP_MS
+            val along = l.along - (now - l.atMs) * tilesPerMs
+            if (along <= 0f) it.remove() else out += l.sprite to com.islandsurvival.app.domain.WalkerRules.at(l.route, along, forward = false)
+        }
+        return out
+    }
+
+    fun update(routes: List<Pair<WalkerSprite, List<com.islandsurvival.app.domain.Tile>>>, now: Long, animate: Boolean) {
+        val next = routes.associate { (w, r) -> w.id to (w to r) }
+        val before = known
+        known = next
+        if (before == null || !animate) return // the map just opened, or no movement wanted
+        for ((id, wr) in before) {
+            val (w, route) = wr
+            if (w.house == null || id in next) continue
+            // Gone home: walk back from wherever they were (with the shared clock).
+            val along = com.islandsurvival.app.domain.WalkerRules.along(route, phase(w, walkT, now))
+            leaving[id] = Leaving(w, route, along, now)
+            since -= id
+        }
+        for ((id, wr) in next) {
+            if (wr.first.house == null || id in before) continue
+            leaving -= id
+            since[id] = now // out of the door just now
+        }
+    }
+
+}
 
 private const val FIRE_MS = 4200
 /** Share of the animation the front takes to cross the island; the rest is each tile's burn time. */
@@ -941,7 +1023,8 @@ private fun DrawScope.drawTerrainDetail(c: Offset, w: Float, tile: WorldTile) {
             for (k in 0 until 7) {
                 val ox = ((tile.x * 5 + k * 7) % 9 - 4) * w / 20f
                 val oy = ((tile.y * 3 + k * 5) % 7 - 3) * w / 32f
-                drawRect(petals[(k + tile.x) % petals.size], Offset(c.x + ox, c.y + oy), Size(w / 18f, w / 18f))
+                // floorMod: land west of the start has a negative x, and % would give a negative index.
+                drawRect(petals[Math.floorMod(k + tile.x, petals.size)], Offset(c.x + ox, c.y + oy), Size(w / 18f, w / 18f))
             }
         }
         Terrain.MUSHROOM -> {
@@ -1081,4 +1164,49 @@ internal object MapCache {
     private const val SQRT2 = 1.4142135f
     // About 40 MB of texture: a 31×31 island at the default zoom on a 1080-px phone (4060×2200) fits.
     private const val MAX_PIXELS = 1.0e7f
+}
+
+/**
+ * Where the lamp sits on each lighthouse's sprite, from the tile's centre in tile widths (the
+ * sprite is 0.95 of a tile wide, its foot an eighth of a tile below the centre).
+ */
+internal object LighthouseLamps {
+    val AT: Map<BuildingType, Offset> = mapOf(
+        BuildingType.LIGHTHOUSE to Offset(0f, -0.71f),
+        BuildingType.WINTER_ICE_LIGHTHOUSE to Offset(-0.04f, -0.59f),
+    )
+}
+
+/**
+ * A lighthouse at night: a warm lamp and a beam turning round it once a loop of [t]. The beam
+ * lies on the isometric ground (half as tall as wide), brightest at the lamp.
+ */
+private fun DrawScope.drawLighthouseBeam(lamp: Offset, w: Float, t: Float, alpha: Float) {
+    val turn = ((t % 1f) + 1f) % 1f * 2f * Math.PI.toFloat()
+    val reach = w * 3.2f
+    val spread = 0.16f
+    // Two opposite beams, like a real lens.
+    for (k in 0..1) {
+        val a = turn + k * Math.PI.toFloat()
+        val left = Offset(lamp.x + reach * kotlin.math.cos(a - spread), lamp.y + reach * 0.5f * kotlin.math.sin(a - spread))
+        val right = Offset(lamp.x + reach * kotlin.math.cos(a + spread), lamp.y + reach * 0.5f * kotlin.math.sin(a + spread))
+        val beam = Path().apply {
+            moveTo(lamp.x, lamp.y)
+            lineTo(left.x, left.y)
+            lineTo(right.x, right.y)
+            close()
+        }
+        // Fades out right at the tip: shorter when the beam points up or down the flattened ground.
+        val tip = reach * kotlin.math.sqrt(kotlin.math.cos(a) * kotlin.math.cos(a) + 0.25f * kotlin.math.sin(a) * kotlin.math.sin(a))
+        drawPath(
+            beam,
+            Brush.radialGradient(
+                listOf(Color(0xFFFFF4C2).copy(alpha = 0.55f * alpha / 0.45f), Color(0xFFFFE08A).copy(alpha = 0f)),
+                center = lamp,
+                radius = tip.coerceAtLeast(1f),
+            ),
+        )
+    }
+    drawCircle(Color(0xFFFFE08A), radius = w * 0.55f, center = lamp, alpha = alpha * 0.45f)
+    drawCircle(Color(0xFFFFFDE8), radius = w * 0.16f, center = lamp, alpha = (alpha * 1.8f).coerceAtMost(1f))
 }

@@ -1,5 +1,6 @@
 package com.islandsurvival.app.platform
 
+import com.islandsurvival.app.domain.tr
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -35,7 +36,7 @@ object IslandShare {
             .putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_TEXT, text)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val chooser = Intent.createChooser(send, "分享我的島嶼")
+        val chooser = Intent.createChooser(send, tr("分享我的島嶼", "Share my island"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return runCatching { context.startActivity(chooser) }.isSuccess
     }

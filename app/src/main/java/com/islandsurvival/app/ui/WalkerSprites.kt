@@ -13,7 +13,28 @@ data class WalkerSprite(
     val frameB: List<String> = frameA,
     /** Where it sets off from (an animal's tile); null = anywhere. */
     val home: com.islandsurvival.app.domain.Tile? = null,
+    /**
+     * The house an islander lives in: their walk starts at its door, they step out of it when
+     * they come out and walk back in when they go home (0.60.17).
+     */
+    val house: com.islandsurvival.app.domain.Tile? = null,
+    /** The art is drawn facing left (head on the left), so it is mirrored the other way. */
+    val facesLeft: Boolean = false,
 )
+
+/**
+ * Animals whose pixel art faces left: without this they walk backwards (0.60.20). Penguin and
+ * panda face the viewer, so either way looks the same.
+ */
+internal val leftFacingAnimals = setOf(
+    com.islandsurvival.app.domain.BuildingType.PIGLET,
+    com.islandsurvival.app.domain.BuildingType.SHIBA,
+    com.islandsurvival.app.domain.BuildingType.CORGI,
+    com.islandsurvival.app.domain.BuildingType.CAPYBARA,
+    com.islandsurvival.app.domain.BuildingType.FOX,
+    com.islandsurvival.app.domain.BuildingType.ALPACA,
+)
+internal val leftFacingCritters = setOf(Critter.CAT, Critter.DOG, Critter.RABBIT)
 
 /** Hat/hair and shirt colours (sprite palette letters) for each islander's little walking figure. */
 private val islanderColours: Map<Islander, Pair<Char, Char>> = mapOf(
@@ -41,10 +62,10 @@ private val legsA = "..K..K.."
 private val legsB = ".K....K."
 
 /** An islander's walking figure, two frames. */
-fun islanderWalker(who: Islander): WalkerSprite {
+fun islanderWalker(who: Islander, house: com.islandsurvival.app.domain.Tile? = null): WalkerSprite {
     val (hat, shirt) = islanderColours[who] ?: ('D' to 'B')
     fun frame(legs: String) = (figure + legs).map { row -> row.replace('H', hat).replace('S', shirt) }
-    return WalkerSprite(who.name, frame(legsA), frame(legsB))
+    return WalkerSprite(who.name, frame(legsA), frame(legsB), house = house)
 }
 
 /** Hat and shirt colours for the villagers, so no two in a row look alike. */
@@ -62,7 +83,7 @@ fun animalWalker(b: com.islandsurvival.app.domain.PlacedBuilding): WalkerSprite?
     val art = ExtraSprites.sprites[b.type] ?: return null
     val trimmed = art.dropWhile { it.all { c -> c == '.' } }
     val step = trimmed.dropLast(1) + trimmed.last().let { it.drop(1) + it.first() }
-    return WalkerSprite("ANIMAL-${b.id}", trimmed, step, home = com.islandsurvival.app.domain.Tile(b.x, b.y))
+    return WalkerSprite("ANIMAL-${b.id}", trimmed, step, home = com.islandsurvival.app.domain.Tile(b.x, b.y), facesLeft = b.type in leftFacingAnimals)
 }
 
 /** The island owner (主角), dressed as the player chose. */
@@ -72,7 +93,7 @@ fun ownerWalker(a: com.islandsurvival.app.domain.Avatar): WalkerSprite =
 /** An animal: its legs shuffle by shifting the bottom row one pixel. */
 fun critterWalker(c: Critter): WalkerSprite {
     val b = c.art.dropLast(1) + c.art.last().let { it.drop(1) + it.first() }
-    return WalkerSprite(c.name, c.art, b)
+    return WalkerSprite(c.name, c.art, b, facesLeft = c in leftFacingCritters)
 }
 
 /**

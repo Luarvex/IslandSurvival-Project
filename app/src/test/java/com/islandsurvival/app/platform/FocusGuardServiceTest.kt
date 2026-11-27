@@ -40,6 +40,33 @@ class FocusGuardServiceTest {
         GameDatabase.resetForTests()
         ctx.deleteDatabase("island.db")
         BlockStateStore(ctx).write(null)
+        SystemApps.clear()
+        installApp(ig)
+        installApp("com.example.game")
+    }
+
+    /** Installs [pkg] with a launcher icon; [system]/[updated] set the system-image flags. */
+    private fun installApp(pkg: String, system: Boolean = false, updated: Boolean = false) {
+        val app = android.content.pm.ApplicationInfo().apply {
+            packageName = pkg
+            flags = (if (system) android.content.pm.ApplicationInfo.FLAG_SYSTEM else 0) or
+                (if (updated) android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP else 0)
+        }
+        val pm = shadowOf(ctx.packageManager)
+        pm.installPackage(android.content.pm.PackageInfo().apply { packageName = pkg; applicationInfo = app })
+        val launcher = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+        pm.addResolveInfoForIntent(launcher, android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply { packageName = pkg; name = "$pkg.Main"; applicationInfo = app }
+        })
+    }
+
+    private fun asleep(block: () -> Unit) {
+        val sleep = SleepStore(ctx)
+        sleep.enabled = true
+        val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        sleep.startMin = (nowMin - 60 + 1440) % 1440
+        sleep.endMin = (nowMin + 60) % 1440
+        try { block() } finally { sleep.enabled = false }
     }
 
     private fun startSession(): Long {
@@ -160,5 +187,31 @@ class FocusGuardServiceTest {
         compose.runOnUiThread { v.draw(android.graphics.Canvas(bmp)) }
         File(dir).mkdirs()
         File(dir, "7_shield.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun `system apps are never sealed, during sleep or focus`() {
+        installApp("com.example.camera", system = true) // built into the phone, never updated
+        installApp("com.google.android.youtube", system = true, updated = true) // preinstalled, updated from the store
+        asleep {
+            val service = newService()
+            // The share sheet (hidden from us, no launcher icon), Settings and a stock app stay usable.
+            for (pkg in listOf("com.android.intentresolver", "com.android.settings", "com.example.camera", "com.example.helper")) {
+                service.onForeground(pkg)
+                idle()
+                assertFalse(pkg, service.overlay.isShowing)
+            }
+            // A preinstalled app updated from the store is an ordinary app.
+            service.onForeground("com.google.android.youtube")
+            idle()
+            assertTrue(service.overlay.isShowing)
+        }
+        startSession()
+        val service = newService()
+        service.onForeground(ig)
+        idle()
+        assertTrue(service.overlay.isShowing)
+        service.onForeground("com.android.intentresolver") // sharing from the sealed app doesn't seal the share sheet
+        assertFalse(service.overlay.isShowing)
     }
 }

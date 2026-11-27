@@ -1,4 +1,3 @@
-import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -15,53 +14,41 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 89
-        versionName = "0.59.0"
-        // In-app updates from the private repo's pre-releases (test builds only; see Updater.kt).
-        buildConfigField("boolean", "IN_APP_UPDATE", "true")
-        // Test builds: the simulated payment page, the simulated ad and the test tools.
-        // The Play build (store) turns all three off until real billing is in.
+        versionName = "1.0.0"
+        // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
+        // so 管理後台 → App 設定 can take a version name for the forced-update minimum. Only that
+        // minimum forces an update (domain/AppUpdate.kt). 0.60.6 → 6006.
+        versionCode = versionName!!.split('.').map { it.toInt() }.let { (a, b, c) ->
+            require(b in 0..99 && c in 0..99) { "versionName must be A.B.C with B and C below 100" }
+            a * 10_000 + b * 100 + c
+        }
+        // Updates come only from Google Play (platform/PlayUpdates.kt); there is no other updater.
+        // The test tools: shown only to Admin accounts (GameViewModel.devTools).
+        buildConfigField("boolean", "DEV_TOOLS", "true")
+        // Debug builds: the simulated payment page and the simulated ad. The release build (the
+        // one Google Play gets) uses real Play Billing and real ads; see buildTypes below.
         buildConfigField("boolean", "PAYMENTS", "true")
         buildConfigField("boolean", "ADS", "true")
-        buildConfigField("boolean", "DEV_TOOLS", "true")
-        // Real Google Play Billing (store build only, and only with playBilling=true in
-        // gradle.properties once the products exist in Play Console; docs/play/billing.md).
         buildConfigField("boolean", "PLAY_BILLING", "false")
-        buildConfigField("String", "UPDATE_REPO", "\"fyi100630/game\"")
 
         // Supabase project and Google sign-in client (gradle.properties; empty = cloud off).
         fun prop(name: String) = (project.findProperty(name) as String?).orEmpty().replace("\"", "")
         buildConfigField("String", "SUPABASE_URL", "\"${prop("supabaseUrl")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${prop("supabaseAnonKey")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${prop("googleWebClientId")}\"")
-        // The public privacy-policy page Google Play asks for (gradle.properties privacyPolicyUrl).
+        // Public privacy-policy and terms pages (gradle.properties privacyPolicyUrl / termsUrl): 設定 → 關於,
+        // and the "signing in means agreeing" line under the sign-in buttons (0.85.6).
         buildConfigField("String", "PRIVACY_URL", "\"${prop("privacyPolicyUrl")}\"")
+        buildConfigField("String", "TERMS_URL", "\"${prop("termsUrl")}\"")
+        // The closed-test feedback form (gradle.properties closedTestFormUrl; 0.85.8). Blank = no button.
+        buildConfigField("String", "TEST_FORM_URL", "\"${prop("closedTestFormUrl")}\"")
+        // Where 問題回報／建議回饋 go by mail when the server can't take them (gradle.properties supportEmail).
+        buildConfigField("String", "SUPPORT_EMAIL", "\"${prop("supportEmail")}\"")
     }
 
-    // Test builds (debug and release) share one key committed to the repo, so every new test
-    // APK installs over the previous one and keeps the player's island. NOT for Play Store use.
-    // Play upload key: never in the repo. Read from keystore.properties (git-ignored, at the
-    // project root) or, on CI, from UPLOAD_* environment variables. Without it the store build
-    // is unsigned. See docs/play/README.md.
-    val upload = Properties().apply {
-        val f = rootProject.file("keystore.properties")
-        if (f.exists()) f.inputStream().use { load(it) }
-        System.getenv("UPLOAD_STORE_FILE")?.let { setProperty("storeFile", it) }
-        System.getenv("UPLOAD_STORE_PASSWORD")?.let { setProperty("storePassword", it) }
-        System.getenv("UPLOAD_KEY_ALIAS")?.let { setProperty("keyAlias", it) }
-        System.getenv("UPLOAD_KEY_PASSWORD")?.let { setProperty("keyPassword", it) }
-    }
-    val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { !upload.getProperty(it).isNullOrBlank() }
-
+    // Debug builds use one test key committed to the repo, so every new test APK installs over
+    // the previous one and keeps the player's island. NOT for Play Store use.
     signingConfigs {
-        if (hasUploadKey) {
-            create("upload") {
-                storeFile = rootProject.file(upload.getProperty("storeFile"))
-                storePassword = upload.getProperty("storePassword")
-                keyAlias = upload.getProperty("keyAlias")
-                keyPassword = upload.getProperty("keyPassword")
-            }
-        }
         create("test") {
             storeFile = file("signing/test.keystore")
             storePassword = "islandrebirth-test"
@@ -70,28 +57,38 @@ android {
         }
     }
 
+    // Google Play's upload key: only on CI's Build AAB workflow, which writes the keystore from
+    // GitHub Secrets and passes its path and passwords in these variables. Never commit the key.
+    val uploadKeystore = System.getenv("UPLOAD_KEYSTORE_FILE")?.let(::file)?.takeIf { it.isFile }
+    if (uploadKeystore != null) {
+        signingConfigs.create("upload") {
+            storeFile = uploadKeystore
+            storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("UPLOAD_KEY_ALIAS")?.trim() // a pasted line break or space is dropped
+            keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("test")
         }
         release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("test")
-        }
-        // The Google Play build (./gradlew bundleStore → AAB): no in-app updater (and
-        // src/store/AndroidManifest.xml drops the install permission), no simulated payments,
-        // ads or test tools. Signed with the upload key when one is configured.
-        create("store") {
-            initWith(getByName("release"))
-            signingConfig = if (hasUploadKey) signingConfigs.getByName("upload") else null
-            matchingFallbacks += "release"
-            buildConfigField("boolean", "IN_APP_UPDATE", "false")
-            // Paying needs real Play Billing; until it is switched on the store build sells nothing.
+            // R8: shrinks, optimizes and renames the code (Google Play asks for it), and drops
+            // resources nothing uses. Keep rules: proguard-rules.pro. The mapping file that turns
+            // a renamed stack trace back into names is inside the AAB; Play reads it by itself.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName(if (uploadKeystore != null) "upload" else "test")
+            // 1.0.0: the release build is the Google Play build. Real purchases go through Play
+            // Billing once the products exist in Play Console (gradle.properties playBilling=true;
+            // docs/play/billing.md); until then it sells nothing rather than simulate a payment.
             val playBilling = (project.findProperty("playBilling") as String?)?.trim() == "true"
             buildConfigField("boolean", "PAYMENTS", playBilling.toString())
             buildConfigField("boolean", "PLAY_BILLING", playBilling.toString())
-            buildConfigField("boolean", "ADS", "false")
-            buildConfigField("boolean", "DEV_TOOLS", "false")
+            buildConfigField("boolean", "ADS", "true")
+            buildConfigField("boolean", "DEV_TOOLS", "true")
         }
     }
     compileOptions {
@@ -128,6 +125,8 @@ android {
             // Optional: point Robolectric at a Maven mirror (e.g. when Maven Central rate-limits CI).
             System.getenv("ROBOLECTRIC_REPO_URL")?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
             System.getenv("SCREENSHOT_DIR")?.let { test.environment("SCREENSHOT_DIR", it) }
+            // The tests were written against the Chinese text; "跟隨系統" stays Chinese here.
+            test.systemProperty("islandsurvival.lang", "zh")
             // Optional: where TownSaveGenerator writes the showcase save (skipped when unset).
             System.getenv("TOWN_SAVE_OUT")?.let { test.environment("TOWN_SAVE_OUT", it) }
         }
@@ -143,7 +142,7 @@ ksp {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
@@ -166,6 +165,8 @@ dependencies {
 
     // Google Play Billing (used only when PLAY_BILLING is on; see platform/PlayBilling.kt).
     implementation("com.android.billingclient:billing-ktx:7.1.1")
+    // Google Play in-app updates (platform/PlayUpdates.kt): forced and background updates for Play installs.
+    implementation("com.google.android.play:app-update:2.1.0")
 
     // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
     implementation("androidx.credentials:credentials:1.3.0")

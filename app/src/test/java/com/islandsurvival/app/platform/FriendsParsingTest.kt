@@ -106,7 +106,7 @@ class FriendsParsingTest {
     fun `the leaderboard reads in place order with your own row`() {
         val rows = CloudClient.parseLeaderboard(
             """[{"place":522,"name":"我","username":"me_1","island_name":null,"level":3,"focus_minutes":100,"is_me":true},
-                {"place":2,"name":"小卡","username":null,"island_name":"卡島","level":59,"focus_minutes":5000,"is_me":false},
+                {"place":2,"name":"小卡","username":null,"island_name":"卡島","level":59,"focus_minutes":5000,"is_me":false,"land":144,"prosperity":3200,"month_gain":450},
                 {"place":1,"name":"鮑伯","username":"bob","island_name":"鮑伯島","level":99,"focus_minutes":99999,"is_me":false},
                 {"place":0,"name":"壞資料"}]""",
         )
@@ -114,6 +114,15 @@ class FriendsParsingTest {
         assertTrue(rows.last().me)
         assertEquals("卡島", rows[1].islandName)
         assertNull(rows[1].username)
+        // Island area: from servers with leaderboard_land.sql; 0 from older ones.
+        assertEquals(144, rows[1].land)
+        assertEquals(0, rows[0].land)
+        // 繁榮度 and this month's growth (leaderboard_prosperity.sql, 0.84.0); 0 from older servers.
+        assertEquals(3200, rows[1].prosperity)
+        assertEquals(450, rows[1].monthGain)
+        assertEquals(0, rows[0].prosperity)
+        assertEquals("繁榮度 3,200" to "繁華城鎮", com.islandsurvival.app.domain.Leaderboard.figures(rows[1], com.islandsurvival.app.domain.LeaderBy.PROSPERITY))
+        assertEquals("+450" to "繁榮度 3,200", com.islandsurvival.app.domain.Leaderboard.figures(rows[1], com.islandsurvival.app.domain.LeaderBy.MONTH))
     }
 
     @Test
@@ -159,5 +168,103 @@ class FriendsParsingTest {
         // friends.sql not run yet: PostgREST can't find the function.
         assertTrue(FriendErrors.message("PGRST202").contains("尚未啟用"))
         assertFalse(FriendErrors.message("something_else").isBlank())
+    }
+
+    @Test
+    fun `gift code rewards read the shop sale and the coin multiplier`() {
+        val r = CloudClient.parseCodeReward("TEST3", org.json.JSONObject(
+            """{"code":"test3","coinMultiplier":1.5,"flags":5,"items":{"FERTILIZER_SMALL":1,"FERTILIZER_MEDIUM":1,"FERTILIZER_LARGE":1}}""",
+        ))
+        assertEquals(1.5, r.coinMultiplier, 0.0)
+        assertEquals(5, r.flags)
+        assertEquals(3, r.items.size)
+        assertEquals(24, CloudClient.parseCodeReward("TEST1", org.json.JSONObject("""{"shopSaleHours":24}""")).shopSaleHours)
+        assertEquals(100, CloudClient.parseCodeReward("TEST2", org.json.JSONObject("""{"diamonds":100}""")).diamonds)
+        // Out of range: capped.
+        val wild = CloudClient.parseCodeReward("X", org.json.JSONObject("""{"coinMultiplier":500,"shopSaleHours":99999}"""))
+        assertEquals(10.0, wild.coinMultiplier, 0.0)
+        assertEquals(24 * 30, wild.shopSaleHours)
+    }
+
+    @Test
+    fun `the update policy reads the minimum version and the message`() {
+        val p = CloudClient.parseUpdatePolicy("""{"min_version_code": 95, "message": "請更新"}""")
+        assertEquals(95, p.minVersionCode)
+        assertEquals("請更新", p.message)
+        assertEquals(com.islandsurvival.app.domain.UpdatePolicy(), CloudClient.parseUpdatePolicy("""{"min_version_code": 0, "message": null}"""))
+        assertEquals(com.islandsurvival.app.domain.UpdatePolicy(), CloudClient.parseUpdatePolicy("not json"))
+    }
+
+    @Test
+    fun `an absurd visited island is cut down instead of crashing the visitor`() {
+        val far = """{"x":2000000000,"y":-2000000000,"terrain":"GRASS","owned":1}"""
+        val many = (0 until 9000).joinToString(",") { """{"x":${it % 90},"y":${it / 90},"terrain":"GRASS","owned":1}""" }
+        val houses = (0 until 9000).joinToString(",") { """{"id":$it,"type":"HUT","x":${it % 90},"y":${it / 90}}""" }
+        val v = CloudClient.parseVisit("""{"name":"x","level":1,"tile":[$far,$many],"building":[{"id":1,"type":"HUT","x":99999,"y":0},$houses]}""")
+        assertEquals(CloudClient.VISIT_MAX_ROWS - 1, v.tiles.size) // the far tile is dropped, the rest capped
+        assertTrue(v.tiles.all { it.x in 0..89 })
+        assertEquals(CloudClient.VISIT_MAX_ROWS - 1, v.buildings.size)
+    }
+
+    @Test
+    fun `announcements carry their publish time, and scheduling sends it`() {
+        val list = CloudClient.parseAnnouncements(
+            """[{"id":3,"title":"排程","body":"b","created_at":"2026-11-12T00:00:00+00:00","publish_at":"2026-11-20T12:00:00+00:00"},
+                {"id":2,"title":"舊","body":"b","created_at":"2026-11-01T00:00:00+00:00"}]""",
+        )
+        assertEquals("2026-11-20T12:00:00+00:00", list[0].publishAt)
+        assertEquals(null, list[1].publishAt)
+        assertEquals("2026-11-01T00:00:00+00:00", list[1].shownAt)
+        val now = CloudClient.announcementJson("t", "b", null)
+        assertFalse(now.has("publish_at")) // so a server without the column still takes it
+        val later = CloudClient.announcementJson("t", "b", 1_795_176_000_000L)
+        assertEquals("2026-11-20T12:00:00Z", later.getString("publish_at"))
+    }
+
+    @Test
+    fun `announcements carry edits and retractions, and admins read the stats`() {
+        val list = CloudClient.parseAnnouncements(
+            """[{"id":5,"title":"t","body":"b","created_at":"2026-11-12T00:00:00+00:00","publish_at":"2026-11-12T00:00:00+00:00",
+                 "updated_at":"2026-11-12T03:00:00+00:00","retracted_at":"2026-11-12T04:00:00+00:00"},
+                {"id":4,"title":"t","body":"b","created_at":"2026-11-11T00:00:00+00:00","updated_at":null,"retracted_at":null}]""",
+        )
+        assertEquals("2026-11-12T03:00:00+00:00", list[0].updatedAt)
+        assertTrue(list[0].retracted)
+        assertEquals(null, list[1].updatedAt)
+        assertFalse(list[1].retracted)
+        val stats = CloudClient.parseAnnouncementStats("""[{"id":5,"confirmed":12,"confirmed_signed_in":10,"active_since":16},{"id":4,"confirmed":0,"confirmed_signed_in":0,"active_since":0}]""")
+        assertEquals(com.islandsurvival.app.domain.AnnouncementStats(12, 10, 16), stats[5L])
+        assertEquals("62.50%", stats[5L]!!.ratePercent)
+        assertEquals(null, stats[4L]!!.ratePercent)
+        assertTrue(CloudClient.parseAnnouncementStats("oops").isEmpty())
+    }
+
+    @Test
+    fun `feedback replies and thank-yous parse for players and admins`() {
+        val mine = CloudClient.parseFeedbackMessages(
+            """[{"id":4,"kind":"thanks","body":"謝謝","coins":100,"diamonds":10,"created_at":"2026-11-12T10:00:00+00:00","retracted":false,"feedback_kind":"idea","feedback_body":"可以自訂類別"},
+                {"id":2,"kind":"reply","body":"已修好","coins":0,"diamonds":0,"created_at":"2026-11-12T09:00:00+00:00","retracted":true,"feedback_kind":null,"feedback_body":null},
+                {"id":9,"kind":"weird","body":"x"}]""",
+        )
+        assertEquals(2, mine.size)
+        assertEquals(com.islandsurvival.app.domain.FeedbackMessageKind.THANKS, mine[0].kind)
+        assertEquals(com.islandsurvival.app.domain.FeedbackKind.IDEA, mine[0].feedbackKind)
+        assertTrue(mine[1].retracted)
+        assertEquals(null, mine[1].feedbackBody)
+        val admin = CloudClient.parseFeedbackReplies(
+            """[{"id":1,"feedback_id":7,"kind":"reply","body":"好","coins":0,"diamonds":0,"created_at":"2026-11-12T09:00:00+00:00","retracted_at":null,"claimed_at":null},
+                {"id":3,"feedback_id":7,"kind":"thanks","body":"謝","coins":100,"diamonds":10,"created_at":"2026-11-12T09:00:00+00:00","retracted_at":null,"claimed_at":"2026-11-12T10:00:00+00:00"}]""",
+        )
+        assertFalse(admin[0].retracted)
+        assertTrue(admin[1].claimed)
+        assertEquals(7L, admin[1].feedbackId)
+    }
+
+    @Test
+    fun `focus subcategories survive the trip through the prefs`() {
+        val subs = mapOf(com.islandsurvival.app.domain.FocusTag.STUDY to listOf("數學", "英文"), com.islandsurvival.app.domain.FocusTag.WORK to listOf("專案A"))
+        assertEquals(subs, com.islandsurvival.app.domain.FocusSubs.decode(com.islandsurvival.app.domain.FocusSubs.encode(subs)))
+        assertTrue(com.islandsurvival.app.domain.FocusSubs.decode("broken").isEmpty())
+        assertTrue(com.islandsurvival.app.domain.FocusSubs.decode("").isEmpty())
     }
 }

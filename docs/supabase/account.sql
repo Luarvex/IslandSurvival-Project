@@ -81,6 +81,8 @@ create table if not exists public.account_recovery (
 -- No policies: nobody reads or writes it directly, only through the functions below.
 alter table public.account_recovery enable row level security;
 revoke all on public.account_recovery from anon, authenticated;
+-- Wrong answers in a row since the last right one (reset_password locks longer and longer).
+alter table public.account_recovery add column if not exists total_failed int not null default 0;
 
 create or replace function public.normalize_answer(a text)
 returns text
@@ -107,7 +109,7 @@ begin
   values (uid, left(p_question, 60), crypt(ans, gen_salt('bf')))
   on conflict (user_id) do update
     set question = excluded.question, answer_hash = excluded.answer_hash,
-        failed = 0, locked_until = null, updated_at = now();
+        failed = 0, total_failed = 0, locked_until = null, updated_at = now();
 end;
 $$;
 
@@ -129,9 +131,11 @@ $$;
 
 grant execute on function public.recovery_question(text) to anon, authenticated;
 
--- 忘記密碼: the right answer sets a new password. 5 wrong answers lock it for 15 minutes.
--- Returns 'ok', or 'wrong_answer' / 'recovery_locked' (returned, not raised, so the failure
--- count is kept); other problems raise.
+-- 忘記密碼: the right answer sets a new password. Wrong answers lock it for longer and longer
+-- (2026-11-12): every 5th wrong answer in a row locks it, for 15 minutes, then 1 hour, 1 day,
+-- and 7 days from the 20th on. Only the right answer resets the count. Returns 'ok', or
+-- 'wrong_answer' / 'recovery_locked' (returned, not raised, so the count is kept); other
+-- problems raise.
 drop function if exists public.reset_password(text, text, text);
 create or replace function public.reset_password(p_username text, p_answer text, p_new_password text)
 returns text
@@ -142,6 +146,8 @@ as $$
 declare
   uid uuid;
   rec public.account_recovery%rowtype;
+  total int;
+  lock_for interval;
 begin
   select id into uid from public.profiles where username = lower(trim(p_username));
   if uid is null then raise exception 'no_such_user'; end if;
@@ -153,14 +159,23 @@ begin
     raise exception 'weak_password';
   end if;
   if crypt(public.normalize_answer(p_answer), rec.answer_hash) <> rec.answer_hash then
+    total := rec.total_failed + 1;
+    lock_for := case
+      when total % 5 <> 0 then null
+      when total >= 20 then interval '7 days'
+      when total >= 15 then interval '1 day'
+      when total >= 10 then interval '1 hour'
+      else interval '15 minutes'
+    end;
     update public.account_recovery
-       set failed = case when rec.failed + 1 >= 5 then 0 else rec.failed + 1 end,
-           locked_until = case when rec.failed + 1 >= 5 then now() + interval '15 minutes' else null end
+       set total_failed = total,
+           failed = total % 5,
+           locked_until = case when lock_for is null then null else now() + lock_for end
      where user_id = uid;
-    return case when rec.failed + 1 >= 5 then 'recovery_locked' else 'wrong_answer' end;
+    return case when lock_for is null then 'wrong_answer' else 'recovery_locked' end;
   end if;
   update auth.users set encrypted_password = crypt(p_new_password, gen_salt('bf')), updated_at = now() where id = uid;
-  update public.account_recovery set failed = 0, locked_until = null where user_id = uid;
+  update public.account_recovery set failed = 0, total_failed = 0, locked_until = null where user_id = uid;
   -- Sign out the old sessions (newer Supabase versions keep them in auth.sessions).
   begin
     execute 'delete from auth.sessions where user_id = $1' using uid;

@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalIconButton
@@ -133,7 +134,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? 
         },
         navigationIcon = {
             if (onBack != null) {
-                IconButton(onClick = onBack) { GlyphIcon(Glyph.BACK, contentDescription = "返回") }
+                IconButton(onClick = onBack) { GlyphIcon(Glyph.BACK, contentDescription = tr("返回", "Back")) }
             }
         },
         windowInsets = WindowInsets(0),
@@ -281,12 +282,12 @@ fun HelpText(text: String, modifier: Modifier = Modifier, color: Color = Materia
 }
 
 fun statusLabel(status: FocusStatus): String = when (status) {
-    FocusStatus.COMPLETED -> "完成"
-    FocusStatus.UNVERIFIED -> "完成（未完整驗證）"
-    FocusStatus.ABANDONED -> "放棄"
-    FocusStatus.EMERGENCY -> "緊急退出"
-    FocusStatus.RUNNING -> "進行中"
-    FocusStatus.PAUSED -> "暫停中"
+    FocusStatus.COMPLETED -> tr("完成", "Completed")
+    FocusStatus.UNVERIFIED -> tr("完成（未完整驗證）", "Completed (not fully verified)")
+    FocusStatus.ABANDONED -> tr("放棄", "Gave up")
+    FocusStatus.EMERGENCY -> tr("緊急退出", "Emergency exit")
+    FocusStatus.RUNNING -> tr("進行中", "In progress")
+    FocusStatus.PAUSED -> tr("暫停中", "Paused")
 }
 
 fun formatMs(ms: Long): String {
@@ -363,7 +364,7 @@ fun QuantityStepper(
             enabled = value > range.first,
             shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(TouchTarget).testTag("$tag-minus"),
-        ) { GlyphIcon(Glyph.MINUS, contentDescription = "減少") }
+        ) { GlyphIcon(Glyph.MINUS, contentDescription = tr("減少", "Less")) }
         OutlinedTextField(
             value = text,
             onValueChange = { t ->
@@ -379,7 +380,7 @@ fun QuantityStepper(
             modifier = Modifier
                 .width(96.dp)
                 .onFocusChanged { if (!it.isFocused) commit() }
-                .semantics { contentDescription = "數量" }
+                .semantics { contentDescription = tr("數量", "Quantity") }
                 .testTag("$tag-value"),
         )
         FilledTonalIconButton(
@@ -387,7 +388,7 @@ fun QuantityStepper(
             enabled = value < range.last,
             shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(TouchTarget).testTag("$tag-plus"),
-        ) { GlyphIcon(Glyph.PLUS, contentDescription = "增加") }
+        ) { GlyphIcon(Glyph.PLUS, contentDescription = tr("增加", "More")) }
     }
 }
 
@@ -463,4 +464,10 @@ class ExpressiveGroupScope {
             }
         }
     }
+}
+
+/** A small red dot: something here waits to be collected (0.83.5, the 任務 tab and its bookmarks). */
+@Composable
+fun RedDot(modifier: Modifier = Modifier) {
+    androidx.compose.material3.Badge(modifier = modifier, containerColor = MaterialTheme.colorScheme.error)
 }

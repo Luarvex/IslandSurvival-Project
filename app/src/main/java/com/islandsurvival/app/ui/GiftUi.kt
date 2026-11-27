@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -65,12 +66,10 @@ fun GiftScreen(vm: GameViewModel) {
     val diamondPick = diamonds.takeIf { it <= haveDiamonds } ?: GiftRules.DIAMOND_STEPS.lastOrNull { it <= haveDiamonds } ?: diamonds
     val packable = GiftRules.packable(bag)
     val freeLeft = vm.freeGiftLeft
-    // Free gifts start at Lv5 (and an account 3 days old, which only the server knows).
-    val levelOk = com.islandsurvival.app.domain.Progression.levelFor(player?.xp ?: 0) >= GiftRules.FREE_MIN_LEVEL
     Column(Modifier.fillMaxSize().testTag("gift")) {
         ScreenHeader(
-            "送禮給 ${f.name}",
-            listOfNotNull(f.username?.let { "@$it" }, "Lv ${f.level}").joinToString("・"),
+            tr("送禮給 ${f.name}", "Gift to ${f.name}"),
+            listOfNotNull(f.username?.let { "@$it" }, "Lv ${f.level}").joinToString(tr("・", " · ")),
             onBack = vm::closeGift,
         )
         LazyColumn(
@@ -79,12 +78,12 @@ fun GiftScreen(vm: GameViewModel) {
             verticalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
             item(key = "free-title") {
-                SectionTitle("免費禮物") {
+                SectionTitle(tr("免費禮物", "Free gift")) {
                     StatusPill(
                         when (freeLeft) {
-                            null -> "查詢中…"
-                            true -> "今天還能送 ${GiftRules.FREE_PER_DAY} 次"
-                            false -> "今天送過了"
+                            null -> tr("查詢中…", "Checking…")
+                            true -> tr("今天還能送 ${GiftRules.FREE_PER_DAY} 次", "${GiftRules.FREE_PER_DAY} left today")
+                            false -> tr("今天送過了", "Sent today")
                         },
                         on = freeLeft == true,
                         tag = "gift-free-left",
@@ -93,9 +92,9 @@ fun GiftScreen(vm: GameViewModel) {
             }
             item(key = "free-kinds") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    KindTile(GiftKind.COINS, ShopArt.pile(Badge.COIN, 2), "你有 ${vm.amount(haveCoins)}", kind == GiftKind.COINS, Modifier.weight(1f)) { kind = it }
-                    KindTile(GiftKind.DIAMONDS, ShopArt.pile(Badge.DIAMOND, 1), "你有 ${vm.amount(haveDiamonds)}", kind == GiftKind.DIAMONDS, Modifier.weight(1f)) { kind = it }
-                    KindTile(GiftKind.PACK, PACK_ART, "隨機 ${GiftRules.PACK_SIZE} 樣", kind == GiftKind.PACK, Modifier.weight(1f)) { kind = it }
+                    KindTile(GiftKind.COINS, ShopArt.pile(Badge.COIN, 2), tr("你有 ${vm.amount(haveCoins)}", "You have ${vm.amount(haveCoins)}"), kind == GiftKind.COINS, Modifier.weight(1f)) { kind = it }
+                    KindTile(GiftKind.DIAMONDS, ShopArt.pile(Badge.DIAMOND, 1), tr("你有 ${vm.amount(haveDiamonds)}", "You have ${vm.amount(haveDiamonds)}"), kind == GiftKind.DIAMONDS, Modifier.weight(1f)) { kind = it }
+                    KindTile(GiftKind.PACK, PACK_ART, tr("隨機 ${GiftRules.PACK_SIZE} 樣", "${GiftRules.PACK_SIZE} random items"), kind == GiftKind.PACK, Modifier.weight(1f)) { kind = it }
                 }
             }
             item(key = "free-options") {
@@ -103,11 +102,11 @@ fun GiftScreen(vm: GameViewModel) {
                     AnimatedContent(kind, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "gift-kind") { k ->
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             when (k) {
-                                GiftKind.COINS -> AmountChips("送多少金幣", GiftRules.COIN_STEPS, coinPick, haveCoins, "gift-coins") { coins = it }
-                                GiftKind.DIAMONDS -> AmountChips("送多少鑽石", GiftRules.DIAMOND_STEPS, diamondPick, haveDiamonds, "gift-diamonds") { diamonds = it }
+                                GiftKind.COINS -> AmountChips(tr("送多少金幣", "How many coins"), GiftRules.COIN_STEPS, coinPick, haveCoins, "gift-coins") { coins = it }
+                                GiftKind.DIAMONDS -> AmountChips(tr("送多少鑽石", "How many diamonds"), GiftRules.DIAMOND_STEPS, diamondPick, haveDiamonds, "gift-diamonds") { diamonds = it }
                                 else -> {
-                                    Text("從背包隨機抽 ${GiftRules.PACK_SIZE} 樣道具", style = MaterialTheme.typography.titleSmall)
-                                    HelpText("送出時才抽，抽到什麼就送什麼。背包裡的道具越多，越容易抽到。")
+                                    Text(tr("從背包隨機抽 ${GiftRules.PACK_SIZE} 樣道具", "${GiftRules.PACK_SIZE} random items from your bag"), style = MaterialTheme.typography.titleSmall)
+                                    HelpText(tr("送出時才抽，抽到什麼就送什麼。背包裡的道具越多，越容易抽到。", "Drawn when sent: whatever comes up is what they get. The more items in your bag, the better the odds."))
                                     val pool = GiftRules.ITEMS.filter { (bag[it] ?: 0) > 0 }
                                     if (pool.isNotEmpty()) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -115,7 +114,7 @@ fun GiftScreen(vm: GameViewModel) {
                                         }
                                     }
                                     HelpText(
-                                        if (vm.role.unlimited) "背包可抽：無限" else "背包可抽 $packable 樣",
+                                        if (vm.unlimited) tr("背包可抽：無限", "Bag: unlimited") else tr("背包可抽 $packable 樣", "Bag: $packable to draw from"),
                                         color = if (packable < GiftRules.PACK_SIZE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -130,17 +129,16 @@ fun GiftScreen(vm: GameViewModel) {
                     }
                     Button(
                         onClick = { vm.sendFreeGift(f, kind, amount) },
-                        enabled = freeLeft == true && enough && levelOk && !vm.friendsLoading,
+                        enabled = freeLeft == true && enough && !vm.friendsLoading,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("gift-send"),
                     ) {
                         Text(
                             when {
-                                freeLeft == false -> "明天再送"
-                                !levelOk -> "Lv${GiftRules.FREE_MIN_LEVEL} 才能送免費禮物"
-                                !enough -> "${kind.label}不夠"
-                                kind == GiftKind.PACK -> "抽 ${GiftRules.PACK_SIZE} 樣送出"
-                                else -> "送出 ${formatAmount(amount)} ${kind.label}"
+                                freeLeft == false -> tr("明天再送", "Send again tomorrow")
+                                !enough -> tr("${kind.label}不夠", "Not enough ${kind.label}")
+                                kind == GiftKind.PACK -> tr("抽 ${GiftRules.PACK_SIZE} 樣送出", "Draw ${GiftRules.PACK_SIZE} and send")
+                                else -> tr("送出 ${formatAmount(amount)} ${kind.label}", "Send ${formatAmount(amount)} ${kind.label}")
                             },
                         )
                     }
@@ -153,9 +151,9 @@ fun GiftScreen(vm: GameViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                             BadgeIcon(Badge.GIFT, contentDescription = null, size = 40.dp)
                             Column(Modifier.weight(1f)) {
-                                Text("已送給 ${f.name}", style = MaterialTheme.typography.titleMedium)
-                                Text(lines.joinToString("、"), style = MaterialTheme.typography.bodyMedium)
-                                HelpText("對方下次打開 App 就會收到")
+                                Text(tr("已送給 ${f.name}", "Sent to ${f.name}"), style = MaterialTheme.typography.titleMedium)
+                                Text(lines.joinToString(tr("、", ", ")), style = MaterialTheme.typography.bodyMedium)
+                                HelpText(tr("對方下次打開 App 就會收到", "They’ll get it next time they open the app"))
                             }
                         }
                     }
@@ -180,7 +178,7 @@ fun GiftScreen(vm: GameViewModel) {
             }
             item(key = "note") {
                 HelpText(
-                    "免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計），註冊滿 ${GiftRules.FREE_MIN_DAYS} 天、Lv${GiftRules.FREE_MIN_LEVEL} 以上才能送" + if (vm.payments) "，付費禮物不限次數。" else "。",
+                    tr("免費禮物每天 ${GiftRules.FREE_PER_DAY} 次（所有好友合計）", "Free gifts: ${GiftRules.FREE_PER_DAY} a day across all friends") + if (vm.payments) tr("，付費禮物不限次數。", ". Paid gifts have no limit.") else tr("。", "."),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -244,7 +242,7 @@ private fun AmountChips(title: String, steps: List<Int>, value: Int, have: Int, 
             )
         }
     }
-    if (have < steps.first()) HelpText("不夠送最少的 ${steps.first()}", color = MaterialTheme.colorScheme.error)
+    if (have < steps.first()) HelpText(tr("不夠送最少的 ${steps.first()}", "Not enough for the smallest, ${steps.first()}"), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable

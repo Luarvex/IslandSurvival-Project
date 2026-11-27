@@ -1,10 +1,16 @@
 package com.islandsurvival.app.data
 
+import com.islandsurvival.app.domain.tr
+import com.islandsurvival.app.domain.isFloor
+
+import com.islandsurvival.app.domain.isAnimal
+
 import androidx.room.withTransaction
 import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.Bundle
 import com.islandsurvival.app.domain.BundleShop
 import com.islandsurvival.app.domain.ClaimCheck
+import com.islandsurvival.app.domain.ReleaseCheck
 import com.islandsurvival.app.domain.Terrain
 import com.islandsurvival.app.domain.Territory
 import com.islandsurvival.app.domain.World
@@ -18,7 +24,6 @@ import com.islandsurvival.app.domain.AppealCheck
 import com.islandsurvival.app.domain.Achievement
 import com.islandsurvival.app.domain.AchievementRules
 import com.islandsurvival.app.domain.AchievementStats
-import com.islandsurvival.app.domain.HarvestRules
 import com.islandsurvival.app.domain.LevelRewards
 import com.islandsurvival.app.domain.LevelScale
 import com.islandsurvival.app.domain.LevelUpGift
@@ -75,6 +80,9 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlin.random.Random
 
+/** 0.81.5: the ledger key of the tutorial's practice cast (never one of a day's "fish:<day>:<n>" casts). */
+private const val PRACTICE_CAST_KEY = "fish:practice"
+
 class GameRepository(private val db: GameDatabase) {
     private val dao = db.dao()
 
@@ -99,14 +107,32 @@ class GameRepository(private val db: GameDatabase) {
     fun observeSession(id: Long) = dao.observeSession(id)
     fun observeEvents(sessionId: Long) = dao.observeEvents(sessionId)
 
+    /**
+     * A new island the first time (player row, the starting land and the hut). Also mends a
+     * database where the player row or the land went missing (say, a clear cut short): only
+     * what is missing is added, so whatever is still there (buildings, bag, records) stays.
+     */
     suspend fun ensureInitialized(nowMs: Long) = db.withTransaction {
-        if (dao.player() == null) {
-            dao.insertPlayer(PlayerState.new(nowMs).toEntity())
+        if (dao.player() == null) dao.insertPlayer(PlayerState.new(nowMs).toEntity())
+        if (dao.tiles().isEmpty()) {
             dao.insertTiles(IslandRules.allTiles().map { TileEntity(it.x, it.y) })
-            val hut = IslandRules.HUT_START
-            dao.insertBuilding(BuildingEntity(type = BuildingType.HUT.name, x = hut.x, y = hut.y, createdAtMs = nowMs))
+            if (dao.buildings().isEmpty()) {
+                val hut = IslandRules.HUT_START
+                dao.insertBuilding(BuildingEntity(type = BuildingType.HUT.name, x = hut.x, y = hut.y, createdAtMs = nowMs))
+            }
         }
     }
+
+    /**
+     * The player row. It exists from the first start on ([ensureInitialized]); if it is ever
+     * missing, a fresh one is put back (insert-or-ignore on the one fixed id, so never a second
+     * row) instead of the app crashing, and the rest of the island is left as it is.
+     */
+    private suspend fun player(): PlayerEntity =
+        dao.player() ?: run {
+            dao.insertPlayer(PlayerState.new(System.currentTimeMillis()).toEntity())
+            dao.player() ?: error("player row missing")
+        }
 
     suspend fun currentPlayer(): PlayerState? = dao.player()?.toDomain()
 
@@ -114,15 +140,31 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun activeSession(): FocusSession? = dao.activeSession()?.toDomain()
 
+    /** Diamonds a settled session paid (a 星期一礦坑 run's dig). */
+    suspend fun sessionDiamonds(id: Long): Int = dao.ledgerSumWithPrefix("DIAMONDS", "settle:$id:DIAMONDS")
+
+    /** The session is a 星期一礦坑 run (0.80.21). */
+    suspend fun isMineSession(id: Long): Boolean = dao.session(id)?.tag == com.islandsurvival.app.domain.MineRules.TAG
+
     suspend fun unsettledSessions(): List<FocusSession> = dao.unsettledSessions().map { it.toDomain() }
 
-    suspend fun insertSession(s: FocusSession, tag: FocusTag? = null): Long = dao.insertSession(s.toEntity().copy(tag = tag?.name))
+    suspend fun insertSession(s: FocusSession, label: com.islandsurvival.app.domain.FocusLabel? = null, tag: String? = null): Long =
+        dao.insertSession(s.toEntity().copy(tag = tag ?: label?.key))
+
+    /** Starts this Monday's one mine run: the try is used from now on, whatever happens. */
+    suspend fun startMine(s: FocusSession, today: LocalDate): Long? = db.withTransaction {
+        val p = player().toDomain()
+        if (!com.islandsurvival.app.domain.MineRules.isOpen(today) || p.mineTried(today)) return@withTransaction null
+        dao.updatePlayer(p.copy(mineDate = today, mineMinutes = 0).toEntity())
+        dao.insertSession(s.toEntity().copy(tag = com.islandsurvival.app.domain.MineRules.TAG))
+    }
 
     /** Every settled session for the statistics page; minutes only count for completed ones. */
     val sessionRecords: Flow<List<SessionRecord>> = dao.observeStatsRows().map { rows ->
         rows.map { r ->
             val completed = r.status == FocusStatus.COMPLETED.name || r.status == FocusStatus.UNVERIFIED.name
-            SessionRecord(r.wallStartMs, if (completed) r.effectiveMinutes ?: 0 else 0, completed, FocusTag.from(r.tag))
+            val label = com.islandsurvival.app.domain.FocusLabel.parse(r.tag)
+            SessionRecord(r.wallStartMs, if (completed) r.effectiveMinutes ?: 0 else 0, completed, label?.tag, label?.sub)
         }
     }
 
@@ -149,6 +191,8 @@ class GameRepository(private val db: GameDatabase) {
         today: LocalDate,
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        bondLevel: Int = 0,
+        live: com.islandsurvival.app.domain.LiveBoost = com.islandsurvival.app.domain.LiveBoost(),
     ): FocusSessionEntity = db.withTransaction {
         val entity = dao.session(sessionId) ?: error("session $sessionId missing")
         if (entity.settled) return@withTransaction entity
@@ -163,7 +207,7 @@ class GameRepository(private val db: GameDatabase) {
             )
         }
         val storedEvents = dao.events(sessionId).filter { it.type == "VIOLATION" }
-        val player = dao.player()!!.toDomain()
+        val player = player().toDomain()
         val tiles = dao.tiles()
         val result = Settlement.compute(
             session = session,
@@ -176,8 +220,12 @@ class GameRepository(private val db: GameDatabase) {
             intactTiles = tiles.filter { !it.damaged && it.owned }.map { Tile(it.x, it.y) },
             random = Random(sessionId * 31 + session.wallStartMs),
             hasFireCharm = itemCount(ShopItem.FIRE_CHARM) > 0,
-            lights = dao.buildings().mapNotNull { it.toDomain() }.count { BuildingCategory.of(it.type) == BuildingCategory.LIGHT },
+            lights = dao.buildings().mapNotNull { it.toDomain() }.count { BuildingCategory.glowsAtNight(it.type) },
+            prosperity = com.islandsurvival.app.domain.Prosperity.bonusFor(dao.buildings().mapNotNull { it.toDomain()?.type }, tiles.count { it.owned }),
             zone = zone,
+            bond = com.islandsurvival.app.domain.BondRules.buff(bondLevel),
+            mine = entity.tag == com.islandsurvival.app.domain.MineRules.TAG,
+            live = live,
         )
 
         val marker = dao.insertLedger(
@@ -192,14 +240,13 @@ class GameRepository(private val db: GameDatabase) {
                     idempotencyKey = "settle:$sessionId:${it.currency}", createdAtMs = nowMs),
             )
         }
-        // Stalls earn while the player focuses (completed minutes only).
-        val completed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
-        val stalls = if (completed) stallCount() else 0
+        // Stalls fill their bars from completed sessions (read back in stalls(), nothing to store here).
         val np = result.newPlayer
-        dao.updatePlayer(np.copy(harvestCoins = HarvestRules.after(np.harvestCoins, if (completed) result.effectiveMinutes else 0, stalls)).toEntity())
+        result.gameOver?.let { pendingGameOver = it }
+        dao.updatePlayer(np.toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
-            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { "通行證點數 +$it" })
+            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -241,7 +288,7 @@ class GameRepository(private val db: GameDatabase) {
             if (addCoins(g.coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
                 addFlags(g.flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
                 g.items.forEach { (item, n) -> addItem(item, n) }
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(
                     p.copy(
                         diamonds = p.diamonds + g.diamonds,
@@ -251,7 +298,7 @@ class GameRepository(private val db: GameDatabase) {
                         hungerCapBonus = p.hungerCapBonus + g.hungerCap,
                     ).toEntity(),
                 )
-                notes += "升到 Lv $level：" + LevelRewards.lines(g).joinToString("、")
+                notes += tr("升到 Lv $level：", "Reached Lv $level: ") + LevelRewards.lines(g).joinToString(tr("、", ", "))
                 gifts += g
             }
         }
@@ -260,6 +307,11 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     fun takeLevelUps(): List<LevelUpGift> = pendingLevelUps.also { pendingLevelUps = emptyList() }
+
+    /** The last Game Over ([com.islandsurvival.app.domain.GameOverRules]) not yet shown on screen. */
+    @Volatile private var pendingGameOver: com.islandsurvival.app.domain.GameOver? = null
+
+    fun takeGameOver(): com.islandsurvival.app.domain.GameOver? = pendingGameOver.also { pendingGameOver = null }
 
     // ---- Village: stalls, islanders, achievements ----------------------------------------
 
@@ -270,16 +322,65 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun houseCount(): Int = placedOf(BuildingCategory.HOUSE)
 
-    /** Moves the stalls' takings into the coins. Returns how many were collected. */
-    suspend fun collectHarvest(nowMs: Long): Int = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+    /** One stall on the island and its bar ([com.islandsurvival.app.domain.StallRules]). */
+    data class StallState(val id: Long, val type: BuildingType, val x: Int, val y: Int, val open: Boolean, val minutes: Int) {
+        val fill: Int get() = com.islandsurvival.app.domain.StallRules.minutesToFill(type)
+        val progress: Float get() = com.islandsurvival.app.domain.StallRules.progress(type, minutes)
+        val ready: Boolean get() = open && com.islandsurvival.app.domain.StallRules.ready(type, minutes)
+        val reward: Int get() = com.islandsurvival.app.domain.StallRules.reward(type)
+    }
+
+    /**
+     * Every stall on the island, the earliest placed first. Only the first
+     * [com.islandsurvival.app.domain.StallRules.slots] are [StallState.open]; their bars hold the
+     * completed focus minutes since they were placed or last did business (capped at full).
+     */
+    suspend fun stalls(): List<StallState> {
+        val placed = dao.buildings().filter { b -> runCatching { BuildingType.valueOf(b.type) }.getOrNull()?.let { BuildingCategory.of(it) == BuildingCategory.STALL } == true }
+            .sortedBy { it.id }
+        if (placed.isEmpty()) return emptyList()
+        val slots = com.islandsurvival.app.domain.StallRules.slots(dao.tiles().count { it.owned })
+        val lastRound = dao.ledgerKeysWithPrefix("stall:").mapNotNull { k ->
+            val parts = k.split(':')
+            if (parts.size == 3) parts[1].toLongOrNull()?.let { id -> parts[2].toLongOrNull()?.let { id to it } } else null
+        }.groupBy({ it.first }, { it.second }).mapValues { (_, v) -> v.max() }
+        val since = placed.minOf { maxOf(it.createdAtMs, lastRound[it.id] ?: 0L) }
+        val sessions = dao.settledSessionsBetween(since, Long.MAX_VALUE)
+            .filter { it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name }
+        return placed.mapIndexed { i, b ->
+            val type = BuildingType.valueOf(b.type)
+            val start = maxOf(b.createdAtMs, lastRound[b.id] ?: 0L)
+            val minutes = sessions.filter { it.wallStartMs >= start }.sumOf { it.effectiveMinutes ?: 0 }
+            StallState(b.id, type, b.x, b.y, open = i < slots, minutes = minutes.coerceAtMost(com.islandsurvival.app.domain.StallRules.minutesToFill(type)))
+        }
+    }
+
+    /**
+     * One round of business at stall [id] with a full bar: its coins plus the mini-game's
+     * [bonusPercent] (capped). The bar starts over. Returns the coins paid, 0 when not ready.
+     */
+    suspend fun runStall(id: Long, bonusPercent: Int, nowMs: Long): Int = db.withTransaction {
+        val st = stalls().firstOrNull { it.id == id } ?: return@withTransaction 0
+        if (!st.ready) return@withTransaction 0
+        val coins = com.islandsurvival.app.domain.StallGame.total(st.reward, bonusPercent)
+        if (!addCoins(coins, "STALL", com.islandsurvival.app.domain.StallRules.key(id, nowMs), nowMs)) return@withTransaction 0
+        coins
+    }
+
+    /** Another stall would be more than the land allows ([com.islandsurvival.app.domain.StallRules.slots]). */
+    private suspend fun stallsFull(type: BuildingType, placed: List<PlacedBuilding>): Boolean =
+        BuildingCategory.of(type) == BuildingCategory.STALL &&
+            placed.count { BuildingCategory.of(it.type) == BuildingCategory.STALL } >= com.islandsurvival.app.domain.StallRules.slots(ownedLand().size)
+
+    /** Takings left in the old till (before progress bars): paid out once. Returns how many. */
+    suspend fun cashOldTill(nowMs: Long): Int = db.withTransaction {
+        val p = player().toDomain()
         val amount = p.harvestCoins
         if (amount <= 0) return@withTransaction 0
-        val id = dao.insertLedger(
+        dao.insertLedger(
             LedgerEntity(currency = "COINS", delta = amount, reason = "HARVEST", sessionId = null,
-                idempotencyKey = HarvestRules.key(nowMs), createdAtMs = nowMs),
+                idempotencyKey = "harvest:$nowMs", createdAtMs = nowMs),
         )
-        if (id == -1L) return@withTransaction 0
         dao.updatePlayer(p.copy(coins = p.coins + amount, harvestCoins = 0).toEntity())
         amount
     }
@@ -297,8 +398,9 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     suspend fun achievementStats(): AchievementStats {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val owned = dao.obtainedTypes().toSet() + dao.buildings().map { it.type }
+        val placed = dao.buildings().mapNotNull { it.toDomain()?.type }
         val collection = owned.mapNotNull { runCatching { BuildingType.valueOf(it) }.getOrNull() }.count { AchievementRules.collectible(it) }
         return AchievementStats(
             minutes = dao.completedMinutes(),
@@ -307,6 +409,14 @@ class GameRepository(private val db: GameDatabase) {
             level = Progression.levelFor(p.xp),
             land = dao.tiles().count { it.owned },
             collection = collection,
+            longSessions = dao.countSessionsAtLeast(60),
+            // Buildings standing on the island: not floors, animals or the hut.
+            buildings = placed.count { !it.isFloor && !it.isAnimal && it != BuildingType.HUT },
+            animals = placed.count { it.isAnimal },
+            // Each round of business serves StallGame.ROUNDS customers ("stall:<id>:<time>");
+            // the test builds before progress bars wrote one key per customer.
+            customers = dao.ledgerKeysWithPrefix("stall:").sumOf { if (it.count { c -> c == ':' } == 2) com.islandsurvival.app.domain.StallGame.ROUNDS else 1 },
+            quests = dao.ledgerKeysWithPrefix("quest:").count { !it.endsWith(":all") },
         )
     }
 
@@ -325,7 +435,7 @@ class GameRepository(private val db: GameDatabase) {
                 LedgerEntity(currency = "DIAMONDS", delta = a.diamonds, reason = "ACHIEVEMENT", sessionId = null,
                     idempotencyKey = "${a.key}:diamonds", createdAtMs = nowMs),
             )
-            val p = dao.player()!!.toDomain()
+            val p = player().toDomain()
             dao.updatePlayer(p.copy(diamonds = p.diamonds + a.diamonds).toEntity())
         }
         ok
@@ -345,7 +455,7 @@ class GameRepository(private val db: GameDatabase) {
         }
         val penalized = dao.events(e.sessionId).filter { it.type == "VIOLATION" && it.penalized }.sortedBy { it.startMs }
         val k = penalized.indexOfFirst { it.id == eventId } + 1
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val refund = AppealRules.refund(k.coerceAtLeast(1), p.hp, p.maxHp())
         dao.insertLedger(
             LedgerEntity(currency = "HP", delta = refund, reason = AppealRules.LEDGER_REASON, sessionId = e.sessionId,
@@ -359,7 +469,7 @@ class GameRepository(private val db: GameDatabase) {
     // ---- Island building ------------------------------------------------------------------
 
     private suspend fun islandState(): Triple<PlayerState, List<PlacedBuilding>, Set<Tile>> {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val b = dao.buildings().mapNotNull { it.toDomain() }
         val d = dao.tiles().filter { it.damaged }.map { Tile(it.x, it.y) }.toSet()
         return Triple(p, b, d)
@@ -401,7 +511,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
         true
     }
@@ -427,7 +537,7 @@ class GameRepository(private val db: GameDatabase) {
                     idempotencyKey = "purchase:$purchaseToken:diamonds", createdAtMs = nowMs),
             )
         }
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
                 diamonds = p.diamonds + bundle.diamonds,
@@ -439,7 +549,7 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
-    data class HungerResult(val hpLoss: Int, val burned: List<Tile>)
+    data class HungerResult(val hpLoss: Int, val burned: List<Tile>, val gameOver: com.islandsurvival.app.domain.GameOver? = null)
 
     /**
      * Applies hunger up to [nowMs]: starving costs HP, and HP reaching 0 sends the wildfire.
@@ -455,6 +565,252 @@ class GameRepository(private val db: GameDatabase) {
         if (p.hp <= max) return@withTransaction false
         dao.updatePlayer(p.copy(hp = max).toEntity())
         true
+    }
+
+    private val NEIGHBOR_MET = "neighbor:met"
+
+    // ---- Island life (競賽版 0.80.0): fishing, the day's event, islanders' hearts ---------
+
+    /** Casts used today and what was caught on each, by cast number. */
+    suspend fun fishCastsUsed(today: LocalDate): Int = dao.ledgerKeysWithPrefix("fish:$today:").size
+
+    /** Fish caught so far, by kind (the 釣魚圖鑑). */
+    suspend fun fishLog(): Map<com.islandsurvival.app.domain.Fish, Int> =
+        com.islandsurvival.app.domain.Fish.entries.associateWith { dao.countLedgerReason("FISH_${it.name}") }.filterValues { it > 0 }
+
+    /**
+     * Cast number [n] today ended: [fish] caught pays its coins (and diamonds), a miss is noted
+     * so the cast is used. Once per cast; returns the coins paid (0 for a miss), null if the cast
+     * was already used or there are no casts left.
+     */
+    suspend fun finishCast(today: LocalDate, n: Int, fish: com.islandsurvival.app.domain.Fish?, nowMs: Long, extraCasts: Int = 0): Int? = db.withTransaction {
+        val rules = com.islandsurvival.app.domain.FishingRules
+        if (fishCastsUsed(today) >= rules.casts(dayDigest(today).focusMinutes) + extraCasts) return@withTransaction null
+        val key = rules.key(today, n)
+        if (fish == null) {
+            val id = dao.insertLedger(LedgerEntity(currency = "COINS", delta = 0, reason = "FISH_MISS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+            return@withTransaction if (id == -1L) null else 0
+        }
+        val level = Progression.levelFor(player().xp)
+        val coins = rules.coins(fish, level)
+        if (!addCoins(coins, "FISH_${fish.name}", key, nowMs)) return@withTransaction null
+        if (fish.diamonds > 0) addDiamonds(fish.diamonds, "FISH_DIAMONDS", "$key:d", nowMs)
+        coins
+    }
+
+    /**
+     * 0.81.5: the tutorial's practice cast — not one of today's casts. A catch pays its coins
+     * (and goes in the fish log) the first time ever; later practice casts pay nothing. Returns
+     * the coins paid.
+     */
+    suspend fun finishPracticeCast(fish: com.islandsurvival.app.domain.Fish?, nowMs: Long): Int = db.withTransaction {
+        if (fish == null) return@withTransaction 0
+        val coins = com.islandsurvival.app.domain.FishingRules.coins(fish, Progression.levelFor(player().xp))
+        if (!addCoins(coins, "FISH_${fish.name}", PRACTICE_CAST_KEY, nowMs)) return@withTransaction 0
+        if (fish.diamonds > 0) addDiamonds(fish.diamonds, "FISH_DIAMONDS", "$PRACTICE_CAST_KEY:d", nowMs)
+        coins
+    }
+
+    /**
+     * 0.81.5: the gift for finishing tutorial chapter [n] — once per save, so replaying the
+     * tutorial doesn't pay again. True if paid now.
+     */
+    suspend fun grantTutorialChapter(n: Int, reward: com.islandsurvival.app.domain.EventReward, nowMs: Long): Boolean = db.withTransaction {
+        val key = "tutorial:chapter:$n"
+        val first = dao.insertLedger(LedgerEntity(currency = "TUTORIAL", delta = 0, reason = "TUTORIAL_CHAPTER_$n", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        if (reward.coins > 0) addCoins(reward.coins, "TUTORIAL_CHAPTER_$n", "$key:c", nowMs)
+        if (reward.diamonds > 0) addDiamonds(reward.diamonds, "TUTORIAL_CHAPTER_$n", "$key:d", nowMs)
+        if (reward.flags > 0) addFlags(reward.flags, "TUTORIAL_CHAPTER_$n", "$key:f", nowMs)
+        reward.item?.let { item ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = reward.itemCount, reason = "TUTORIAL_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
+            giveItem(item, reward.itemCount)
+        }
+        true
+    }
+
+    /**
+     * 0.81.7: the reward for focusing together with [friendId] on [day] (the server said it's
+     * theirs to take). Once per friend and day; returns what it paid (coins scaled to the
+     * level), or null if already paid.
+     */
+    suspend fun grantCofocus(friendId: String, day: LocalDate, nowMs: Long): com.islandsurvival.app.domain.EventReward? = db.withTransaction {
+        val rules = com.islandsurvival.app.domain.CoFocusRules
+        val key = rules.key(friendId, day)
+        val first = dao.insertLedger(LedgerEntity(currency = "COFOCUS", delta = 0, reason = "COFOCUS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        val r = rules.REWARD.scaled(Progression.levelFor(player().xp))
+        if (r.coins > 0) addCoins(r.coins, "COFOCUS", "$key:c", nowMs)
+        if (r.diamonds > 0) addDiamonds(r.diamonds, "COFOCUS", "$key:d", nowMs)
+        r
+    }
+
+    private suspend fun addDiamonds(amount: Int, reason: String, key: String, nowMs: Long): Boolean {
+        val id = dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (id == -1L) return false
+        val p = player().toDomain()
+        dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
+        return true
+    }
+
+    // ---- 競賽版 0.80.3: thank-you gifts for feedback marked 已處理 -------------------------------
+
+    /** Pays thank-you [messageId] once (the server hands each out once too). True if paid now. */
+    suspend fun grantFeedbackThanks(messageId: Long, coins: Int, diamonds: Int, nowMs: Long): Boolean = db.withTransaction {
+        val key = "fbthanks:$messageId"
+        val first = dao.insertLedger(LedgerEntity(currency = "FEEDBACK", delta = 0, reason = "FEEDBACK_THANKS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        if (coins > 0) addCoins(coins, "FEEDBACK_THANKS", "$key:c", nowMs)
+        if (diamonds > 0) addDiamonds(diamonds, "FEEDBACK_THANKS", "$key:d", nowMs)
+        true
+    }
+
+    // ---- 競賽版 0.80.2: the daily login wheel ------------------------------------------------
+
+    suspend fun wheelSpun(today: LocalDate): Boolean = dao.countLedgerKey(com.islandsurvival.app.domain.DailyWheel.key(today)) > 0
+
+    /** The account already spun today (on another phone, or before a reset): noted here, nothing paid. */
+    suspend fun markWheelSpun(today: LocalDate, nowMs: Long) {
+        dao.insertLedger(LedgerEntity(currency = "WHEEL", delta = 0, reason = "WHEEL_ELSEWHERE", sessionId = null, idempotencyKey = com.islandsurvival.app.domain.DailyWheel.key(today), createdAtMs = nowMs))
+    }
+
+    /**
+     * Today's spin: the prize is drawn and given in one go (closing the app mid-spin can't redraw
+     * it). Returns the prize and the coins it paid (scaled to the level), or null if already spun.
+     */
+    suspend fun spinWheel(
+        today: LocalDate,
+        nowMs: Long,
+        random: kotlin.random.Random = kotlin.random.Random.Default,
+        drawn: com.islandsurvival.app.domain.WheelPrize? = null,
+    ): Pair<com.islandsurvival.app.domain.WheelPrize, Int>? = db.withTransaction {
+        val prize = drawn ?: com.islandsurvival.app.domain.DailyWheel.spin(random)
+        val key = com.islandsurvival.app.domain.DailyWheel.key(today)
+        val first = dao.insertLedger(LedgerEntity(currency = "WHEEL", delta = 0, reason = "WHEEL_${prize.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        val level = Progression.levelFor(player().xp)
+        val coins = LevelScale.coins(prize.coins, level)
+        if (coins > 0) addCoins(coins, "WHEEL_${prize.name}", "$key:c", nowMs)
+        if (prize.diamonds > 0) addDiamonds(prize.diamonds, "WHEEL_${prize.name}", "$key:d", nowMs)
+        if (prize.flags > 0) addFlags(prize.flags, "WHEEL_${prize.name}", "$key:f", nowMs)
+        prize.item(level, today)?.let { item ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = prize.itemCount, reason = "WHEEL_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
+            giveItem(item, prize.itemCount)
+        }
+        prize to coins
+    }
+
+    /** Which of today's events (by number) have been played. */
+    suspend fun eventsPlayed(today: LocalDate): Set<Int> =
+        dao.ledgerKeysWithPrefix("event:$today:").mapNotNull { k ->
+            k.split(':').takeIf { it.size == 3 }?.get(2)?.toIntOrNull()
+        }.toSet()
+
+    /**
+     * Event number [slot] today ([com.islandsurvival.app.domain.EventSchedule]), played with
+     * [score] (taps, the card picked, catches or rounds). Once each; returns the event and what
+     * it gave (coins scaled to the level), or null if already played.
+     */
+    suspend fun claimIslandEvent(today: LocalDate, nowMs: Long, slot: Int, score: Int = 0): Pair<com.islandsurvival.app.domain.IslandEvent, com.islandsurvival.app.domain.EventReward>? = db.withTransaction {
+        val e = com.islandsurvival.app.domain.EventSchedule.slots(today).firstOrNull { it.n == slot }?.event ?: return@withTransaction null
+        val key = com.islandsurvival.app.domain.EventSchedule.key(today, slot)
+        val r = e.reward(today, score).scaled(Progression.levelFor(player().xp))
+        val first = dao.insertLedger(LedgerEntity(currency = "EVENT", delta = score, reason = "EVENT_${e.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        if (r.coins > 0) addCoins(r.coins, "EVENT_${e.name}", "$key:c", nowMs)
+        if (r.diamonds > 0) addDiamonds(r.diamonds, "EVENT_${e.name}", "$key:d", nowMs)
+        if (r.flags > 0) addFlags(r.flags, "EVENT_${e.name}", "$key:f", nowMs)
+        r.item?.let { item ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = r.itemCount, reason = "EVENT_${item.name}", sessionId = null, idempotencyKey = "$key:i", createdAtMs = nowMs))
+            giveItem(item, r.itemCount)
+        }
+        e to r
+    }
+
+    /** Requests [who] has thanked the player for, ever. */
+    suspend fun islanderRequestsDone(): Map<Islander, Int> {
+        val keys = dao.ledgerKeysWithPrefix("islander:")
+        return Islander.entries.associateWith { who -> keys.count { it.endsWith(":${who.name}") } }
+    }
+
+    suspend fun affectionClaimed(): Set<String> = dao.ledgerKeysWithPrefix("affection:").toSet()
+
+    /** The reward for reaching [heart] with [who], once. Returns the coins paid, or null. */
+    suspend fun claimAffection(who: Islander, heart: Int, nowMs: Long): Int? = db.withTransaction {
+        val done = islanderRequestsDone()[who] ?: 0
+        if (heart < 1 || com.islandsurvival.app.domain.Affection.hearts(done) < heart) return@withTransaction null
+        val key = com.islandsurvival.app.domain.Affection.key(who, heart)
+        val coins = LevelScale.coins(com.islandsurvival.app.domain.Affection.coins(heart), Progression.levelFor(player().xp))
+        if (!addCoins(coins, "AFFECTION_${who.name}", key, nowMs)) return@withTransaction null
+        val d = com.islandsurvival.app.domain.Affection.diamonds(heart)
+        if (d > 0) addDiamonds(d, "AFFECTION_${who.name}", "$key:d", nowMs)
+        coins
+    }
+
+    // ---- Helping a neighbour build (競賽版 0.80.0) ----------------------------------------
+
+    /** One [type] out of the bag to build on a neighbour's island. False when there is none. */
+    suspend fun takeFromBag(type: BuildingType, nowMs: Long): Boolean = db.withTransaction {
+        if ((dao.inventory(type.name)?.count ?: 0) <= 0) return@withTransaction false
+        dao.insertLedger(LedgerEntity(currency = "ITEM", delta = -1, reason = "HELP_OUT_${type.name}", sessionId = null, idempotencyKey = "helpout:${UUID.randomUUID()}", createdAtMs = nowMs))
+        addInventory(type, -1, countAsObtained = false)
+        true
+    }
+
+    /** Puts back what [takeFromBag] took when the server said no. */
+    suspend fun returnToBag(type: BuildingType) = db.withTransaction { addInventory(type, +1, countAsObtained = false) }
+
+    /**
+     * The helper's thanks for building on a neighbour's island: the first
+     * [HELP_PER_DAY][com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY] a day pay
+     * coins. Returns the coins (0 once today's are used).
+     */
+    suspend fun helpReward(today: LocalDate, type: BuildingType, nowMs: Long): Int = db.withTransaction {
+        val rules = com.islandsurvival.app.domain.BestFriendRules
+        val n = (0 until rules.HELP_PER_DAY).firstOrNull { dao.countLedgerKey(rules.key(today, it)) == 0 } ?: return@withTransaction 0
+        val coins = rules.helperCoins(type)
+        if (addCoins(coins, "HELP_BUILD", rules.key(today, n), nowMs)) coins else 0
+    }
+
+    /**
+     * 上一步 while helping build: the building comes back to the bag, and the coin thank-you it
+     * earned ([coins], from [day]'s slots) is paid back so that slot can be earned again. False
+     * (nothing changed) when the player no longer has those coins.
+     */
+    suspend fun undoHelp(type: BuildingType, day: LocalDate, coins: Int, nowMs: Long): Boolean = db.withTransaction {
+        if (coins > 0) {
+            val p = player().toDomain()
+            if (p.coins < coins) return@withTransaction false
+            val rules = com.islandsurvival.app.domain.BestFriendRules
+            val slot = (rules.HELP_PER_DAY - 1 downTo 0).firstOrNull { dao.countLedgerKey(rules.key(day, it)) > 0 }
+            if (slot != null) dao.deleteLedgerWithPrefix(rules.key(day, slot))
+            dao.insertLedger(LedgerEntity(currency = "COINS", delta = -coins, reason = "HELP_BUILD_UNDO", sessionId = null, idempotencyKey = "helpundo:${UUID.randomUUID()}", createdAtMs = nowMs))
+            dao.updatePlayer(p.copy(coins = p.coins - coins).toEntity())
+        }
+        dao.insertLedger(LedgerEntity(currency = "ITEM", delta = 1, reason = "HELP_UNDO_${type.name}", sessionId = null, idempotencyKey = "helpback:${UUID.randomUUID()}", createdAtMs = nowMs))
+        addInventory(type, +1, countAsObtained = false)
+        true
+    }
+
+    /** Gives back one of [day]'s builds on 汐川's island (上一步 there). */
+    suspend fun undoNpcHelp(day: LocalDate) = db.withTransaction {
+        dao.ledgerKeysWithPrefix("npchelp:$day:").maxByOrNull { it.substringAfterLast(':').toIntOrNull() ?: -1 }
+            ?.let { dao.deleteLedgerWithPrefix(it) }
+    }
+
+    /** The player has been to a neighbour's island (a starter quest). */
+    suspend fun noteNeighborVisit(nowMs: Long) {
+        dao.insertLedger(LedgerEntity(currency = "HELP", delta = 0, reason = "NEIGHBOR_VISIT", sessionId = null, idempotencyKey = NEIGHBOR_MET, createdAtMs = nowMs))
+    }
+
+    /** Buildings put on 阿潮's island today (he takes as many a day as a 摯友's island). */
+    suspend fun npcHelpsToday(today: LocalDate): Int = dao.ledgerKeysWithPrefix("npchelp:$today:").size
+
+    /** Notes one more building on 阿潮's island today; false at the daily limit. */
+    suspend fun useNpcHelp(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
+        val n = npcHelpsToday(today)
+        if (n >= com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY) return@withTransaction false
+        dao.insertLedger(LedgerEntity(currency = "HELP", delta = 0, reason = "NPC_HELP", sessionId = null, idempotencyKey = "npchelp:$today:$n", createdAtMs = nowMs)) != -1L
     }
 
     // ---- Friends (0.47.0) ------------------------------------------------------------
@@ -497,7 +853,7 @@ class GameRepository(private val db: GameDatabase) {
             GiftKind.COINS -> addCoins(g.amount, "GIFT_REFUND", "giftrefund:${UUID.randomUUID()}", nowMs)
             GiftKind.DIAMONDS -> {
                 dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = g.amount, reason = "GIFT_REFUND", sessionId = null, idempotencyKey = "giftrefund:${UUID.randomUUID()}", createdAtMs = nowMs))
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
             }
             GiftKind.PACK -> g.items.forEach { (item, n) -> addItem(item, n) }
@@ -506,14 +862,49 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** A 禮包碼's reward, once per code on this save. */
-    suspend fun grantCodeReward(r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean = db.withTransaction {
+    suspend fun grantCodeReward(r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean =
+        grantReward(r, "giftcode:${r.code.uppercase()}", "GIFT_CODE", nowMs)
+
+    /** Letter [id]'s gift was already paid on this island. */
+    suspend fun mailPaid(id: Long): Boolean = db.withTransaction { dao.countLedgerKey(com.islandsurvival.app.domain.AdminMailRules.key(id)) > 0 }
+
+    /** A 系統信件's gift (0.85.2), once per letter on this save. */
+    suspend fun grantMailReward(id: Long, r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean =
+        grantReward(r, com.islandsurvival.app.domain.AdminMailRules.key(id), "ADMIN_MAIL", nowMs)
+
+    /**
+     * A 商店半價 event (0.85.2): the shop-sale buff until the event ends, once per event. True
+     * when started now.
+     */
+    suspend fun grantLiveSale(id: Long, untilMs: Long, nowMs: Long): Boolean = db.withTransaction {
+        val first = dao.insertLedger(LedgerEntity(currency = "LIVE", delta = 0, reason = "LIVE_SALE", sessionId = null,
+            idempotencyKey = com.islandsurvival.app.domain.LiveOps.saleKey(id), createdAtMs = nowMs))
+        if (first == -1L || untilMs <= nowMs) return@withTransaction false
+        val p = player().toDomain()
+        val cur = p.buffs[BuffType.SHOP_SALE] ?: com.islandsurvival.app.domain.BuffState()
+        dao.updatePlayer(p.copy(buffs = p.buffs + (BuffType.SHOP_SALE to cur.copy(untilMs = maxOf(cur.untilMs, untilMs)))).toEntity())
+        true
+    }
+
+    private suspend fun grantReward(r: com.islandsurvival.app.domain.CodeReward, key: String, reason: String, nowMs: Long): Boolean = db.withTransaction {
         val id = dao.insertLedger(
-            LedgerEntity(currency = "CODE", delta = 0, reason = "GIFT_CODE", sessionId = null,
-                idempotencyKey = "giftcode:${r.code.uppercase()}", createdAtMs = nowMs),
+            LedgerEntity(currency = "CODE", delta = 0, reason = reason, sessionId = null,
+                idempotencyKey = key, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
-        dao.updatePlayer(p.copy(coins = p.coins + r.coins, diamonds = p.diamonds + r.diamonds, flags = p.flags + r.flags).toEntity())
+        val p = player().toDomain()
+        // "現有金幣 ×1.5" multiplies what the player has before this code's own coins.
+        val bonus = com.islandsurvival.app.domain.GiftCodeRules.multiplierBonus(p.coins, r.coinMultiplier)
+        var buffs = p.buffs
+        if (r.shopSaleHours > 0) {
+            val cur = buffs[BuffType.SHOP_SALE] ?: com.islandsurvival.app.domain.BuffState()
+            buffs = buffs + (BuffType.SHOP_SALE to cur.copy(untilMs = maxOf(cur.untilMs, nowMs) + r.shopSaleHours * 3_600_000L))
+        }
+        dao.updatePlayer(
+            p.copy(
+                coins = p.coins + bonus + r.coins, diamonds = p.diamonds + r.diamonds, flags = p.flags + r.flags, buffs = buffs,
+            ).toEntity(),
+        )
         r.items.forEach { (item, n) -> giveItem(item, n) }
         r.buildings.forEach { (type, n) -> addInventory(type, n, countAsObtained = true) }
         true
@@ -527,6 +918,25 @@ class GameRepository(private val db: GameDatabase) {
         ) != -1L
 
     /**
+     * A friendship level's gift ([com.islandsurvival.app.domain.BondRules.reward]), paid once per
+     * friend and level on this island. True when paid now.
+     */
+    suspend fun grantBondReward(friendId: String, level: Int, nowMs: Long): Boolean = db.withTransaction {
+        val key = com.islandsurvival.app.domain.BondRules.key(friendId, level)
+        val first = dao.insertLedger(LedgerEntity(currency = "BOND", delta = 0, reason = "BOND_$level", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        val r = com.islandsurvival.app.domain.BondRules.reward(level)
+        if (r.coins > 0) addCoins(r.coins, "BOND_$level", "$key:c", nowMs)
+        if (r.diamonds > 0) addDiamonds(r.diamonds, "BOND_$level", "$key:d", nowMs)
+        r.building?.let { grantItem(it, "BOND_$level", "$key:b", nowMs) }
+        r.items.forEachIndexed { i, (item, n) ->
+            dao.insertLedger(LedgerEntity(currency = "ITEM", delta = n, reason = "BOND_${level}_${item.name}", sessionId = null, idempotencyKey = "$key:i$i", createdAtMs = nowMs))
+            giveItem(item, n)
+        }
+        true
+    }
+
+    /**
      * A friend's gift, paid once per gift (its server id is the ledger key). A gifted pass opens
      * 豪華版 for this month, or the first month after it that doesn't have it yet.
      */
@@ -537,7 +947,7 @@ class GameRepository(private val db: GameDatabase) {
             GiftKind.DIAMONDS -> {
                 val id = dao.insertLedger(LedgerEntity(currency = "DIAMONDS", delta = g.amount, reason = "GIFT_IN", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
                 if (id == -1L) return@withTransaction false
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
                 true
             }
@@ -587,6 +997,25 @@ class GameRepository(private val db: GameDatabase) {
         }
     }
 
+    /**
+     * 度假模式 on ([com.islandsurvival.app.domain.VacationRules]): hunger is brought up to now
+     * first (a Game Over included), then it stops. False while a focus session runs.
+     */
+    suspend fun startVacation(nowMs: Long): Boolean = db.withTransaction {
+        if (dao.activeSession() != null) return@withTransaction false
+        applyHunger(nowMs).gameOver?.let { pendingGameOver = it }
+        val p = player().toDomain()
+        dao.updatePlayer(p.copy(restUntilMs = com.islandsurvival.app.domain.VacationRules.ON).toEntity())
+        true
+    }
+
+    /** 度假模式 off: hunger carries on from now; the time away isn't counted. */
+    suspend fun endVacation(nowMs: Long) = db.withTransaction {
+        val p = player().toDomain()
+        if (!com.islandsurvival.app.domain.VacationRules.on(p.restUntilMs)) return@withTransaction
+        dao.updatePlayer(com.islandsurvival.app.domain.VacationRules.end(p, nowMs).toEntity())
+    }
+
     suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction HungerResult(0, emptyList())
         val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
@@ -598,19 +1027,30 @@ class GameRepository(private val db: GameDatabase) {
         }
         var burned = emptyList<Tile>()
         var next = p.copy(hunger = tick.state, hp = newHp)
+        var gameOver: com.islandsurvival.app.domain.GameOver? = null
         if (tick.hpLoss > 0) {
             dao.insertLedger(
                 LedgerEntity(currency = "HP", delta = newHp - p.hp, reason = "HUNGER", sessionId = null,
                     idempotencyKey = "hunger:${UUID.randomUUID()}", createdAtMs = nowMs),
             )
-            if (newHp == 0 && p.hp > 0) {
+            if (com.islandsurvival.app.domain.GameOverRules.happens(p.hp, newHp)) {
                 burned = Wildfire.burn(dao.tiles().filter { it.owned && !it.damaged }.map { Tile(it.x, it.y) })
                 burned.forEach { dao.setTileDamaged(it.x, it.y, true) }
                 if (burned.isNotEmpty()) next = next.copy(lastDisasterAtMs = nowMs)
+                // Game Over: one level down, its XP gone.
+                val (xp, g) = com.islandsurvival.app.domain.GameOverRules.penalty(p.xp)
+                gameOver = g
+                next = next.copy(xp = xp)
+                if (g.xpLost > 0) {
+                    dao.insertLedger(
+                        LedgerEntity(currency = "XP_LOST", delta = -g.xpLost, reason = "GAME_OVER", sessionId = null,
+                            idempotencyKey = "gameover:${UUID.randomUUID()}", createdAtMs = nowMs),
+                    )
+                }
             }
         }
         dao.updatePlayer(next.toEntity())
-        HungerResult(p.hp - newHp, burned)
+        HungerResult(p.hp - newHp, burned, gameOver)
     }
 
     data class BuildResult(val check: PlaceCheck, val buildingId: Long? = null)
@@ -620,9 +1060,16 @@ class GameRepository(private val db: GameDatabase) {
         val check = IslandRules.checkPlace(
             type, x, y, b, d, p.coins, Progression.levelFor(p.xp), ownedLand(), p.diamonds, p.subscribed(nowMs),
             Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
+            p.onSale(nowMs),
         )
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
-        if (type.premium) spendDiamonds(p, type.diamondCost, "BUY_${type.name}", nowMs) else spend(p, type.cost, "BUY_${type.name}", nowMs)
+        if (stallsFull(type, b)) return@withTransaction BuildResult(PlaceCheck.STALL_LIMIT)
+        val sale = p.onSale(nowMs)
+        if (type.premium) {
+            spendDiamonds(p, com.islandsurvival.app.domain.ShopSale.price(type.diamondCost, sale), "BUY_${type.name}", nowMs)
+        } else {
+            spend(p, com.islandsurvival.app.domain.ShopSale.price(type.cost, sale), "BUY_${type.name}", nowMs)
+        }
         val id = dao.insertBuilding(BuildingEntity(type = type.name, x = x, y = y, createdAtMs = nowMs))
         BuildResult(PlaceCheck.OK, id)
     }
@@ -663,7 +1110,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** What it takes to repair ([x], [y]), by the building standing on it. */
     suspend fun repairCost(x: Int, y: Int, nowMs: Long): IslandRules.RepairCost {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val on = dao.buildings().mapNotNull { it.toDomain() }.filter { it.covers(x, y) }.map { it.type }
         return IslandRules.repairCost(IslandRules.mostValuable(on), p.subscribed(nowMs), Progression.levelFor(p.xp))
     }
@@ -675,7 +1122,7 @@ class GameRepository(private val db: GameDatabase) {
         val check = IslandRules.checkRepair(Tile(x, y), d, p.coins, p.diamonds, cost)
         if (check == PlaceCheck.OK) {
             spend(p, cost.coins, "REPAIR", nowMs)
-            spendDiamonds(dao.player()!!.toDomain(), cost.diamonds, "REPAIR", nowMs)
+            spendDiamonds(player().toDomain(), cost.diamonds, "REPAIR", nowMs)
             dao.setTileDamaged(x, y, false)
         }
         check
@@ -687,6 +1134,7 @@ class GameRepository(private val db: GameDatabase) {
         val owned = dao.inventory(type.name)?.count ?: 0
         val check = IslandRules.checkPlaceCollected(type, x, y, b, d, owned, ownedLand())
         if (check != PlaceCheck.OK) return@withTransaction BuildResult(check)
+        if (stallsFull(type, b)) return@withTransaction BuildResult(PlaceCheck.STALL_LIMIT)
         addInventory(type, -1, countAsObtained = false)
         dao.insertLedger(
             LedgerEntity(currency = "ITEM", delta = -1, reason = "PLACE_${type.name}", sessionId = null,
@@ -724,21 +1172,27 @@ class GameRepository(private val db: GameDatabase) {
      * as a vacation. Returns the new streak length when it just grew.
      */
     suspend fun updateStreak(today: LocalDate, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int? = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val s = StreakRules.rollover(p.streak, today).streak
         if (StreakRules.reachedToday(s, today)) return@withTransaction null
         val digest = dayDigest(today, zone)
         if (DailyQuests.forDate(today).none { DailyQuests.progress(it, digest).done }) return@withTransaction null
         val next = StreakRules.countDay(s, today)
         dao.updatePlayer(p.copy(streak = next).toEntity())
-        StreakRules.MILESTONES[next.count]?.let { grantItem(it, "MILESTONE_${next.count}", "milestone:${next.count}", nowMs) }
+        // Every streak building up to today's count that hasn't been given yet (the key makes each day
+        // pay once): today's, plus any missed while the rule didn't exist yet (a 30-day streak on 0.85.10
+        // gets the 21-day 營火 and the 28-day 燈塔 the first time it counts on 0.85.11).
+        for (d in 1..next.count) {
+            val type = StreakRules.milestone(d) ?: continue
+            if (dao.ledgerKeyCount("milestone:$d") == 0) grantItem(type, "MILESTONE_$d", "milestone:$d", nowMs)
+        }
         next.count
     }
 
     suspend fun onVacation(today: LocalDate): Boolean = dao.ledgerKeyCount(StreakRules.vacationKey(today)) > 0
 
     suspend fun rolloverDaily(today: LocalDate): PlayerState = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val r = p.rolledTo(today)
         if (r != p) dao.updatePlayer(r.toEntity())
         r
@@ -746,7 +1200,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun setDailyGoal(minutes: Int, today: LocalDate) = db.withTransaction {
         require(minutes in DailyRules.GOAL_OPTIONS)
-        val p = dao.player()!!.toDomain().rolledTo(today)
+        val p = player().toDomain().rolledTo(today)
         dao.updatePlayer(p.copy(dailyGoalMinutes = minutes).toEntity())
     }
 
@@ -764,7 +1218,7 @@ class GameRepository(private val db: GameDatabase) {
                 blockedCount = dao.eventCount(s.id, "BLOCKED"),
             )
         }
-        val p = dao.player()!!.toDomain().rolledTo(today)
+        val p = player().toDomain().rolledTo(today)
         return DayDigest(sessions, p.focusMinutesToday, dao.placedBetween(from, to))
     }
 
@@ -777,7 +1231,7 @@ class GameRepository(private val db: GameDatabase) {
             LedgerEntity(currency = "COINS", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
         )
         if (id == -1L) return false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(coins = p.coins + amount).toEntity())
         return true
     }
@@ -785,9 +1239,9 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimQuest(type: QuestType, today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         if (type !in DailyQuests.forDate(today)) return@withTransaction false
         if (!DailyQuests.progress(type, dayDigest(today)).done) return@withTransaction false
-        val level = Progression.levelFor(dao.player()!!.xp)
+        val level = Progression.levelFor(player().xp)
         val ok = addCoins(LevelScale.coins(type.reward, level), "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
-        val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
+        val mult = if (player().toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_PER_QUEST * mult, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
         if (ok) addPassPoints(MonthlyPass.QUEST_POINTS, MonthlyPass.season(today), "quest:$today:${type.name}", nowMs)
         ok
@@ -796,9 +1250,9 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimQuestBonus(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
         val all = DailyQuests.forDate(today).all { dao.ledgerKeyCount("quest:$today:${it.name}") > 0 }
         if (!all) return@withTransaction false
-        val level = Progression.levelFor(dao.player()!!.xp)
+        val level = Progression.levelFor(player().xp)
         val ok = addCoins(LevelScale.coins(DailyQuests.ALL_DONE_BONUS, level), "QUEST_BONUS", "quest:$today:all", nowMs)
-        val mult = if (dao.player()!!.toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
+        val mult = if (player().toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_ALL_QUESTS * mult, "QUEST_BONUS", "quest-flag:$today:all", nowMs)
         if (ok) addPassPoints(MonthlyPass.ALL_QUESTS_POINTS, MonthlyPass.season(today), "quest:$today:all", nowMs)
         ok
@@ -809,7 +1263,7 @@ class GameRepository(private val db: GameDatabase) {
             LedgerEntity(currency = "FLAG", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
         )
         if (id == -1L) return false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(flags = p.flags + amount).toEntity())
         return true
     }
@@ -818,7 +1272,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Claims one unowned tile next to the territory for one flag. */
     suspend fun claimTile(x: Int, y: Int, nowMs: Long): ClaimResult = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val damaged = dao.tiles().filter { it.damaged }.map { Tile(it.x, it.y) }.toSet()
         val check = Territory.checkClaim(Tile(x, y), ownedLand(), p.flags, damaged)
         if (check != ClaimCheck.OK) return@withTransaction ClaimResult(check)
@@ -834,26 +1288,43 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /**
-     * Undoes a claim: the tile goes back to unclaimed land and its flag is refunded. Refused when
-     * the tile is not owned or has a building on it. Only meant for a claim made in the current
-     * expand session (the expand screen's undo), so the territory stays connected.
+     * Gives back a claimed tile: it goes back to unclaimed land and its flag is refunded. Only land
+     * claimed with a flag, with nothing on it, not burnt, and never the starting island or a tile
+     * that would cut the territory in two (see [Territory.checkRelease]). Used by the 開拓 tool's
+     * 上一步 and by tapping your own land with it, any time.
      */
-    suspend fun unclaimTile(x: Int, y: Int, nowMs: Long): Boolean = db.withTransaction {
-        if (Tile(x, y) !in ownedLand()) return@withTransaction false
-        if (dao.buildings().mapNotNull { it.toDomain() }.any { it.covers(x, y) }) return@withTransaction false
+    suspend fun releaseTile(x: Int, y: Int, nowMs: Long): ReleaseCheck = db.withTransaction {
+        val check = releaseCheck(x, y)
+        if (check != ReleaseCheck.OK) return@withTransaction check
         dao.insertLedger(
             LedgerEntity(currency = "FLAG", delta = 1, reason = "UNCLAIM_${x}_$y", sessionId = null,
                 idempotencyKey = "unclaim:$x:$y:${UUID.randomUUID()}", createdAtMs = nowMs),
         )
         dao.setTileUnowned(x, y)
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(flags = p.flags + 1).toEntity())
-        true
+        ReleaseCheck.OK
     }
+
+    /** Whether ([x], [y]) could be given back now (nothing changes). */
+    suspend fun releaseCheck(x: Int, y: Int): ReleaseCheck {
+        val tiles = dao.tiles()
+        val owned = tiles.filter { it.owned }.map { Tile(it.x, it.y) }.toSet()
+        val damaged = tiles.filter { it.owned && it.damaged }.map { Tile(it.x, it.y) }.toSet()
+        return Territory.checkRelease(
+            Tile(x, y), owned,
+            claimedWithFlag = dao.ledgerKeyCount("claim:$x:$y") > 0,
+            hasBuilding = dao.buildings().mapNotNull { it.toDomain() }.any { it.covers(x, y) },
+            damaged = damaged,
+        )
+    }
+
+    /** [releaseTile], true when the land was given back. */
+    suspend fun unclaimTile(x: Int, y: Int, nowMs: Long): Boolean = releaseTile(x, y, nowMs) == ReleaseCheck.OK
 
     /** Opens today's chest once the daily goal is reached. Returns the item found, or null. */
     suspend fun openChest(today: LocalDate, nowMs: Long, random: Random = Random(nowMs)): BuildingType? = db.withTransaction {
-        val p = dao.player()!!.toDomain().rolledTo(today)
+        val p = player().toDomain().rolledTo(today)
         if (!p.goalReached()) return@withTransaction null
         if (!addCoins(DailyRules.CHEST_COINS, "CHEST", "chest:$today", nowMs)) return@withTransaction null
         val item = DriftLoot.roll(random)
@@ -877,11 +1348,11 @@ class GameRepository(private val db: GameDatabase) {
     private suspend fun giveItem(item: ShopItem, n: Int) {
         when (item.kind) {
             ItemKind.FLAG -> {
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(flags = p.flags + n * item.power).toEntity())
             }
             ItemKind.REST -> {
-                val p = dao.player()!!.toDomain()
+                val p = player().toDomain()
                 dao.updatePlayer(p.copy(streak = StreakRules.addTickets(p.streak, n)).toEntity())
             }
             else -> addItem(item, n)
@@ -890,11 +1361,11 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Buys [quantity] of [item] in one go: all of them or none. */
     suspend fun buyItem(item: ShopItem, nowMs: Long, quantity: Int = 1): ItemCheck = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val subscribed = p.subscribed(nowMs)
-        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, subscribed, quantity)
+        val check = ItemRules.checkBuy(item, Progression.levelFor(p.xp), p.coins, p.streak.restTickets, subscribed, quantity, p.onSale(nowMs))
         if (check != ItemCheck.OK) return@withTransaction check
-        val total = ItemRules.price(item, subscribed) * quantity
+        val total = ItemRules.price(item, subscribed, p.onSale(nowMs)) * quantity
         dao.insertLedger(
             LedgerEntity(currency = "COINS", delta = -total, reason = "ITEM_BUY_${item.name}", sessionId = null,
                 idempotencyKey = "item:${UUID.randomUUID()}", createdAtMs = nowMs),
@@ -906,7 +1377,9 @@ class GameRepository(private val db: GameDatabase) {
 
     /** Uses a potion, food, coin boost or rest ticket. Fertilizers go through [useFertilizer]. */
     suspend fun useItem(item: ShopItem, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): ItemCheck = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        // These pause hunger from now on: bring it up to now first (a Game Over included).
+        if (item.kind == ItemKind.REST || item.kind == ItemKind.FULL) applyHunger(nowMs).gameOver?.let { pendingGameOver = it }
+        val p = player().toDomain()
         if (item.kind == ItemKind.REST) {
             if (p.restUntilMs > nowMs) return@withTransaction ItemCheck.ALREADY_RESTING
             if (p.streak.restTickets <= 0) return@withTransaction ItemCheck.NONE_OWNED
@@ -988,7 +1461,7 @@ class GameRepository(private val db: GameDatabase) {
     /** Buys a building into the bag (collection) to place later for free. */
     /** Buys [quantity] of a building into the bag in one go: all of them or none. */
     suspend fun buyBuilding(type: BuildingType, nowMs: Long, quantity: Int = 1, zone: ZoneId = ZoneId.systemDefault()): PlaceCheck = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val level = Progression.levelFor(p.xp)
         val n = quantity.coerceAtLeast(1)
         val check = when {
@@ -996,19 +1469,62 @@ class GameRepository(private val db: GameDatabase) {
             !IslandRules.inSeason(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(), level) -> PlaceCheck.OUT_OF_SEASON
             type.subscriberOnly && !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
             level < type.unlockLevel -> PlaceCheck.LOCKED
-            p.coins < type.cost * n -> PlaceCheck.NOT_ENOUGH_COINS
-            p.diamonds < type.diamondCost * n -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+            p.coins < com.islandsurvival.app.domain.ShopSale.price(type.cost, p.onSale(nowMs)) * n -> PlaceCheck.NOT_ENOUGH_COINS
+            p.diamonds < com.islandsurvival.app.domain.ShopSale.price(type.diamondCost, p.onSale(nowMs)) * n -> PlaceCheck.NOT_ENOUGH_DIAMONDS
             else -> PlaceCheck.OK
         }
         if (check != PlaceCheck.OK) return@withTransaction check
-        if (type.premium) spendDiamonds(p, type.diamondCost * n, "BUY_${type.name}", nowMs) else spend(p, type.cost * n, "BUY_${type.name}", nowMs)
+        val sale = p.onSale(nowMs)
+        if (type.premium) {
+            spendDiamonds(p, com.islandsurvival.app.domain.ShopSale.price(type.diamondCost, sale) * n, "BUY_${type.name}", nowMs)
+        } else {
+            spend(p, com.islandsurvival.app.domain.ShopSale.price(type.cost, sale) * n, "BUY_${type.name}", nowMs)
+        }
         addInventory(type, +n, countAsObtained = true)
         PlaceCheck.OK
     }
 
+    // ---- Animals (競賽版): bought straight onto the island; the bag only keeps recalled ones ----
+
+    /** What buying animals did: [placed] went onto the island, [toBag] waited in the bag (no free land). */
+    data class AnimalBuy(val check: PlaceCheck, val placed: Int = 0, val toBag: Int = 0)
+
+    /** A random free tile of the island an animal can start from, or null when there is none. */
+    private suspend fun freeTileFor(type: BuildingType, random: kotlin.random.Random): Tile? {
+        val (_, b, d) = islandState()
+        val land = ownedLand()
+        return land.filter { t ->
+            IslandRules.fits(type, t.x, t.y, land) && !IslandRules.onDamaged(type, t.x, t.y, d) &&
+                !IslandRules.occupied(t.x, t.y, b, null, type)
+        }.randomOrNull(random)
+    }
+
+    /** Buys [quantity] of an animal and lets them out on the island right away. */
+    suspend fun buyAnimal(type: BuildingType, nowMs: Long, quantity: Int = 1, random: kotlin.random.Random = kotlin.random.Random.Default): AnimalBuy = db.withTransaction {
+        val check = buyBuilding(type, nowMs, quantity)
+        if (check != PlaceCheck.OK) return@withTransaction AnimalBuy(check)
+        var placed = 0
+        repeat(quantity.coerceAtLeast(1)) { if (releaseAnimal(type, nowMs, random) == PlaceCheck.OK) placed++ }
+        AnimalBuy(PlaceCheck.OK, placed, quantity.coerceAtLeast(1) - placed)
+    }
+
+    /** One [type] from the bag goes out onto a free tile of the island. */
+    suspend fun releaseAnimal(type: BuildingType, nowMs: Long, random: kotlin.random.Random = kotlin.random.Random.Default): PlaceCheck = db.withTransaction {
+        if ((dao.inventory(type.name)?.count ?: 0) < 1) return@withTransaction PlaceCheck.NOT_IN_COLLECTION
+        val tile = freeTileFor(type, random) ?: return@withTransaction PlaceCheck.NO_FREE_LAND
+        placeCollected(type, tile.x, tile.y, nowMs).check
+    }
+
+    /** One [type] comes back from the island into the bag (the most recently let out). */
+    suspend fun recallAnimal(type: BuildingType): PlaceCheck = db.withTransaction {
+        val (_, b, _) = islandState()
+        val one = b.filter { it.type == type }.maxByOrNull { it.id } ?: return@withTransaction PlaceCheck.NOT_ON_ISLAND
+        returnToBag(one.id)
+    }
+
     /** Test tool: jumps to [level] (XP at the start of it); HP is kept within the new maximum. */
     suspend fun setLevel(level: Int) = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val target = level.coerceIn(1, Progression.MAX_LEVEL)
         dao.updatePlayer(p.copy(xp = Progression.xpForLevel(target), hp = p.hp.coerceAtMost(p.maxHp(target))).toEntity())
     }
@@ -1022,6 +1538,8 @@ class GameRepository(private val db: GameDatabase) {
             if (dao.countLedgerReason("CLAIM_%") > 0) add(NewbieTask.FIRST_CLAIM)
             if (dao.enabledBlockedApps().isNotEmpty()) add(NewbieTask.BLOCK_APP)
             if (dao.countLedgerReason("ITEM_BUY_%") > 0) add(NewbieTask.FIRST_ITEM)
+            if (dao.ledgerKeysWithPrefix("fish:").isNotEmpty()) add(NewbieTask.FIRST_FISH)
+            if (dao.countLedgerKey(NEIGHBOR_MET) > 0) add(NewbieTask.MEET_NEIGHBOR)
         }
         return NewbieProgress(done, dao.countLedgerKey(NewbieRewards.LEDGER_KEY) > 0)
     }
@@ -1034,7 +1552,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = NewbieRewards.LEDGER_KEY, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
                 coins = p.coins + NewbieRewards.COINS,
@@ -1050,7 +1568,7 @@ class GameRepository(private val db: GameDatabase) {
 
     /** The daily ad reward (members get it doubled without an ad). Once per day. */
     suspend fun claimAdReward(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val mult = if (p.subscribed(nowMs)) 2 else 1
         val id = dao.insertLedger(
             LedgerEntity(currency = "COINS", delta = AdReward.COINS * mult, reason = "AD", sessionId = null,
@@ -1068,7 +1586,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
                 subscriptionUntilMs = Subscription.extend(p.subscriptionUntilMs, nowMs),
@@ -1151,7 +1669,7 @@ class GameRepository(private val db: GameDatabase) {
             dao.deleteLedgerWithPrefix("pass-free:$m:")
             dao.deleteLedgerWithPrefix("pass-plus:$m:")
         }
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val np = p.copy(
             maxHpBonus = (p.maxHpBonus - maxHp).coerceAtLeast(0),
             hungerCapBonus = (p.hungerCapBonus - hungerCap).coerceAtLeast(0),
@@ -1168,14 +1686,35 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "referral:$key", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
         true
     }
 
     /** Admins' "unlimited" resources: coins, diamonds, flags and every bag item topped up. */
+    /** 0.85.2: the balances 無限資源 will hide, to put back when it's switched off. */
+    suspend fun unlimitedSnapshot(): com.islandsurvival.app.domain.UnlimitedSnapshot = db.withTransaction {
+        val p = player().toDomain()
+        com.islandsurvival.app.domain.UnlimitedSnapshot(
+            p.coins, p.diamonds, p.flags, p.streak.restTickets,
+            ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.associateWith { itemCount(it) }.filterValues { it > 0 },
+        )
+    }
+
+    /** 無限資源 switched off: the balances from before it was on. */
+    suspend fun restoreUnlimited(s: com.islandsurvival.app.domain.UnlimitedSnapshot) = db.withTransaction {
+        val p = player().toDomain()
+        dao.updatePlayer(
+            p.copy(coins = s.coins, diamonds = s.diamonds, flags = s.flags, streak = p.streak.copy(restTickets = s.restTickets.coerceIn(0, StreakRules.MAX_TICKETS))).toEntity(),
+        )
+        ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.forEach { item ->
+            val diff = (s.items[item] ?: 0) - itemCount(item)
+            if (diff != 0) addItem(item, diff)
+        }
+    }
+
     suspend fun adminTopUp() = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         val a = com.islandsurvival.app.domain.AdminRules.AMOUNT
         dao.updatePlayer(
             p.copy(
@@ -1215,7 +1754,7 @@ class GameRepository(private val db: GameDatabase) {
         )
         if (id == -1L) return@withTransaction null
         val gift = if (premium) MonthlyPass.premium(tier, month) else MonthlyPass.free(tier, month)
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
                 coins = p.coins + gift.coins,
@@ -1268,7 +1807,7 @@ class GameRepository(private val db: GameDatabase) {
             val parts = k.split(':')
             parts.size == 3 && parts[1] in days && parts[2] != "all"
         }
-        val goal = dao.player()!!.toDomain().dailyGoalMinutes
+        val goal = player().toDomain().dailyGoalMinutes
         return WeekDigest(sessions, dao.placedBetween(from, to), quests, goal)
     }
 
@@ -1291,7 +1830,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun memberDailyClaimed(today: LocalDate): Boolean = dao.countLedgerKey(Subscription.dailyKey(today)) > 0
 
     suspend fun claimMemberDaily(today: LocalDate, nowMs: Long): Boolean = db.withTransaction {
-        val p = dao.player()!!.toDomain()
+        val p = player().toDomain()
         if (!p.subscribed(nowMs)) return@withTransaction false
         val id = dao.insertLedger(
             LedgerEntity(currency = "REWARD", delta = 0, reason = "MEMBER_DAILY", sessionId = null,

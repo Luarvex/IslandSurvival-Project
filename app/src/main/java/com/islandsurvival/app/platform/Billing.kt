@@ -18,6 +18,12 @@ interface BillingGateway {
 
     /** Purchases paid but never granted (product id to token), to grant now. */
     suspend fun unfinished(): List<Pair<String, String>> = emptyList()
+
+    /**
+     * 1.0.0: what the store charges now for [productIds], in whole NT$ (only products it sells
+     * in NT$). A price lowered in Play Console shows in the shop as a sale.
+     */
+    suspend fun prices(productIds: List<String>): Map<String, Int> = emptyMap()
 }
 
 /**

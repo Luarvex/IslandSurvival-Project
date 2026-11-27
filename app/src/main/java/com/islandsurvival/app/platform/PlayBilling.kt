@@ -110,6 +110,21 @@ class PlayBilling(
         client.consumePurchase(ConsumeParams.newBuilder().setPurchaseToken(token).build())
     }
 
+    override suspend fun prices(productIds: List<String>): Map<String, Int> {
+        if (productIds.isEmpty() || !connect()) return emptyMap()
+        return productIds.distinct().chunked(20).flatMap { ids ->
+            client.queryProductDetails(
+                QueryProductDetailsParams.newBuilder().setProductList(
+                    ids.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build() },
+                ).build(),
+            ).productDetailsList.orEmpty().mapNotNull { d ->
+                val offer = d.oneTimePurchaseOfferDetails ?: return@mapNotNull null
+                if (offer.priceCurrencyCode != "TWD") return@mapNotNull null
+                d.productId to Math.round(offer.priceAmountMicros / 1_000_000.0).toInt()
+            }
+        }.toMap()
+    }
+
     /** Paid purchases not consumed yet (interrupted before they were granted); verified first. */
     override suspend fun unfinished(): List<Pair<String, String>> {
         if (!connect()) return emptyList()

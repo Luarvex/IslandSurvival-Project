@@ -161,18 +161,20 @@ fun GiftScreen(vm: GameViewModel) {
             }
             if (vm.payments) {
                 item(key = "paid-title") {
-                    SectionTitle("付費禮物") { StatusPill("不限次數", on = true, tag = "gift-paid-unlimited") }
+                    SectionTitle(tr("付費禮物", "Paid gifts")) { StatusPill(tr("不限次數", "No limit"), on = true, tag = "gift-paid-unlimited") }
                 }
+                // 1.0.0: any diamond or coin top-up, bought for the friend.
+                item(key = "paid-topups") { TopUpGiftCard(vm, f) }
                 item(key = "paid-membership") {
                     PaidGiftCard(
                         vm, GiftKind.MEMBERSHIP, listOf(ArtPart(Badge.CROWN, 0.1f, 0.1f, 0.8f)),
-                        "30 天會員福利，含豪華通行證", Subscription.PRICE_TWD,
+                        tr("30 天會員福利，含豪華通行證", "30 days of member perks, deluxe pass included"), Subscription.PRICE_TWD,
                     ) { vm.buyGift(f, GiftKind.MEMBERSHIP) }
                 }
                 item(key = "paid-pass") {
                     PaidGiftCard(
                         vm, GiftKind.PASS, listOf(ArtPart(Badge.TICKET, 0.1f, 0.1f, 0.8f)),
-                        "${MonthlyPass.TIERS} 階豪華獎勵；對方這個月已經有，就給下個月", MonthlyPass.PREMIUM_PRICE_TWD,
+                        tr("${MonthlyPass.TIERS} 階豪華獎勵；對方這個月已經有，就給下個月", "${MonthlyPass.TIERS} deluxe tiers; next month’s if they already have this one"), MonthlyPass.PREMIUM_PRICE_TWD,
                     ) { vm.buyGift(f, GiftKind.PASS) }
                 }
             }
@@ -260,9 +262,39 @@ private fun PaidGiftCard(vm: GameViewModel, kind: GiftKind, art: List<ArtPart>, 
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("gift-buy-${kind.wire}"),
         ) {
-            Text("買來送出")
+            Text(tr("買來送出", "Buy and send"))
             androidx.compose.foundation.layout.Spacer(Modifier.padding(horizontal = Spacing.xs))
-            PriceText(base, vm.paidBefore)
+            PriceText(base, vm.charge("gift_${kind.wire}", base))
+        }
+    }
+}
+
+/** 儲值禮物 (1.0.0): the diamond and coin top-ups, each bought for the friend at the shop's price. */
+@Composable
+private fun TopUpGiftCard(vm: GameViewModel, f: com.islandsurvival.app.domain.Friend) {
+    AppCard(Modifier.testTag("gift-paid-topups")) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            BadgeArt(listOf(ArtPart(Badge.DIAMOND, 0.05f, 0.25f, 0.55f), ArtPart(Badge.COIN, 0.4f, 0.1f, 0.55f)), 56.dp)
+            Column(Modifier.weight(1f)) {
+                Text(GiftKind.PAID_PACK.label, style = MaterialTheme.typography.titleMedium)
+                HelpText(tr("幫 ${f.name} 儲值鑽石或金幣，加贈也一起送", "Top up diamonds or coins for ${f.name}, bonus included"))
+            }
+        }
+        val packs = com.islandsurvival.app.domain.DiamondShop.PACKS.map { Triple(it.id, it.priceTwd, Badge.DIAMOND) } +
+            com.islandsurvival.app.domain.CoinShop.PACKS.map { Triple(it.id, it.priceTwd, Badge.COIN) }
+        packs.forEach { (id, list, badge) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
+            ) {
+                BadgeIcon(badge, contentDescription = null, size = IconSize.sm)
+                androidx.compose.foundation.layout.Spacer(Modifier.padding(horizontal = Spacing.xs))
+                Text(com.islandsurvival.app.domain.TopUpGift.label(id).orEmpty(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = { vm.buyGiftPack(f, id) },
+                    modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-buy-pack-$id"),
+                ) { PriceText(list, vm.charge(id, list, topUp = true)) }
+            }
         }
     }
 }

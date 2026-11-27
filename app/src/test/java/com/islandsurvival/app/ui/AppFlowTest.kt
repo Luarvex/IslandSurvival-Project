@@ -1329,6 +1329,21 @@ class FriendsFlowTest : FlowTestBase("") {
         waitText("送給 鮑伯：島主月卡")
         rule.runOnUiThread { vm.back() }
         waitTag("gift")
+        // 1.0.0: top-ups for a friend, at the shop's price; a price lowered in Play Console shows
+        // the list price struck through.
+        rule.runOnUiThread { vm.setPlayPricesForTest(mapOf("diamonds_330_off75" to 99)) }
+        rule.onNodeWithTag("gift-list").performScrollToNode(hasTestTag("gift-buy-pack-diamonds_330"))
+        rule.onNode(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("gift-buy-pack-diamonds_330")) and hasText("NT$99"), useUnmergedTree = true).assertExists()
+        rule.onNode(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("gift-buy-pack-diamonds_330")) and hasText("NT$150"), useUnmergedTree = true).assertExists()
+        shot("16b_gift_topups")
+        rule.onNodeWithTag("gift-buy-pack-diamonds_330").performClick()
+        waitTag("checkout")
+        waitText("送給 鮑伯：鑽石 ×330")
+        rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("checkout-success")
+        waitText("已送給 鮑伯：鑽石 ×330")
+        rule.onNodeWithTag("checkout-done").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("gift")
         rule.runOnUiThread { vm.back() }
         waitTag("island-map")
 

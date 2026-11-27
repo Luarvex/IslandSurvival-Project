@@ -629,6 +629,16 @@ class GameRepositoryTest {
         assertFalse(repo.takeForGift(gift(0, GiftKind.PACK, 5, listOf(ShopItem.POTION_SMALL to 3, ShopItem.CAKE to 3)), t0.wallMs))
         assertTrue(repo.takeForGift(gift(0, GiftKind.PACK, 5, listOf(ShopItem.POTION_SMALL to 3, ShopItem.CAKE to 2)), t0.wallMs))
         assertFalse(repo.takeForGift(gift(0, GiftKind.PACK, 1, listOf(ShopItem.POTION_SMALL to 1)), t0.wallMs))
+        // 1.0.0 儲值禮物: the whole top-up (bonus included), once; an unknown pack gives nothing.
+        val before = repo.player.first()
+        val topUp = com.islandsurvival.app.domain.FriendGift(14, "愛麗絲", GiftKind.PAID_PACK, 1, packId = "diamonds_330")
+        assertTrue(repo.receiveGift(topUp, t0.wallMs))
+        assertFalse(repo.receiveGift(topUp, t0.wallMs))
+        assertEquals(before.diamonds + 330, repo.player.first().diamonds)
+        assertTrue(repo.receiveGift(com.islandsurvival.app.domain.FriendGift(15, "愛麗絲", GiftKind.PAID_PACK, 1, packId = "coins_720"), t0.wallMs))
+        assertEquals(before.coins + 756, repo.player.first().coins)
+        assertTrue(repo.receiveGift(com.islandsurvival.app.domain.FriendGift(16, "愛麗絲", GiftKind.PAID_PACK, 1, packId = "nope"), t0.wallMs))
+        assertEquals(before.coins + 756, repo.player.first().coins)
     }
 
     @Test

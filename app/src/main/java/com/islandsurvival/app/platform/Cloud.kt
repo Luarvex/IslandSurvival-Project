@@ -409,8 +409,11 @@ class CloudClient(private val store: CloudStore) {
     /** Coins ([item] null) or [amount] of an item. */
     /** Sends [g] to [to]. Paid gifts carry the purchase [token] (each one can be sent once). */
     suspend fun sendGift(to: String, g: com.islandsurvival.app.domain.FriendGift, token: String? = null) {
-        val items = if (g.items.isEmpty()) JSONObject.NULL else JSONArray().apply {
-            g.items.forEach { (item, n) -> put(JSONObject().put("item", item.name).put("n", n)) }
+        val items = when {
+            // 儲值禮物: which top-up (gift_topup.sql checks it against the purchase).
+            g.packId != null -> JSONArray().put(JSONObject().put("pack", g.packId))
+            g.items.isEmpty() -> JSONObject.NULL
+            else -> JSONArray().apply { g.items.forEach { (item, n) -> put(JSONObject().put("item", item.name).put("n", n)) } }
         }
         val body = JSONObject().put("p_to", to)
             .put("p_kind", g.kind.wire)
@@ -836,12 +839,18 @@ class CloudClient(private val store: CloudStore) {
                     com.islandsurvival.app.domain.GiftKind.PACK -> if (items.isEmpty()) return@mapNotNull null
                     else -> Unit
                 }
+                val packId = if (kind == com.islandsurvival.app.domain.GiftKind.PAID_PACK) {
+                    r.optJSONArray("items")?.optJSONObject(0)?.str("pack") ?: return@mapNotNull null
+                } else {
+                    null
+                }
                 com.islandsurvival.app.domain.FriendGift(
                     id = r.optLong("id"),
                     from = r.str("sender_name") ?: tr("好友", "Friend"),
                     kind = kind,
                     amount = if (kind == com.islandsurvival.app.domain.GiftKind.PACK) items.sumOf { it.second } else amount,
                     items = items,
+                    packId = packId,
                 )
             }
         }

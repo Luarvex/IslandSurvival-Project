@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.domain.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -116,28 +117,28 @@ fun CheckoutScreen(vm: GameViewModel) {
         is Purchase.Pack -> Product(
             "${purchase.pack.total} 鑽石",
             listOfNotNull("鑽石 ×${purchase.pack.diamonds}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×$it" }),
-            vm.topUpPrice(purchase.pack.priceTwd),
+            vm.priceNow(purchase),
             Badge.DIAMOND,
             "鑽石方案",
         )
         is Purchase.Coins -> Product(
             "${formatAmount(purchase.pack.total)} 金幣",
             listOfNotNull("金幣 ×${formatAmount(purchase.pack.coins)}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×${formatAmount(it)}" }),
-            vm.topUpPrice(purchase.pack.priceTwd),
+            vm.priceNow(purchase),
             Badge.COIN,
             "金幣方案",
         )
         is Purchase.Bundled -> Product(
             purchase.bundle.name,
             purchase.bundle.contents.let { all -> if (all.size > 2) all.take(2) + "等 ${all.size} 項" else all },
-            vm.priceOf(purchase.bundle.priceTwd),
+            vm.priceNow(purchase),
             Badge.GIFT,
             "組合禮包",
         )
         Purchase.Membership -> Product(
             "島主月卡",
             listOf("30 天", "${Subscription.PERKS.size} 項會員福利", "含豪華通行證"),
-            vm.priceOf(Subscription.PRICE_TWD),
+            vm.priceNow(purchase),
             Badge.CROWN,
             "訂閱",
         )
@@ -145,14 +146,21 @@ fun CheckoutScreen(vm: GameViewModel) {
             "送給 ${purchase.friend.name}：${purchase.kind.label}",
             if (purchase.kind == com.islandsurvival.app.domain.GiftKind.MEMBERSHIP) listOf("30 天會員福利", "含豪華通行證")
             else listOf("${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵"),
-            vm.priceOf(vm.giftPrice(purchase.kind)),
+            vm.priceNow(purchase),
             Badge.GIFT,
             "好友禮物",
+        )
+        is Purchase.GiftPack -> Product(
+            tr("送給 ${purchase.friend.name}：${com.islandsurvival.app.domain.TopUpGift.label(purchase.packId)}", "For ${purchase.friend.name}: ${com.islandsurvival.app.domain.TopUpGift.label(purchase.packId)}"),
+            listOf(tr("儲值禮物，含加贈", "Top-up gift, bonus included")),
+            vm.priceNow(purchase),
+            if (com.islandsurvival.app.domain.TopUpGift.diamonds(purchase.packId) != null) Badge.DIAMOND else Badge.COIN,
+            tr("好友禮物", "Gift"),
         )
         Purchase.PassPremium -> Product(
             "豪華通行證",
             listOf("本月 ${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "已達到的階級馬上可領"),
-            vm.priceOf(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD),
+            vm.priceNow(purchase),
             Badge.TICKET,
             "通行證",
         )
@@ -169,7 +177,7 @@ fun CheckoutScreen(vm: GameViewModel) {
             processing -> CheckoutProcessing(product.price, if (play) 0 else step)
             else -> CheckoutForm(
                 product, method, onMethod = { method = it }, onPay = { processing = true },
-                discount = com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore, (purchase is Purchase.Pack || purchase is Purchase.Coins) && vm.subscribed()),
+                discount = com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore, (purchase is Purchase.Pack || purchase is Purchase.Coins || purchase is Purchase.GiftPack) && vm.subscribed()),
                 play = play,
             )
         }

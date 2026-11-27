@@ -66,9 +66,13 @@ class FriendsParsingTest {
                 {"id":5,"sender_name":"愛麗絲","kind":"pack","item":null,"amount":5,"items":[{"item":"CAKE","n":3},{"item":"FUTURE_ITEM","n":1},{"item":"BENTO","n":1}]},
                 {"id":6,"sender_name":"愛麗絲","kind":"membership","item":null,"amount":1,"items":null},
                 {"id":7,"sender_name":"愛麗絲","kind":"pass","item":null,"amount":1,"items":null},
-                {"id":8,"sender_name":"愛麗絲","kind":"future_kind","amount":1}]""",
+                {"id":8,"sender_name":"愛麗絲","kind":"future_kind","amount":1},
+                {"id":9,"sender_name":"愛麗絲","kind":"paid_pack","amount":1,"items":[{"pack":"diamonds_80"}]},
+                {"id":10,"sender_name":"愛麗絲","kind":"paid_pack","amount":1,"items":null}]""",
         )
-        assertEquals(listOf(1L, 2L, 4L, 5L, 6L, 7L), gifts.map { it.id })
+        assertEquals(listOf(1L, 2L, 4L, 5L, 6L, 7L, 9L), gifts.map { it.id })
+        assertEquals("diamonds_80", gifts[6].packId)
+        assertEquals(listOf("鑽石 ×80"), gifts[6].lines())
         assertEquals(GiftKind.COINS, gifts[0].kind)
         assertEquals(500, gifts[0].amount)
         // The old one-item gift reads as a pack of that item.

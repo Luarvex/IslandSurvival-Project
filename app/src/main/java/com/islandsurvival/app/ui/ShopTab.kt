@@ -711,16 +711,16 @@ private fun DiamondsSection(vm: GameViewModel) {
             val pair = bundles.subList(i - i % 2, minOf(i - i % 2 + 2, bundles.size))
             val contentRows = (pair.maxOf { bundleLines(it).size } + 1) / 2
             val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
-            BundleCard(bundle, soldOut, vm.paidBefore, contentRows) { vm.detailBundle = bundle }
+            BundleCard(bundle, soldOut, vm.charge(bundle.id, bundle.priceTwd), contentRows) { vm.detailBundle = bundle }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石", Modifier.padding(top = Spacing.md)) }
-        items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.paidBefore, member) { vm.requestPurchase(Purchase.Pack(pack)) } }
+        items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.charge(pack.id, pack.priceTwd, topUp = true)) { vm.requestPurchase(Purchase.Pack(pack)) } }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = Spacing.md)) {
                 SectionTitle("金幣")
             }
         }
-        items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack, vm.paidBefore, member) { vm.requestPurchase(Purchase.Coins(pack)) } }
+        items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack, vm.charge(pack.id, pack.priceTwd, topUp = true)) { vm.requestPurchase(Purchase.Coins(pack)) } }
     }
 }
 
@@ -730,7 +730,7 @@ private fun DiamondsSection(vm: GameViewModel) {
  * same height and the price buttons of a row line up.
  */
 @Composable
-private fun BundleCard(bundle: Bundle, soldOut: Boolean, paidBefore: Int, contentRows: Int, modifier: Modifier = Modifier, onBuy: () -> Unit) {
+private fun BundleCard(bundle: Bundle, soldOut: Boolean, now: Int, contentRows: Int, modifier: Modifier = Modifier, onBuy: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val lines = bundleLines(bundle)
     Surface(
@@ -793,7 +793,7 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, paidBefore: Int, conten
                 enabled = !soldOut,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${bundle.id}"),
-            ) { if (soldOut) Text("已購買") else PriceText(bundle.priceTwd, paidBefore) }
+            ) { if (soldOut) Text("已購買") else PriceText(bundle.priceTwd, now) }
         }
     }
 }
@@ -851,7 +851,7 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("價格", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        PriceText(bundle.priceTwd, vm.paidBefore, big = true)
+                        PriceText(bundle.priceTwd, vm.charge(bundle.id, bundle.priceTwd), big = true)
                     }
                     Button(
                         onClick = {
@@ -885,7 +885,7 @@ fun bundleLines(bundle: Bundle): List<BundleLine> = buildList {
 }
 
 @Composable
-private fun CoinPackCard(pack: CoinPack, paidBefore: Int, member: Boolean, onBuy: () -> Unit) {
+private fun CoinPackCard(pack: CoinPack, now: Int, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
@@ -899,14 +899,14 @@ private fun CoinPackCard(pack: CoinPack, paidBefore: Int, member: Boolean, onBuy
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                PriceText(pack.priceTwd, paidBefore, memberTopUp = member)
+                PriceText(pack.priceTwd, now)
             }
         }
     }
 }
 
 @Composable
-private fun PackCard(pack: DiamondPack, paidBefore: Int, member: Boolean, onBuy: () -> Unit) {
+private fun PackCard(pack: DiamondPack, now: Int, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
@@ -917,7 +917,7 @@ private fun PackCard(pack: DiamondPack, paidBefore: Int, member: Boolean, onBuy:
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(if (pack.bonus > 0) "${pack.diamonds} + 加贈 ${pack.bonus}" else "鑽石", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                PriceText(pack.priceTwd, paidBefore, memberTopUp = member)
+                PriceText(pack.priceTwd, now)
             }
         }
     }
@@ -940,7 +940,7 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                     Text("島主月卡", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            PriceText(Subscription.PRICE_TWD, vm.paidBefore, big = true)
+                            PriceText(Subscription.PRICE_TWD, vm.charge(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD), big = true)
                             Text(" / 30 天", style = MaterialTheme.typography.titleMedium)
                         }
                         com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let {
@@ -978,7 +978,7 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                     ) {
                         Text("單買本月豪華通行證")
                         Spacer(Modifier.width(Spacing.sm))
-                        PriceText(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD, vm.paidBefore)
+                        PriceText(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD, vm.charge(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRODUCT, com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD))
                     }
                 }
             }
@@ -998,19 +998,21 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
 
 /** A price after the first-purchase discount, with the full price struck through when discounted. */
 @Composable
-fun PriceText(base: Int, paidBefore: Int, big: Boolean = false, memberTopUp: Boolean = false) {
-    val price = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore, memberTopUp)
+fun PriceText(list: Int, now: Int, big: Boolean = false) {
+    // 1.0.0: on sale (a lower price in Play Console, or the first-purchase discount): the list
+    // price struck through, then what it costs now.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        if (price != base) {
+        if (now < list) {
             Text(
-                "NT\$$base",
+                "NT\$$list",
                 style = if (big) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
                 textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
                 color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f),
+                modifier = Modifier.testTag("price-list"),
             )
         }
         Text(
-            "NT\$$price",
+            "NT\$$now",
             style = if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelLarge,
             fontWeight = if (big) FontWeight.Bold else null,
         )

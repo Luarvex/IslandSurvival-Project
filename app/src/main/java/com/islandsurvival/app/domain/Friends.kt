@@ -42,6 +42,8 @@ enum class GiftKind(val wire: String, private val labelText: Txt, val paid: Bool
     PACK("pack", Txt("隨機禮包", "Random pack")),
     MEMBERSHIP("membership", Txt("島主月卡", "Island Owner pass"), true),
     PASS("pass", Txt("豪華通行證", "Deluxe pass"), true),
+    /** 1.0.0: a diamond or coin top-up (儲值) bought for the friend; [FriendGift.packId] says which. */
+    PAID_PACK("paid_pack", Txt("儲值禮物", "Top-up gift"), true),
     ;
 
     val label: String get() = labelText.toString()
@@ -63,13 +65,16 @@ data class FriendGift(
     val kind: GiftKind,
     val amount: Int = 0,
     val items: List<Pair<ShopItem, Int>> = emptyList(),
+    /** [GiftKind.PAID_PACK]: the top-up's id ([DiamondShop] or [CoinShop]). */
+    val packId: String? = null,
 ) {
     fun lines(): List<String> = when (kind) {
         GiftKind.COINS -> listOf(tr("金幣 ×$amount", "Coins ×$amount"))
         GiftKind.DIAMONDS -> listOf(tr("鑽石 ×$amount", "Diamonds ×$amount"))
         GiftKind.PACK -> items.map { (item, n) -> "${item.label} ×$n" }
-        GiftKind.MEMBERSHIP -> listOf("島主月卡 30 天")
-        GiftKind.PASS -> listOf("豪華通行證")
+        GiftKind.MEMBERSHIP -> listOf(tr("島主月卡 30 天", "Island Owner pass, 30 days"))
+        GiftKind.PASS -> listOf(tr("豪華通行證", "Deluxe pass"))
+        GiftKind.PAID_PACK -> listOfNotNull(packId?.let { TopUpGift.label(it) })
     }
 }
 
@@ -146,4 +151,19 @@ object FriendErrors {
         code.startsWith("network") -> tr("連不上伺服器，請檢查網路", "Can’t reach the server. Check your connection")
         else -> tr("好友功能出了點問題（$code）", "Something went wrong with friends ($code)")
     }
+}
+
+/**
+ * 儲值禮物 (1.0.0): any diamond or coin top-up can be bought for a friend, at the same price and
+ * with the same Google Play product as buying it for yourself. The friend gets everything the
+ * pack holds, bonus included; the amount comes from the pack id, never from the sender.
+ */
+object TopUpGift {
+    fun diamonds(id: String): DiamondPack? = DiamondShop.PACKS.firstOrNull { it.id == id }
+    fun coins(id: String): CoinPack? = CoinShop.PACKS.firstOrNull { it.id == id }
+    fun known(id: String): Boolean = diamonds(id) != null || coins(id) != null
+
+    fun label(id: String): String? =
+        diamonds(id)?.let { tr("鑽石 ×${it.total}", "Diamonds ×${it.total}") }
+            ?: coins(id)?.let { tr("金幣 ×${"%,d".format(it.total)}", "Coins ×${"%,d".format(it.total)}") }
 }

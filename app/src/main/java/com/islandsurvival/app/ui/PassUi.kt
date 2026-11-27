@@ -94,7 +94,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
             ) {
                 Text("開通豪華版")
                 Spacer(Modifier.width(Spacing.sm))
-                PriceText(MonthlyPass.PREMIUM_PRICE_TWD, vm.paidBefore)
+                PriceText(MonthlyPass.PREMIUM_PRICE_TWD, vm.charge(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD))
             }
             HelpText("每階多一份更好的獎勵，已達到的階級可補領。月卡已包含。", color = MaterialTheme.colorScheme.onPrimaryContainer)
         }

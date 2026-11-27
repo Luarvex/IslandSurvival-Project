@@ -222,6 +222,12 @@ sealed interface Purchase {
     data object PassPremium : Purchase
     /** A membership or pass bought for a friend. */
     data class Gift(val friend: com.islandsurvival.app.domain.Friend, val kind: com.islandsurvival.app.domain.GiftKind) : Purchase
+    /** 1.0.0: a diamond or coin top-up bought for a friend (same product as buying it for yourself). */
+    data class GiftPack(val friend: com.islandsurvival.app.domain.Friend, val packId: String) : Purchase {
+        val listTwd: Int
+            get() = com.islandsurvival.app.domain.TopUpGift.diamonds(packId)?.priceTwd
+                ?: com.islandsurvival.app.domain.TopUpGift.coins(packId)?.priceTwd ?: 0
+    }
 }
 
 /** The monthly pass as the 通行證 bookmark shows it. */
@@ -1163,6 +1169,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             checkWheel()
             uploadCrashes()
             finishUnfinishedPurchases()
+            refreshPrices()
             // Autosave every 5 minutes while the app is open.
             launch {
                 while (true) {
@@ -1385,11 +1392,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun finishCheckout() {
         val fromPass = pendingPurchase == Purchase.PassPremium
-        val gift = pendingPurchase as? Purchase.Gift
+        val gift = pendingPurchase.let { it is Purchase.Gift || it is Purchase.GiftPack }
         pendingPurchase = null
         checkoutResult = null
         // A gift for a friend goes back to that friend's gift page.
-        if (gift != null && giftTo != null) {
+        if (gift && giftTo != null) {
             route = Route.Gift
             return
         }
@@ -1411,20 +1418,52 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun topUpPrice(base: Int): Int = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore, subscribed())
 
     /** The simulated payment was confirmed: grant the product right away (no charge in the test build). */
-    /** The Play product for [p] (with the discount it gets now) and the price to pay. */
-    private fun productFor(p: Purchase): Pair<String, Int> {
-        val (base, full, topUp) = when (p) {
-            is Purchase.Pack -> Triple(p.pack.id, p.pack.priceTwd, true)
-            is Purchase.Coins -> Triple(p.pack.id, p.pack.priceTwd, true)
-            is Purchase.Bundled -> Triple(p.bundle.id, p.bundle.priceTwd, false)
-            Purchase.Membership -> Triple(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD, false)
-            Purchase.PassPremium -> Triple(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
-            is Purchase.Gift -> Triple("gift_${p.kind.wire}", giftPrice(p.kind), false)
+    /**
+     * 1.0.0: what Google Play charges now, in NT$, by product id. A price lowered in Play Console
+     * (a sale, any time) shows in the shop as the list price struck through and this one.
+     */
+    var playPrices by mutableStateOf<Map<String, Int>>(emptyMap()); private set
+
+    /** Reads today's prices from Google Play (release build); quietly keeps the old ones offline. */
+    fun refreshPrices() {
+        if (!playBilling) return
+        viewModelScope.launch {
+            val ids = com.islandsurvival.app.domain.PlayProducts.all().map { it.first }
+            runCatching { billing.prices(ids) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { playPrices = it }
         }
+    }
+
+    /** Tests: the prices Google Play would report. */
+    @androidx.annotation.VisibleForTesting
+    internal fun setPlayPricesForTest(prices: Map<String, Int>) {
+        playPrices = prices
+    }
+
+    /**
+     * What product [base] (list price [list]) costs this time: the first-purchase discount (and,
+     * for a [topUp], the members' 8 折), at Google Play's current price when it reports one.
+     */
+    fun charge(base: String, list: Int, topUp: Boolean = false): Int = chargeFor(base, list, topUp).second
+
+    private fun chargeFor(base: String, list: Int, topUp: Boolean): Pair<String, Int> {
         val member = topUp && subscribed()
         val percent = com.islandsurvival.app.domain.FirstPurchase.percent(paidBefore, member)
-        return com.islandsurvival.app.domain.PlayProducts.id(base, percent) to
-            com.islandsurvival.app.domain.FirstPurchase.price(full, paidBefore, member)
+        val id = com.islandsurvival.app.domain.PlayProducts.id(base, percent)
+        return id to (playPrices[id] ?: com.islandsurvival.app.domain.FirstPurchase.price(list, paidBefore, member))
+    }
+
+    /** The checkout's price for [p]. */
+    fun priceNow(p: Purchase): Int = productFor(p).second
+
+    /** The Play product for [p] (with the discount it gets now) and the price to pay. */
+    private fun productFor(p: Purchase): Pair<String, Int> = when (p) {
+        is Purchase.Pack -> chargeFor(p.pack.id, p.pack.priceTwd, true)
+        is Purchase.Coins -> chargeFor(p.pack.id, p.pack.priceTwd, true)
+        is Purchase.Bundled -> chargeFor(p.bundle.id, p.bundle.priceTwd, false)
+        Purchase.Membership -> chargeFor(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD, false)
+        Purchase.PassPremium -> chargeFor(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
+        is Purchase.Gift -> chargeFor("gift_${p.kind.wire}", giftPrice(p.kind), false)
+        is Purchase.GiftPack -> chargeFor(p.packId, p.listTwd, true)
     }
 
     /** Gives what [p] bought (once per purchase [token]); the lines for the receipt. */
@@ -1451,8 +1490,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         is Purchase.Gift -> {
             repo.recordGiftPurchase(p.kind, token, now)
             val sent = sendPaidGift(p.friend.userId, p.kind, token)
-            listOf("已送給 ${p.friend.name}：${p.kind.label}") +
-                if (sent) "對方下次打開 App 就會收到" else "網路不穩，還沒送達；連上後會自動再送"
+            listOf(tr("已送給 ${p.friend.name}：${p.kind.label}", "Sent to ${p.friend.name}: ${p.kind.label}")) +
+                if (sent) tr("對方下次打開 App 就會收到", "They get it next time they open the app") else tr("網路不穩，還沒送達；連上後會自動再送", "Not delivered yet (no connection); it will be sent again once online")
+        }
+        is Purchase.GiftPack -> {
+            val kind = com.islandsurvival.app.domain.GiftKind.PAID_PACK
+            repo.recordGiftPurchase(kind, token, now)
+            val sent = sendPaidGift(p.friend.userId, kind, token, p.packId)
+            val what = com.islandsurvival.app.domain.TopUpGift.label(p.packId).orEmpty()
+            listOf(tr("已送給 ${p.friend.name}：$what", "Sent to ${p.friend.name}: $what")) +
+                if (sent) tr("對方下次打開 App 就會收到", "They get it next time they open the app") else tr("網路不穩，還沒送達；連上後會自動再送", "Not delivered yet (no connection); it will be sent again once online")
         }
         Purchase.PassPremium -> {
             // This month, or the first month after it without 豪華版 (nothing paid goes to waste).
@@ -1470,12 +1517,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val p = pendingPurchase ?: return false
         val (id, price) = productFor(p)
         if (p is Purchase.Gift) uiPrefs.giftIntent = "${p.friend.userId}|${p.kind.name}|${p.friend.name}"
+        if (p is Purchase.GiftPack) uiPrefs.giftIntent = "${p.friend.userId}|${giftPackKey(p.packId)}|${p.friend.name}"
         return when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
                 Sounds.play(Sfx.PURCHASE)
                 checkoutResult = grant(p, r.token, System.currentTimeMillis())
                 billing.finish(r.token)
-                if (p is Purchase.Gift) uiPrefs.giftIntent = ""
+                if (p is Purchase.Gift || p is Purchase.GiftPack) uiPrefs.giftIntent = ""
                 loadDaily()
                 true
             }
@@ -1510,6 +1558,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** What a Play product id was for (a gift goes to the friend it was bought for, else to you). */
     private fun purchaseFor(productId: String): Purchase? {
         val base = com.islandsurvival.app.domain.PlayProducts.parse(productId).first
+        // A top-up bought for a friend uses the same product: the gift intent says so.
+        if (com.islandsurvival.app.domain.TopUpGift.known(base)) {
+            val intent = uiPrefs.giftIntent.split('|')
+            if (intent.size == 3 && intent[1] == giftPackKey(base)) {
+                uiPrefs.giftIntent = ""
+                return Purchase.GiftPack(com.islandsurvival.app.domain.Friend(intent[0], null, intent[2], null, 1, "accepted", false, false, false, null), base)
+            }
+        }
         com.islandsurvival.app.domain.DiamondShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Pack(it) }
         com.islandsurvival.app.domain.CoinShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Coins(it) }
         com.islandsurvival.app.domain.BundleShop.BUNDLES.firstOrNull { it.id == base }?.let { return Purchase.Bundled(it) }
@@ -2442,6 +2498,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             freeGiftLeft = runCatching { cloud.freeGiftLeft() }.getOrDefault(true)
             retryPendingGifts()
         }
+        refreshPrices()
     }
 
     /** Tests: opens the gift page without asking the server. */
@@ -2495,12 +2552,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A membership or pass for [f]: paid on the checkout page, then sent. */
     fun buyGift(f: com.islandsurvival.app.domain.Friend, kind: com.islandsurvival.app.domain.GiftKind) {
-        if (kind.paid) requestPurchase(Purchase.Gift(f, kind))
+        if (kind.paid && kind != com.islandsurvival.app.domain.GiftKind.PAID_PACK) requestPurchase(Purchase.Gift(f, kind))
     }
 
+    /** 儲值禮物 (1.0.0): diamond or coin top-up [packId] for [f], paid on the checkout page, then sent. */
+    fun buyGiftPack(f: com.islandsurvival.app.domain.Friend, packId: String) {
+        if (com.islandsurvival.app.domain.TopUpGift.known(packId)) requestPurchase(Purchase.GiftPack(f, packId))
+    }
+
+    /** The kind field of a pending 儲值禮物 ("PAID_PACK:diamonds_80"). */
+    private fun giftPackKey(packId: String) = "${com.islandsurvival.app.domain.GiftKind.PAID_PACK.name}:$packId"
+
     /** Sends a paid gift; kept to send again when the server can't be reached. */
-    private suspend fun sendPaidGift(to: String, kind: com.islandsurvival.app.domain.GiftKind, token: String): Boolean {
-        val entry = "$to|${kind.name}|$token"
+    private suspend fun sendPaidGift(to: String, kind: com.islandsurvival.app.domain.GiftKind, token: String, packId: String? = null): Boolean {
+        val entry = "$to|${if (packId != null) giftPackKey(packId) else kind.name}|$token"
         uiPrefs.pendingGifts = uiPrefs.pendingGifts + entry
         return trySendPending(entry)
     }
@@ -2510,9 +2575,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             uiPrefs.pendingGifts = uiPrefs.pendingGifts - entry
             return false
         }
-        val kind = runCatching { com.islandsurvival.app.domain.GiftKind.valueOf(kindName) }.getOrNull()
+        val kind = runCatching { com.islandsurvival.app.domain.GiftKind.valueOf(kindName.substringBefore(':')) }.getOrNull()
+        val packId = kindName.substringAfter(':', "").ifEmpty { null }
         val done = kind == null || runCatching {
-            cloud.sendGift(to, com.islandsurvival.app.domain.FriendGift(0, "", kind, 1), token)
+            cloud.sendGift(to, com.islandsurvival.app.domain.FriendGift(0, "", kind, 1, packId = packId), token)
         }.fold(
             onSuccess = { true },
             // Already on the server (an earlier try went through), or no longer friends: nothing to resend.

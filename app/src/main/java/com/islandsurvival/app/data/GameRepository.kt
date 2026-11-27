@@ -844,7 +844,7 @@ class GameRepository(private val db: GameDatabase) {
                 }
             }
             // Paid gifts are bought, not taken from the save.
-            GiftKind.MEMBERSHIP, GiftKind.PASS -> Unit
+            GiftKind.MEMBERSHIP, GiftKind.PASS, GiftKind.PAID_PACK -> Unit
         }
         true
     }
@@ -859,7 +859,7 @@ class GameRepository(private val db: GameDatabase) {
                 dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
             }
             GiftKind.PACK -> g.items.forEach { (item, n) -> addItem(item, n) }
-            GiftKind.MEMBERSHIP, GiftKind.PASS -> Unit
+            GiftKind.MEMBERSHIP, GiftKind.PASS, GiftKind.PAID_PACK -> Unit
         }
     }
 
@@ -961,6 +961,18 @@ class GameRepository(private val db: GameDatabase) {
             }
             // "purchase:gift:<id>": not counted as the player's own purchase.
             GiftKind.MEMBERSHIP -> subscribe(key, nowMs)
+            // 儲值禮物 (1.0.0): the pack's diamonds or coins, bonus included. A pack this version
+            // doesn't know is still marked as received, so it isn't asked for again.
+            GiftKind.PAID_PACK -> {
+                val id = g.packId.orEmpty()
+                val diamonds = com.islandsurvival.app.domain.TopUpGift.diamonds(id)?.total ?: 0
+                val coins = com.islandsurvival.app.domain.TopUpGift.coins(id)?.total ?: 0
+                val first = dao.insertLedger(LedgerEntity(currency = "GIFT", delta = 0, reason = "GIFT_IN_TOPUP", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+                if (first == -1L) return@withTransaction false
+                if (diamonds > 0) addDiamonds(diamonds, "GIFT_IN_TOPUP", "$key:d", nowMs)
+                if (coins > 0) addCoins(coins, "GIFT_IN_TOPUP", "$key:c", nowMs)
+                true
+            }
             GiftKind.PASS -> giftedPassMonth(nowMs).let { month ->
                 dao.insertLedger(
                     LedgerEntity(currency = "PASS_PREMIUM", delta = 1, reason = "PASS_PREMIUM_$month", sessionId = null,

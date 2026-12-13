@@ -234,6 +234,19 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 - Edge Function [`functions/verify-purchase/`](functions/verify-purchase/)：用服務帳戶向 Google 確認付款、檢查折扣、寫進 `purchases`。價格表 `catalog.json` 由 App 的測試自動產生，兩邊不一致時測試會失敗。規則的測試：`node --experimental-strip-types docs/supabase/functions/verify-purchase/rules.test.ts`。
 - `friends.sql` 新增 `app_settings`：`verify_purchases` 改成 `on` 之後，付費送禮必須是伺服器確認過的付款（`purchase_unverified`）。
 - App 的首購折扣在 Google Play 版改用伺服器的 `purchase_discount_percent()`，重裝 App 也不會再拿到首購價。
+- 退款同步（1.0.0）：Edge Function [`functions/play-refunds/`](functions/play-refunds/index.ts) 每天向 Google 查最近 30 天被退款、拒付或取消的購買，把 `purchases` 改成 `refunded`（記下 `refunded_at`，欄位由管理後台的 `admin_saves.sql` 加上）。**不會自動收回玩家的東西**，管理後台的存檔健檢會列出來，由管理員決定。設定：
+  1. Play Console → 使用者和權限 → verify-purchase 用的服務帳戶：這個 App 要有「查看財務資料」和「管理訂單和訂閱」。
+  2. Edge Functions → Secrets：`GOOGLE_SERVICE_ACCOUNT_JSON`（和 verify-purchase 同一個，已經有就不用再加）、`REFUNDS_CRON_SECRET`（自己產生一串長的亂碼）。
+  3. 部署（它用到 verify-purchase 的 `rules.ts`，要用 CLI 部署才會一起打包）：`supabase functions deploy play-refunds --no-verify-jwt`。沒有正確的 `x-cron-secret` 一律回 403。
+  4. 排程：SQL Editor 先把同一串亂碼存進 Vault（`select vault.create_secret('<亂碼>', 'refunds_cron_secret');`），再開 `pg_cron`、`pg_net` 兩個擴充功能，執行：
+     ```sql
+     select cron.schedule('play-refunds', '17 19 * * *',  -- 每天台灣時間 03:17
+       $$ select net.http_post(
+            url := 'https://pwravxqccmfcrubshrhd.supabase.co/functions/v1/play-refunds',
+            headers := jsonb_build_object('Content-Type', 'application/json',
+              'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'refunds_cron_secret')),
+            body := '{}'::jsonb) $$);
+     ```
 
 ## 10a. 公告用 Markdown（競賽版）
 

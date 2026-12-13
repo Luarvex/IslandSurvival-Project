@@ -16,3 +16,4 @@ dist/
 
 # Python bytecode (tools/)
 __pycache__/
+.kotlin/

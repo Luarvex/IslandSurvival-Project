@@ -135,7 +135,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
             // Free-only special pass: nothing to buy.
         } else if (pass.premium) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md)
+                BadgeIcon(Badge.PASS, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
                     if (vm.subscribed() && !season.special) tr("豪華版已開通（島主月卡）", "Deluxe unlocked (membership)") else tr("豪華版已開通", "Deluxe unlocked"),

@@ -1069,7 +1069,7 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
         item(key = "pass-premium") {
             val pass = vm.passes.firstOrNull()
             AppCard(Modifier.testTag("shop-pass")) {
-                SectionTitle(tr("豪華通行證", "Deluxe pass")) { BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md) }
+                SectionTitle(tr("豪華通行證", "Deluxe pass")) { BadgeIcon(Badge.PASS, contentDescription = null, size = IconSize.md) }
                 HelpText(tr("本月通行證的豪華獎勵，月卡已包含", "This month's deluxe pass rewards; included with membership"))
                 if (pass?.premium == true) {
                     Text(tr("本月已開通", "Unlocked this month"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

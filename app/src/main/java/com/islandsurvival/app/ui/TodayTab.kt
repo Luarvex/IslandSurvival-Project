@@ -200,7 +200,7 @@ private fun StreakCard(vm: GameViewModel, d: DailyUi) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            StatPill(Badge.STAR, tr("最佳 ${d.streak.best}", "Best ${d.streak.best}"), tr("最佳紀錄", "Best streak"))
+            StatPill(Badge.MEDAL, tr("最佳 ${d.streak.best}", "Best ${d.streak.best}"), tr("最佳紀錄", "Best streak"))
             Row(
                 Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .heightIn(min = 32.dp).padding(horizontal = Spacing.md, vertical = Spacing.xs)

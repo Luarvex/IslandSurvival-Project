@@ -173,7 +173,7 @@ fun GiftScreen(vm: GameViewModel) {
                 }
                 item(key = "paid-pass") {
                     PaidGiftCard(
-                        vm, GiftKind.PASS, listOf(ArtPart(Badge.TICKET, 0.1f, 0.1f, 0.8f)),
+                        vm, GiftKind.PASS, listOf(ArtPart(Badge.PASS, 0.1f, 0.1f, 0.8f)),
                         com.islandsurvival.app.domain.PassSeasons.monthly(java.time.YearMonth.now()).tiers.let { n -> tr("$n 階豪華獎勵；對方這個月已經有，就給下個月", "$n deluxe tiers; next month’s if they already have this one") }, MonthlyPass.PREMIUM_PRICE_TWD,
                     ) { vm.buyGift(f, GiftKind.PASS) }
                 }

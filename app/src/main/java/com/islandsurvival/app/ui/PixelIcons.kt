@@ -56,6 +56,11 @@ enum class Badge(rows: List<String>) {
         "............", "............", "YYYYYYYYYYYY", "YyyyyYyyyyyY", "YyRRyYyyyyyY", ".yRRyYyKKKy.",
         ".yyyyYyyyyy.", "YyyyyYyKKKyY", "YyyyyYyyyyyY", "YYYYYYYYYYYY", "............", "............",
     )),
+    /** 1.0.0: the monthly and special passes (TICKET stays the 休息券). */
+    PASS(listOf(
+        "..N......N..", "...N....N...", "....NSSN....", "..PPPPPPPP..", "..PppYYppP..", "..PYYYYYYP..",
+        "..PpYYYYpP..", "..PpYppYpP..", "..PppppppP..", "..PpVVVVpP..", "..PPPPPPPP..", "............",
+    )),
     CHARM(listOf(
         "....KKKK....", "....K..K....", "...PPPPPP...", "...PyyyyP...", "...PyRRyP...", "...PyRRyP...",
         "...PyyyyP...", "...PyRRyP...", "...PyyyyP...", "...PPPPPP...", "....R..R....", "....R..R....",

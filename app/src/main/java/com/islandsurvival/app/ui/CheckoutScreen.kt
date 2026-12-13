@@ -163,7 +163,7 @@ fun CheckoutScreen(vm: GameViewModel) {
                 listOf(tr("本月 $n 階豪華獎勵", "This month's $n deluxe tiers"), tr("已達到的階級馬上可領", "Tiers already reached can be claimed now"))
             },
             vm.priceNow(purchase),
-            Badge.TICKET,
+            Badge.PASS,
             tr("通行證", "Pass"),
         )
         is Purchase.SpecialPass -> Product(
@@ -173,7 +173,7 @@ fun CheckoutScreen(vm: GameViewModel) {
                 tr("已達到的階級馬上可領", "Tiers already reached can be claimed now"),
             ),
             vm.priceNow(purchase),
-            Badge.TICKET,
+            Badge.PASS,
             tr("通行證", "Pass"),
         )
     }

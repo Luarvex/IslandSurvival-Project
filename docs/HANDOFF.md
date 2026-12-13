@@ -1,14 +1,14 @@
 # 交接筆記
 
-2026-11-12 更新 · 寫給接手的開發者或 Agent。產品規格看 [`PLAN.md`](PLAN.md)，介面規範看 [`DESIGN.md`](DESIGN.md)，每版改了什麼看 [`releases/`](releases/)。這份只寫接手需要知道、但其他文件沒寫或已經過時的事。
+2026-12-14 更新（第 1 節；其他段落多半寫於 0.71.x，以程式碼為準） · 寫給接手的開發者或 Agent。產品規格看 [`PLAN.md`](PLAN.md)，介面規範看 [`DESIGN.md`](DESIGN.md)，每版改了什麼看 [`releases/`](releases/)。這份只寫接手需要知道、但其他文件沒寫或已經過時的事。
 
 ## 1. 現況
 
 | 項目 | 狀態 |
 | --- | --- |
-| 版本 | `0.71.7` 競賽版（versionCode 7107，由 versionName 算出）。最近幾版：0.71.6～0.71.7 公告排程、收回、編輯、確認率和信箱刪信（另一個 session，見 4.15）；0.71.5 小工具改版；0.71.2～0.71.4 通知美化、通知暫停鈕、安全修正；0.70.0～0.71.1 見 4.11、4.13。**這是 `competition` 分支（競賽版）**：沒有付款、沒有廣告，見 [`COMPETITION.md`](COMPETITION.md)。0.36.0 改了套件名稱，見下方「名稱」 |
-| 發布 | **repo**：2026-11-12 起搬到 [`DynityTW/Island-Survival`](https://github.com/DynityTW/Island-Survival)（舊的 `fyi100630/game` 不再推）。使用者和朋友兩邊都會推 `competition`，推之前一定先同步。**GitHub**：CI 發到 [`competition-v0.71.7`](https://github.com/DynityTW/Island-Survival/releases)（pre-release，測試金鑰簽的 APK）。**Google Play**：封閉測試軌道「Alpha」已過審（國家：台灣；測試人員名單「孤島求生封閉測試人員」，使用者在改用 Google 群組）。Play 上曾有 6011（0.60.11，三星玩家的閃退就是它）；2026-11-12 使用者用 Android Studio 上傳了 6022（0.60.22），之後的版本有沒有上傳要問使用者。Play 版只能用**上傳金鑰**簽，見第 3 節 |
-| 測試 | 2026-11-12 在 0.71.7 本機實測：81 個測試類別、374 個測試全過，略過 6 個（`AssetExporter` 5 個要設 `ASSET_OUT`、`TownSaveGenerator` 1 個要設 `TOWN_SAVE_OUT`）；`assembleRelease`（含 R8）成功。`SignOutFlowTest` 和 `AppFlowTest` 偶爾在整套一起跑時逾時（開頭等島嶼畫面時還在轉圈），單獨重跑會過；還沒追原因。0.71.7 起測試不會連到正式的 Supabase（`CloudConfig.url` 在 Robolectric 裡指向不會回應的位址） |
+| 版本 | `1.0.0` 正式版（versionCode 10000）。正式版有付費：月卡、豪華通行證、特別通行證、鑽石（Play Billing 8，伺服器 `verify-purchase` 驗單）；可選的獎勵廣告（AdMob，玩家自己按才看）；每月主題通行證和 2027 全年 36 款月份限定建築（過季後只有月卡會員能用鑽石買，100／160／240 鑽）。上架步驟見 [`play/`](play/) 和 [`LAUNCH_PLAN.md`](LAUNCH_PLAN.md)。以前的 0.71.x 是 `competition` 分支的競賽版（沒有付費、沒有廣告），見 [`COMPETITION.md`](COMPETITION.md) |
+| 發布 | **repo**：程式在 `main`（GitHub 上已改名為 `Luarvex/IslandSurvival-Project`，舊網址 `DynityTW/island-survival` 會轉過去，這個容器的 git 只認舊網址）。管理網站在 `Luarvex-Admin`，官網在 `Luarvex-Website`。推之前一定先 `git pull --rebase`。**Google Play**：1.0.0 要用上傳金鑰簽 AAB（第 3 節）；上架前還要在 Play Console 重填資料安全、內容分級、廣告和廣告 ID 聲明，建立應用程式內商品（含 `pass_special`），填 `admobAppId`／`admobRewardedId`，重新部署 `verify-purchase`。以前：封閉測試軌道「Alpha」（台灣）上過 0.60.x |
+| 測試 | 2026-12-14 在 1.0.0 本機實測：118 個測試類別、521 個測試全過，略過 8 個（要設 `ASSET_OUT`、`TOWN_SAVE_OUT` 這類環境變數的產生器）；`lintDebug` 0 個錯誤；`assembleRelease`（含 R8）成功，APK 約 6.7 MB。測試不會連到正式的 Supabase（`CloudConfig.url` 在 Robolectric 裡指向 `offline.invalid`，所以 proxy 會記到連線被拒，正常）。需要 Compose 畫面的流程測試要加 `@RunWith(RobolectricTestRunner::class)` 和 `@Config(qualifiers = "w411dp-h891dp-xxhdpi")`；跟日期有關的用 `PassThemes.testToday` 固定日期 |
 | 名稱 | 孤島求生（Island Survival；0.36.0 曾短暫叫「孤島生存」，0.36.1 改回求生）。0.36.0 起套件名稱也從 `com.islandrebirth.app` 改成 `com.islandsurvival.app`，所以 0.36.0 會裝成新的 App；舊存檔檔案（`"app": "islandrebirth"`）仍可匯入，舊帳號密碼帳號（`@users.islandrebirth.app`）登入時會自動改試。Google 登入要在 Google Cloud 為新套件名稱建一個 Android OAuth 用戶端（SHA-1 不變）。簽章金鑰的別名和密碼 `islandrebirth-test` 保留不改，換了 SHA-1 就會變 |
 | 真機驗收 | **部分完成**。使用者在 OxygenOS 14（OnePlus）上確認封印可用，並用它錄了前景服務的示範影片；常駐通知一開始看不到，是那支手機的設定問題（使用者自己解決）。0.60.22～0.71.7 大多**還沒在真機上逐項驗**。使用者在真機上看過：0.70.0 的版本號、0.71.x 的專注通知（覺得醜，0.71.2 改）、專注計時圈（開頭結尾 2% 是平的，見 4.14）、小工具（0.71.5 改）、管理員的回報頁（線上資料表少欄位，見 4.14），見第 6 節。以前：使用者在 ColorOS 17 上實測 0.29.0 的封印守護，回報「沒啥毛病」。App 內更新已驗收：使用者用自己的 token 從 0.33.0 在 App 裡更新到 0.33.1，回報成功。PLAN 第 13 節的真機清單還沒逐項勾，其他廠牌、平板和動畫都還沒在真機上看過（見第 6 節） |
 

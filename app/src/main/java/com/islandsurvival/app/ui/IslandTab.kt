@@ -372,7 +372,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                                 Text("Lv $level", style = MaterialTheme.typography.labelLarge, color = Color.White)
                                 if (vm.subscribed()) {
                                     Spacer(Modifier.width(Spacing.xs))
-                                    BadgeIcon(Badge.CROWN, contentDescription = "會員", size = IconSize.sm)
+                                    BadgeIcon(Badge.CROWN, contentDescription = tr("會員", "Member"), size = IconSize.sm)
                                 }
                             }
                             LinearMeter(Progression.progress(p.xp), IslandColors.Sand, height = 6.dp)

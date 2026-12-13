@@ -233,7 +233,7 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                     Text(tr("連升 ${ui.to - ui.from} 級（Lv ${ui.from} → Lv ${ui.to}）", "Up ${ui.to - ui.from} levels (Lv ${ui.from} → Lv ${ui.to})"), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 }
                 if (ui.member) {
-                    Text("島主月卡加成", style = MaterialTheme.typography.labelLarge, color = Gold, modifier = Modifier.testTag("level-up-member"))
+                    Text(tr("島主月卡加成", "Membership bonus"), style = MaterialTheme.typography.labelLarge, color = Gold, modifier = Modifier.testTag("level-up-member"))
                 }
             }
             Spacer(Modifier.height(Spacing.lg))

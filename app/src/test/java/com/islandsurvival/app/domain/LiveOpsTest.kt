@@ -37,6 +37,36 @@ class LiveOpsTest {
     }
 
     @Test
+    fun `1_0_0 kinds - pass points, ad chests, diamond bonus, login gifts`() {
+        val gift = CodeReward("live:5", coins = 300, diamonds = 5)
+        val events = listOf(
+            ev(1, LiveEventKind.PASS_POINTS, 100, now - h, now + h),
+            ev(2, LiveEventKind.PASS_POINTS, 50, now - h, now + h),
+            ev(3, LiveEventKind.AD_CHEST, 2, now - h, now + h),
+            ev(4, LiveEventKind.AD_CHEST, 4, now - h, now + h),
+            ev(5, LiveEventKind.DIAMOND_BONUS, 20, now - h, now + h),
+            ev(6, LiveEventKind.DIAMOND_BONUS, 50, now - h, now + h),
+            LiveEvent(7, LiveEventKind.LOGIN_GIFT, 100, "登入禮", now - h, now + h, reward = gift, note = "每天來領"),
+            LiveEvent(8, LiveEventKind.LOGIN_GIFT, 100, "空的", now - h, now + h),
+        )
+        val b = LiveOps.boost(events, now)
+        assertEquals(150, b.passPercent)
+        // Pass points alone don't change focus coins or XP.
+        assertTrue(b.none)
+        assertEquals(LiveOps.MAX_EXTRA_AD_CHESTS, LiveOps.extraAdChests(events, now))
+        assertEquals(0, LiveOps.extraAdChests(events, now + h))
+        // The biggest diamond bonus, not the sum.
+        assertEquals(50, LiveOps.diamondBonusPercent(events, now))
+        assertEquals(165, LiveOps.diamondBonus(330, 50))
+        assertEquals(0, LiveOps.diamondBonus(330, 0))
+        assertEquals(4, LiveOps.passBonus(9, 50))
+        // Only events with a gift.
+        assertEquals(listOf(7L), LiveOps.loginGifts(events, now).map { it.id })
+        assertEquals("livegift:7:2026-12-13", LiveOps.giftKey(7, LocalDate.of(2026, 12, 13)))
+        assertTrue(LiveOps.describe(listOf(events[6]), now).contains("每天來領"))
+    }
+
+    @Test
     fun `the pill and the words`() {
         assertEquals(" ×2", LiveOps.boostText(100))
         assertEquals(" ×3", LiveOps.boostText(200))

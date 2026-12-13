@@ -30,6 +30,23 @@ class OpsParsingTest {
     }
 
     @Test
+    fun liveEventsWithGiftAndNote() {
+        val json = """[{"id":7,"kind":"login_gift","percent":100,"title":"登入禮","starts_at":"2026-11-20T16:00:00+00:00","ends_at":"2026-11-22T16:00:00+00:00",
+            "reward":{"coins":300,"diamonds":5,"coinMultiplier":3,"shopSaleHours":5,"items":{"POTION_SMALL":1}},"note":"每天來領"},
+            {"id":8,"kind":"ad_chest","percent":2,"title":"寶箱","starts_at":"2026-11-20T16:00:00+00:00","ends_at":"2026-11-22T16:00:00+00:00","reward":null,"note":null}]"""
+        val (gift, chest) = CloudClient.parseLiveEvents(json)
+        assertEquals(LiveEventKind.LOGIN_GIFT, gift.kind)
+        assertEquals(300, gift.reward!!.coins)
+        // A login gift never multiplies coins or starts a sale.
+        assertEquals(1.0, gift.reward!!.coinMultiplier, 0.0)
+        assertEquals(0, gift.reward!!.shopSaleHours)
+        assertEquals("每天來領", gift.note)
+        assertEquals(LiveEventKind.AD_CHEST, chest.kind)
+        assertEquals(null, chest.reward)
+        assertEquals("", chest.note)
+    }
+
+    @Test
     fun bans() {
         val b = CloudClient.parseBan("""{"kind": "social", "until": "2026-11-21T13:45:58.792487+00:00", "reason": "騷擾別人"}""")!!
         assertEquals(BanKind.SOCIAL, b.kind)

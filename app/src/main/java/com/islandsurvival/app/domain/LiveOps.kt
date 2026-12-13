@@ -2,9 +2,14 @@ package com.islandsurvival.app.domain
 
 // ---- 競賽版 0.85.2: 限時活動、停權、系統信件 (docs/supabase/ops.sql) ---------------------------
 
-/** What a 限時活動 does: more coins or XP from focus, or the shop at half price. */
+/**
+ * What a 限時活動 does: more coins or XP from focus, or the shop at half price. 1.0.0 adds more
+ * pass points from focus, extra 廣告禮包 a day, bonus diamonds on top-ups and a daily login gift
+ * (live_events.sql). Older apps skip kinds they don't know.
+ */
 enum class LiveEventKind(val wire: String) {
-    COINS("coins"), XP("xp"), SHOP_SALE("shop_sale");
+    COINS("coins"), XP("xp"), SHOP_SALE("shop_sale"),
+    PASS_POINTS("pass_points"), AD_CHEST("ad_chest"), DIAMOND_BONUS("diamond_bonus"), LOGIN_GIFT("login_gift");
 
     companion object {
         fun of(wire: String): LiveEventKind? = entries.firstOrNull { it.wire == wire }
@@ -15,11 +20,19 @@ enum class LiveEventKind(val wire: String) {
 data class LiveEvent(
     val id: Long,
     val kind: LiveEventKind,
-    /** For [LiveEventKind.COINS] and [LiveEventKind.XP]: +this many percent (100 = double). */
+    /**
+     * [LiveEventKind.COINS], [LiveEventKind.XP], [LiveEventKind.PASS_POINTS]: +this many percent
+     * (100 = double). [LiveEventKind.AD_CHEST]: this many more a day. [LiveEventKind.DIAMOND_BONUS]:
+     * this many percent more diamonds.
+     */
     val percent: Int,
     val title: String,
     val startsMs: Long,
     val endsMs: Long,
+    /** [LiveEventKind.LOGIN_GIFT]: what each day's gift is. */
+    val reward: CodeReward? = null,
+    /** A line from the admins for the players (may be blank). */
+    val note: String = "",
 ) {
     fun on(nowMs: Long): Boolean = nowMs in startsMs until endsMs
 
@@ -29,11 +42,16 @@ data class LiveEvent(
             LiveEventKind.SHOP_SALE -> tr("商店半價", "Shop half price")
             LiveEventKind.COINS -> tr("專注金幣", "Focus coins") + LiveOps.boostText(percent)
             LiveEventKind.XP -> tr("專注經驗", "Focus XP") + LiveOps.boostText(percent)
+            LiveEventKind.PASS_POINTS -> tr("專注通行證點數", "Focus pass points") + LiveOps.boostText(percent)
+            LiveEventKind.AD_CHEST -> tr("廣告禮包每天多 $percent 次", "$percent more ad chests a day")
+            LiveEventKind.DIAMOND_BONUS -> tr("儲值鑽石加贈 $percent%", "+$percent% bonus diamonds on top-ups")
+            LiveEventKind.LOGIN_GIFT -> tr("每日登入禮", "Daily login gift") +
+                (reward?.lines()?.takeIf { it.isNotEmpty() }?.let { "（" + it.joinToString(tr("、", ", ")) + "）" } ?: "")
         }
 }
 
 /** The extra coins and XP the events on now add to a focus session. */
-data class LiveBoost(val coinPercent: Int = 0, val xpPercent: Int = 0, val titles: List<String> = emptyList()) {
+data class LiveBoost(val coinPercent: Int = 0, val xpPercent: Int = 0, val titles: List<String> = emptyList(), val passPercent: Int = 0) {
     val none: Boolean get() = coinPercent <= 0 && xpPercent <= 0
 }
 
@@ -51,8 +69,33 @@ object LiveOps {
             coinPercent = coins.sumOf { it.percent }.coerceIn(0, MAX_PERCENT),
             xpPercent = xp.sumOf { it.percent }.coerceIn(0, MAX_PERCENT),
             titles = (coins + xp).map { it.title }.distinct(),
+            passPercent = on.filter { it.kind == LiveEventKind.PASS_POINTS }.sumOf { it.percent }.coerceIn(0, MAX_PERCENT),
         )
     }
+
+    /** Most extra 廣告禮包 a day the events can add. */
+    const val MAX_EXTRA_AD_CHESTS = 5
+
+    /** Extra 廣告禮包 today from the events on now. */
+    fun extraAdChests(events: List<LiveEvent>, nowMs: Long): Int =
+        active(events, nowMs).filter { it.kind == LiveEventKind.AD_CHEST }.sumOf { it.percent }.coerceIn(0, MAX_EXTRA_AD_CHESTS)
+
+    /** Bonus diamonds on a top-up, in percent (the biggest event on now; at most 100). */
+    fun diamondBonusPercent(events: List<LiveEvent>, nowMs: Long): Int =
+        active(events, nowMs).filter { it.kind == LiveEventKind.DIAMOND_BONUS }.maxOfOrNull { it.percent }?.coerceIn(0, 100) ?: 0
+
+    /** The bonus diamonds for a top-up of [amount] at [percent] (rounded down). */
+    fun diamondBonus(amount: Int, percent: Int): Int = if (percent <= 0 || amount <= 0) 0 else amount * percent / 100
+
+    /** Bonus pass points for [points] earned at [percent] (rounded down). */
+    fun passBonus(points: Int, percent: Int): Int = if (percent <= 0 || points <= 0) 0 else points * percent / 100
+
+    /** The daily-login-gift events on now that have a gift. */
+    fun loginGifts(events: List<LiveEvent>, nowMs: Long): List<LiveEvent> =
+        active(events, nowMs).filter { it.kind == LiveEventKind.LOGIN_GIFT && it.reward?.isEmpty == false }
+
+    /** The ledger key of event [id]'s login gift on [day]: once a day per event. */
+    fun giftKey(id: Long, day: java.time.LocalDate) = "livegift:$id:$day"
 
     /** +100% reads as ×2, +50% as +50%. */
     fun boostText(percent: Int): String = if (percent % 100 == 0) " ×${1 + percent / 100}" else " +$percent%"
@@ -67,7 +110,8 @@ object LiveOps {
     /** What tapping the pill says: each event, its effect and when it ends. */
     fun describe(events: List<LiveEvent>, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
         active(events, nowMs).joinToString("\n") { e ->
-            (if (e.title == e.effect) e.title else "${e.title}：${e.effect}") + tr("，到 ", ", until ") + endText(e.endsMs, zone)
+            (if (e.title == e.effect) e.title else "${e.title}：${e.effect}") + tr("，到 ", ", until ") + endText(e.endsMs, zone) +
+                (if (e.note.isNotBlank()) "\n  " + e.note else "")
         }
 
     fun endText(ms: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =

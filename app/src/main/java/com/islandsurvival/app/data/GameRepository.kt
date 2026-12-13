@@ -246,7 +246,7 @@ class GameRepository(private val db: GameDatabase) {
         dao.updatePlayer(np.toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
-            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
+            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs, live.passPercent).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -509,6 +509,22 @@ class GameRepository(private val db: GameDatabase) {
         val id = dao.insertLedger(
             LedgerEntity(currency = "DIAMONDS", delta = amount, reason = "PURCHASE", sessionId = null,
                 idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
+        )
+        if (id == -1L) return@withTransaction false
+        val p = player().toDomain()
+        dao.updatePlayer(p.copy(diamonds = p.diamonds + amount).toEntity())
+        true
+    }
+
+    /**
+     * 限時活動「儲值鑽石加贈」(1.0.0): [amount] extra diamonds for top-up [purchaseToken], once.
+     * Keyed with the purchase, so the admin site counts it with (and revokes it with) the purchase.
+     */
+    suspend fun grantDiamondBonus(amount: Int, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
+        if (amount <= 0) return@withTransaction false
+        val id = dao.insertLedger(
+            LedgerEntity(currency = "DIAMONDS", delta = amount, reason = "LIVE_BONUS", sessionId = null,
+                idempotencyKey = "purchase:$purchaseToken:bonus", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
         val p = player().toDomain()
@@ -844,6 +860,20 @@ class GameRepository(private val db: GameDatabase) {
         val p = player().toDomain()
         val cur = p.buffs[BuffType.SHOP_SALE] ?: com.islandsurvival.app.domain.BuffState()
         dao.updatePlayer(p.copy(buffs = p.buffs + (BuffType.SHOP_SALE to cur.copy(untilMs = maxOf(cur.untilMs, untilMs)))).toEntity())
+        true
+    }
+
+    /**
+     * 限時活動「每日登入禮」(1.0.0): event [id]'s gift for [day], once. The coins, diamonds and
+     * flags are also written to the ledger (key + :c/:d/:f) so the admin site's save check counts them.
+     */
+    suspend fun grantLiveGift(id: Long, day: LocalDate, r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean = db.withTransaction {
+        val key = com.islandsurvival.app.domain.LiveOps.giftKey(id, day)
+        val gift = r.copy(coinMultiplier = 1.0, shopSaleHours = 0)
+        if (!grantReward(gift, key, "LIVE_GIFT", nowMs)) return@withTransaction false
+        listOf(Triple("COINS", gift.coins, "c"), Triple("DIAMONDS", gift.diamonds, "d"), Triple("FLAG", gift.flags, "f")).forEach { (cur, n, k) ->
+            if (n > 0) dao.insertLedger(LedgerEntity(currency = cur, delta = n, reason = "LIVE_GIFT", sessionId = null, idempotencyKey = "$key:$k", createdAtMs = nowMs))
+        }
         true
     }
 
@@ -1543,9 +1573,9 @@ class GameRepository(private val db: GameDatabase) {
         dao.ledgerKeysWithPrefix("ad:$today:").count { it.removePrefix("ad:$today:").toIntOrNull() != null }
 
     /** The chests of today's next 廣告禮包, or null when all of today's are opened. */
-    suspend fun nextAdChests(today: LocalDate): Pair<Int, List<AdPrize>>? {
+    suspend fun nextAdChests(today: LocalDate, perDay: Int = AdChestRules.PER_DAY): Pair<Int, List<AdPrize>>? {
         val n = adChestsOpened(today) + 1
-        if (n > AdChestRules.PER_DAY) return null
+        if (n > perDay) return null
         val p = player().toDomain()
         return n to AdChestRules.chests(today, n, Progression.levelFor(p.xp), p.createdAtMs)
     }
@@ -1554,8 +1584,8 @@ class GameRepository(private val db: GameDatabase) {
      * Opens chest [pick] of the [n]th 廣告禮包 of [today] (members get twice as much). Paid once:
      * null when that 廣告禮包 was already opened or the day's are used up; otherwise what was won.
      */
-    suspend fun claimAdChest(today: LocalDate, n: Int, pick: Int, nowMs: Long): AdPrize? = db.withTransaction {
-        if (n !in 1..AdChestRules.PER_DAY || pick !in 0 until AdChestRules.CHESTS) return@withTransaction null
+    suspend fun claimAdChest(today: LocalDate, n: Int, pick: Int, nowMs: Long, perDay: Int = AdChestRules.PER_DAY): AdPrize? = db.withTransaction {
+        if (n !in 1..perDay || pick !in 0 until AdChestRules.CHESTS) return@withTransaction null
         val p = player().toDomain()
         val chests = AdChestRules.chests(today, n, Progression.levelFor(p.xp), p.createdAtMs)
         val key = AdChestRules.key(today, n)
@@ -1566,7 +1596,7 @@ class GameRepository(private val db: GameDatabase) {
             AdPrizeKind.COINS -> addCoins(prize.amount, "AD", "$key:c", nowMs)
             AdPrizeKind.DIAMONDS -> addDiamonds(prize.amount, "AD", "$key:d", nowMs)
             AdPrizeKind.FLAGS -> {
-                dao.insertLedger(LedgerEntity(currency = "FLAGS", delta = prize.amount, reason = "AD", sessionId = null, idempotencyKey = "$key:f", createdAtMs = nowMs))
+                dao.insertLedger(LedgerEntity(currency = "FLAG", delta = prize.amount, reason = "AD", sessionId = null, idempotencyKey = "$key:f", createdAtMs = nowMs))
                 val q = player().toDomain()
                 dao.updatePlayer(q.copy(flags = q.flags + prize.amount).toEntity())
             }
@@ -1619,10 +1649,14 @@ class GameRepository(private val db: GameDatabase) {
         dao.ledgerSumWithPrefix("PASS", "pass-pt:${MonthlyPass.season(today)}:focus:$today:")
 
     /** Tops today's focus points up to what [minutesToday] is worth. Returns the points added. */
-    private suspend fun awardFocusPass(today: LocalDate, minutesToday: Int, sessionId: Long, nowMs: Long): Int {
+    private suspend fun awardFocusPass(today: LocalDate, minutesToday: Int, sessionId: Long, nowMs: Long, livePercent: Int = 0): Int {
         val add = MonthlyPass.focusPoints(minutesToday) - focusPassToday(today)
         if (add <= 0) return 0
-        return if (addPassPoints(add, MonthlyPass.season(today), "focus:$today:$sessionId", nowMs)) add else 0
+        if (!addPassPoints(add, MonthlyPass.season(today), "focus:$today:$sessionId", nowMs)) return 0
+        // 限時活動「通行證點數加成」(1.0.0): extra points under their own key, so they don't count
+        // toward the day's focus cap ([focusPassToday] reads only the focus: keys).
+        val bonus = com.islandsurvival.app.domain.LiveOps.passBonus(add, livePercent)
+        return add + if (bonus > 0 && addPassPoints(bonus, MonthlyPass.season(today), "live:focus:$today:$sessionId", nowMs)) bonus else 0
     }
 
     /**

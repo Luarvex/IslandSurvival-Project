@@ -509,7 +509,7 @@ SQL Editor 執行 [`feedback_thanks.sql`](feedback_thanks.sql)（要先跑過 `f
 
 ## 10a-18. 系統信件、限時活動、停權、管理員看玩家的島（競賽版 0.85.2）
 
-SQL Editor 執行 [`ops.sql`](ops.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。
+SQL Editor 執行 [`ops.sql`](ops.sql)（要先跑過 `schema.sql`、`roles.sql`、`friends.sql`、`moderation.sql`；可重複執行，已在 PostgreSQL 16 實測）。1.0.0 的限時活動新種類（通行證點數加成、廣告寶箱加碼、儲值鑽石加贈、每日登入禮）和給玩家看的說明在管理後台 repo 的 `sql/live_events.sql`，要在這份和 `admin_web.sql` 之後執行；重跑這份之後要再跑一次 `live_events.sql`。
 
 - **系統信件** `admin_mail`：寄給一位玩家或全部玩家，可附禮物（格式和禮包碼一樣）。玩家打開 App 時收到、自動領禮物（每個帳號一次）。撤回後還沒收到的人不會收到。
 - **限時活動** `live_events`：`coins`（專注金幣 +percent%）、`xp`（專注經驗 +percent%）、`shop_sale`（商店半價）。App 每次打開會讀。

@@ -529,6 +529,43 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `live events 1_0_0 - more ad chests, diamond bonus, login gift, pass points`() = runBlocking {
+        // 廣告寶箱加碼: the day's limit goes up while the event is on.
+        repeat(3) { n -> repo.claimAdChest(today, n + 1, 0, t0.wallMs) }
+        assertNull(repo.nextAdChests(today))
+        assertEquals(4, repo.nextAdChests(today, perDay = 5)!!.first)
+        assertNotNull(repo.claimAdChest(today, 4, 2, t0.wallMs, perDay = 5))
+        assertNull(repo.claimAdChest(today, 6, 0, t0.wallMs, perDay = 5))
+
+        // 儲值鑽石加贈: once per purchase, in the ledger with the purchase.
+        val d0 = repo.player.first().diamonds
+        assertTrue(repo.grantDiamonds(330, "tok-b", t0.wallMs))
+        assertTrue(repo.grantDiamondBonus(66, "tok-b", t0.wallMs))
+        assertFalse(repo.grantDiamondBonus(66, "tok-b", t0.wallMs))
+        assertEquals(d0 + 396, repo.player.first().diamonds)
+
+        // 每日登入禮: once a day per event; coins and diamonds also in the ledger.
+        val gift = com.islandsurvival.app.domain.CodeReward("live:7", coins = 300, diamonds = 5, items = listOf(ShopItem.POTION_SMALL to 1))
+        val p0 = repo.player.first()
+        assertTrue(repo.grantLiveGift(7, today, gift, t0.wallMs))
+        assertFalse(repo.grantLiveGift(7, today, gift, t0.wallMs))
+        assertTrue(repo.grantLiveGift(7, today.plusDays(1), gift, t0.wallMs))
+        assertEquals(p0.coins + 600, repo.player.first().coins)
+        assertEquals(p0.diamonds + 10, repo.player.first().diamonds)
+        val keys = db.dao().ledgerKeysWithPrefix("livegift:7:$today")
+        assertTrue(keys.containsAll(listOf("livegift:7:$today", "livegift:7:$today:c", "livegift:7:$today:d")))
+
+        // 通行證點數加成: focus points +100%, and the day's focus cap still counts only the focus points.
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
+        val start = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val id = repo.insertSession(FocusEngine.start(30, TimeReading(start, t0.elapsedMs, 3)))
+        repo.saveSession(FocusEngine.normalize(repo.activeSession()!!, TimeReading(start + 30 * 60_000L, t0.elapsedMs + 30 * 60_000L, 3)))
+        repo.settle(id, emptyList(), false, today, start + 30 * 60_000L, zone, live = com.islandsurvival.app.domain.LiveBoost(passPercent = 100))
+        assertEquals(18, repo.focusPassToday(today))
+        assertEquals(36, repo.passPoints(month))
+    }
+
+    @Test
     fun `purchased diamonds are granted once per purchase token`() = runBlocking {
         val before = repo.player.first().diamonds
         assertTrue(repo.grantDiamonds(330, "token-1", t0.wallMs))

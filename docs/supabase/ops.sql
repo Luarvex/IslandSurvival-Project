@@ -234,7 +234,9 @@ create table if not exists public.live_events (
 alter table public.live_events enable row level security;
 
 -- Events on now or starting within a week (the app keeps them and switches them on and off).
-create or replace function public.live_events_now()
+-- live_events.sql（1.0.0）會換成多回傳 reward、note 的版本：重跑這份之後要再跑一次 live_events.sql。
+drop function if exists public.live_events_now();
+create function public.live_events_now()
 returns table (id bigint, kind text, percent int, title text, starts_at timestamptz, ends_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select e.id, e.kind, e.percent, e.title, e.starts_at, e.ends_at

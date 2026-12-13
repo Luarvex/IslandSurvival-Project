@@ -1088,6 +1088,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun dayPhase(): DayPhase = DayPhase.at(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
     /** 廣告禮包 still to open today (1.0.0: three a day). */
     var adChestsLeft by mutableStateOf(0); private set
+
+    /** 廣告禮包 a day today: the usual 3, plus any 限時活動「廣告寶箱加碼」 on now (1.0.0). */
+    val adChestsPerDay: Int
+        get() = AdChestRules.PER_DAY + com.islandsurvival.app.domain.LiveOps.extraAdChests(liveEvents, System.currentTimeMillis())
     /** The three chests on screen, after the ad. */
     var adChest by mutableStateOf<AdChestUi?>(null); private set
     var memberDailyClaimed by mutableStateOf(true); private set
@@ -1460,8 +1464,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Gives what [p] bought (once per purchase [token]); the lines for the receipt. */
     private suspend fun grant(p: Purchase, token: String, now: Long): List<String> = when (p) {
         is Purchase.Pack -> {
-            repo.grantDiamonds(p.pack.total, token, now)
-            listOf("鑽石 ×${p.pack.total}")
+            val got = repo.grantDiamonds(p.pack.total, token, now)
+            // 限時活動「儲值鑽石加贈」(1.0.0)
+            val bonus = com.islandsurvival.app.domain.LiveOps.diamondBonus(p.pack.total,
+                com.islandsurvival.app.domain.LiveOps.diamondBonusPercent(liveEvents, now))
+            if (got && bonus > 0 && repo.grantDiamondBonus(bonus, token, now)) {
+                listOf("鑽石 ×${p.pack.total}", tr("活動加贈：鑽石 ×$bonus", "Event bonus: diamonds ×$bonus"))
+            } else {
+                listOf("鑽石 ×${p.pack.total}")
+            }
         }
         is Purchase.Coins -> {
             repo.grantCoins(p.pack.total, token, now)
@@ -1615,7 +1626,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun openAdChests() = viewModelScope.launch {
-        val next = repo.nextAdChests(LocalDate.now()) ?: return@launch loadDaily()
+        val next = repo.nextAdChests(LocalDate.now(), adChestsPerDay) ?: return@launch loadDaily()
         adChest = AdChestUi(next.first, next.second)
     }
 
@@ -1623,7 +1634,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun pickAdChest(i: Int) = viewModelScope.launch {
         val ui = adChest ?: return@launch
         if (ui.picked != null) return@launch
-        val won = repo.claimAdChest(LocalDate.now(), ui.n, i, System.currentTimeMillis())
+        val won = repo.claimAdChest(LocalDate.now(), ui.n, i, System.currentTimeMillis(), adChestsPerDay)
         if (won == null) {
             adChest = null
         } else {
@@ -3668,6 +3679,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         applyLiveSale()
+        applyLiveGifts()
         if (!cloudStore.signedIn) {
             if (ban != null) applyBan("")
             return
@@ -3690,6 +3702,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun applyBan(json: String) {
         uiPrefs.banJson = json
         ban = com.islandsurvival.app.platform.CloudClient.parseBan(json)
+    }
+
+    /** 每日登入禮 events on now (1.0.0): today's gift, once a day per event. */
+    private suspend fun applyLiveGifts() {
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now()
+        val got = com.islandsurvival.app.domain.LiveOps.loginGifts(liveEvents, now).filter { e ->
+            repo.grantLiveGift(e.id, today, e.reward!!, now)
+        }
+        if (got.isEmpty()) return
+        message = got.joinToString("\n") { e ->
+            tr("「${e.title}」今天的禮物：", "“${e.title}” today: ") + e.reward!!.lines().joinToString(tr("、", ", "))
+        }
+        Sounds.play(Sfx.CHEST)
+        refresh()
     }
 
     /** A 商店半價 event on now starts the shop sale until it ends (once per event). */
@@ -5144,7 +5171,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         newbie = repo.newbieProgress()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true
-        adChestsLeft = (AdChestRules.PER_DAY - repo.adChestsOpened(today)).coerceAtLeast(0)
+        adChestsLeft = (adChestsPerDay - repo.adChestsOpened(today)).coerceAtLeast(0)
         memberDailyClaimed = repo.memberDailyClaimed(today)
         val digest = repo.dayDigest(today)
         val claimed = repo.claimedToday(today)

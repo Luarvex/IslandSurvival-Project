@@ -447,7 +447,7 @@ fun AdCard(vm: GameViewModel) {
     val left = vm.adChestsLeft
     AppCard(Modifier.testTag("ad-card")) {
         SectionTitle(tr("廣告禮包", "Ad chests")) {
-            Text(tr("今天還有 $left / ${AdChestRules.PER_DAY} 次", "$left of ${AdChestRules.PER_DAY} left today"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("今天還有 $left / ${vm.adChestsPerDay} 次", "$left of ${vm.adChestsPerDay} left today"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HelpText(
             if (member) tr("月卡會員免看廣告，獎勵加倍。從 3 個寶箱選一個打開。", "Island Owner pass: no ad and double rewards. Pick one of 3 chests.")

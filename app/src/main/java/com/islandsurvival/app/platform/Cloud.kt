@@ -883,6 +883,10 @@ class CloudClient(private val store: CloudStore) {
                     title = r.str("title") ?: return@mapNotNull null,
                     startsMs = millis(r.str("starts_at")) ?: return@mapNotNull null,
                     endsMs = millis(r.str("ends_at")) ?: return@mapNotNull null,
+                    // 1.0.0: the daily login gift (no coin multiplier or shop sale) and a note.
+                    reward = r.optJSONObject("reward")?.let { parseCodeReward("live:${r.optLong("id")}", it).copy(coinMultiplier = 1.0, shopSaleHours = 0) }
+                        ?.takeIf { !it.isEmpty },
+                    note = r.str("note").orEmpty().take(100),
                 )
             }
         }

@@ -172,7 +172,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Google Play Billing (used only when PLAY_BILLING is on; see platform/PlayBilling.kt).
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
     // AdMob rewarded ads for the 廣告禮包 (platform/RewardedAds.kt; release build only).
     implementation("com.google.android.gms:play-services-ads:23.6.0")
     // Google Play in-app updates (platform/PlayUpdates.kt): forced and background updates for Play installs.

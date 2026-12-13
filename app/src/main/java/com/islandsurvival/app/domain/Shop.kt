@@ -1,7 +1,7 @@
 package com.islandsurvival.app.domain
 
 /** Diamond packs shown in the diamond shop. Prices are placeholders in NT$ until store pricing exists. */
-data class DiamondPack(val id: String, val diamonds: Int, val bonus: Int, val priceTwd: Int, val tag: String? = null) {
+data class DiamondPack(val id: String, val diamonds: Int, val bonus: Int, val priceTwd: Int, val tag: Txt? = null) {
     val total: Int get() = diamonds + bonus
 }
 
@@ -11,10 +11,10 @@ object DiamondShop {
         // The smallest pack: NT$40, so even its first-purchase price stays at Google Play's NT$30 minimum (0.55.1).
         DiamondPack("diamonds_80", 80, 0, 40),
         DiamondPack("diamonds_330", 300, 30, 150),
-        DiamondPack("diamonds_680", 600, 80, 290, tag = "熱門"),
+        DiamondPack("diamonds_680", 600, 80, 290, tag = Txt("熱門", "Popular")),
         DiamondPack("diamonds_1280", 1100, 180, 590),
         DiamondPack("diamonds_3280", 2800, 480, 1490),
-        DiamondPack("diamonds_6480", 5400, 1080, 2990, tag = "最划算"),
+        DiamondPack("diamonds_6480", 5400, 1080, 2990, tag = Txt("最划算", "Best value")),
     )
 }
 
@@ -45,9 +45,9 @@ object FirstPurchase {
 
     /** "首購 75 折" / "第二次 8 折" / "島主月卡 8 折", or null at full price. */
     fun label(paidBefore: Int, memberTopUp: Boolean = false): String? = when {
-        paidBefore == 0 -> "首購 75 折"
-        paidBefore == 1 -> "第二次 8 折"
-        memberTopUp -> "島主月卡 8 折"
+        paidBefore == 0 -> tr("首購 75 折", "First purchase 25% off")
+        paidBefore == 1 -> tr("第二次 8 折", "Second purchase 20% off")
+        memberTopUp -> tr("島主月卡 8 折", "Members 20% off")
         else -> null
     }
 }

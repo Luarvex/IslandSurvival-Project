@@ -15,6 +15,7 @@ import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.consumePurchase
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
+import com.islandsurvival.app.domain.tr
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +48,7 @@ class PlayBilling(
     private val client: BillingClient = BillingClient.newBuilder(context.applicationContext)
         .setListener(listener)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+        .enableAutoServiceReconnection()
         .build()
 
     private suspend fun connect(): Boolean {
@@ -65,13 +67,13 @@ class PlayBilling(
     }
 
     override suspend fun purchase(productId: String, priceTwd: Int): PurchaseOutcome = flow.withLock {
-        if (!connect()) return PurchaseOutcome.Unavailable("連不上 Google Play，稍後再試")
+        if (!connect()) return PurchaseOutcome.Unavailable(tr("連不上 Google Play，稍後再試", "Can't reach Google Play; try again later"))
         val details = client.queryProductDetails(
             QueryProductDetailsParams.newBuilder().setProductList(
                 listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(productId).setProductType(BillingClient.ProductType.INAPP).build()),
             ).build(),
-        ).productDetailsList?.firstOrNull() ?: return PurchaseOutcome.Unavailable("這個商品還沒上架")
-        val host = activity() ?: return PurchaseOutcome.Unavailable("請回到 App 再試一次")
+        ).productDetailsList?.firstOrNull() ?: return PurchaseOutcome.Unavailable(tr("這個商品還沒上架", "This item isn't available yet"))
+        val host = activity() ?: return PurchaseOutcome.Unavailable(tr("請回到 App 再試一次", "Go back to the app and try again"))
         val wait = CompletableDeferred<Pair<BillingResult, List<Purchase>?>>()
         waiting = wait
         val launched = client.launchBillingFlow(
@@ -82,21 +84,21 @@ class PlayBilling(
         )
         if (launched.responseCode != BillingClient.BillingResponseCode.OK) {
             waiting = null
-            return PurchaseOutcome.Unavailable("無法開啟付款畫面（${launched.responseCode}）")
+            return PurchaseOutcome.Unavailable(tr("無法開啟付款畫面（${launched.responseCode}）", "Couldn't open the payment screen (${launched.responseCode})"))
         }
         val (result, purchases) = wait.await()
         waiting = null
         when (result.responseCode) {
             BillingClient.BillingResponseCode.USER_CANCELED -> return PurchaseOutcome.Cancelled
             BillingClient.BillingResponseCode.OK -> Unit
-            else -> return PurchaseOutcome.Unavailable("付款沒有完成（${result.responseCode}）")
+            else -> return PurchaseOutcome.Unavailable(tr("付款沒有完成（${result.responseCode}）", "The payment didn't go through (${result.responseCode})"))
         }
-        val bought = purchases?.firstOrNull { productId in it.products } ?: return PurchaseOutcome.Unavailable("付款沒有完成")
+        val bought = purchases?.firstOrNull { productId in it.products } ?: return PurchaseOutcome.Unavailable(tr("付款沒有完成", "The payment didn't go through"))
         if (bought.purchaseState == Purchase.PurchaseState.PENDING) {
-            return PurchaseOutcome.Unavailable("付款處理中，完成後下次打開 App 會自動發放")
+            return PurchaseOutcome.Unavailable(tr("付款處理中，完成後下次打開 App 會自動發放", "Payment pending; it will be delivered the next time you open the app once it completes"))
         }
         if (!verify(productId, bought.purchaseToken)) {
-            return PurchaseOutcome.Unavailable("付款已收到，但還沒確認完成；下次打開 App 會自動發放")
+            return PurchaseOutcome.Unavailable(tr("付款已收到，但還沒確認完成；下次打開 App 會自動發放", "Payment received but not confirmed yet; it will be delivered the next time you open the app"))
         }
         PurchaseOutcome.Success(bought.purchaseToken)
     }

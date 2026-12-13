@@ -287,6 +287,7 @@ class GameRepository(private val db: GameDatabase) {
             val g = LevelRewards.gift(level, createdAtMs, member)
             if (addCoins(g.coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
                 addFlags(g.flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
+                note("DIAMONDS", g.diamonds, "LEVEL_UP", "${LevelRewards.key(level)}:d", nowMs)
                 g.items.forEach { (item, n) -> addItem(item, n) }
                 val p = player().toDomain()
                 dao.updatePlayer(
@@ -546,6 +547,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
+        if (bundle.flags > 0) note("FLAG", bundle.flags, "PURCHASE", "purchase:$purchaseToken:f", nowMs)
         if (bundle.coins > 0) addCoins(bundle.coins, "PURCHASE", "purchase:$purchaseToken:coins", nowMs)
         if (bundle.diamonds > 0) {
             dao.insertLedger(
@@ -1229,6 +1231,14 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun claimedToday(today: LocalDate): Set<String> =
         (dao.ledgerKeysWithPrefix("quest:$today:") + dao.ledgerKeysWithPrefix("chest:$today")).toSet()
 
+    /**
+     * Records an amount the caller adds to the player itself, so the ledger shows what was really
+     * given (the admin save check reads `<marker>:c/:d/:x/:f`). Never changes the player.
+     */
+    private suspend fun note(currency: String, amount: Int, reason: String, key: String, nowMs: Long) {
+        dao.insertLedger(LedgerEntity(currency = currency, delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+    }
+
     private suspend fun addCoins(amount: Int, reason: String, key: String, nowMs: Long): Boolean {
         val id = dao.insertLedger(
             LedgerEntity(currency = "COINS", delta = amount, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs),
@@ -1556,6 +1566,8 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = NewbieRewards.LEDGER_KEY, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
+        note("COINS", NewbieRewards.COINS, "NEWBIE", "${NewbieRewards.LEDGER_KEY}:c", nowMs)
+        note("DIAMONDS", NewbieRewards.DIAMONDS, "NEWBIE", "${NewbieRewards.LEDGER_KEY}:d", nowMs)
         val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
@@ -1621,6 +1633,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
+        note("FLAG", Subscription.WELCOME_FLAGS, "SUBSCRIBE", "purchase:$purchaseToken:f", nowMs)
         val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
@@ -1793,6 +1806,12 @@ class GameRepository(private val db: GameDatabase) {
         )
         if (id == -1L) return@withTransaction null
         val gift = if (premium) MonthlyPass.premium(tier, month) else MonthlyPass.free(tier, month)
+        val marker = passClaimPrefix(month, premium) + tier
+        val why = if (premium) "PASS_PLUS" else "PASS_FREE"
+        note("COINS", gift.coins, why, "$marker:c", nowMs)
+        if (gift.diamonds != 0) note("DIAMONDS", gift.diamonds, why, "$marker:d", nowMs)
+        if (gift.xp != 0) note("XP", gift.xp, why, "$marker:x", nowMs)
+        if (gift.flags != 0) note("FLAG", gift.flags, why, "$marker:f", nowMs)
         val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
@@ -1876,6 +1895,7 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = Subscription.dailyKey(today), createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
+        note("FLAG", Subscription.DAILY_FLAGS, "MEMBER_DAILY", "${Subscription.dailyKey(today)}:f", nowMs)
         dao.updatePlayer(p.copy(flags = p.flags + Subscription.DAILY_FLAGS).toEntity())
         Subscription.DAILY_ITEMS.forEach { (item, n) -> giveItem(item, n) }
         true

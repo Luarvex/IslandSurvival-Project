@@ -603,7 +603,7 @@ private fun ItemsSection(vm: GameViewModel, p: PlayerState, level: Int) {
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            if (member) HelpText("會員享折扣")
+            if (member) HelpText(tr("會員享折扣", "Members get a discount"))
         }
         items(ShopItem.entries, key = { it.name }) { item ->
             val locked = level < item.unlockLevel
@@ -693,16 +693,16 @@ private fun DiamondsSection(vm: GameViewModel) {
                     BadgeIcon(Badge.DIAMOND, contentDescription = null, size = 32.dp)
                     Spacer(Modifier.width(Spacing.md))
                     Text(
-                        (com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let { "$it，全部付費商品適用。" } ?: "") +
-                            (if (member && vm.paidBefore >= 2) "島主月卡：鑽石、金幣儲值 8 折。" else "") +
-                            "每週一專注挖礦也能拿鑽石。",
+                        (com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let { tr("$it，全部付費商品適用。", "$it on every paid item. ") } ?: "") +
+                            (if (member && vm.paidBefore >= 2) tr("島主月卡：鑽石、金幣儲值 8 折。", "Members: 20% off diamond and coin top-ups. ") else "") +
+                            tr("每週一專注挖礦也能拿鑽石。", "Focus in the Monday mine to earn diamonds too."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("組合禮包", Modifier.padding(top = Spacing.sm)) }
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("組合禮包", "Bundles"), Modifier.padding(top = Spacing.sm)) }
         // Laid out like the diamond and coin packs: a grid of cards, cheapest first.
         // The two cards of a row leave room for the longer contents list of the pair, so they
         // are the same height and their price buttons line up.
@@ -713,11 +713,11 @@ private fun DiamondsSection(vm: GameViewModel) {
             val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
             BundleCard(bundle, soldOut, vm.charge(bundle.id, bundle.priceTwd), contentRows) { vm.detailBundle = bundle }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("鑽石", Modifier.padding(top = Spacing.md)) }
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("鑽石", "Diamonds"), Modifier.padding(top = Spacing.md)) }
         items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.charge(pack.id, pack.priceTwd, topUp = true)) { vm.requestPurchase(Purchase.Pack(pack)) } }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = Spacing.md)) {
-                SectionTitle("金幣")
+                SectionTitle(tr("金幣", "Coins"))
             }
         }
         items(CoinShop.PACKS, key = { it.id }) { pack -> CoinPackCard(pack, vm.charge(pack.id, pack.priceTwd, topUp = true)) { vm.requestPurchase(Purchase.Coins(pack)) } }
@@ -744,12 +744,12 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, now: Int, contentRows: 
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.TopEnd) {
-                bundle.tag?.let { InfoChip(it) }
+                bundle.tag?.let { InfoChip(it.toString()) }
             }
             BadgeArt(ShopArt.bundle(bundle.id), size = 56.dp, modifier = Modifier.testTag("bundle-art-${bundle.id}"))
-            Text(bundle.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+            Text(bundle.name.toString(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
             Text(
-                bundle.blurb,
+                bundle.blurb.toString(),
                 style = MaterialTheme.typography.labelSmall,
                 color = c.onSurfaceVariant,
                 minLines = 2,
@@ -793,7 +793,7 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, now: Int, contentRows: 
                 enabled = !soldOut,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${bundle.id}"),
-            ) { if (soldOut) Text("已購買") else PriceText(bundle.priceTwd, now) }
+            ) { if (soldOut) Text(tr("已購買", "Bought")) else PriceText(bundle.priceTwd, now) }
         }
     }
 }
@@ -819,11 +819,11 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
                         Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(c.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) { BadgeArt(ShopArt.bundle(bundle.id), size = 64.dp) }
-                    Text(bundle.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(bundle.blurb, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
-                    bundle.tag?.let { InfoChip(it) }
+                    Text(bundle.name.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(bundle.blurb.toString(), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+                    bundle.tag?.let { InfoChip(it.toString()) }
                     Spacer(Modifier.size(Spacing.xs))
-                    Text("禮包內容", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
+                    Text(tr("禮包內容", "What's inside"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
                 }
             }
             items(bundleLines(bundle), key = { it.name }) { line ->
@@ -847,10 +847,10 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
             item(key = "pay") {
                 Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     bundle.limit?.let {
-                        HelpText(if (soldOut) "這個禮包限購 $it 次，你已經買過了" else "這個禮包限購 $it 次")
+                        HelpText(if (soldOut) tr("這個禮包限購 $it 次，你已經買過了", "Limit $it per island; you've already bought it") else tr("這個禮包限購 $it 次", "Limit $it per island"))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("價格", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text(tr("價格", "Price"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         PriceText(bundle.priceTwd, vm.charge(bundle.id, bundle.priceTwd), big = true)
                     }
                     Button(
@@ -861,11 +861,11 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
                         enabled = !soldOut,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("confirm-bundle"),
-                    ) { Text(if (soldOut) "已購買" else "確認付款") }
+                    ) { Text(if (soldOut) tr("已購買", "Bought") else tr("確認付款", "Confirm payment")) }
                     OutlinedButton(
                         onClick = { vm.detailBundle = null },
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
-                    ) { Text("再看看") }
+                    ) { Text(tr("再看看", "Not now")) }
                 }
             }
         }
@@ -877,10 +877,10 @@ data class BundleLine(val badge: Badge, val name: String, val amount: String, va
 
 /** Each thing in a bundle with the icon that matches it. */
 fun bundleLines(bundle: Bundle): List<BundleLine> = buildList {
-    if (bundle.coins > 0) add(BundleLine(Badge.COIN, "金幣", "×${formatAmount(bundle.coins)}", "買建築、道具，修復焦土"))
-    if (bundle.diamonds > 0) add(BundleLine(Badge.DIAMOND, "鑽石", "×${bundle.diamonds}", "買鑽石限定建築，修復貴重建築下的焦土"))
-    if (bundle.flags > 0) add(BundleLine(Badge.FLAG, "開拓旗", "×${bundle.flags}", ShopItem.FLAG.description))
-    if (bundle.restTickets > 0) add(BundleLine(Badge.TICKET, "休息券", "×${bundle.restTickets}", ShopItem.REST_TICKET.description))
+    if (bundle.coins > 0) add(BundleLine(Badge.COIN, tr("金幣", "Coins"), "×${formatAmount(bundle.coins)}", tr("買建築、道具，修復焦土", "Buy buildings and items, repair burnt land")))
+    if (bundle.diamonds > 0) add(BundleLine(Badge.DIAMOND, tr("鑽石", "Diamonds"), "×${bundle.diamonds}", tr("買鑽石限定建築，修復貴重建築下的焦土", "Buy diamond buildings, repair burnt land under valuable ones")))
+    if (bundle.flags > 0) add(BundleLine(Badge.FLAG, tr("開拓旗", "Flags"), "×${bundle.flags}", ShopItem.FLAG.description))
+    if (bundle.restTickets > 0) add(BundleLine(Badge.TICKET, tr("休息券", "Rest tickets"), "×${bundle.restTickets}", ShopItem.REST_TICKET.description))
     bundle.items.forEach { (item, n) -> add(BundleLine(itemBadge(item), item.label, "×$n", item.description)) }
 }
 
@@ -889,13 +889,13 @@ private fun CoinPackCard(pack: CoinPack, now: Int, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
-                pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
+                pack.tag?.let { InfoChip(it.toString()) } ?: Spacer(Modifier.size(24.dp))
             }
             val level = ShopArt.levelFor(CoinShop.PACKS.indexOf(pack), CoinShop.PACKS.size)
             BadgeArt(ShopArt.pile(Badge.COIN, level), size = 64.dp, modifier = Modifier.testTag("pack-art-${pack.id}"))
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
-                if (pack.bonus > 0) "${formatAmount(pack.coins)} + 加贈 ${formatAmount(pack.bonus)}" else "金幣",
+                if (pack.bonus > 0) tr("${formatAmount(pack.coins)} + 加贈 ${formatAmount(pack.bonus)}", "${formatAmount(pack.coins)} + ${formatAmount(pack.bonus)} bonus") else tr("金幣", "Coins"),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
@@ -910,12 +910,12 @@ private fun PackCard(pack: DiamondPack, now: Int, onBuy: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
-                pack.tag?.let { InfoChip(it) } ?: Spacer(Modifier.size(24.dp))
+                pack.tag?.let { InfoChip(it.toString()) } ?: Spacer(Modifier.size(24.dp))
             }
             val level = ShopArt.levelFor(DiamondShop.PACKS.indexOf(pack), DiamondShop.PACKS.size)
             BadgeArt(ShopArt.pile(Badge.DIAMOND, level), size = 64.dp, modifier = Modifier.testTag("pack-art-${pack.id}"))
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(if (pack.bonus > 0) "${pack.diamonds} + 加贈 ${pack.bonus}" else "鑽石", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (pack.bonus > 0) tr("${pack.diamonds} + 加贈 ${pack.bonus}", "${pack.diamonds} + ${pack.bonus} bonus") else tr("鑽石", "Diamonds"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
                 PriceText(pack.priceTwd, now)
             }
@@ -937,29 +937,29 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
                 Column(Modifier.fillMaxWidth().padding(Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     BadgeIcon(Badge.CROWN, contentDescription = null, size = 56.dp)
-                    Text("島主月卡", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(tr("島主月卡", "Island membership"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             PriceText(Subscription.PRICE_TWD, vm.charge(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD), big = true)
-                            Text(" / 30 天", style = MaterialTheme.typography.titleMedium)
+                            Text(tr(" / 30 天", " / 30 days"), style = MaterialTheme.typography.titleMedium)
                         }
                         com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let {
                             Text(it, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     if (active) {
-                        Text("會員有效至 ${formatDate(p.subscriptionUntilMs)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(tr("會員有效至 ${formatDate(p.subscriptionUntilMs)}", "Member until ${formatDate(p.subscriptionUntilMs)}"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     Button(
                         onClick = { vm.requestPurchase(Purchase.Membership) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-membership"),
-                    ) { Text(if (active) "續訂一個月" else "立即開通") }
+                    ) { Text(if (active) tr("續訂一個月", "Renew for a month") else tr("立即開通", "Join now")) }
                     if (active) {
                         OutlinedButton(
                             onClick = vm::claimMemberDaily,
                             enabled = !vm.memberDailyClaimed,
                             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("member-daily"),
-                        ) { Text(if (vm.memberDailyClaimed) "今日會員禮包已領取" else "領取今日會員禮包") }
+                        ) { Text(if (vm.memberDailyClaimed) tr("今日會員禮包已領取", "Today's member gift claimed") else tr("領取今日會員禮包", "Claim today's member gift")) }
                     }
                 }
             }
@@ -967,23 +967,23 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
         item(key = "pass-premium") {
             val pass = vm.pass
             AppCard(Modifier.testTag("shop-pass")) {
-                SectionTitle("豪華通行證") { BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md) }
-                HelpText("本月通行證的豪華獎勵，月卡已包含")
+                SectionTitle(tr("豪華通行證", "Deluxe pass")) { BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md) }
+                HelpText(tr("本月通行證的豪華獎勵，月卡已包含", "This month's deluxe pass rewards; included with membership"))
                 if (pass?.premium == true) {
-                    Text("本月已開通", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("本月已開通", "Unlocked this month"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     OutlinedButton(
                         onClick = vm::buyPassPremium,
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("shop-buy-pass"),
                     ) {
-                        Text("單買本月豪華通行證")
+                        Text(tr("單買本月豪華通行證", "Buy this month's deluxe pass"))
                         Spacer(Modifier.width(Spacing.sm))
                         PriceText(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD, vm.charge(com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRODUCT, com.islandsurvival.app.domain.MonthlyPass.PREMIUM_PRICE_TWD))
                     }
                 }
             }
         }
-        item(key = "perks-title") { SectionTitle("${Subscription.PERKS.size} 項會員福利") }
+        item(key = "perks-title") { SectionTitle(tr("${Subscription.PERKS.size} 項會員福利", "${Subscription.PERKS.size} member perks")) }
         items(Subscription.PERKS, key = { it }) { perk ->
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
                 Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {

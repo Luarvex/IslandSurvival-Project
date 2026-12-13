@@ -1372,12 +1372,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the simulated payment page for [p]. */
     fun requestPurchase(p: Purchase) {
         if (!payments) {
-            message = "這個版本還沒有開放購買"
+            message = tr("這個版本還沒有開放購買", "Purchases aren't open in this version")
             return
         }
         // Google Play purchases are checked by the server for the signed-in account.
         if (playBilling && !cloudStore.signedIn) {
-            message = "先登入 Google 帳號才能購買（購買紀錄會綁在帳號上）"
+            message = tr("先登入 Google 帳號才能購買（購買紀錄會綁在帳號上）", "Sign in with Google to buy (purchases are tied to your account)")
             return
         }
         pendingPurchase = p
@@ -1469,25 +1469,25 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val bonus = com.islandsurvival.app.domain.LiveOps.diamondBonus(p.pack.total,
                 com.islandsurvival.app.domain.LiveOps.diamondBonusPercent(liveEvents, now))
             if (got && bonus > 0 && repo.grantDiamondBonus(bonus, token, now)) {
-                listOf("鑽石 ×${p.pack.total}", tr("活動加贈：鑽石 ×$bonus", "Event bonus: diamonds ×$bonus"))
+                listOf(tr("鑽石 ×${p.pack.total}", "Diamonds ×${p.pack.total}"), tr("活動加贈：鑽石 ×$bonus", "Event bonus: diamonds ×$bonus"))
             } else {
-                listOf("鑽石 ×${p.pack.total}")
+                listOf(tr("鑽石 ×${p.pack.total}", "Diamonds ×${p.pack.total}"))
             }
         }
         is Purchase.Coins -> {
             repo.grantCoins(p.pack.total, token, now)
-            listOf("金幣 ×${"%,d".format(p.pack.total)}")
+            listOf(tr("金幣 ×${"%,d".format(p.pack.total)}", "Coins ×${"%,d".format(p.pack.total)}"))
         }
         is Purchase.Bundled -> {
-            if (repo.grantBundle(p.bundle, token, now)) p.bundle.contents else listOf("這個禮包已經買過了")
+            if (repo.grantBundle(p.bundle, token, now)) p.bundle.contents else listOf(tr("這個禮包已經買過了", "You've already bought this bundle"))
         }
         Purchase.Membership -> {
             repo.subscribe(token, now)
             listOf(
-                "島主月卡 30 天",
-                "休息券 ×${Subscription.WELCOME_REST_TICKETS}",
-                "開拓旗 ×${Subscription.WELCOME_FLAGS}",
-            ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + "本月豪華通行證"
+                tr("島主月卡 30 天", "Island membership, 30 days"),
+                tr("休息券 ×${Subscription.WELCOME_REST_TICKETS}", "Rest tickets ×${Subscription.WELCOME_REST_TICKETS}"),
+                tr("開拓旗 ×${Subscription.WELCOME_FLAGS}", "Flags ×${Subscription.WELCOME_FLAGS}"),
+            ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + tr("本月豪華通行證", "This month's deluxe pass")
         }
         is Purchase.Gift -> {
             repo.recordGiftPurchase(p.kind, token, now)
@@ -1507,9 +1507,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             // This month, or the first month after it without 豪華版 (nothing paid goes to waste).
             val month = repo.giftedPassMonth(now)
             if (repo.grantPassPremium(month, token, now)) {
-                listOf("${month.monthValue} 月豪華通行證", "已達到的階級可以馬上領豪華獎勵")
+                listOf(tr("${month.monthValue} 月豪華通行證", "Deluxe pass for ${month.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}"), tr("已達到的階級可以馬上領豪華獎勵", "Tiers already reached can be claimed now"))
             } else {
-                listOf("這筆付款已經發放過了")
+                listOf(tr("這筆付款已經發放過了", "This payment was already delivered"))
             }
         }
     }
@@ -1551,7 +1551,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 billing.finish(token)
             }
             if (got.isNotEmpty()) {
-                message = "補發之前的購買：" + got.joinToString("、")
+                message = tr("補發之前的購買：", "Delivered earlier purchases: ") + got.joinToString(tr("、", ", "))
                 loadDaily()
             }
         }
@@ -1651,7 +1651,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun claimMemberDaily() = viewModelScope.launch {
         if (repo.claimMemberDaily(LocalDate.now(), System.currentTimeMillis())) {
             Sounds.play(Sfx.CHEST)
-            message = "會員禮包已放進背包"
+            message = tr("會員禮包已放進背包", "Member gift added to your bag")
         }
         loadDaily()
     }

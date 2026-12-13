@@ -465,13 +465,13 @@ fun AdCard(vm: GameViewModel) {
 fun MemberDailyCard(vm: GameViewModel) {
     if (!vm.subscribed()) return
     AppCard {
-        SectionTitle("會員禮包") { BadgeIcon(Badge.CROWN, contentDescription = null, size = IconSize.md) }
-        HelpText("每天一份")
+        SectionTitle(tr("會員禮包", "Member gift")) { BadgeIcon(Badge.CROWN, contentDescription = null, size = IconSize.md) }
+        HelpText(tr("每天一份", "One a day"))
         Button(
             onClick = vm::claimMemberDaily,
             enabled = !vm.memberDailyClaimed,
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
-        ) { Text(if (vm.memberDailyClaimed) "今日已領取" else "領取") }
+        ) { Text(if (vm.memberDailyClaimed) tr("今日已領取", "Claimed today") else tr("領取", "Claim")) }
     }
 }
 

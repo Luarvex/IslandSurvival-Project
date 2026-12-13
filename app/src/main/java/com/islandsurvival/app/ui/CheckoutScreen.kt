@@ -69,17 +69,17 @@ import java.util.Locale
 
 private data class PayMethod(val label: String, val detail: String, val glyph: Glyph)
 
-private val PAY_METHODS = listOf(
-    PayMethod("信用卡／簽帳金融卡", "測試卡 •••• 4242", Glyph.CARD),
-    PayMethod("Google Pay", "模擬錢包", Glyph.WALLET),
-    PayMethod("LINE Pay", "模擬錢包", Glyph.WALLET),
-    PayMethod("街口支付", "模擬錢包", Glyph.PHONE),
+private val PAY_METHODS get() = listOf(
+    PayMethod(tr("信用卡／簽帳金融卡", "Credit / debit card"), tr("測試卡 •••• 4242", "Test card •••• 4242"), Glyph.CARD),
+    PayMethod("Google Pay", tr("模擬錢包", "Simulated wallet"), Glyph.WALLET),
+    PayMethod("LINE Pay", tr("模擬錢包", "Simulated wallet"), Glyph.WALLET),
+    PayMethod(tr("街口支付", "JKOPAY"), tr("模擬錢包", "Simulated wallet"), Glyph.PHONE),
 )
 
-private val PLAY_METHOD = PayMethod("Google Play", "Google Play 帳戶", Glyph.WALLET)
+private val PLAY_METHOD get() = PayMethod("Google Play", tr("Google Play 帳戶", "Google Play account"), Glyph.WALLET)
 
 /** What the processing step shows, one line at a time. */
-private val PROCESS_STEPS = listOf("連線到付款服務", "驗證付款方式", "確認訂單")
+private val PROCESS_STEPS get() = listOf(tr("連線到付款服務", "Connecting to the payment service"), tr("驗證付款方式", "Checking the payment method"), tr("確認訂單", "Confirming the order"))
 
 private data class Product(val name: String, val details: List<String>, val price: Int, val badge: Badge, val kind: String)
 
@@ -115,40 +115,40 @@ fun CheckoutScreen(vm: GameViewModel) {
     }
     val product = when (purchase) {
         is Purchase.Pack -> Product(
-            "${purchase.pack.total} 鑽石",
-            listOfNotNull("鑽石 ×${purchase.pack.diamonds}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×$it" }),
+            tr("${purchase.pack.total} 鑽石", "${purchase.pack.total} diamonds"),
+            listOfNotNull(tr("鑽石 ×${purchase.pack.diamonds}", "Diamonds ×${purchase.pack.diamonds}"), purchase.pack.bonus.takeIf { it > 0 }?.let { tr("加贈 ×$it", "Bonus ×$it") }),
             vm.priceNow(purchase),
             Badge.DIAMOND,
-            "鑽石方案",
+            tr("鑽石方案", "Diamond pack"),
         )
         is Purchase.Coins -> Product(
-            "${formatAmount(purchase.pack.total)} 金幣",
-            listOfNotNull("金幣 ×${formatAmount(purchase.pack.coins)}", purchase.pack.bonus.takeIf { it > 0 }?.let { "加贈 ×${formatAmount(it)}" }),
+            tr("${formatAmount(purchase.pack.total)} 金幣", "${formatAmount(purchase.pack.total)} coins"),
+            listOfNotNull(tr("金幣 ×${formatAmount(purchase.pack.coins)}", "Coins ×${formatAmount(purchase.pack.coins)}"), purchase.pack.bonus.takeIf { it > 0 }?.let { tr("加贈 ×${formatAmount(it)}", "Bonus ×${formatAmount(it)}") }),
             vm.priceNow(purchase),
             Badge.COIN,
-            "金幣方案",
+            tr("金幣方案", "Coin pack"),
         )
         is Purchase.Bundled -> Product(
-            purchase.bundle.name,
-            purchase.bundle.contents.let { all -> if (all.size > 2) all.take(2) + "等 ${all.size} 項" else all },
+            purchase.bundle.name.toString(),
+            purchase.bundle.contents.let { all -> if (all.size > 2) all.take(2) + tr("等 ${all.size} 項", "${all.size} items in all") else all },
             vm.priceNow(purchase),
             Badge.GIFT,
-            "組合禮包",
+            tr("組合禮包", "Bundle"),
         )
         Purchase.Membership -> Product(
-            "島主月卡",
-            listOf("30 天", "${Subscription.PERKS.size} 項會員福利", "含豪華通行證"),
+            tr("島主月卡", "Island membership"),
+            listOf(tr("30 天", "30 days"), tr("${Subscription.PERKS.size} 項會員福利", "${Subscription.PERKS.size} member perks"), tr("含豪華通行證", "Deluxe pass included")),
             vm.priceNow(purchase),
             Badge.CROWN,
-            "訂閱",
+            tr("訂閱", "Membership"),
         )
         is Purchase.Gift -> Product(
-            "送給 ${purchase.friend.name}：${purchase.kind.label}",
-            if (purchase.kind == com.islandsurvival.app.domain.GiftKind.MEMBERSHIP) listOf("30 天會員福利", "含豪華通行證")
-            else listOf("${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵"),
+            tr("送給 ${purchase.friend.name}：${purchase.kind.label}", "For ${purchase.friend.name}: ${purchase.kind.label}"),
+            if (purchase.kind == com.islandsurvival.app.domain.GiftKind.MEMBERSHIP) listOf(tr("30 天會員福利", "30 days of member perks"), tr("含豪華通行證", "Deluxe pass included"))
+            else listOf(tr("${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "${com.islandsurvival.app.domain.MonthlyPass.TIERS} deluxe tiers")),
             vm.priceNow(purchase),
             Badge.GIFT,
-            "好友禮物",
+            tr("好友禮物", "Gift"),
         )
         is Purchase.GiftPack -> Product(
             tr("送給 ${purchase.friend.name}：${com.islandsurvival.app.domain.TopUpGift.label(purchase.packId)}", "For ${purchase.friend.name}: ${com.islandsurvival.app.domain.TopUpGift.label(purchase.packId)}"),
@@ -158,18 +158,18 @@ fun CheckoutScreen(vm: GameViewModel) {
             tr("好友禮物", "Gift"),
         )
         Purchase.PassPremium -> Product(
-            "豪華通行證",
-            listOf("本月 ${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "已達到的階級馬上可領"),
+            tr("豪華通行證", "Deluxe pass"),
+            listOf(tr("本月 ${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "This month's ${com.islandsurvival.app.domain.MonthlyPass.TIERS} deluxe tiers"), tr("已達到的階級馬上可領", "Tiers already reached can be claimed now")),
             vm.priceNow(purchase),
             Badge.TICKET,
-            "通行證",
+            tr("通行證", "Pass"),
         )
     }
 
     Column(Modifier.fillMaxSize().testTag("checkout")) {
         ScreenHeader(
-            if (result != null) "付款完成" else "結帳",
-            if (play) "Google Play 付款" else "模擬付款・不會扣款",
+            if (result != null) tr("付款完成", "Payment complete") else tr("結帳", "Checkout"),
+            if (play) tr("Google Play 付款", "Google Play payment") else tr("模擬付款・不會扣款", "Simulated payment · no charge"),
             onBack = if (processing && result == null) null else ({ vm.finishCheckout() }),
         )
         when {
@@ -194,7 +194,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
         ) {
             item(key = "product") { ProductHero(product) }
             // Google Play: its own sheet picks the payment method.
-            if (!play) item(key = "methods-title") { SectionTitle("付款方式") }
+            if (!play) item(key = "methods-title") { SectionTitle(tr("付款方式", "Payment method")) }
             if (!play) item(key = "card") {
                 AnimatedVisibility(
                     visible = PAY_METHODS[method].glyph == Glyph.CARD,
@@ -212,13 +212,13 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
             }
             item(key = "summary") {
                 AppCard {
-                    SectionTitle("訂單摘要")
+                    SectionTitle(tr("訂單摘要", "Order summary"))
 
                     PriceLine(product.name, "NT\$${product.price}")
-                    if (discount != null) PriceLine(discount, "已折扣")
-                    PriceLine("稅金與手續費", "NT\$0")
+                    if (discount != null) PriceLine(discount, tr("已折扣", "Discounted"))
+                    PriceLine(tr("稅金與手續費", "Tax and fees"), "NT\$0")
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    PriceLine("總計", "NT\$${product.price}", bold = true)
+                    PriceLine(tr("總計", "Total"), "NT\$${product.price}", bold = true)
                 }
             }
             item(key = "secure") {
@@ -226,7 +226,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
                     GlyphIcon(Glyph.VERIFIED, contentDescription = null, size = IconSize.sm, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(Spacing.xs))
                     Text(
-                        if (play) "由 Google Play 安全付款；付款完成後馬上取得商品" else "測試版：不會連線、不會扣款，付款後直接取得商品",
+                        if (play) tr("由 Google Play 安全付款；付款完成後馬上取得商品", "Paid securely through Google Play; you get the item right after paying") else tr("測試版：不會連線、不會扣款，付款後直接取得商品", "Test build: nothing is charged; you get the item right away"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -239,7 +239,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("總計", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("總計", "Total"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("NT\$${product.price}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 }
                 Button(
@@ -250,7 +250,7 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
                 ) {
                     GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md)
                     Spacer(Modifier.width(Spacing.sm))
-                    Text(if (play) "用 Google Play 付款" else "確認付款", style = MaterialTheme.typography.titleMedium)
+                    Text(if (play) tr("用 Google Play 付款", "Pay with Google Play") else tr("確認付款", "Confirm payment"), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -316,10 +316,10 @@ private fun TestCardVisual() {
             .clip(RoundedCornerShape(20.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF0F2C46), Color(0xFF0E7490), Color(0xFF14B8A6))))
             .padding(Spacing.xl)
-            .semantics(mergeDescendants = true) { contentDescription = "測試卡，卡號末四碼 4242" },
+            .semantics(mergeDescendants = true) { contentDescription = tr("測試卡，卡號末四碼 4242", "Test card ending in 4242") },
     ) {
         Text(
-            "孤島求生 測試卡",
+            tr("孤島求生 測試卡", "Island Survival test card"),
             style = MaterialTheme.typography.titleMedium,
             color = Color.White,
             fontWeight = FontWeight.Bold,
@@ -392,7 +392,7 @@ private fun CheckoutProcessing(price: Int, step: Int) {
     ) {
         ContainedLoadingIndicator(Modifier.size(96.dp))
         Spacer(Modifier.height(Spacing.xl))
-        Text("付款處理中", style = MaterialTheme.typography.headlineSmall)
+        Text(tr("付款處理中", "Processing payment"), style = MaterialTheme.typography.headlineSmall)
         Text("NT\$$price", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(Spacing.xl))
         AppCard {
@@ -400,7 +400,7 @@ private fun CheckoutProcessing(price: Int, step: Int) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(IconSize.lg), contentAlignment = Alignment.Center) {
                         when {
-                            i < step -> GlyphIcon(Glyph.CHECK, contentDescription = "完成", tint = LocalGameTokens.current.success)
+                            i < step -> GlyphIcon(Glyph.CHECK, contentDescription = tr("完成", "Done"), tint = LocalGameTokens.current.success)
                             i == step -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             else -> Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant))
                         }
@@ -445,9 +445,9 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
                     contentAlignment = Alignment.Center,
                 ) { GlyphIcon(Glyph.CHECK, contentDescription = null, size = 56.dp, tint = Color.White) }
                 Spacer(Modifier.height(Spacing.lg))
-                Text("付款成功", style = MaterialTheme.typography.headlineMediumEmphasized)
+                Text(tr("付款成功", "Payment successful"), style = MaterialTheme.typography.headlineMediumEmphasized)
                 Text(
-                    "商品已經放進你的小島",
+                    tr("商品已經放進你的小島", "Your purchase is on your island"),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -455,7 +455,7 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
         }
         item(key = "granted") {
             AppCard {
-                SectionTitle("已取得")
+                SectionTitle(tr("已取得", "Received"))
                 granted.forEach { g ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -470,14 +470,14 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
         }
         item(key = "receipt") {
             AppCard {
-                SectionTitle("收據")
-                PriceLine("訂單編號", orderId)
-                PriceLine("時間", time)
-                PriceLine("付款方式", method.label)
-                PriceLine("商品", product.name)
+                SectionTitle(tr("收據", "Receipt"))
+                PriceLine(tr("訂單編號", "Order number"), orderId)
+                PriceLine(tr("時間", "Time"), time)
+                PriceLine(tr("付款方式", "Payment method"), method.label)
+                PriceLine(tr("商品", "Item"), product.name)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                PriceLine("已付金額", "NT\$${product.price}", bold = true)
-                HelpText("模擬付款，實際沒有扣款。")
+                PriceLine(tr("已付金額", "Amount paid"), "NT\$${product.price}", bold = true)
+                HelpText(tr("模擬付款，實際沒有扣款。", "Simulated payment; nothing was charged."))
             }
         }
     }
@@ -487,7 +487,7 @@ private fun CheckoutReceipt(product: Product, method: PayMethod, granted: List<S
             onClick = onDone,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 56.dp).testTag("checkout-done"),
-        ) { Text("回到商店", style = MaterialTheme.typography.titleMedium) }
+        ) { Text(tr("回到商店", "Back to the shop"), style = MaterialTheme.typography.titleMedium) }
     }
     }
 }

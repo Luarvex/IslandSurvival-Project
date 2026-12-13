@@ -218,8 +218,8 @@ object NewbieRewards {
 
 /** Monthly membership (月卡). The test build grants it after a confirmation dialog, no payment. */
 object Subscription {
-    /** 0.39.0: NT$250 → 300, now including 豪華通行證. */
-    const val PRICE_TWD = 300
+    /** 0.39.0: NT$250 → 300, now including 豪華通行證; 1.0.0: NT$250. */
+    const val PRICE_TWD = 250
     const val PERIOD_MS = 30L * 24 * 3_600_000
 
     // On every purchase / renewal
@@ -235,20 +235,20 @@ object Subscription {
     const val ITEM_DISCOUNT_PERCENT = 20
     const val EXTRA_DAILY_HP = 10
 
-    val PERKS = listOf(
-        "開通／續訂立即送多種實用道具",
-        "包含每個月的豪華通行證",
-        "每天可以領會員禮包",
-        "專注得到的 XP 與金幣提升",
-        "飢餓上升變慢",
-        "星期一礦坑挖得更多",
-        "鑽石、金幣儲值 8 折",
-        "商店道具享折扣",
-        "修復燒焦土地享折扣",
-        "每天第一次完成專注，額外回復 HP",
-        "廣告獎勵免看廣告，而且更多",
-        "會員限定建築",
-        "島嶼畫面顯示會員徽章",
+    val PERKS get() = listOf(
+        tr("開通／續訂立即送多種實用道具", "Useful items every time you join or renew"),
+        tr("包含每個月的豪華通行證", "The deluxe pass every month"),
+        tr("每天可以領會員禮包", "A member gift every day"),
+        tr("專注得到的 XP 與金幣提升", "More XP and coins from focus"),
+        tr("飢餓上升變慢", "Hunger rises more slowly"),
+        tr("星期一礦坑挖得更多", "Dig more in the Monday mine"),
+        tr("鑽石、金幣儲值 8 折", "20% off diamond and coin top-ups"),
+        tr("商店道具享折扣", "Discounts on shop items"),
+        tr("修復燒焦土地享折扣", "Discounts on repairing burnt land"),
+        tr("每天第一次完成專注，額外回復 HP", "Extra HP from your first focus each day"),
+        tr("廣告獎勵免看廣告，而且更多", "Ad rewards without ads, and more of them"),
+        tr("會員限定建築", "Members-only buildings"),
+        tr("島嶼畫面顯示會員徽章", "A member badge on your island"),
     )
 
     fun active(untilMs: Long, nowMs: Long): Boolean = untilMs > nowMs

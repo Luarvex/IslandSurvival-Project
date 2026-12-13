@@ -20,8 +20,8 @@
   "bundle_winter": 655,
   "bundle_gems": 710,
   "bundle_deluxe": 1160,
-  "membership_monthly": 300,
-  "pass_premium": 250,
-  "gift_membership": 300,
-  "gift_pass": 250
+  "membership_monthly": 250,
+  "pass_premium": 150,
+  "gift_membership": 250,
+  "gift_pass": 150
 }

@@ -493,6 +493,8 @@ class GameRepositoryTest {
         val potions = repo.items.first()[ShopItem.POTION_SMALL] ?: 0
         assertTrue(repo.claimNewbieReward(t0.wallMs))
         assertFalse(repo.claimNewbieReward(t0.wallMs))
+        assertEquals(1, db.dao().countLedgerKey("newbie:reward:c"))
+        assertEquals(1, db.dao().countLedgerKey("newbie:reward:d"))
         val after = repo.player.first()
         assertEquals(before.coins + 100, after.coins)
         assertEquals(before.diamonds + 20, after.diamonds)
@@ -937,6 +939,8 @@ class GameRepositoryTest {
         val coins = repo.player.first().coins
         val gift = repo.claimPassTier(month, 1, false, morning)!!
         assertEquals(coins + gift.coins, repo.player.first().coins)
+        // The ledger records the real amounts (the admin save check reads them).
+        assertEquals(1, db.dao().countLedgerKey("pass-free:$month:1:c"))
         assertNull(repo.claimPassTier(month, 1, false, morning)) // once
         assertNull(repo.claimPassTier(month, 1, true, morning)) // 豪華版 not owned
 

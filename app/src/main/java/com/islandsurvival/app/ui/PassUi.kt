@@ -81,7 +81,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
                 BadgeIcon(Badge.TICKET, contentDescription = null, size = IconSize.md)
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
-                    if (vm.subscribed()) "豪華版已開通（島主月卡）" else "豪華版已開通",
+                    if (vm.subscribed()) tr("豪華版已開通（島主月卡）", "Deluxe unlocked (membership)") else tr("豪華版已開通", "Deluxe unlocked"),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.testTag("pass-premium-on"),
                 )
@@ -92,11 +92,11 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("pass-buy-premium"),
             ) {
-                Text("開通豪華版")
+                Text(tr("開通豪華版", "Unlock deluxe"))
                 Spacer(Modifier.width(Spacing.sm))
                 PriceText(MonthlyPass.PREMIUM_PRICE_TWD, vm.charge(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD))
             }
-            HelpText("每階多一份更好的獎勵，已達到的階級可補領。月卡已包含。", color = MaterialTheme.colorScheme.onPrimaryContainer)
+            HelpText(tr("每階多一份更好的獎勵，已達到的階級可補領。月卡已包含。", "A better reward on every tier; tiers already reached can be claimed. Included with membership."), color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         if (pass.claimable > 0) {
             FilledTonalButton(

@@ -390,7 +390,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Evening reminder --------------------------------------------------------------
 
     var eveningReminder by mutableStateOf(uiPrefs.eveningReminder); private set
-    var eveningMinute by mutableStateOf(uiPrefs.eveningMinute); private set
+    var eveningMinute by androidx.compose.runtime.mutableIntStateOf(uiPrefs.eveningMinute); private set
 
     fun updateEveningReminder(v: Boolean) {
         uiPrefs.eveningReminder = v
@@ -546,7 +546,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The violation whose appeal dialog is open. */
     var appealEvent by mutableStateOf<Long?>(null); private set
-    var appealsLeft by mutableStateOf(com.islandsurvival.app.domain.AppealRules.PER_WEEK); private set
+    var appealsLeft by androidx.compose.runtime.mutableIntStateOf(com.islandsurvival.app.domain.AppealRules.PER_WEEK); private set
 
     fun openAppeal(eventId: Long) = viewModelScope.launch {
         appealsLeft = repo.appealsLeft(System.currentTimeMillis())
@@ -1043,8 +1043,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // Sleep mode (settings live in SleepStore so the blocker can read them)
     private val sleepStore = SleepStore(getApplication())
     var sleepEnabled by mutableStateOf(sleepStore.enabled); private set
-    var sleepStart by mutableStateOf(sleepStore.startMin); private set
-    var sleepEnd by mutableStateOf(sleepStore.endMin); private set
+    var sleepStart by androidx.compose.runtime.mutableIntStateOf(sleepStore.startMin); private set
+    var sleepEnd by androidx.compose.runtime.mutableIntStateOf(sleepStore.endMin); private set
     var sleepNight by mutableStateOf<SleepNight?>(null); private set
     var sleepClaimed by mutableStateOf(true); private set
 
@@ -1109,7 +1109,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The current part of the day (re-read every minute by the island). */
     fun dayPhase(): DayPhase = DayPhase.at(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
     /** 廣告禮包 still to open today (1.0.0: three a day). */
-    var adChestsLeft by mutableStateOf(0); private set
+    var adChestsLeft by androidx.compose.runtime.mutableIntStateOf(0); private set
 
     /** 廣告禮包 a day today: the usual 3, plus any 限時活動「廣告寶箱加碼」 on now (1.0.0). */
     val adChestsPerDay: Int
@@ -1507,7 +1507,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private var serverPaid = 0
 
     /** Paid purchases so far: decides the first-purchase discounts ([com.islandsurvival.app.domain.FirstPurchase]). */
-    var paidBefore by mutableStateOf(0); private set
+    var paidBefore by androidx.compose.runtime.mutableIntStateOf(0); private set
 
     /** What [base] costs this time, after the first-purchase discount. */
     fun priceOf(base: Int): Int = com.islandsurvival.app.domain.FirstPurchase.price(base, paidBefore)
@@ -1961,7 +1961,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** A flexible update was downloaded and waits for a restart. */
     var playUpdateDownloaded by mutableStateOf(false); private set
     /** The newer version Google Play offers (0 = none known), for 設定 → 關於. */
-    var playAvailable by mutableStateOf(0); private set
+    var playAvailable by androidx.compose.runtime.mutableIntStateOf(0); private set
     var playChecking by mutableStateOf(false); private set
 
     private fun startPlayUpdates() {
@@ -3022,7 +3022,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Bumped when the island is replaced (reset, import, sign-out): the map puts the camera back home. */
-    var homeCameraTick by mutableStateOf(0); private set
+    var homeCameraTick by androidx.compose.runtime.mutableIntStateOf(0); private set
 
     private fun cameraHome() {
         closeNeighbor()
@@ -3441,7 +3441,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The event waiting on the map (the first one out and not played), or null. */
     var eventSlot by mutableStateOf<com.islandsurvival.app.domain.EventSlot?>(null); private set
     /** How many are waiting (several came out while the player was away). */
-    var eventsWaiting by mutableStateOf(0); private set
+    var eventsWaiting by androidx.compose.runtime.mutableIntStateOf(0); private set
     /** When the next one comes out today (minutes after midnight), or null. */
     var nextEventMinute by mutableStateOf<Int?>(null); private set
     private var eventsPlayed: Set<Int> = emptySet()
@@ -4313,7 +4313,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var meSection by mutableStateOf(MeSection.PROGRESS)
     var cloudLabel by mutableStateOf(cloudStore.label); private set
     var cloudProvider by mutableStateOf(cloudStore.provider); private set
-    var cloudLastSync by mutableStateOf(cloudStore.lastSyncMs); private set
+    var cloudLastSync by androidx.compose.runtime.mutableLongStateOf(cloudStore.lastSyncMs); private set
     var cloudBusy by mutableStateOf(false); private set
     /** The cloud save that differs from this phone's: the player picks which island to keep. */
     var cloudConflict by mutableStateOf<com.islandsurvival.app.domain.CloudSave?>(null); private set
@@ -4335,11 +4335,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private val autoSave = com.islandsurvival.app.platform.AutoSave(app)
     /** When the island was last saved on this phone. */
-    var lastAutoSave by mutableStateOf(autoSave.lastLocalMs); private set
+    var lastAutoSave by androidx.compose.runtime.mutableLongStateOf(autoSave.lastLocalMs); private set
     /** A save is waiting to be uploaded (no network yet). */
     var uploadPending by mutableStateOf(autoSave.pending); private set
     /** Size of the last save (the server takes up to [com.islandsurvival.app.platform.AutoSaveRules.MAX_BYTES]). */
-    var saveBytes by mutableStateOf(autoSave.saveBytes); private set
+    var saveBytes by androidx.compose.runtime.mutableLongStateOf(autoSave.saveBytes); private set
     /** The server refused the save as too large: the cloud isn't backing the island up (0.84.2). */
     var saveTooLarge by mutableStateOf(autoSave.tooLargeAt > 0); private set
     private var autoSaveTicks = 0
@@ -4782,7 +4782,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The running session is a 星期一礦坑 run (a stopwatch). */
-    var mineSessionId by mutableStateOf(uiPrefs.mineSessionId); private set
+    var mineSessionId by androidx.compose.runtime.mutableLongStateOf(uiPrefs.mineSessionId); private set
 
     /** 進入礦坑: this Monday's one stopwatch run starts. */
     fun startMine() = startMineOn(LocalDate.now())

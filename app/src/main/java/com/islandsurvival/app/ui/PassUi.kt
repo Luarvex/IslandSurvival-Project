@@ -295,13 +295,13 @@ fun PassRewardDialog(lines: List<String>, onDismiss: () -> Unit) {
 private fun PassThemeCard(theme: com.islandsurvival.app.domain.MonthTheme) {
     AppCard(Modifier.testTag("pass-theme")) {
         SectionTitle(tr("本月主題：${theme.title}", "This month: ${theme.title}"))
-        HelpText(tr("豪華版限定建築，只在這個月的通行證拿得到", "Deluxe-only buildings, only from this month's pass"))
+        HelpText(tr("豪華版限定建築：這個月升到那一階就送；過季後只有月卡會員能用鑽石買", "Deluxe-only buildings: free at their tier this month; after that, members only, for diamonds"))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             com.islandsurvival.app.domain.PassThemes.TIERS.zip(theme.buildings).forEach { (tier, b) ->
                 if (b == null) return@forEach
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     SpriteIcon(b, Modifier.size(56.dp))
-                    Text(b.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text(b.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Text(tr("第 $tier 階", "Tier $tier"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

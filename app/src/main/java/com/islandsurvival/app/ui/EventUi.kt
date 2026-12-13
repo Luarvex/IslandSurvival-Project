@@ -349,7 +349,7 @@ private fun HoldPlay(vm: GameViewModel, e: IslandEvent) {
     val bands = remember { val rnd = Random.Default; List(rounds) { HoldGauge.bandStart(it, rnd) } }
     var round by remember { mutableIntStateOf(0) }
     var hits by remember { mutableIntStateOf(0) }
-    var fill by remember { mutableStateOf(0f) }
+    var fill by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var holding by remember { mutableStateOf(false) }
     // 0: not yet, 1: hit, 2: too weak, 3: overshot.
     var last by remember { mutableIntStateOf(0) }

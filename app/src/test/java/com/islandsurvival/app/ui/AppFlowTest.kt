@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -2418,5 +2419,42 @@ class AdChestFlowTest : FlowTestBase("") {
         rule.onNodeWithTag("ad-chest-close").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("ad-chests").fetchSemanticsNodes().isEmpty() }
         waitText("今天還有 2 / 3 次")
+    }
+}
+
+/** 過季限定: a member buys a past month's pass building with diamonds; this month's aren't sold. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class LimitedShopFlowTest : FlowTestBase("limited_") {
+    @org.junit.After fun unpin() { com.islandsurvival.app.domain.PassThemes.testToday = null }
+
+    @Test
+    fun memberBuysAPastPassBuilding() {
+        com.islandsurvival.app.domain.PassThemes.testToday = java.time.LocalDate.of(2027, 2, 10)
+        waitTag("island-map")
+        val dao = com.islandsurvival.app.data.GameDatabase.get(ApplicationProvider.getApplicationContext()).dao()
+        kotlinx.coroutines.runBlocking { dao.updatePlayer(dao.player()!!.copy(diamonds = 0)) }
+        rule.onNodeWithTag("pill-diamonds").performClick()
+        waitTag("shop-sections")
+        rule.onNodeWithTag("shop-tab-MEMBERSHIP").performSemanticsAction(SemanticsActions.OnClick)
+        waitTag("shop-membership")
+        // December's and January's buildings are past; February's (情人節) is in this month's pass.
+        rule.onNodeWithTag("shop-membership").performScrollToNode(hasTestTag("limited-PASS_NY_LION"))
+        assertTrue(rule.onAllNodesWithTag("limited-PASS_VAL_SWING").fetchSemanticsNodes().isEmpty())
+        // Not a member: the button offers the membership.
+        rule.onNodeWithTag("limited-buy-PASS_NY_LION", useUnmergedTree = false).assertTextContains("開通月卡", substring = true)
+
+        kotlinx.coroutines.runBlocking {
+            dao.updatePlayer(dao.player()!!.copy(diamonds = 300, subscriptionUntilMs = System.currentTimeMillis() + 7 * 86_400_000L))
+        }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("limited-buy-PASS_NY_LION") and hasText("160", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        shot("01_membership_limited")
+        rule.onNodeWithTag("limited-buy-PASS_NY_LION").performClick()
+        waitTag("limited-confirm")
+        shotDialog("02_confirm")
+        rule.onNodeWithTag("limited-confirm").performClick()
+        waitText("買好了")
+        org.junit.Assert.assertEquals(140, kotlinx.coroutines.runBlocking { dao.player()!!.diamonds })
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("limited-PASS_NY_LION")) and hasText("已有 1", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 }

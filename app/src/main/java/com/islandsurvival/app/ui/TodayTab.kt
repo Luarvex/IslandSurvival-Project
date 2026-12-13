@@ -50,7 +50,7 @@ import java.util.Date
 import java.util.Locale
 
 private val dayTitle: DateTimeFormatter get() = DateTimeFormatter.ofPattern(tr("M 月 d 日 EEEE", "EEEE, MMMM d"), com.islandsurvival.app.domain.I18n.locale)
-private val recordTime = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
+private val recordTime = SimpleDateFormat("MM/dd HH:mm", Locale.ROOT) // digits only
 
 /** Today tab: bookmarks for the day (goal, streak, island life), quests and the monthly pass. */
 @Composable

@@ -106,6 +106,13 @@ object PassThemes {
     fun nextShown(b: BuildingType, from: YearMonth): YearMonth? =
         generateSequence(from) { it.plusMonths(1) }.take(13).firstOrNull { given(b, it) }
 
+    /** Tests pin the day the 過季限定 shop sees; null in the app. */
+    @Volatile var testToday: java.time.LocalDate? = null
+
+    /** The day that decides what the 過季限定 shop sells. */
+    fun today(nowMs: Long = System.currentTimeMillis(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): java.time.LocalDate =
+        testToday ?: java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+
     /** Members can buy [b] now: its month has been, and this month's pass isn't giving it. */
     fun buyable(b: BuildingType, today: java.time.LocalDate): Boolean {
         val now = YearMonth.from(today)

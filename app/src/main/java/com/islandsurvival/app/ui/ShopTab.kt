@@ -573,7 +573,7 @@ private fun LimitedConfirm(vm: GameViewModel, t: BuildingType, p: PlayerState, p
 @Composable
 private fun LimitedBuy(vm: GameViewModel, t: BuildingType, p: PlayerState, member: Boolean) {
     val price = com.islandsurvival.app.domain.PassThemes.price(t) ?: return
-    val today = java.time.LocalDate.now()
+    val today = com.islandsurvival.app.domain.PassThemes.today()
     var confirm by remember(t) { mutableStateOf(false) }
     if (!com.islandsurvival.app.domain.PassThemes.buyable(t, today)) {
         val next = com.islandsurvival.app.domain.PassThemes.nextShown(t, java.time.YearMonth.from(today))
@@ -1087,7 +1087,7 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                 HelpText(tr("錯過的通行證限定建築，過季後會員可以用鑽石購買。當月通行證送的那 3 棟要等下個月", "Missed a pass building? Once its month is over, members can buy it with diamonds. This month's 3 open next month"))
             }
         }
-        val today = java.time.LocalDate.now()
+        val today = com.islandsurvival.app.domain.PassThemes.today()
         val limited = com.islandsurvival.app.domain.PassThemes.ALL.filter { com.islandsurvival.app.domain.PassThemes.buyable(it, today) }
         if (limited.isEmpty()) item(key = "limited-none") {
             HelpText(tr("還沒有過季的建築：每個月通行證結束後就會出現在這裡", "Nothing yet: each month's buildings show up here once its pass is over"))

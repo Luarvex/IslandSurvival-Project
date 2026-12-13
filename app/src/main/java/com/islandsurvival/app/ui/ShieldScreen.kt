@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.islandsurvival.app.domain.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -112,7 +113,7 @@ fun ShieldScreen(
                 .widthIn(max = Adaptive.ReadableMax) // tablets: a centred column over the full-screen sky
                 .fillMaxWidth()
                 .safeDrawingPadding()
-                .alpha(enter.value),
+                .graphicsLayer { alpha = enter.value },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Scrolls when it doesn't fit (small screens, split screen, large text), so the
@@ -124,7 +125,8 @@ fun ShieldScreen(
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = maxHeight)
                     .padding(horizontal = 28.dp)
-                    .offset(y = ((1f - enter.value) * 24).dp),
+                    // Read in layout, so the entry slide doesn't recompose the screen every frame.
+                    .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - enter.value) * 24).dp.roundToPx()) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {

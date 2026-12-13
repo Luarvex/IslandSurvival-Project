@@ -210,7 +210,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
         // A new island (account reset, a save imported, signed out): the camera goes home to it.
         // 0.82.1: only when the tick changes while the map is up — it used to run again each time
         // the island page came back (e.g. from 拜訪島嶼 on the Friends page) and cancel the trip.
-        var homeTickSeen by remember { mutableStateOf(vm.homeCameraTick) }
+        var homeTickSeen by remember { androidx.compose.runtime.mutableIntStateOf(vm.homeCameraTick) }
         LaunchedEffect(vm.homeCameraTick) {
             if (vm.homeCameraTick == homeTickSeen) return@LaunchedEffect
             homeTickSeen = vm.homeCameraTick

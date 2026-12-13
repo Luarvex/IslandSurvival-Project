@@ -129,15 +129,15 @@ fun WeatherLayer(weather: Weather?, animate: Boolean, modifier: Modifier = Modif
             infiniteRepeatable(tween(if (weather == Weather.SNOW) 9_000 else if (weather == Weather.DRIZZLE) 1_400 else 800, easing = LinearEasing), RepeatMode.Restart),
             label = "fall",
         )
-    } else remember { mutableStateOf(0.3f) }
+    } else remember { androidx.compose.runtime.mutableFloatStateOf(0.3f) }
     // Fog and clouds move slowly: one crossing of the screen takes about this long.
     val drifts = weather == Weather.FOG || weather == Weather.CLOUDY || weather == Weather.OVERCAST
     val drift by if (animate && drifts) {
         transition.animateFloat(0f, 1f, infiniteRepeatable(tween(if (weather == Weather.FOG) 40_000 else 60_000, easing = LinearEasing), RepeatMode.Restart), label = "drift")
-    } else remember { mutableStateOf(0.35f) }
+    } else remember { androidx.compose.runtime.mutableFloatStateOf(0.35f) }
     val flashClock by if (animate && weather == Weather.THUNDER) {
         transition.animateFloat(0f, 1f, infiniteRepeatable(tween(7_000, easing = LinearEasing), RepeatMode.Restart), label = "flash")
-    } else remember { mutableStateOf(0.5f) }
+    } else remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
     // Fixed scatter: each drop or flake keeps its column and its place in the fall.
     val seeds = remember { List(120) { i -> Pair(((i * 0.6180339887) % 1.0).toFloat(), ((i * 0.7548776662 + 0.31) % 1.0).toFloat()) } }
     Canvas(modifier.fillMaxSize().testTag("weather-layer")) {

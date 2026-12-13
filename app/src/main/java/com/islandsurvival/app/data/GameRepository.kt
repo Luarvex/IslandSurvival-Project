@@ -1517,7 +1517,7 @@ class GameRepository(private val db: GameDatabase) {
         val p = player().toDomain()
         val price = com.islandsurvival.app.domain.PassThemes.price(type) ?: return@withTransaction PlaceCheck.NOT_PURCHASABLE
         val check = when {
-            !com.islandsurvival.app.domain.PassThemes.buyable(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()) -> PlaceCheck.PASS_SEASON
+            !com.islandsurvival.app.domain.PassThemes.buyable(type, com.islandsurvival.app.domain.PassThemes.today(nowMs, zone)) -> PlaceCheck.PASS_SEASON
             !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
             p.diamonds < price -> PlaceCheck.NOT_ENOUGH_DIAMONDS
             else -> PlaceCheck.OK

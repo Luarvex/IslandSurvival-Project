@@ -318,7 +318,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
 // Result (full screen)
 // ---------------------------------------------------------------------------------------
 
-private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.ROOT) // digits only
 
 @Composable
 fun ResultScreen(vm: GameViewModel, sessionId: Long) {

@@ -533,7 +533,10 @@ private fun LimitedRow(vm: GameViewModel, t: BuildingType, p: PlayerState, membe
             Button(
                 onClick = { if (member) confirm = true else vm.requestPurchase(Purchase.Membership) },
                 enabled = !vm.buyingBuilding,
-                modifier = Modifier.heightIn(min = TouchTarget).testTag("limited-buy-${t.name}"),
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("limited-buy-${t.name}")
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = if (member) tr("用 $price 鑽石購買${t.label}", "Buy ${t.label} for $price diamonds") else tr("開通月卡才能購買${t.label}", "Join the membership to buy ${t.label}")
+                    },
             ) {
                 if (member) {
                     BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.sm)
@@ -586,7 +589,8 @@ private fun LimitedBuy(vm: GameViewModel, t: BuildingType, p: PlayerState, membe
     Button(
         onClick = { if (member) confirm = true else vm.requestPurchase(Purchase.Membership) },
         enabled = !vm.buyingBuilding,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("limited-detail-buy"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("limited-detail-buy")
+            .semantics(mergeDescendants = true) { if (member) contentDescription = tr("會員購買，$price 鑽石", "Members: buy for $price diamonds") },
     ) {
         if (member) {
             Text(tr("會員購買", "Members: buy"))

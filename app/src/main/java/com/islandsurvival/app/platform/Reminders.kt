@@ -28,9 +28,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * Island reminders (their own notification channel, separate from "focus finished"):
- * - hunger: once when the island starts starving, once more shortly before starvation would empty
- *   its HP. Both are computed from the saved state and re-checked when the alarm fires, so a
+ * - hunger: once when the island starts starving, a warning about 3 hours before starvation would
+ *   empty its HP (1.0.0), and once more shortly before. Both are computed from the saved state and re-checked when the alarm fires, so a
  *   session or a meal in between silences them. Paused while a focus session runs.
+ * - day 2 (1.0.0): once, the evening after the first day, if nothing was focused that day.
  * - evening (off by default): at the chosen time, "today you're N minutes short", only when the
  *   daily goal isn't reached and it isn't a vacation day.
  *
@@ -46,9 +47,18 @@ object Reminders {
     internal const val ACTION_EVENING = "com.islandsurvival.app.reminder.EVENING"
     private const val NOTIFICATION_EVENING = 1102
     private const val RC_EVENING = 2103
+    internal const val ACTION_HUNGER_WARN = "com.islandsurvival.app.reminder.HUNGER_WARN"
+    private const val RC_HUNGER_WARN = 2104
+    internal const val ACTION_DAY2 = "com.islandsurvival.app.reminder.DAY2"
+    private const val NOTIFICATION_DAY2 = 1103
+    private const val RC_DAY2 = 2105
 
     /** The second hunger reminder comes this long before HP would run out. */
     const val DANGER_LEAD_MS = 30 * 60_000L
+    /** 1.0.0: an earlier warning, this long before HP would run out (one more chance to save it). */
+    const val WARN_LEAD_MS = 3 * 3_600_000L
+    /** Day-2 reminder: the evening after the first day, when nothing was focused that day. */
+    const val DAY2_HOUR = com.islandsurvival.app.domain.Day2Reminder.HOUR
     private const val SLACK_MS = 5 * 60_000L
 
     fun createChannel(context: Context) {
@@ -69,6 +79,7 @@ object Reminders {
         val am = context.getSystemService(AlarmManager::class.java)
         am.cancel(pending(context, ACTION_HUNGER_FULL, RC_HUNGER_FULL))
         am.cancel(pending(context, ACTION_HUNGER_DANGER, RC_HUNGER_DANGER))
+        am.cancel(pending(context, ACTION_HUNGER_WARN, RC_HUNGER_WARN))
     }
 
     /** Removes a hunger notification already shown (the player is back on the island). */
@@ -95,10 +106,45 @@ object Reminders {
         if (o.fullAtMs > nowMs + 60_000L) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.fullAtMs, pending(context, ACTION_HUNGER_FULL, RC_HUNGER_FULL))
         }
+        val warnAt = o.zeroHpAtMs - WARN_LEAD_MS
+        // Only when it comes well after the island starts starving (not on top of that reminder).
+        if (hp > 0 && warnAt > nowMs + 60_000L && warnAt > o.fullAtMs + SLACK_MS) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, warnAt, pending(context, ACTION_HUNGER_WARN, RC_HUNGER_WARN))
+        }
         val dangerAt = o.zeroHpAtMs - DANGER_LEAD_MS
         if (hp > 0 && dangerAt > nowMs + 60_000L) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dangerAt, pending(context, ACTION_HUNGER_DANGER, RC_HUNGER_DANGER))
         }
+    }
+
+    /**
+     * The day-2 reminder (1.0.0): once, at [DAY2_HOUR] on the day after the island was made, unless
+     * the player already focused that day. Planned at every start until it has fired.
+     */
+    suspend fun scheduleDay2(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val prefs = UiPrefs(context)
+        val am = context.getSystemService(AlarmManager::class.java)
+        val pi = pending(context, ACTION_DAY2, RC_DAY2)
+        am.cancel(pi)
+        if (prefs.day2Done) return
+        val created = withContext(Dispatchers.IO) { GameDatabase.get(context).dao().player()?.toDomain()?.createdAtMs } ?: return
+        val at = com.islandsurvival.app.domain.Day2Reminder.at(created, ZoneId.systemDefault())
+        if (at <= nowMs) { prefs.day2Done = true; return }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+
+    private suspend fun onDay2(context: Context, nowMs: Long) {
+        val prefs = UiPrefs(context)
+        if (prefs.day2Done) return
+        prefs.day2Done = true
+        val zone = ZoneId.systemDefault()
+        val today = EveningReminder.dayOf(nowMs, zone)
+        val focused = withContext(Dispatchers.IO) {
+            val dao = GameDatabase.get(context).dao()
+            if (dao.activeSession() != null) return@withContext true
+            (dao.player()?.toDomain()?.rolledTo(today)?.focusMinutesToday ?: 0) > 0
+        }
+        if (!focused) show(context, tr("你的小島在等你", "Your island is waiting"), tr("今天專注 15 分鐘，島上就會長出新東西", "Focus for 15 minutes today and something new will grow on your island"), NOTIFICATION_DAY2)
     }
 
     /** Plans the next evening reminder (or cancels it when switched off). */
@@ -132,6 +178,10 @@ object Reminders {
                 if (UiPrefs(context).eveningReminder) onEvening(context, now)
                 return
             }
+            ACTION_DAY2 -> {
+                onDay2(context, now)
+                return
+            }
         }
         if (!UiPrefs(context).hungerReminder) return
         val (o, hp) = outlook(context, now) ?: return
@@ -139,6 +189,11 @@ object Reminders {
             ACTION_HUNGER_FULL ->
                 if (o.fullAtMs <= now + SLACK_MS && hp > 0) {
                     show(context, tr("土地貧瘠了", "Your land is going barren"), tr("完成一場專注就能補充土地養分", "Finish a focus session to feed the soil"), NOTIFICATION_HUNGER)
+                }
+            ACTION_HUNGER_WARN ->
+                if (hp > 0 && o.zeroHpAtMs - now <= WARN_LEAD_MS + SLACK_MS && o.zeroHpAtMs - now > DANGER_LEAD_MS) {
+                    val hours = ((o.zeroHpAtMs - now + 1_800_000L) / 3_600_000L).coerceAtLeast(1)
+                    show(context, tr("HP 快見底了", "HP is running low"), tr("大約 $hours 小時後 HP 會歸零，專注一下就能救回來", "HP hits 0 in about $hours h; a short focus session saves it"), NOTIFICATION_HUNGER)
                 }
             ACTION_HUNGER_DANGER ->
                 if (hp > 0 && o.zeroHpAtMs - now <= DANGER_LEAD_MS + SLACK_MS) {
@@ -179,6 +234,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                         Reminders.rescheduleHunger(app)
                         Reminders.rescheduleEvening(app)
+                        Reminders.scheduleDay2(app)
                         IslandWidget.updateAll(app)
                     }
                     else -> Reminders.onAlarm(app, intent?.action)

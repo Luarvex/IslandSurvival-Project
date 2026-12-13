@@ -1150,6 +1150,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.blockedApps.collect { syncBlocker() } }
         viewModelScope.launch {
             repo.ensureInitialized(System.currentTimeMillis())
+            runCatching { Reminders.scheduleDay2(getApplication()) }
             // Before 0.60.23 the phone didn't note whose island it was: the account signed in now owns it.
             if (cloudStore.signedIn && cloudStore.islandOwner == null) cloudStore.islandOwner = cloudStore.userId
             // Nobody signed in: the app opens on the sign-in page (when the cloud is set up),

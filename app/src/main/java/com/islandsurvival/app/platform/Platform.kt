@@ -479,6 +479,11 @@ class UiPrefs(context: Context) {
         get() = ops.getString("live_events", "[]") ?: "[]"
         set(v) = ops.edit().putString("live_events", v).apply()
 
+    /** 1.0.0: the day-2 reminder has fired (or its time has passed). */
+    var day2Done: Boolean
+        get() = prefs.getBoolean("day2_done", false)
+        set(v) = prefs.edit().putBoolean("day2_done", v).apply()
+
     /** 1.0.0: the pass themes this month and next, as last read from the server. */
     var passThemesJson: String
         get() = ops.getString("pass_themes", "[]") ?: "[]"

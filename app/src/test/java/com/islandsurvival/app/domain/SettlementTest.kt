@@ -216,14 +216,14 @@ class SettlementTest {
     }
 
     @Test
-    fun `hp reaching zero is a game over - one level down and its xp gone`() {
+    fun `hp reaching zero is a game over - the level's xp gone, the level kept`() {
         val lv5 = Progression.xpForLevel(5) + 100 // part way through Lv5
         val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 10), player = oldPlayer.copy(hp = 5, xp = lv5))
         val g = r.gameOver!!
         assertEquals(5, g.fromLevel)
-        assertEquals(4, g.toLevel)
-        assertEquals(Progression.xpForLevel(4), r.newPlayer.xp) // the start of Lv4: 0 XP into it
-        assertEquals(lv5 + r.xp - Progression.xpForLevel(4), g.xpLost) // what the session earned goes too
+        assertEquals(5, g.toLevel)
+        assertEquals(Progression.xpForLevel(5), r.newPlayer.xp) // the start of Lv5: 0 XP into it
+        assertEquals(lv5 + r.xp - Progression.xpForLevel(5), g.xpLost) // what the session earned goes too
         assertNull(r.levelUp)
         assertTrue(r.notes.any { "Game Over" in it })
         assertTrue(r.ledger.any { it.currency == "XP_LOST" && it.delta == -g.xpLost })
@@ -278,9 +278,10 @@ class SettlementTest {
         assertFalse(GameOverRules.happens(0, 0))
         assertFalse(GameOverRules.happens(3, 1))
         val (xp, g) = GameOverRules.penalty(Progression.xpForLevel(100) + 5_000) // past the top
-        assertEquals(Progression.xpForLevel(99), xp)
+        assertEquals(Progression.xpForLevel(100), xp)
         assertEquals(100, g.fromLevel)
-        assertEquals(99, g.toLevel)
+        assertEquals(100, g.toLevel)
+        assertEquals(5_000, g.xpLost)
         assertEquals(0 to GameOver(1, 1, 0), GameOverRules.penalty(0))
     }
 
@@ -396,9 +397,9 @@ class SettlementTest {
 
     @Test
     fun `a starving island loses hp at settlement and can burn`() {
-        // Full hunger for an hour before an abandoned session: 6 ticks = −60 HP.
+        // Full hunger for two hours before an abandoned session: 6 ticks of 20 minutes (Lv1) = −60 HP.
         val start = now - 25 * min
-        val p = oldPlayer.copy(hp = 50, hunger = HungerState(100, start - 3_600_000))
+        val p = oldPlayer.copy(hp = 50, hunger = HungerState(100, start - 7_200_000))
         val r = settle(session(FocusStatus.ABANDONED, 25, activeMin = 1), player = p)
         assertEquals(60, r.hungerHpLoss)
         assertEquals(0, r.newPlayer.hp) // −60 hunger, −15 abandon

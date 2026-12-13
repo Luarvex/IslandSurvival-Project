@@ -2,8 +2,8 @@ package com.islandsurvival.app.domain
 
 /**
  * Hunger rises while the player is not focusing and focus feeds the island again.
- * When it reaches the cap (which grows with level), the island starves: −10 HP every
- * 10 minutes until the player focuses. HP reaching 0 this way starts the wildfire too.
+ * When it reaches the cap (which grows with level), the island starves: −10 HP (scaled) every
+ * 10 minutes (20 up to Lv10, 15 up to Lv20) until the player focuses. HP reaching 0 this way starts the wildfire too.
  *
  * Time is consumed exactly: [HungerState.updatedAtMs] only advances by the time that was
  * turned into hunger points or starvation ticks, so applying it often or rarely gives the
@@ -25,6 +25,16 @@ object HungerRules {
     /** Hunger removed per focused minute at Lv1. */
     const val FEED_PER_MINUTE = 2
     const val STARVE_INTERVAL_MS = 10 * 60_000L
+
+    /**
+     * Time per starving tick (1.0.0: gentler for new islands): every 20 minutes up to Lv10, every
+     * 15 up to Lv20, then every [STARVE_INTERVAL_MS].
+     */
+    fun starveIntervalMs(level: Int): Long = when {
+        level <= 10 -> 20 * 60_000L
+        level <= 20 -> 15 * 60_000L
+        else -> STARVE_INTERVAL_MS
+    }
     const val STARVE_HP = 10
 
     /** Cap rises with level: Lv1 100, Lv10 190, Lv20 290, Lv100 1,090. */
@@ -74,9 +84,10 @@ object HungerRules {
             )
         }
         val starving = s.starveCarryMs + (elapsed - msToFull)
-        val ticks = starving / STARVE_INTERVAL_MS
+        val interval = starveIntervalMs(level)
+        val ticks = starving / interval
         return HungerTick(
-            HungerState(cap, nowMs, starving % STARVE_INTERVAL_MS),
+            HungerState(cap, nowMs, starving % interval),
             (ticks * starveHp(level)).toInt(),
         )
     }
@@ -118,7 +129,7 @@ object HungerRules {
         }
         val tickHp = starveHp(level)
         val ticks = (hpNow + tickHp - 1) / tickHp
-        val zeroAt = if (hpNow <= 0) fullAt else maxOf(fullAt, fullAt + ticks * STARVE_INTERVAL_MS - carry)
+        val zeroAt = if (hpNow <= 0) fullAt else maxOf(fullAt, fullAt + ticks * starveIntervalMs(level) - carry)
         return HungerOutlook(fullAt, zeroAt)
     }
 }

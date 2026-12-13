@@ -26,3 +26,12 @@ object EveningReminder {
 
     fun dayOf(nowMs: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
 }
+
+/** The day-2 reminder's time: [HOUR] o'clock on the day after the island was made. */
+object Day2Reminder {
+    const val HOUR = 19
+
+    fun at(createdAtMs: Long, zone: java.time.ZoneId): Long =
+        java.time.Instant.ofEpochMilli(createdAtMs).atZone(zone).toLocalDate().plusDays(1)
+            .atTime(HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+}

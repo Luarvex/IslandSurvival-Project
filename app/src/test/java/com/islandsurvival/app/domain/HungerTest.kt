@@ -35,20 +35,22 @@ class HungerTest {
     }
 
     @Test
-    fun `at the cap the island loses 10 hp every 10 minutes`() {
+    fun `at the cap the island loses 10 hp every 20 minutes up to Lv10`() {
         val full = HungerState(100, t0)
         assertTrue(HungerRules.starving(full, 1))
-        assertEquals(0, HungerRules.advance(full, t0 + 9 * min, 1).hpLoss)
-        val r = HungerRules.advance(full, t0 + 35 * min, 1)
+        assertEquals(0, HungerRules.advance(full, t0 + 19 * min, 1).hpLoss)
+        val r = HungerRules.advance(full, t0 + 70 * min, 1)
         assertEquals(30, r.hpLoss)
-        // The leftover 5 minutes carry over to the next tick.
-        assertEquals(10, HungerRules.advance(r.state, t0 + 40 * min, 1).hpLoss)
+        // The leftover 10 minutes carry over to the next tick.
+        assertEquals(10, HungerRules.advance(r.state, t0 + 80 * min, 1).hpLoss)
+        // Gentler for new islands: 20 minutes a tick up to Lv10, 15 up to Lv20, then 10.
+        assertEquals(listOf(20L, 20L, 15L, 15L, 10L, 10L), listOf(1, 10, 11, 20, 21, 100).map { HungerRules.starveIntervalMs(it) / min })
     }
 
     @Test
     fun `reaching the cap mid-way only starves for the time after it`() {
-        // 90 → 100 takes 4 h 48 min (28.8 minutes a point); then 30 more minutes of starving.
-        val r = HungerRules.advance(HungerState(90, t0), t0 + 4 * hour + 48 * min + 30 * min, 1)
+        // 90 → 100 takes 4 h 48 min (28.8 minutes a point); then 60 more minutes of starving (3 ticks).
+        val r = HungerRules.advance(HungerState(90, t0), t0 + 4 * hour + 48 * min + 60 * min, 1)
         assertEquals(100, r.state.hunger)
         assertEquals(30, r.hpLoss)
     }
@@ -79,7 +81,7 @@ class HungerTest {
         assertEquals(0, resting.hpLoss)
         assertEquals(100, resting.state.hunger)
         // After the rest day, starvation resumes from its end.
-        val after = HungerRules.advance(resting.state, restEnd + 20 * min, 1, restUntilMs = restEnd)
+        val after = HungerRules.advance(resting.state, restEnd + 40 * min, 1, restUntilMs = restEnd)
         assertEquals(20, after.hpLoss)
     }
 
@@ -101,10 +103,10 @@ class HungerTest {
 
     @Test
     fun `outlook says when the island starves and when hp would run out`() {
-        // Lv1: 100 hunger = 48 h from empty; 50 HP = 5 ticks of 10 minutes.
+        // Lv1: 100 hunger = 48 h from empty; 50 HP = 5 ticks of 20 minutes.
         val o = HungerRules.outlook(HungerState(0, t0), 50, t0, 1)
         assertEquals(t0 + 48 * hour, o.fullAtMs)
-        assertEquals(t0 + 48 * hour + 50 * min, o.zeroHpAtMs)
+        assertEquals(t0 + 48 * hour + 100 * min, o.zeroHpAtMs)
         // Half-way there, nothing changes: same moments.
         val later = HungerRules.outlook(HungerState(0, t0), 50, t0 + 7 * hour, 1)
         assertEquals(o, later)
@@ -116,11 +118,11 @@ class HungerTest {
     fun `outlook counts a rest day and an island already starving`() {
         val rest = t0 + 5 * hour
         assertEquals(rest + 48 * hour, HungerRules.outlook(HungerState(0, t0), 50, t0, 1, restUntilMs = rest).fullAtMs)
-        // Starving for 15 minutes already: one tick taken (HP 50 → 40), 5 minutes into the next.
-        val now = t0 + 15 * min
+        // Starving for 25 minutes already: one tick taken (HP 50 → 40), 5 minutes into the next.
+        val now = t0 + 25 * min
         val o = HungerRules.outlook(HungerState(100, t0), 50, now, 1)
         assertEquals(now, o.fullAtMs)
-        assertEquals(now + 35 * min, o.zeroHpAtMs) // 40 HP = 4 ticks = 40 min, minus the 5 already spent
+        assertEquals(now + 75 * min, o.zeroHpAtMs) // 40 HP = 4 ticks = 80 min, minus the 5 already spent
         assertEquals(now, HungerRules.outlook(HungerState(100, t0), 0, now, 1).zeroHpAtMs)
     }
 

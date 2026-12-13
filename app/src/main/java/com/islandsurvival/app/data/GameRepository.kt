@@ -1042,7 +1042,7 @@ class GameRepository(private val db: GameDatabase) {
                 burned = Wildfire.burn(dao.tiles().filter { it.owned && !it.damaged }.map { Tile(it.x, it.y) })
                 burned.forEach { dao.setTileDamaged(it.x, it.y, true) }
                 if (burned.isNotEmpty()) next = next.copy(lastDisasterAtMs = nowMs)
-                // Game Over: one level down, its XP gone.
+                // Game Over: the XP inside the level is gone (1.0.0: the level stays).
                 val (xp, g) = com.islandsurvival.app.domain.GameOverRules.penalty(p.xp)
                 gameOver = g
                 next = next.copy(xp = xp)

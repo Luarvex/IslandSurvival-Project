@@ -1027,7 +1027,7 @@ class GameRepositoryTest {
         assertEquals(p0.maxHpBonus + 3 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.maxHp(it) }, p1.maxHpBonus)
         assertEquals(p0.hungerCapBonus + 10 + levels.sumOf { com.islandsurvival.app.domain.LevelRewards.hungerCap(it) }, p1.hungerCapBonus)
         assertTrue(p1.xp >= p0.xp + all.xp)
-        assertEquals(2, all.buildings.size) // 豪華 tier 15
+        assertEquals(3, all.buildings.size) // 豪華 tier 15, plus November’s 落葉堆
         assertEquals(bag + all.buildings.size, repo.inventory.first().values.sum())
         // Next month starts over.
         assertEquals(0, repo.passPoints(month.plusMonths(1)))
@@ -1416,5 +1416,25 @@ class GameRepositoryTest {
         giveCoins(5)
         assertFalse(repo.undoHelp(BuildingType.PALM, today, 10, t0.wallMs))
         assertEquals(3, repo.inventory.first()[BuildingType.PALM])
+    }
+
+    @Test
+    fun `members buy a past pass building with diamonds, not during its month`() = runBlocking {
+        val dao = db.dao()
+        val zone = java.time.ZoneId.of("Asia/Taipei")
+        fun at(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val feb = at(2027, 2, 3)
+        val lion = BuildingType.PASS_NY_LION
+        dao.updatePlayer(dao.player()!!.copy(diamonds = 500))
+        assertEquals(PlaceCheck.MEMBERS_ONLY, repo.buyLimited(lion, feb, zone))
+        dao.updatePlayer(dao.player()!!.copy(subscriptionUntilMs = feb + 86_400_000L * 10))
+        assertEquals(PlaceCheck.PASS_SEASON, repo.buyLimited(lion, at(2027, 1, 20), zone)) // in January's pass
+        assertEquals(PlaceCheck.NOT_PURCHASABLE, repo.buyLimited(BuildingType.CAMPFIRE, feb, zone))
+        assertEquals(PlaceCheck.OK, repo.buyLimited(lion, feb, zone))
+        assertEquals(340, repo.player.first().diamonds)
+        assertEquals(1, repo.inventory.first()[lion])
+        assertEquals(1, dao.countReasonSince("BUY_PASS_NY_LION", 0))
+        dao.updatePlayer(dao.player()!!.copy(diamonds = 100))
+        assertEquals(PlaceCheck.NOT_ENOUGH_DIAMONDS, repo.buyLimited(lion, feb, zone))
     }
 }

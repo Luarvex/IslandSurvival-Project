@@ -248,6 +248,7 @@ object Subscription {
         tr("每天第一次完成專注，額外回復 HP", "Extra HP from your first focus each day"),
         tr("廣告獎勵免看廣告，而且更多", "Ad rewards without ads, and more of them"),
         tr("會員限定建築", "Members-only buildings"),
+        tr("過季的通行證限定建築可以用鑽石買", "Buy past pass buildings with diamonds"),
         tr("島嶼畫面顯示會員徽章", "A member badge on your island"),
     )
 

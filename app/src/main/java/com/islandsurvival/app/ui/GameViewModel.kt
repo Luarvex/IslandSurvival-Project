@@ -1392,6 +1392,27 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 過季限定 (1.0.0): members buy a past month's pass building with diamonds. */
+    fun buyLimited(type: BuildingType) {
+        if (buyingBuilding) return
+        buyingBuilding = true
+        viewModelScope.launch {
+            val c = try {
+                repo.buyLimited(type, System.currentTimeMillis())
+            } finally {
+                buyingBuilding = false
+            }
+            Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
+            message = if (c == PlaceCheck.OK) {
+                uploadSoon()
+                tr("買好了：${type.label}，已放進背包。到島嶼的建造模式放置", "Bought: ${type.label}, now in your bag. Place it in the island’s build mode")
+            } else {
+                c.message
+            }
+            loadDaily()
+        }
+    }
+
     /** Bag: let one more [type] out onto the island. */
     fun releaseAnimal(type: BuildingType) = viewModelScope.launch {
         val c = repo.releaseAnimal(type, System.currentTimeMillis())

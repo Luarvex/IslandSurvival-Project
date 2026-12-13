@@ -613,7 +613,7 @@ select created_at, kind, body, app_version, device, done from public.feedback or
 
 ## 主題通行證（1.0.0）
 
-App 讀 `pass_themes_now()`（這個月和下個月已發布的主題）。SQL 在管理後台的 repo：`Luarvex-Admin/sql/pass_themes.sql`，在 `admin_web.sql` 之後執行。沒執行的話 App 用內建主題（`domain/PassThemes.kt`）。
+App 讀 `pass_themes_now()`（這個月和下個月已發布的主題）。SQL 在管理後台的 repo：`Luarvex-Admin/sql/pass_themes.sql`，在 `admin_web.sql` 之後執行。沒執行的話 App 用內建主題（`domain/PassThemes.kt`，每個月一個）。過季限定建築的會員購買在 App 本機記帳（`BUY_<建築>`，扣鑽石），不需要新的 SQL。
 
 ## 滿意度問卷（1.0.0）
 

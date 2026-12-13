@@ -444,9 +444,11 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                     tr("連續 $it 天完成每日任務取得。每 ${StreakRules.MILESTONE_ROUND_DAYS} 天一輪：第 3 天營火、第 7 天燈塔、第 14 天風車，之後繼續（17、21、28 天…）",
                         "Earned by finishing daily quests $it days in a row. Every ${StreakRules.MILESTONE_ROUND_DAYS} days is a round: a campfire on day 3, a lighthouse on day 7, a windmill on day 14, and again (17, 21, 28 days …)")
                 }
+                    ?: com.islandsurvival.app.domain.PassThemes.theme(t)?.let { th -> limitedHow(t, th) }
                     ?: com.islandsurvival.app.domain.BondRules.levelOf(t)?.let { tr("和一位好友的友誼到 Lv$it 時，兩人各得一個", "You and a friend each get one when your friendship reaches Lv$it") }
                     ?: tr("達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得", "Open today’s chest after reaching your daily goal: ${DriftLoot.percent(t)}% chance")
                 HelpText(how)
+                if (com.islandsurvival.app.domain.PassThemes.price(t) != null) LimitedBuy(vm, t, p, member)
             } else {
                 val season = t.season
                 val reason = when {
@@ -499,6 +501,102 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             }
         }
     }
+}
+
+private fun limitedHow(t: BuildingType, th: com.islandsurvival.app.domain.PassTheme): String {
+    val tier = com.islandsurvival.app.domain.PassThemes.TIERS[th.buildings.indexOf(t)]
+    val price = com.islandsurvival.app.domain.PassThemes.price(t) ?: 0
+    return tr("「${th.title}」豪華通行證第 $tier 階限定。過季後會員可以用 $price 鑽石購買",
+        "Deluxe pass \"${th.title}\", tier $tier. Once its month is over, members can buy it for $price diamonds")
+}
+
+/** 過季限定: a pass building members can buy with diamonds once its month is over. */
+@Composable
+private fun LimitedRow(vm: GameViewModel, t: BuildingType, p: PlayerState, member: Boolean) {
+    val inventory by vm.inventory.collectAsStateWithLifecycle()
+    val buildings by vm.buildings.collectAsStateWithLifecycle()
+    val owned = (inventory[t] ?: 0) + buildings.count { it.type == t }
+    val price = com.islandsurvival.app.domain.PassThemes.price(t) ?: return
+    var confirm by remember(t) { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("limited-${t.name}")) {
+        Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+            SpriteIcon(t, Modifier.size(48.dp))
+            Spacer(Modifier.width(Spacing.md))
+            Column(Modifier.weight(1f)) {
+                Text(t.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    listOfNotNull(com.islandsurvival.app.domain.PassThemes.theme(t)?.title, if (owned > 0) tr("已有 $owned", "Own $owned") else null).joinToString("・"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(
+                onClick = { if (member) confirm = true else vm.requestPurchase(Purchase.Membership) },
+                enabled = !vm.buyingBuilding,
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("limited-buy-${t.name}"),
+            ) {
+                if (member) {
+                    BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.sm)
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text("$price")
+                } else Text(tr("開通月卡", "Join"))
+            }
+        }
+    }
+    if (confirm) LimitedConfirm(vm, t, p, price) { confirm = false }
+}
+
+@Composable
+private fun LimitedConfirm(vm: GameViewModel, t: BuildingType, p: PlayerState, price: Int, close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        icon = { SpriteIcon(t, Modifier.size(64.dp)) },
+        title = { Text(tr("購買 ${t.label}？", "Buy ${t.label}?")) },
+        text = {
+            Text(
+                if (p.diamonds >= price) tr("花 $price 鑽石（目前 ${p.diamonds}），放進背包", "Spend $price diamonds (you have ${p.diamonds}); it goes into your bag")
+                else tr("鑽石不足：需要 $price，目前 ${p.diamonds}", "Not enough diamonds: $price needed, you have ${p.diamonds}"),
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { close(); vm.buyLimited(t) },
+                enabled = p.diamonds >= price,
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("limited-confirm"),
+            ) { Text(tr("購買", "Buy")) }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(tr("取消", "Cancel")) } },
+    )
+}
+
+/** The buy part of the detail sheet for a pass building. */
+@Composable
+private fun LimitedBuy(vm: GameViewModel, t: BuildingType, p: PlayerState, member: Boolean) {
+    val price = com.islandsurvival.app.domain.PassThemes.price(t) ?: return
+    val today = java.time.LocalDate.now()
+    var confirm by remember(t) { mutableStateOf(false) }
+    if (!com.islandsurvival.app.domain.PassThemes.buyable(t, today)) {
+        val next = com.islandsurvival.app.domain.PassThemes.nextShown(t, java.time.YearMonth.from(today))
+        HelpText(
+            if (next == java.time.YearMonth.from(today)) tr("這個月的通行證就有：升到那一階就能拿，過季後才開放購買", "It's in this month's pass: reach its tier, or buy it once the month is over")
+            else tr("通行證還沒送過，送過之後才開放購買", "Not in a pass yet; it can be bought after its month"),
+        )
+        return
+    }
+    Button(
+        onClick = { if (member) confirm = true else vm.requestPurchase(Purchase.Membership) },
+        enabled = !vm.buyingBuilding,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("limited-detail-buy"),
+    ) {
+        if (member) {
+            Text(tr("會員購買", "Members: buy"))
+            Spacer(Modifier.width(Spacing.sm))
+            BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.sm)
+            Spacer(Modifier.width(Spacing.xs))
+            Text("$price")
+        } else Text(tr("會員限定：開通月卡才能買", "Members only: join to buy"))
+    }
+    if (confirm) LimitedConfirm(vm, t, p, price) { confirm = false }
 }
 
 /** "Unlocks at Lv N", on one line, in place of a buy button. */
@@ -983,6 +1081,18 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                 }
             }
         }
+        item(key = "limited-title") {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                SectionTitle(tr("過季限定建築", "Past pass buildings")) { BadgeIcon(Badge.CROWN, contentDescription = null, size = IconSize.md) }
+                HelpText(tr("錯過的通行證限定建築，過季後會員可以用鑽石購買。當月通行證送的那 3 棟要等下個月", "Missed a pass building? Once its month is over, members can buy it with diamonds. This month's 3 open next month"))
+            }
+        }
+        val today = java.time.LocalDate.now()
+        val limited = com.islandsurvival.app.domain.PassThemes.ALL.filter { com.islandsurvival.app.domain.PassThemes.buyable(it, today) }
+        if (limited.isEmpty()) item(key = "limited-none") {
+            HelpText(tr("還沒有過季的建築：每個月通行證結束後就會出現在這裡", "Nothing yet: each month's buildings show up here once its pass is over"))
+        }
+        items(limited, key = { "limited-${it.name}" }) { t -> LimitedRow(vm, t, p, active) }
         item(key = "perks-title") { SectionTitle(tr("${Subscription.PERKS.size} 項會員福利", "${Subscription.PERKS.size} member perks")) }
         items(Subscription.PERKS, key = { it }) { perk ->
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {

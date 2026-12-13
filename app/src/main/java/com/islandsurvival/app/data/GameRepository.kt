@@ -1508,6 +1508,26 @@ class GameRepository(private val db: GameDatabase) {
         PlaceCheck.OK
     }
 
+    /**
+     * 過季限定 (1.0.0): a pass theme's building, bought by a member with diamonds once its month
+     * is over ([com.islandsurvival.app.domain.PassThemes.buyable]). One at a time; into the bag.
+     * The ledger reason is BUY_<building> like any diamond building, so the save check reads it.
+     */
+    suspend fun buyLimited(type: BuildingType, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): PlaceCheck = db.withTransaction {
+        val p = player().toDomain()
+        val price = com.islandsurvival.app.domain.PassThemes.price(type) ?: return@withTransaction PlaceCheck.NOT_PURCHASABLE
+        val check = when {
+            !com.islandsurvival.app.domain.PassThemes.buyable(type, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()) -> PlaceCheck.PASS_SEASON
+            !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
+            p.diamonds < price -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+            else -> PlaceCheck.OK
+        }
+        if (check != PlaceCheck.OK) return@withTransaction check
+        spendDiamonds(p, price, "BUY_${type.name}", nowMs)
+        addInventory(type, +1, countAsObtained = true)
+        PlaceCheck.OK
+    }
+
     // ---- Animals (競賽版): bought straight onto the island; the bag only keeps recalled ones ----
 
     /** What buying animals did: [placed] went onto the island, [toBag] waited in the bag (no free land). */

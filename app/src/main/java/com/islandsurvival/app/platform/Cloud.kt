@@ -644,6 +644,11 @@ class CloudClient(private val store: CloudStore) {
         rpc("submit_survey", JSONObject().put("p_id", id).put("p_answers", JSONArray(answersJson)), auth = true)
     }
 
+    /** 1.0.0: the last Taipei day before today this account was active (comeback.sql), or null. */
+    suspend fun myLastActive(): java.time.LocalDate? =
+        rpc("my_last_active", JSONObject(), auth = true).trim().trim('"').takeIf { it.isNotEmpty() && it != "null" }
+            ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+
     /** 1.0.0: published pass themes for this month and next (pass_themes.sql), as the server's text. */
     suspend fun passThemesJson(): String = rpc("pass_themes_now", JSONObject(), auth = store.signedIn).trim()
 

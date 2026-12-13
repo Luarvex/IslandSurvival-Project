@@ -20,6 +20,9 @@ import com.islandsurvival.app.domain.DailyRules
 import com.islandsurvival.app.domain.DayDigest
 import com.islandsurvival.app.domain.DriftLoot
 import com.islandsurvival.app.domain.FocusStatus
+import com.islandsurvival.app.domain.ComebackRules
+import com.islandsurvival.app.domain.ComebackGift
+import com.islandsurvival.app.domain.HungerState
 import com.islandsurvival.app.domain.StarterCell
 import com.islandsurvival.app.domain.StarterPass
 import com.islandsurvival.app.domain.StarterPassState
@@ -1559,6 +1562,59 @@ class GameRepository(private val db: GameDatabase) {
             if (dao.countLedgerKey(NEIGHBOR_MET) > 0) add(NewbieTask.MEET_NEIGHBOR)
         }
         return NewbieProgress(done, dao.countLedgerKey(NewbieRewards.LEDGER_KEY) > 0)
+    }
+
+    // ---- 回歸獎勵 (1.0.0) ---------------------------------------------------------------------
+
+    /** The last 回歸獎勵 day, if any. */
+    private suspend fun lastComeback(): LocalDate? =
+        dao.ledgerKeysWithPrefix("${ComebackRules.KEY}:").mapNotNull { runCatching { LocalDate.parse(it.split(':')[1]) }.getOrNull() }.maxOrNull()
+
+    /** Days away since [lastActive] if a 回歸獎勵 is due today, else null. */
+    suspend fun comebackDue(lastActive: LocalDate, today: LocalDate): Int? {
+        val p = player().toDomain()
+        val vacation = dao.ledgerKeysWithPrefix("vacation:")
+            .mapNotNull { runCatching { LocalDate.parse(it.removePrefix("vacation:")) }.getOrNull() }
+            .count { it > lastActive && it < today }
+        val away = ComebackRules.awayDays(lastActive, today, vacation)
+        // A new island has nothing to come back to.
+        val made = Instant.ofEpochMilli(p.createdAtMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        if (lastActive.isBefore(made)) return null
+        return away.takeIf { ComebackRules.due(it, lastComeback(), today) }
+    }
+
+    /**
+     * Gives the 回歸獎勵 once: HP full, hunger reset, burnt land repaired, the XP lost to Game Over
+     * while away returned, a gift by level and the [BuffType.WELCOME_BACK] week.
+     */
+    suspend fun claimComeback(lastActive: LocalDate, today: LocalDate, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): ComebackGift? = db.withTransaction {
+        val away = comebackDue(lastActive, today) ?: return@withTransaction null
+        val key = ComebackRules.key(today)
+        val id = dao.insertLedger(LedgerEntity(currency = "REWARD", delta = 0, reason = "COMEBACK", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (id == -1L) return@withTransaction null
+        val p = player().toDomain()
+        val level = Progression.levelFor(p.xp)
+        val since = lastActive.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val xpBack = (-dao.ledgerSumSince("XP_LOST", since)).coerceAtLeast(0)
+        val burnt = dao.tiles().filter { it.damaged && it.owned }
+        burnt.forEach { dao.setTileDamaged(it.x, it.y, false) }
+        val gift = ComebackRules.gift(level, away).copy(xpBack = xpBack, repaired = burnt.size)
+        addCoins(gift.coins, "COMEBACK", "$key:c", nowMs)
+        note("DIAMONDS", gift.diamonds, "COMEBACK", "$key:d", nowMs)
+        if (xpBack > 0) note("XP", xpBack, "COMEBACK", "$key:x", nowMs)
+        val q = player().toDomain()
+        val xp = q.xp + xpBack
+        dao.updatePlayer(
+            q.copy(
+                xp = xp,
+                diamonds = q.diamonds + gift.diamonds,
+                hp = q.maxHp(Progression.levelFor(xp)),
+                hunger = HungerState(updatedAtMs = nowMs),
+                streak = StreakRules.addTickets(q.streak, gift.restTickets),
+                buffs = Buffs.activate(q.buffs, BuffType.WELCOME_BACK, nowMs),
+            ).toEntity(),
+        )
+        gift
     }
 
     // ---- 新手 14 天通行證 (1.0.0) ----------------------------------------------------------

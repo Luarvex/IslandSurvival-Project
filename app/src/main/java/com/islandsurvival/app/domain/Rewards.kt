@@ -82,6 +82,8 @@ enum class BuffType(private val labelText: Txt, private val descriptionText: Txt
     FLAG_COUPON(Txt("雙倍旗幟券", "Double flag coupon"), Txt("一段時間內每日任務的開拓旗翻倍", "Double flags from daily quests for a while"), hours = 24),
     /** From a 禮包碼 (競賽版): everything in the shop at [ShopSale.PERCENT]% for a while. */
     SHOP_SALE(Txt("商店半價", "Shop sale"), Txt("一段時間內，商店的建築和道具都是半價", "Buildings and items in the shop are half price for a while"), hours = 24),
+    /** 回歸獎勵 (1.0.0, [ComebackRules]): focus XP and coins +[ComebackRules.BUFF_PERCENT]% for a week. */
+    WELCOME_BACK(Txt("歡迎回來", "Welcome back"), Txt("一週內專注的經驗與金幣提升", "More XP and coins from focus for a week"), hours = ComebackRules.BUFF_DAYS * 24),
     ;
 
     val label: String get() = labelText.toString()

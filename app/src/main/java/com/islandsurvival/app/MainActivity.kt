@@ -272,6 +272,7 @@ private fun AppRoot(vm: GameViewModel) {
         Box(Modifier.fillMaxSize()) {
             com.islandsurvival.app.ui.VacationScreen(vm)
             vm.gameOver?.let { com.islandsurvival.app.ui.GameOverOverlay(it, onDismiss = vm::dismissGameOver) }
+            if (vm.gameOver == null) vm.comeback?.let { com.islandsurvival.app.ui.WelcomeBackOverlay(it, onDismiss = vm::dismissComeback) }
             Toast(vm)
         }
         return
@@ -312,6 +313,7 @@ private fun AppRoot(vm: GameViewModel) {
         if (vm.playUpdateDownloaded) com.islandsurvival.app.ui.UpdateReadyBar(vm, Modifier.align(Alignment.BottomCenter))
         vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
         vm.gameOver?.let { com.islandsurvival.app.ui.GameOverOverlay(it, onDismiss = vm::dismissGameOver) }
+        if (vm.gameOver == null) vm.comeback?.let { com.islandsurvival.app.ui.WelcomeBackOverlay(it, onDismiss = vm::dismissComeback) }
         // A story chapter waits until the level-up celebration is closed.
         if (vm.levelUp == null && vm.gameOver == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.

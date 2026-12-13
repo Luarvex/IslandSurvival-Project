@@ -1196,6 +1196,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.ensureInitialized(System.currentTimeMillis())
             runCatching { Reminders.scheduleDay2(getApplication()) }
+            // 回歸獎勵: this phone's last open, before hunger catches up on the time away.
+            lastOpenBefore = uiPrefs.lastOpenDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            noteOpenDay()
+            checkComeback(lastOpenBefore)
             // Before 0.60.23 the phone didn't note whose island it was: the account signed in now owns it.
             if (cloudStore.signedIn && cloudStore.islandOwner == null) cloudStore.islandOwner = cloudStore.userId
             // Nobody signed in: the app opens on the sign-in page (when the cloud is set up),
@@ -1229,8 +1233,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 回歸獎勵 (1.0.0) to show on its full screen. */
+    var comeback by mutableStateOf<com.islandsurvival.app.domain.ComebackGift?>(null); private set
+    private var lastOpenBefore: LocalDate? = null
+
+    fun dismissComeback() { comeback = null }
+
+    private fun noteOpenDay() {
+        val today = LocalDate.now().toString()
+        if (uiPrefs.lastOpenDay != today) uiPrefs.lastOpenDay = today
+    }
+
+    /** Gives the 回歸獎勵 when [lastActive] was long enough ago (the repository checks the rules). */
+    private suspend fun checkComeback(lastActive: LocalDate?) {
+        val last = lastActive ?: return
+        val g = repo.claimComeback(last, LocalDate.now(), System.currentTimeMillis()) ?: return
+        comeback = g
+        Sounds.play(Sfx.CHEST)
+        note(com.islandsurvival.app.domain.InboxKind.REMINDER, tr("歡迎回來", "Welcome back"), g.lines().joinToString("\n"))
+        refresh()
+    }
+
     /** Hunger up to now (paused while a focus session runs: the session's settlement handles it). */
     private suspend fun applyHunger() {
+        noteOpenDay()
         if (active != null) return
         repo.clampHpToMax()
         val r = repo.applyHunger(System.currentTimeMillis())
@@ -3756,6 +3782,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         runCatching { cloud.mySurveys() }.onSuccess { surveys = it }
+        // 回歸獎勵 by the server's days (a new phone, a reinstall); a later local open wins.
+        runCatching { cloud.myLastActive() }.getOrNull()?.let { server ->
+            checkComeback(lastOpenBefore?.let { maxOf(it, server) } ?: server)
+        }
         val mail = runCatching { cloud.myAdminMail() }.getOrNull() ?: return
         applyAdminMail(mail) { id -> runCatching { cloud.claimAdminMail(id) }.getOrNull() }
     }

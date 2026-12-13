@@ -165,6 +165,9 @@ interface GameDao {
     @Query("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE currency = :currency AND idempotencyKey LIKE :prefix || '%'")
     suspend fun ledgerSumWithPrefix(currency: String, prefix: String): Int
 
+    @Query("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE currency = :currency AND createdAtMs >= :fromMs")
+    suspend fun ledgerSumSince(currency: String, fromMs: Long): Int
+
     @Query("SELECT COUNT(*) FROM ledger WHERE reason LIKE :pattern")
     suspend fun countLedgerReason(pattern: String): Int
 

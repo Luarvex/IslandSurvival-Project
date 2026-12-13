@@ -484,6 +484,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean("day2_done", false)
         set(v) = prefs.edit().putBoolean("day2_done", v).apply()
 
+    /** 1.0.0: the last day the app was opened (回歸獎勵's fallback when the server can't say). */
+    var lastOpenDay: String?
+        get() = prefs.getString("last_open_day", null)
+        set(v) = prefs.edit().putString("last_open_day", v).apply()
+
     /** 1.0.0: the pass themes this month and next, as last read from the server. */
     var passThemesJson: String
         get() = ops.getString("pass_themes", "[]") ?: "[]"

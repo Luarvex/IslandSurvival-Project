@@ -497,6 +497,41 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `the comeback reward heals the island and pays once per 60 days`() = runBlocking {
+        val dao = db.dao()
+        val made = java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        assertNull(repo.comebackDue(made, made.plusDays(10)))
+        // Two vacation days: 21 days missed minus 2 is still short of 20.
+        listOf(3L, 4L).forEach {
+            dao.insertLedger(com.islandsurvival.app.data.LedgerEntity(currency = "REWARD", delta = 0, reason = "VACATION", sessionId = null,
+                idempotencyKey = "vacation:${made.plusDays(it)}", createdAtMs = t0.wallMs))
+        }
+        assertNull(repo.comebackDue(made, made.plusDays(22)))
+        val back = made.plusDays(25)
+        assertEquals(22, repo.comebackDue(made, back))
+        dao.insertLedger(com.islandsurvival.app.data.LedgerEntity(currency = "XP_LOST", delta = -120, reason = "GAME_OVER", sessionId = null,
+            idempotencyKey = "hunger:test", createdAtMs = t0.wallMs + 5 * 86_400_000L))
+        val tile = dao.tiles().first { it.owned }
+        dao.setTileDamaged(tile.x, tile.y, true)
+        dao.updatePlayer(dao.player()!!.copy(hp = 0))
+        val before = repo.player.first()
+        val g = repo.claimComeback(made, back, t0.wallMs + 25 * 86_400_000L)!!
+        val after = repo.player.first()
+        assertEquals(120, g.xpBack)
+        assertEquals(1, g.repaired)
+        assertEquals(before.xp + 120, after.xp)
+        assertEquals(before.coins + g.coins, after.coins)
+        assertEquals(before.diamonds + g.diamonds, after.diamonds)
+        assertEquals(after.maxHp(), after.hp)
+        assertTrue(after.buff(com.islandsurvival.app.domain.BuffType.WELCOME_BACK, t0.wallMs + 26 * 86_400_000L))
+        assertFalse(dao.tiles().first { it.x == tile.x && it.y == tile.y }.damaged)
+        assertNull(repo.claimComeback(made, back, t0.wallMs + 25 * 86_400_000L))
+        // Away again soon after: not before 60 days.
+        assertNull(repo.comebackDue(back, back.plusDays(30)))
+        assertEquals(59, repo.comebackDue(back, back.plusDays(60)))
+    }
+
+    @Test
     fun `newbie quests pay their reward once when all are done`() = runBlocking {
         assertTrue(repo.newbieProgress().done.isEmpty())
         assertFalse(repo.claimNewbieReward(t0.wallMs))

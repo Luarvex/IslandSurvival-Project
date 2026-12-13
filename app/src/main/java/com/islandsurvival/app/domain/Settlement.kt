@@ -390,6 +390,11 @@ object Settlement {
                 coins = coins * 3 / 2
                 notes += tr("金幣磁鐵生效：金幣提升", "Coin magnet: more coins")
             }
+            if (p.buff(BuffType.WELCOME_BACK, nowMs)) {
+                if (!mine) coins = coins * (100 + ComebackRules.BUFF_PERCENT) / 100
+                xp = xp * (100 + ComebackRules.BUFF_PERCENT) / 100
+                notes += tr("歡迎回來：經驗與金幣 +${ComebackRules.BUFF_PERCENT}%", "Welcome back: XP and coins +${ComebackRules.BUFF_PERCENT}%")
+            }
             if (!bond.none && ((bond.coinPercent > 0 && !mine) || bond.xpPercent > 0)) {
                 if (!mine) coins = coins * (100 + bond.coinPercent) / 100
                 xp = xp * (100 + bond.xpPercent) / 100

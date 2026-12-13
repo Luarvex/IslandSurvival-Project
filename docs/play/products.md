@@ -59,6 +59,15 @@
 | `bundle_rebuild` | 430 |
 | `bundle_rebuild_off75` | 323 |
 | `bundle_rebuild_off80` | 344 |
+| `bundle_spring` | 655 |
+| `bundle_spring_off75` | 491 |
+| `bundle_spring_off80` | 524 |
+| `bundle_summer` | 655 |
+| `bundle_summer_off75` | 491 |
+| `bundle_summer_off80` | 524 |
+| `bundle_autumn` | 655 |
+| `bundle_autumn_off75` | 491 |
+| `bundle_autumn_off80` | 524 |
 | `bundle_winter` | 655 |
 | `bundle_winter_off75` | 491 |
 | `bundle_winter_off80` | 524 |

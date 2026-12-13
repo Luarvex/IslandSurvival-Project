@@ -16,6 +16,8 @@ data class Bundle(
     val items: List<Pair<ShopItem, Int>> = emptyList(),
     val limit: Int? = null,
     val tag: Txt? = null,
+    /** 1.0.0: sold only in this season's months (null = all year). */
+    val season: BundleSeason? = null,
 ) {
     /** What the player gets, one line each, in display order. */
     val contents: List<String>
@@ -36,6 +38,26 @@ data class Bundle(
             items.sumOf { (item, n) -> item.coinCost * n }
 
     val priceTwd: Int get() = BundlePricing.price(this)
+
+    /** On the shop shelf on [day]: all-year bundles always, seasonal ones in their months. */
+    fun onSale(day: java.time.LocalDate): Boolean = season?.isOpen(day) ?: true
+}
+
+/**
+ * 1.0.0: the four seasonal bundles, one on sale at a time (Taiwan's usual seasons: spring is
+ * March to May and so on). Separate from [Season], whose winter buildings run November to February.
+ */
+enum class BundleSeason(val months: Set<Int>, private val labelText: Txt, private val windowText: Txt) {
+    SPRING(setOf(3, 4, 5), Txt("春季限定", "Spring only"), Txt("每年 3～5 月", "March to May every year")),
+    SUMMER(setOf(6, 7, 8), Txt("夏季限定", "Summer only"), Txt("每年 6～8 月", "June to August every year")),
+    AUTUMN(setOf(9, 10, 11), Txt("秋季限定", "Autumn only"), Txt("每年 9～11 月", "September to November every year")),
+    WINTER(setOf(12, 1, 2), Txt("冬季限定", "Winter only"), Txt("每年 12～2 月", "December to February every year")),
+    ;
+
+    val label: Txt get() = labelText
+    val window: String get() = windowText.toString()
+
+    fun isOpen(day: java.time.LocalDate): Boolean = day.monthValue in months
 }
 
 /**
@@ -57,8 +79,9 @@ object BundlePricing {
 }
 
 /**
- * Ten bundles whose prices climb step by step (each about 1.2–1.8× the one before, NT$40 → 1,240),
- * so there is no big jump anywhere along the list. Prices still come from the contents
+ * Ten bundles on sale at a time whose prices climb step by step (each about 1.2–1.8× the one
+ * before, NT$40 → 1,160), so there is no big jump anywhere along the list. 1.0.0: the NT$655 slot
+ * is one of four seasonal bundles ([BundleSeason]). Prices still come from the contents
  * ([BundlePricing]); the contents were chosen to land on that ladder.
  */
 object BundleShop {
@@ -102,6 +125,35 @@ object BundleShop {
             coins = 1_900, diamonds = 60,
             items = listOf(ShopItem.FERTILIZER_MEDIUM to 3, ShopItem.FERTILIZER_LARGE to 2, ShopItem.POTION_LARGE to 2, ShopItem.ELIXIR to 2),
         ),
+        // The four seasonal bundles all cost the same (NT$655) and only one is on sale at a time,
+        // so the shelf always shows ten bundles climbing in price.
+        Bundle(
+            "bundle_spring", Txt("春耕禮包", "Spring Planting Pack"), Txt("春天播種、開墾新地，島一起長大", "Sow, clear new land and grow the island this spring"),
+            coins = 4_300, diamonds = 90, flags = 4,
+            items = listOf(
+                ShopItem.FERTILIZER_MEDIUM to 2, ShopItem.LUCKY_CLOVER to 2, ShopItem.XP_BOOK to 2, ShopItem.BENTO to 3,
+                ShopItem.VACATION_TICKET to 1,
+            ),
+            tag = BundleSeason.SPRING.label, season = BundleSeason.SPRING,
+        ),
+        Bundle(
+            "bundle_summer", Txt("盛夏禮包", "Midsummer Pack"), Txt("暑假衝刺念書，也防著乾熱的野火", "Study through the summer break and keep wildfires away"),
+            coins = 4_000, diamonds = 90,
+            items = listOf(
+                ShopItem.FIRE_CHARM to 2, ShopItem.FOCUS_TEA to 3, ShopItem.VITALITY_DEW to 1, ShopItem.POTION_MEDIUM to 2,
+                ShopItem.VACATION_TICKET to 2,
+            ),
+            tag = BundleSeason.SUMMER.label, season = BundleSeason.SUMMER,
+        ),
+        Bundle(
+            "bundle_autumn", Txt("秋收禮包", "Autumn Harvest Pack"), Txt("豐收的季節，金幣多收一點", "Harvest time: bring in extra coins"),
+            coins = 4_500, diamonds = 90, restTickets = 1,
+            items = listOf(
+                ShopItem.COIN_MAGNET to 2, ShopItem.COIN_BOOST to 2, ShopItem.CAKE to 3, ShopItem.BENTO to 3,
+                ShopItem.LUCKY_CLOVER to 1,
+            ),
+            tag = BundleSeason.AUTUMN.label, season = BundleSeason.AUTUMN,
+        ),
         Bundle(
             "bundle_winter", Txt("暖冬禮包", "Warm Winter Pack"), Txt("冬天的暖心補給，吃飽睡好", "Cozy winter supplies: eat well, sleep well"),
             coins = 3_700, diamonds = 90, restTickets = 2,
@@ -109,7 +161,7 @@ object BundleShop {
                 ShopItem.CAKE to 3, ShopItem.BENTO to 3, ShopItem.FULLNESS_PILL to 2, ShopItem.VITALITY_DEW to 2,
                 ShopItem.VACATION_TICKET to 2,
             ),
-            tag = Txt("冬日", "Winter"),
+            tag = BundleSeason.WINTER.label, season = BundleSeason.WINTER,
         ),
         Bundle(
             "bundle_gems", Txt("鑽石寶箱", "Diamond Chest"), Txt("一次補足鑽石，買鑽石建築剛好", "Diamonds for a diamond building in one go"),
@@ -128,6 +180,9 @@ object BundleShop {
     )
 
     fun byId(id: String): Bundle? = BUNDLES.firstOrNull { it.id == id }
+
+    /** What the shop shows on [day]: every all-year bundle plus this season's one. */
+    fun onSale(day: java.time.LocalDate): List<Bundle> = BUNDLES.filter { it.onSale(day) }
 
     fun canBuy(bundle: Bundle, bought: Int): Boolean = bundle.limit == null || bought < bundle.limit
 }

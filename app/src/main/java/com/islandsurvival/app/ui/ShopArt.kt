@@ -101,6 +101,18 @@ object ShopArt {
             ArtPart(Badge.DROP, 0.0f, 0.44f, 0.46f), ArtPart(Badge.ELIXIR, 0.58f, 0.42f, 0.42f),
             ArtPart(Badge.SPROUT, 0.18f, 0.04f, 0.66f),
         )
+        "bundle_spring" -> listOf(
+            ArtPart(Badge.FLAG, 0.56f, 0.02f, 0.42f), ArtPart(Badge.CLOVER, 0.0f, 0.44f, 0.46f),
+            ArtPart(Badge.SPROUT, 0.18f, 0.12f, 0.66f), ArtPart(Badge.BOOK, 0.6f, 0.54f, 0.38f),
+        )
+        "bundle_summer" -> listOf(
+            ArtPart(Badge.CHARM, 0.0f, 0.44f, 0.46f), ArtPart(Badge.VACATION, 0.58f, 0.46f, 0.42f),
+            ArtPart(Badge.TEA, 0.18f, 0.06f, 0.64f), ArtPart(Badge.FLAME, 0.66f, 0.0f, 0.3f),
+        )
+        "bundle_autumn" -> listOf(
+            ArtPart(Badge.MAGNET, 0.0f, 0.44f, 0.46f), ArtPart(Badge.CAKE, 0.58f, 0.46f, 0.42f),
+            ArtPart(Badge.COINS, 0.18f, 0.06f, 0.64f), ArtPart(Badge.CLOVER, 0.66f, 0.0f, 0.3f),
+        )
         "bundle_winter" -> listOf(
             ArtPart(Badge.TEA, 0.0f, 0.42f, 0.46f), ArtPart(Badge.VACATION, 0.58f, 0.46f, 0.42f),
             ArtPart(Badge.CAKE, 0.18f, 0.06f, 0.64f), ArtPart(Badge.STAR, 0.66f, 0.0f, 0.3f),

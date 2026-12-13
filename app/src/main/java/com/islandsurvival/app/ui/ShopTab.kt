@@ -808,7 +808,7 @@ private fun DiamondsSection(vm: GameViewModel) {
         // Laid out like the diamond and coin packs: a grid of cards, cheapest first.
         // The two cards of a row leave room for the longer contents list of the pair, so they
         // are the same height and their price buttons line up.
-        val bundles = BundleShop.BUNDLES
+        val bundles = BundleShop.onSale(com.islandsurvival.app.domain.PassThemes.today())
         itemsIndexed(bundles, key = { _, b -> b.id }) { i, bundle ->
             val pair = bundles.subList(i - i % 2, minOf(i - i % 2 + 2, bundles.size))
             val contentRows = (pair.maxOf { bundleLines(it).size } + 1) / 2
@@ -948,6 +948,7 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
             }
             item(key = "pay") {
                 Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    bundle.season?.let { HelpText(tr("${it.label}：${it.window}才買得到", "${it.label}: on sale ${it.window}")) }
                     bundle.limit?.let {
                         HelpText(if (soldOut) tr("這個禮包限購 $it 次，你已經買過了", "Limit $it per island; you've already bought it") else tr("這個禮包限購 $it 次", "Limit $it per island"))
                     }

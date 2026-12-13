@@ -97,15 +97,26 @@ class RewardsTest {
     }
 
     @Test
-    fun `ten bundles climb gradually in price`() {
-        val prices = BundleShop.BUNDLES.map { it.priceTwd }
-        assertEquals(10, prices.size)
-        assertEquals(listOf(40, 65, 110, 160, 250, 355, 430, 655, 710, 1160), prices) // 0.32.0: cheaper diamonds
-        // Four of them now carry vacation tickets.
-        assertEquals(4, BundleShop.BUNDLES.count { b -> b.items.any { it.first == ShopItem.VACATION_TICKET } })
-        // Each step is a gentle rise: never more than 1.8× the one before.
-        prices.zipWithNext().forEach { (a, b) -> assertTrue("$a → $b", b > a && b <= a * 1.8) }
-        assertEquals(10, BundleShop.BUNDLES.map { it.id }.toSet().size)
+    fun `ten bundles on sale climb gradually in price, whatever the season`() {
+        for (month in 1..12) {
+            val day = java.time.LocalDate.of(2027, month, 15)
+            val shelf = BundleShop.onSale(day)
+            val prices = shelf.map { it.priceTwd }
+            assertEquals("month $month", 10, prices.size)
+            assertEquals(listOf(40, 65, 110, 160, 250, 355, 430, 655, 710, 1160), prices)
+            // Each step is a gentle rise: never more than 1.8× the one before.
+            prices.zipWithNext().forEach { (a, b) -> assertTrue("$a → $b", b > a && b <= a * 1.8) }
+            // Exactly one seasonal bundle, the one for this month.
+            assertEquals(1, shelf.count { it.season != null })
+            assertTrue(shelf.single { it.season != null }.season!!.isOpen(day))
+        }
+        assertEquals(13, BundleShop.BUNDLES.map { it.id }.toSet().size)
+        assertEquals(BundleSeason.entries.toSet(), BundleShop.BUNDLES.mapNotNull { it.season }.toSet())
+        // Every month belongs to exactly one season.
+        assertEquals((1..12).toList(), BundleSeason.entries.flatMap { it.months }.sorted())
+        assertEquals("bundle_winter", BundleShop.onSale(java.time.LocalDate.of(2026, 12, 14)).single { it.season != null }.id)
+        assertEquals("bundle_spring", BundleShop.onSale(java.time.LocalDate.of(2027, 3, 1)).single { it.season != null }.id)
+        assertEquals("bundle_winter", BundleShop.onSale(java.time.LocalDate.of(2027, 2, 28)).single { it.season != null }.id)
     }
 
     @Test

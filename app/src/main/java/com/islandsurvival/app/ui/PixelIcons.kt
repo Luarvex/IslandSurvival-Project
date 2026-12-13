@@ -56,6 +56,11 @@ enum class Badge(rows: List<String>) {
         "............", "............", "YYYYYYYYYYYY", "YyyyyYyyyyyY", "YyRRyYyyyyyY", ".yRRyYyKKKy.",
         ".yyyyYyyyyy.", "YyyyyYyKKKyY", "YyyyyYyyyyyY", "YYYYYYYYYYYY", "............", "............",
     )),
+    /** 1.0.0: the force-update screen (a phone with a download arrow). */
+    UPDATE(listOf(
+        "..DDDDDDDD..", "..DCCCCCCD..", "..DCCggCCD..", "..DCCGGCCD..", "..DCCGGCCD..", "..DGGGGGGD..",
+        "..DCGGGGCD..", "..DCCGGCCD..", "..DCCCCCCD..", "..DDDDDDDD..", "..DDDssDDD..", "..DDDDDDDD..",
+    )),
     /** 1.0.0: the monthly and special passes (TICKET stays the 休息券). */
     PASS(listOf(
         "..N......N..", "...N....N...", "....NSSN....", "..PPPPPPPP..", "..PppYYppP..", "..PYYYYYYP..",

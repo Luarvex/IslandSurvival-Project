@@ -45,7 +45,7 @@ fun ForceUpdateScreen(vm: GameViewModel, policy: UpdatePolicy) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.lg, Alignment.CenterVertically),
     ) {
-        BadgeIcon(Badge.GIFT, contentDescription = null, size = 72.dp)
+        BadgeIcon(Badge.UPDATE, contentDescription = null, size = 72.dp)
         Text(tr("需要更新", "Update required"), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Text(
             policy.message ?: AppUpdateRules.DEFAULT_MESSAGE,

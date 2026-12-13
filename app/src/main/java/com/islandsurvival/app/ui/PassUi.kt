@@ -36,6 +36,9 @@ import com.islandsurvival.app.domain.WeeklyGoals
 fun LazyListScope.passItems(vm: GameViewModel) {
     val pass = vm.pass ?: return
     item(key = "pass-header") { PassHeaderCard(vm, pass) }
+    vm.passTheme?.takeIf { t -> t.month == pass.month && t.buildings.any { it != null } }?.let { theme ->
+        item(key = "pass-theme") { PassThemeCard(theme) }
+    }
     item(key = "pass-weekly") { WeeklyGoalsCard(vm, pass) }
     item(key = "pass-tiers-title") {
         SectionTitle(tr("獎勵", "Rewards")) {
@@ -219,4 +222,23 @@ fun PassRewardDialog(lines: List<String>, onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget).testTag("pass-reward-ok")) { Text(tr("好", "OK")) }
         },
     )
+}
+
+/** The month's theme: its three limited buildings and the 豪華版 tiers that give them. */
+@Composable
+private fun PassThemeCard(theme: com.islandsurvival.app.domain.MonthTheme) {
+    AppCard(Modifier.testTag("pass-theme")) {
+        SectionTitle(tr("本月主題：${theme.title}", "This month: ${theme.title}"))
+        HelpText(tr("豪華版限定建築，只在這個月的通行證拿得到", "Deluxe-only buildings, only from this month's pass"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            com.islandsurvival.app.domain.PassThemes.TIERS.zip(theme.buildings).forEach { (tier, b) ->
+                if (b == null) return@forEach
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    SpriteIcon(b, Modifier.size(56.dp))
+                    Text(b.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text(tr("第 $tier 階", "Tier $tier"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }

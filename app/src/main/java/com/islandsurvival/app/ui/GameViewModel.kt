@@ -3625,6 +3625,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The admins' events on now or this week (kept on the phone, so they hold offline too). */
     var liveEvents by mutableStateOf(com.islandsurvival.app.platform.CloudClient.parseLiveEvents(uiPrefs.liveEventsJson)); private set
 
+    /** 1.0.0: this month's pass theme (server, else built in), shown on the pass page. */
+    var passTheme by mutableStateOf(run {
+        com.islandsurvival.app.domain.PassThemes.overrides = com.islandsurvival.app.platform.CloudClient.parsePassThemes(uiPrefs.passThemesJson)
+        com.islandsurvival.app.domain.PassThemes.forMonth(java.time.YearMonth.now())
+    }); private set
+
     /** 無限資源 as last read for this account (管理後台 → App 設定); only admins' counts. */
     private var unlimitedOn by mutableStateOf(uiPrefs.unlimited)
 
@@ -3676,6 +3682,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (t.startsWith("[")) {
                 uiPrefs.liveEventsJson = t
                 liveEvents = com.islandsurvival.app.platform.CloudClient.parseLiveEvents(t)
+            }
+        }
+        runCatching { cloud.passThemesJson() }.onSuccess { t ->
+            if (t.startsWith("[")) {
+                uiPrefs.passThemesJson = t
+                com.islandsurvival.app.domain.PassThemes.overrides = com.islandsurvival.app.platform.CloudClient.parsePassThemes(t)
+                passTheme = com.islandsurvival.app.domain.PassThemes.forMonth(java.time.YearMonth.now())
             }
         }
         applyLiveSale()

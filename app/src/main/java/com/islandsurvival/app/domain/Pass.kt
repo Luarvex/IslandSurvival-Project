@@ -149,6 +149,8 @@ object MonthlyPass {
             30 -> g += PassGift(buildings = buildingPack(tier, 3, month))
             45 -> g += PassGift(buildings = buildingPack(tier, 4, month))
         }
+        // The month's theme: one limited building at 15, 30 and 50 (domain/PassThemes.kt).
+        PassThemes.building(month, tier)?.let { g += PassGift(buildings = listOf(it)) }
         if (tier == TIERS) {
             g += PassGift(
                 coins = 3_000, diamonds = 230, xp = 1_000, maxHp = 3, hungerCap = 20,

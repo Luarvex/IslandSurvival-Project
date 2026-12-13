@@ -570,6 +570,20 @@ enum class BuildingType(
     // 友誼等級 gifts (競賽版 0.80.10, domain/Bonds.kt): Lv5 and Lv10 with a friend
     FRIEND_BENCH(Txt("友誼長椅", "Friendship Bench"), 0, purchasable = false),
     FRIEND_TREE(Txt("友誼之樹", "Friendship Tree"), 0, purchasable = false),
+
+    // 主題通行證限定 (1.0.0, domain/PassThemes.kt): 豪華版第 15、30、50 階，各月主題各三款
+    PASS_NY_LANTERNS(Txt("新春燈籠串", "New Year Lanterns"), 0, purchasable = false),
+    PASS_NY_LION(Txt("醒獅", "Lion Dance"), 0, purchasable = false),
+    PASS_NY_GATE(Txt("新春牌樓", "Lunar New Year Gate"), 0, purchasable = false),
+    PASS_VAL_ROSES(Txt("玫瑰花叢", "Rose Bush"), 0, purchasable = false),
+    PASS_VAL_SWING(Txt("愛心鞦韆", "Heart Swing"), 0, purchasable = false),
+    PASS_VAL_ARCH(Txt("愛心拱門", "Heart Arch"), 0, purchasable = false),
+    PASS_SPRING_KITE(Txt("春日風箏", "Spring Kite"), 0, purchasable = false),
+    PASS_SPRING_BUNNY(Txt("花園小兔", "Garden Bunny"), 0, purchasable = false),
+    PASS_SPRING_BLOSSOM(Txt("桃花樹", "Peach Blossom Tree"), 0, purchasable = false),
+    PASS_GRAD_CAP(Txt("學士帽雕像", "Graduation Cap"), 0, purchasable = false),
+    PASS_GRAD_PODIUM(Txt("畢業講台", "Graduation Podium"), 0, purchasable = false),
+    PASS_GRAD_FLAME_TREE(Txt("鳳凰木", "Flame Tree"), 0, purchasable = false),
     ;
 
     val label: String get() = labelText.toString()

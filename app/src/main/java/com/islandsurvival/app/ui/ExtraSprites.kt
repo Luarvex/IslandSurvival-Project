@@ -2262,5 +2262,65 @@ object ExtraSprites {
             "hhhRhhhhRhhh", ".hhhhLhhhhh.", "...hhTThh...", ".....TT.....",
             ".....TT.....", "....TTTT....", "...tT..Tt...", "..GgGgGgGg..",
         ),
+        BuildingType.PASS_NY_LANTERNS to listOf(
+            "T..........T", "TKKKKKKKKKKT", "T..K....K..T", "T.YYY..YYY.T",
+            "T.RrR..RrR.T", "T.RRR..RRR.T", "T.RrR..RrR.T", "T.YYY..YYY.T",
+            "T..Y....Y..T", "T..A....A..T", "T..........T", "tt........tt",
+        ),
+        BuildingType.PASS_NY_LION to listOf(
+            "............", "...YY..YY...", "..YRRRRRRY..", ".YRRRRRRRRY.",
+            ".RRVkRRkVRR.", ".RRRRRRRRRR.", "YRRRYYYYRRRY", ".RRVVVVVVRR.",
+            "..RRRRRRRR..", "..VV.RR.VV..", "..TT....TT..", "..kk....kk..",
+        ),
+        BuildingType.PASS_NY_GATE to listOf(
+            "..nnnnnnnn..", "nnnnnnnnnnnn", ".YYYYYYYYYY.", "..RRRRRRRR..",
+            "..R.YYYY.R..", "..R.YkkY.R..", "..R.YYYY.R..", "..R......R..",
+            "..R......R..", "..R......R..", ".SRS....SRS.", "SSSSSSSSSSSS",
+        ),
+        BuildingType.PASS_VAL_ROSES to listOf(
+            "............", "..R....R....", ".RrR..RrR.R.", "..R.GG.R.RrR",
+            ".GGRGGGGG.R.", "GGRrRGGRGGG.", "GGGRGGRrRGG.", ".GGGGGGRGGG.",
+            "..GGgGGGgG..", "....TTTT....", "...DDDDDD...", "..dddddddd..",
+        ),
+        BuildingType.PASS_VAL_SWING to listOf(
+            "WWWWWWWWWWWW", "W.k......k.W", "W.k......k.W", "W.k......k.W",
+            "W.k......k.W", "W..RR..RR..W", "W.RrRRRRRR.W", "W..RRRRRR..W",
+            "W...RRRR...W", "W....RR....W", "W..........W", "ww........ww",
+        ),
+        BuildingType.PASS_VAL_ARCH to listOf(
+            "..hh....hh..", ".hLLh..hLLh.", "hLLLLhhLLLLh", "hLLLLLLLLLLh",
+            ".hLL....LLh.", ".hL......Lh.", ".GR......RG.", ".Gh......hG.",
+            ".GG......GG.", ".GR......RG.", ".GG......GG.", "DDDD....DDDD",
+        ),
+        BuildingType.PASS_SPRING_KITE to listOf(
+            ".....R......", "....RRY.....", "...RRRYY....", "..RRRRYYY...",
+            "...BBBCC....", "....BBC.....", ".....K......", "......K.h...",
+            ".......K....", "........K.h.", ".........K..", "........ttt.",
+        ),
+        BuildingType.PASS_SPRING_BUNNY to listOf(
+            "...VV.VV....", "...VL.VL....", "...VL.VL....", "..VVVVVVV...",
+            ".VVkVVVkVV..", ".VVVVhVVVV..", "..VVVVVVV...", ".VVVVVVVVVV.",
+            ".VVVVVVVVVV.", "..VVlVVlVV..", "Y.h......h.Y", "zzzzzzzzzzzz",
+        ),
+        BuildingType.PASS_SPRING_BLOSSOM to listOf(
+            "..LLLL.LLL..", ".LLhLLLLhLL.", "LLLLLhLLLLLL", "LhLLLLLLLhLL",
+            "LLLLhLLtLLLL", ".LLLtLLLLhL.", "...LLtTLL...", ".h...TT...h.",
+            ".....TT.....", "..h..TT.....", "....TTTT.h..", "..GgGgGgGg..",
+        ),
+        BuildingType.PASS_GRAD_CAP to listOf(
+            "............", ".....kk.....", "...kkkkkk...", ".kkkkkkkkkk.",
+            "...kkkkkk.Y.", "....kkkk..Y.", "....kkkk..A.", "...SSSSSS...",
+            "....SllS....", "....SSSS....", "...SSSSSS...", "..ssssssss..",
+        ),
+        BuildingType.PASS_GRAD_PODIUM to listOf(
+            "..NNNNNNNN..", "..NYYYYYYN..", "..NNNNNNNN..", "......K.....",
+            "......K.....", "..WWWWWWWW..", "..WwwwwwwW..", "...WWYYWW...",
+            "...WWWWWW...", "...WWWWWW...", ".NNNNNNNNNN.", "NNNNNNNNNNNN",
+        ),
+        BuildingType.PASS_GRAD_FLAME_TREE to listOf(
+            "...FRFFRF...", ".FRFGFFRFGF.", "FGFFRFGFFRFF", "GFRGFFFGRFGF",
+            "FFGFRGFFGFFR", ".GFFtFFGtFG.", "...GFtTFG...", ".....TT.....",
+            ".....TT.....", "....TTT.....", "...tT..Tt...", "..GgGgGgGg..",
+        ),
     )
 }

@@ -609,3 +609,8 @@ select created_at, kind, body, app_version, device, done from public.feedback or
 ## 14. 之後要做的事
 
 - 付款：Google Play Billing 拿到 purchase token → 呼叫一個 Edge Function → Function 用 Google Play Developer API 驗證，寫進 `purchases`，回傳要發的東西。App 的首購折扣（`FirstPurchase`）改用 `purchase_discount_percent()` 的結果，才不會換手機就重新享有首購價。
+
+
+## 主題通行證（1.0.0）
+
+App 讀 `pass_themes_now()`（這個月和下個月已發布的主題）。SQL 在管理後台的 repo：`Luarvex-Admin/sql/pass_themes.sql`，在 `admin_web.sql` 之後執行。沒執行的話 App 用內建主題（`domain/PassThemes.kt`）。

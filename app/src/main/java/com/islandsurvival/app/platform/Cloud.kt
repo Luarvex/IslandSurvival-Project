@@ -636,6 +636,9 @@ class CloudClient(private val store: CloudStore) {
     /** The events on now or this week, as the server's text (kept on the phone for offline). */
     suspend fun liveEventsJson(): String = rpc("live_events_now", JSONObject(), auth = store.signedIn).trim()
 
+    /** 1.0.0: published pass themes for this month and next (pass_themes.sql), as the server's text. */
+    suspend fun passThemesJson(): String = rpc("pass_themes_now", JSONObject(), auth = store.signedIn).trim()
+
     /** The player's replies and thank-yous (this account, or this phone for feedback sent without signing in). */
     suspend fun myFeedbackMessages(): List<com.islandsurvival.app.domain.FeedbackMessage> =
         parseFeedbackMessages(rpc("my_feedback_messages", JSONObject().put("p_install_id", store.deviceId), auth = store.signedIn))
@@ -870,6 +873,25 @@ class CloudClient(private val store: CloudStore) {
             val o = runCatching { JSONObject(json.orEmpty().trim()) }.getOrNull() ?: return null
             val kind = com.islandsurvival.app.domain.BanKind.of(o.optString("kind")) ?: return null
             return com.islandsurvival.app.domain.AccountBan(kind, o.str("reason").orEmpty(), millis(o.str("until")))
+        }
+
+        /**
+         * Pass themes by month. A building this version doesn't know leaves its tier empty (a theme can
+         * name buildings added in a later version); a row with a bad month is skipped.
+         */
+        fun parsePassThemes(json: String?): Map<java.time.YearMonth, com.islandsurvival.app.domain.MonthTheme> {
+            val rows = runCatching { JSONArray(json.orEmpty().trim()) }.getOrNull() ?: return emptyMap()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val month = runCatching { java.time.YearMonth.parse(r.optString("month")) }.getOrNull() ?: return@mapNotNull null
+                val names = r.optJSONArray("buildings") ?: JSONArray()
+                val buildings = (0 until names.length()).map { j ->
+                    com.islandsurvival.app.domain.BuildingType.entries.firstOrNull { it.name == names.optString(j) }
+                        ?.takeIf { it in com.islandsurvival.app.domain.PassThemes.ALL }
+                }
+                val zh = r.optString("title_zh").ifBlank { return@mapNotNull null }
+                month to com.islandsurvival.app.domain.MonthTheme(month, zh, r.optString("title_en").ifBlank { zh }, buildings.take(3))
+            }.toMap()
         }
 
         fun parseLiveEvents(json: String?): List<com.islandsurvival.app.domain.LiveEvent> {

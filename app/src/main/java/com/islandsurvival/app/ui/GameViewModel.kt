@@ -1017,6 +1017,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var pendingPurchase by mutableStateOf<Purchase?>(null)
     var showAd by mutableStateOf(false); private set
     var newbie by mutableStateOf<NewbieProgress?>(null); private set
+    /** 新手 14 天通行證 (1.0.0). */
+    var starter by mutableStateOf<com.islandsurvival.app.domain.StarterPassState?>(null); private set
+
+    fun claimStarter(day: Int) {
+        viewModelScope.launch {
+            val cell = repo.claimStarterCell(day, System.currentTimeMillis()) ?: return@launch
+            starter = repo.starterPass()
+            passReward = cell.lines()
+            Sounds.play(Sfx.CHEST)
+            refresh()
+        }
+    }
 
     // Sleep mode (settings live in SleepStore so the blocker can read them)
     private val sleepStore = SleepStore(getApplication())
@@ -1136,8 +1148,41 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             TodaySection.QUESTS ->
                 d.quests.count { it.progress.done && !it.claimed } +
                     (if (d.allQuestsClaimed && !d.bonusClaimed) 1 else 0) +
-                    (if (newbie?.let { !it.claimed && it.allDone } == true) 1 else 0)
+                    (if (newbie?.let { !it.claimed && it.allDone } == true) 1 else 0) +
+                    (starter?.claimable?.size ?: 0)
             TodaySection.PASS -> pass?.let { p -> p.claimable + p.goals.count { it.progress.done && !it.claimed } } ?: 0
+        }
+    }
+
+    /** The 「下一步」 card (1.0.0): the most useful thing to do now. */
+    fun nextStep(p: PlayerState): com.islandsurvival.app.domain.NextStep {
+        val level = com.islandsurvival.app.domain.Progression.levelFor(p.xp)
+        val cheapest = BuildingType.entries
+            .filter { it.purchasable && it.diamondCost == 0 && !it.subscriberOnly && it.season == null && it.unlockLevel <= level && it.cost > 0 }
+            .minOfOrNull { it.cost }
+        return com.islandsurvival.app.domain.NextSteps.pick(
+            com.islandsurvival.app.domain.NextStepInput(
+                hp = p.hp, maxHp = p.maxHp(level),
+                starving = !com.islandsurvival.app.domain.VacationRules.on(p.restUntilMs) &&
+                    com.islandsurvival.app.domain.HungerRules.starving(p.hunger, level, p.hungerCapBonus),
+                damagedTiles = damaged.value.size,
+                focusMinutesToday = p.rolledTo(LocalDate.now()).focusMinutesToday, goalMinutes = p.dailyGoalMinutes,
+                claimQuests = claimableIn(TodaySection.QUESTS), claimPass = claimableIn(TodaySection.PASS),
+                claimOverview = claimableIn(TodaySection.OVERVIEW),
+                flags = p.flags, coins = p.coins, cheapestBuilding = cheapest,
+            ),
+        )
+    }
+
+    fun doNextStep(kind: com.islandsurvival.app.domain.NextStepKind) {
+        when (kind) {
+            com.islandsurvival.app.domain.NextStepKind.FOCUS_SAVE, com.islandsurvival.app.domain.NextStepKind.REPAIR,
+            com.islandsurvival.app.domain.NextStepKind.GOAL, com.islandsurvival.app.domain.NextStepKind.DONE -> selectTab(Tab.FOCUS)
+            com.islandsurvival.app.domain.NextStepKind.CLAIM_QUESTS -> todaySection = TodaySection.QUESTS
+            com.islandsurvival.app.domain.NextStepKind.CLAIM_PASS -> todaySection = TodaySection.PASS
+            com.islandsurvival.app.domain.NextStepKind.CLAIM_OVERVIEW -> Unit
+            com.islandsurvival.app.domain.NextStepKind.CLAIM_LAND -> { selectTab(Tab.ISLAND); expandMode = true }
+            com.islandsurvival.app.domain.NextStepKind.BUILD -> { shopSection = ShopSection.BUILDINGS; selectTab(Tab.SHOP) }
         }
     }
 
@@ -2903,6 +2948,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (n is com.islandsurvival.app.domain.Neighbor.BestFriend) noteBondVisit(n.friend.userId)
             repo.noteNeighborVisit(System.currentTimeMillis())
             newbie = repo.newbieProgress()
+            starter = repo.starterPass()
         }
     }
 
@@ -5225,6 +5271,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         eventsDay = today
         recomputeEvents()
         newbie = repo.newbieProgress()
+        starter = repo.starterPass()
         sleepNight = SleepMode.claimableNight(sleepStore)
         sleepClaimed = sleepNight?.let { repo.sleepClaimed(it.night) } ?: true
         adChestsLeft = (adChestsPerDay - repo.adChestsOpened(today)).coerceAtLeast(0)

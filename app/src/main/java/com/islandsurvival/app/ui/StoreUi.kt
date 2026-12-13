@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +57,7 @@ import com.islandsurvival.app.domain.ItemRules
 import com.islandsurvival.app.domain.MineRules
 import com.islandsurvival.app.domain.NewbieRewards
 import com.islandsurvival.app.domain.NewbieTask
+import com.islandsurvival.app.domain.StarterPass
 import com.islandsurvival.app.domain.PlayerState
 import com.islandsurvival.app.domain.Progression
 import com.islandsurvival.app.domain.ShopItem
@@ -372,6 +374,59 @@ fun FertilizeSheetContent(vm: GameViewModel, item: ShopItem) {
 }
 
 // ---- Today tab cards --------------------------------------------------------------------
+
+/**
+ * 新手 14 天通行證 (1.0.0): a 7×2 grid of days. A day opens with each day that has a finished focus;
+ * opened cells can be claimed. Days 3, 7 and 14 hold buildings (14: the exclusive boat).
+ */
+@Composable
+fun StarterPassCard(vm: GameViewModel) {
+    val s = vm.starter ?: return
+    if (!s.visible(System.currentTimeMillis())) return
+    AppCard(Modifier.testTag("starter-card")) {
+        SectionTitle(tr("新手 14 天通行證", "14-day starter pass")) {
+            Text("${s.claimed.size}/${StarterPass.DAYS}", style = MaterialTheme.typography.labelLarge)
+        }
+        HelpText(tr("每天完成一次專注就開一格，第 14 天送限定「啟航小船」", "Each day with a finished focus opens a cell — day 14 gives the exclusive Starter boat"))
+        StarterPass.CELLS.chunked(7).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                row.forEach { c ->
+                    val claimed = c.day in s.claimed
+                    val open = c.day <= s.opened && !claimed
+                    val color = when {
+                        claimed -> MaterialTheme.colorScheme.surfaceVariant
+                        open -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surface
+                    }
+                    Surface(
+                        onClick = { if (open) vm.claimStarter(c.day) },
+                        enabled = open,
+                        color = color,
+                        shape = MaterialTheme.shapes.small,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("starter-${c.day}"),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.padding(vertical = Spacing.xs)) {
+                            Text("${c.day}", style = MaterialTheme.typography.labelMedium)
+                            if (claimed) {
+                                GlyphIcon(Glyph.CHECK, contentDescription = tr("已領", "Claimed"), size = IconSize.sm, tint = MaterialTheme.colorScheme.primary)
+                            } else if (c.buildings.isNotEmpty()) {
+                                Text("🎁", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(Spacing.xs))
+        }
+        val next = StarterPass.cell((s.opened + 1).coerceAtMost(StarterPass.DAYS))
+        if (s.claimable.isNotEmpty()) {
+            HelpText(tr("點亮的格子可以領取", "Tap a lit cell to claim it"))
+        } else if (next != null && s.opened < StarterPass.DAYS) {
+            HelpText(tr("下一格：", "Next: ") + next.lines().joinToString("、"))
+        }
+    }
+}
 
 @Composable
 fun NewbieCard(vm: GameViewModel) {

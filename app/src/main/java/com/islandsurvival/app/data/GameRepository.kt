@@ -20,6 +20,9 @@ import com.islandsurvival.app.domain.DailyRules
 import com.islandsurvival.app.domain.DayDigest
 import com.islandsurvival.app.domain.DriftLoot
 import com.islandsurvival.app.domain.FocusStatus
+import com.islandsurvival.app.domain.StarterCell
+import com.islandsurvival.app.domain.StarterPass
+import com.islandsurvival.app.domain.StarterPassState
 import com.islandsurvival.app.domain.AppealCheck
 import com.islandsurvival.app.domain.Achievement
 import com.islandsurvival.app.domain.AchievementRules
@@ -1556,6 +1559,37 @@ class GameRepository(private val db: GameDatabase) {
             if (dao.countLedgerKey(NEIGHBOR_MET) > 0) add(NewbieTask.MEET_NEIGHBOR)
         }
         return NewbieProgress(done, dao.countLedgerKey(NewbieRewards.LEDGER_KEY) > 0)
+    }
+
+    // ---- 新手 14 天通行證 (1.0.0) ----------------------------------------------------------
+
+    suspend fun starterPass(zone: ZoneId = ZoneId.systemDefault()): StarterPassState {
+        val p = player().toDomain()
+        val end = StarterPass.windowEnd(p.createdAtMs)
+        val days = dao.settledSessionsBetween(p.createdAtMs - 24 * 3_600_000L, end)
+            .filter { (it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name) && it.wallStartMs < end }
+            .map { Instant.ofEpochMilli(it.wallStartMs).atZone(zone).toLocalDate() }
+        val claimed = dao.ledgerKeysWithPrefix("${StarterPass.KEY}:").mapNotNull { it.removePrefix("${StarterPass.KEY}:").toIntOrNull() }.toSet()
+        return StarterPassState(StarterPass.countDays(days), claimed, end)
+    }
+
+    /** Claims one opened cell of the starter pass, once. Returns what it gave, or null. */
+    suspend fun claimStarterCell(day: Int, nowMs: Long): StarterCell? = db.withTransaction {
+        val cell = StarterPass.cell(day) ?: return@withTransaction null
+        if (day > starterPass().opened) return@withTransaction null
+        val key = StarterPass.key(day)
+        val id = dao.insertLedger(LedgerEntity(currency = "REWARD", delta = 0, reason = "STARTER_PASS", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (id == -1L) return@withTransaction null
+        if (cell.coins > 0) addCoins(cell.coins, "STARTER_PASS", "$key:c", nowMs)
+        if (cell.flags > 0) addFlags(cell.flags, "STARTER_PASS", "$key:f", nowMs)
+        if (cell.diamonds > 0) {
+            note("DIAMONDS", cell.diamonds, "STARTER_PASS", "$key:d", nowMs)
+            val p = player().toDomain()
+            dao.updatePlayer(p.copy(diamonds = p.diamonds + cell.diamonds).toEntity())
+        }
+        cell.items.forEach { (item, n) -> giveItem(item, n) }
+        cell.buildings.forEach { addInventory(it, +1, countAsObtained = true) }
+        cell
     }
 
     /** Pays the newbie reward once, when every task is done. */

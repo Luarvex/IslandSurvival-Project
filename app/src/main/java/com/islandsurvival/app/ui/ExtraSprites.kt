@@ -2322,5 +2322,10 @@ object ExtraSprites {
             "FFGFRGFFGFFR", ".GFFtFFGtFG.", "...GFtTFG...", ".....TT.....",
             ".....TT.....", "....TTT.....", "...tT..Tt...", "..GgGgGgGg..",
         ),
+        BuildingType.STARTER_BOAT to listOf(
+            ".....R......", ".....KV.....", ".....KVV....", ".....KVVV...",
+            ".....KVVVV..", ".....KVVVVV.", ".....K......", "TTTTTTTTTTTT",
+            ".TWWWWWWWWT.", "..TTTTTTTT..", "BBbBBBBbBBBB", "bBBBBbBBBBbB",
+        ),
     )
 }

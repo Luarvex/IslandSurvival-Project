@@ -584,6 +584,9 @@ enum class BuildingType(
     PASS_GRAD_CAP(Txt("學士帽雕像", "Graduation Cap"), 0, purchasable = false),
     PASS_GRAD_PODIUM(Txt("畢業講台", "Graduation Podium"), 0, purchasable = false),
     PASS_GRAD_FLAME_TREE(Txt("鳳凰木", "Flame Tree"), 0, purchasable = false),
+
+    // 新手 14 天通行證 (1.0.0, domain/StarterPass.kt): the day-14 gift, only from there
+    STARTER_BOAT(Txt("啟航小船", "Maiden Voyage Boat"), 0, purchasable = false),
     ;
 
     val label: String get() = labelText.toString()

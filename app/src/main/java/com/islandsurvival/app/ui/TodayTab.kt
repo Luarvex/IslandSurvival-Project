@@ -85,6 +85,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (d == null) return@LazyColumn
         when (vm.todaySection) {
             TodaySection.OVERVIEW -> {
+                item(key = "next-step") { NextStepCard(vm) }
                 vm.surveys.forEach { sv -> item(key = "survey-${sv.id}") { SurveyCard(vm, sv) } }
                 item(key = "sleep") { SleepRewardCard(vm) }
                 item(key = "goal") { GoalCard(vm, d) }
@@ -95,6 +96,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 item(key = "prosperity") { ProsperityCard(vm) }
             }
             TodaySection.QUESTS -> {
+                item(key = "starter") { StarterPassCard(vm) }
                 item(key = "newbie") { NewbieCard(vm) }
                 item(key = "quests") { QuestsCard(vm, d) }
                 item(key = "mine") { MineCard(vm, d.today) }
@@ -315,4 +317,27 @@ fun ChestDialog(name: String, item: com.islandsurvival.app.domain.BuildingType, 
         },
         confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("收下", "Take it")) } },
     )
+}
+
+/** 「下一步」 (1.0.0): one suggestion at the top of 總覽, with a button that goes there. */
+@Composable
+fun NextStepCard(vm: GameViewModel) {
+    val player by vm.player.collectAsStateWithLifecycle()
+    val p = player ?: return
+    val step = vm.nextStep(p)
+    val urgent = step.kind == com.islandsurvival.app.domain.NextStepKind.FOCUS_SAVE || step.kind == com.islandsurvival.app.domain.NextStepKind.REPAIR
+    AppCard(
+        Modifier.testTag("next-step"),
+        color = if (urgent) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Text(tr("下一步", "Next step"), style = MaterialTheme.typography.labelLarge)
+        Text(step.title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.testTag("next-step-title"))
+        HelpText(step.detail)
+        if (step.kind != com.islandsurvival.app.domain.NextStepKind.CLAIM_OVERVIEW) {
+            FilledTonalButton(
+                onClick = { vm.doNextStep(step.kind) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("next-step-go"),
+            ) { Text(step.action) }
+        }
+    }
 }

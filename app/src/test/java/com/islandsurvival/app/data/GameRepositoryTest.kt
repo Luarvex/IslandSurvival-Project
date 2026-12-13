@@ -475,6 +475,28 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `the starter pass opens a cell per focus day and pays each once`() = runBlocking {
+        assertEquals(0, repo.starterPass().opened)
+        assertNull(repo.claimStarterCell(1, t0.wallMs))
+        val day = 24 * 3_600_000L
+        completeSession(25, t0.wallMs)
+        completeSession(25, t0.wallMs + 3_600_000L) // same day: still one cell
+        completeSession(25, t0.wallMs + day)
+        completeSession(25, t0.wallMs + 2 * day)
+        val s = repo.starterPass()
+        assertEquals(3, s.opened)
+        assertEquals(listOf(1, 2, 3), s.claimable)
+        val coins = repo.player.first().coins
+        assertNotNull(repo.claimStarterCell(1, t0.wallMs))
+        assertNull(repo.claimStarterCell(1, t0.wallMs))
+        assertEquals(coins + 100, repo.player.first().coins)
+        assertNull(repo.claimStarterCell(4, t0.wallMs))
+        repo.claimStarterCell(3, t0.wallMs)
+        assertEquals(1, repo.inventory.first()[BuildingType.LAMP])
+        assertEquals(listOf(2), repo.starterPass().claimable)
+    }
+
+    @Test
     fun `newbie quests pay their reward once when all are done`() = runBlocking {
         assertTrue(repo.newbieProgress().done.isEmpty())
         assertFalse(repo.claimNewbieReward(t0.wallMs))

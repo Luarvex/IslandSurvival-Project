@@ -261,6 +261,7 @@ enum class BuildingCategory(private val labelText: Txt) {
         BuildingType.PASS_GRAD_CAP to BuildingCategory.COLLECTIBLE,
         BuildingType.PASS_GRAD_PODIUM to BuildingCategory.COLLECTIBLE,
         BuildingType.PASS_GRAD_FLAME_TREE to BuildingCategory.COLLECTIBLE,
+        BuildingType.STARTER_BOAT to BuildingCategory.COLLECTIBLE,
         BuildingType.SAND_PATH to BuildingCategory.FLOOR,
         BuildingType.WOOD_FLOOR to BuildingCategory.FLOOR,
         BuildingType.GRASS_MAT to BuildingCategory.FLOOR,

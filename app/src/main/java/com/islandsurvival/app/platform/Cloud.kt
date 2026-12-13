@@ -636,6 +636,14 @@ class CloudClient(private val store: CloudStore) {
     /** The events on now or this week, as the server's text (kept on the phone for offline). */
     suspend fun liveEventsJson(): String = rpc("live_events_now", JSONObject(), auth = store.signedIn).trim()
 
+    /** 1.0.0: questionnaires this account was drawn for and hasn't answered (surveys.sql). */
+    suspend fun mySurveys(): List<com.islandsurvival.app.domain.Survey> = parseSurveys(rpc("my_surveys", JSONObject(), auth = true))
+
+    /** Sends the answers ([com.islandsurvival.app.domain.SurveyRules.toJson]); the reward comes as mail. */
+    suspend fun submitSurvey(id: Long, answersJson: String) {
+        rpc("submit_survey", JSONObject().put("p_id", id).put("p_answers", JSONArray(answersJson)), auth = true)
+    }
+
     /** 1.0.0: published pass themes for this month and next (pass_themes.sql), as the server's text. */
     suspend fun passThemesJson(): String = rpc("pass_themes_now", JSONObject(), auth = store.signedIn).trim()
 
@@ -892,6 +900,35 @@ class CloudClient(private val store: CloudStore) {
                 val zh = r.optString("title_zh").ifBlank { return@mapNotNull null }
                 month to com.islandsurvival.app.domain.MonthTheme(month, zh, r.optString("title_en").ifBlank { zh }, buildings.take(3))
             }.toMap()
+        }
+
+        fun parseSurveys(json: String?): List<com.islandsurvival.app.domain.Survey> {
+            val rows = runCatching { JSONArray(json.orEmpty().trim()) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = r.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null
+                val qs = r.optJSONArray("questions") ?: return@mapNotNull null
+                val questions = (0 until qs.length()).map { j ->
+                    val q = qs.optJSONObject(j) ?: return@mapNotNull null
+                    val opts = q.optJSONArray("options")
+                    com.islandsurvival.app.domain.SurveyQuestion(
+                        // A kind this version doesn't know: skip the whole survey (the answers must line up).
+                        kind = com.islandsurvival.app.domain.SurveyKind.from(q.optString("kind")) ?: return@mapNotNull null,
+                        text = q.optString("q"),
+                        options = if (opts == null) emptyList() else (0 until opts.length()).map { opts.optString(it) },
+                        required = q.optBoolean("required"),
+                    )
+                }
+                if (questions.isEmpty()) return@mapNotNull null
+                com.islandsurvival.app.domain.Survey(
+                    id = id,
+                    title = r.str("title") ?: return@mapNotNull null,
+                    intro = r.str("intro").orEmpty(),
+                    questions = questions,
+                    reward = r.optJSONObject("reward")?.let { parseCodeReward("survey:$id", it) }?.takeIf { !it.isEmpty },
+                    endsMs = millis(r.str("ends_at")) ?: return@mapNotNull null,
+                )
+            }
         }
 
         fun parseLiveEvents(json: String?): List<com.islandsurvival.app.domain.LiveEvent> {

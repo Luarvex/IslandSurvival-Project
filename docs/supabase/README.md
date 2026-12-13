@@ -614,3 +614,7 @@ select created_at, kind, body, app_version, device, done from public.feedback or
 ## 主題通行證（1.0.0）
 
 App 讀 `pass_themes_now()`（這個月和下個月已發布的主題）。SQL 在管理後台的 repo：`Luarvex-Admin/sql/pass_themes.sql`，在 `admin_web.sql` 之後執行。沒執行的話 App 用內建主題（`domain/PassThemes.kt`）。
+
+## 滿意度問卷（1.0.0）
+
+App 讀 `my_surveys()`、送 `submit_survey(id, answers)`。SQL 在 `Luarvex-Admin/sql/surveys.sql`（`ops.sql`、`admin_web.sql` 之後）。沒執行的話 App 不顯示問卷。

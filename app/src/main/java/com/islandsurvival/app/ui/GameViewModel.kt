@@ -3708,8 +3708,50 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 message = if (unlimited) tr("無限資源：開啟", "Unlimited resources: on") else tr("無限資源已關閉，回到原本的數量", "Unlimited resources off: back to your real amounts")
             }
         }
+        runCatching { cloud.mySurveys() }.onSuccess { surveys = it }
         val mail = runCatching { cloud.myAdminMail() }.getOrNull() ?: return
         applyAdminMail(mail) { id -> runCatching { cloud.claimAdminMail(id) }.getOrNull() }
+    }
+
+    // ---- 滿意度問卷 (1.0.0) ---------------------------------------------------------------
+
+    /** Questionnaires this account was drawn for (the server picks; signed-in players only). */
+    var surveys by mutableStateOf<List<com.islandsurvival.app.domain.Survey>>(emptyList()); private set
+    /** The questionnaire open on screen. */
+    var surveyOpen by mutableStateOf<com.islandsurvival.app.domain.Survey?>(null); private set
+    var surveySending by mutableStateOf(false); private set
+
+    fun openSurvey(s: com.islandsurvival.app.domain.Survey) { surveyOpen = s }
+    fun closeSurvey() { if (!surveySending) surveyOpen = null }
+
+    fun submitSurvey(s: com.islandsurvival.app.domain.Survey, answers: Map<Int, com.islandsurvival.app.domain.SurveyAnswer>) {
+        if (surveySending) return
+        val missing = com.islandsurvival.app.domain.SurveyRules.missing(s, answers)
+        if (missing.isNotEmpty()) {
+            message = tr("第 ${missing.first() + 1} 題是必填的", "Question ${missing.first() + 1} needs an answer")
+            return
+        }
+        surveySending = true
+        viewModelScope.launch {
+            val result = runCatching { cloud.submitSurvey(s.id, com.islandsurvival.app.domain.SurveyRules.toJson(s, answers)) }
+            surveySending = false
+            val err = result.exceptionOrNull()?.message.orEmpty()
+            when {
+                result.isSuccess || "survey_done" in err -> {
+                    surveys = surveys.filter { it.id != s.id }
+                    surveyOpen = null
+                    message = if (s.reward != null) tr("謝謝你的回覆！謝禮已經寄到信箱", "Thanks for your answers! Your gift is in your inbox")
+                    else tr("謝謝你的回覆！", "Thanks for your answers!")
+                    syncOps()
+                }
+                "survey_closed" in err || "survey_not_found" in err -> {
+                    surveys = surveys.filter { it.id != s.id }
+                    surveyOpen = null
+                    message = tr("這份問卷已經結束了", "This survey has closed")
+                }
+                else -> message = tr("送不出去，檢查一下網路再試一次", "Couldn't send; check your connection and try again")
+            }
+        }
     }
 
     private fun applyBan(json: String) {

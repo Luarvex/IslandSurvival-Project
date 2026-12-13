@@ -85,6 +85,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (d == null) return@LazyColumn
         when (vm.todaySection) {
             TodaySection.OVERVIEW -> {
+                vm.surveys.forEach { sv -> item(key = "survey-${sv.id}") { SurveyCard(vm, sv) } }
                 item(key = "sleep") { SleepRewardCard(vm) }
                 item(key = "goal") { GoalCard(vm, d) }
                 item(key = "streak") { StreakCard(vm, d) }
@@ -108,6 +109,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
     vm.chestReward?.let { item -> ChestDialog(item.label, item) { vm.chestReward = null } }
     vm.passReward?.let { lines -> PassRewardDialog(lines) { vm.passReward = null } }
+    vm.surveyOpen?.let { SurveyDialog(vm, it) }
 }
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.recordItems(

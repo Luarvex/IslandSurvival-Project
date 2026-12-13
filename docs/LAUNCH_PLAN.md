@@ -27,7 +27,7 @@
 | 4 | **發布兩個公開網頁** | 隱私權政策、刪除帳號說明（Google 協作平台最簡單）。**把隱私權政策網址給我** | `docs/play/README.md` 第 3 節 |
 | 5 | **上傳金鑰** | 自己電腦產生，放 GitHub Secrets（不要放進 repo） | `docs/play/README.md` 第 4 節 |
 | 6 | **Google 登入（Play 簽章版）** | 第一次上傳 AAB 後，在 Play Console 拿 App 簽署金鑰的 SHA-1，到 Google Cloud 新增一個 Android OAuth 用戶端 | `docs/play/README.md` |
-| 7 | **Play Console「應用程式內容」** | 資料安全、內容分級、目標對象、廣告聲明（無廣告）、**前景服務聲明＋示範影片** | `docs/play/data-safety.md`、`permissions.md`、`content-rating.md` |
+| 7 | **Play Console「應用程式內容」** | 資料安全、內容分級、目標對象、廣告聲明（1.0.0 起**包含廣告**：AdMob 獎勵廣告）、廣告 ID 聲明、**前景服務聲明＋示範影片** | `docs/play/data-safety.md`、`permissions.md`、`content-rating.md` |
 | 8 | **商店資訊** | 名稱、簡短說明、完整說明（文案已寫好）；圖示 512×512、主圖 1024×500、手機截圖至少 2 張 | `docs/play/store-listing.md` |
 | 9 | **找封閉測試的人** | 個人開發者帳號通常要 **至少 12 人、連續 14 天** 封閉測試才能申請正式版。同學、老師都可以，他們要有 Google 帳號並加入測試 | — |
 | 10 | **Supabase 方案** | 免費方案一段時間沒人用會暫停、空間小。上架前建議升級或至少確認備份 | — |

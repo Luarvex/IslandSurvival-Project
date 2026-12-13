@@ -23,6 +23,11 @@ import com.islandsurvival.app.domain.FocusStatus
 import com.islandsurvival.app.domain.ComebackRules
 import com.islandsurvival.app.domain.ComebackGift
 import com.islandsurvival.app.domain.HungerState
+import com.islandsurvival.app.domain.PassRuleKind
+import com.islandsurvival.app.domain.PassSeason
+import com.islandsurvival.app.domain.PassSeasons
+import com.islandsurvival.app.domain.PassRulesEngine
+import com.islandsurvival.app.domain.PassFocus
 import com.islandsurvival.app.domain.StarterCell
 import com.islandsurvival.app.domain.StarterPass
 import com.islandsurvival.app.domain.StarterPassState
@@ -252,7 +257,7 @@ class GameRepository(private val db: GameDatabase) {
         dao.updatePlayer(np.toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
-            listOfNotNull(awardFocusPass(today, np.focusMinutesToday, sessionId, nowMs, live.passPercent).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
+            listOfNotNull(awardPassFocus(today, session.wallStartMs, (np.focusMinutesToday - player.rolledTo(today).focusMinutesToday).coerceAtLeast(0), np.focusMinutesToday, sessionId, nowMs, live.passPercent, zone).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -1262,7 +1267,7 @@ class GameRepository(private val db: GameDatabase) {
         val ok = addCoins(LevelScale.coins(type.reward, level), "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
         val mult = if (player().toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_PER_QUEST * mult, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
-        if (ok) addPassPoints(MonthlyPass.QUEST_POINTS, MonthlyPass.season(today), "quest:$today:${type.name}", nowMs)
+        if (ok) awardPassEvent(PassRuleKind.QUEST, today, today, type.name, nowMs)
         ok
     }
 
@@ -1273,7 +1278,7 @@ class GameRepository(private val db: GameDatabase) {
         val ok = addCoins(LevelScale.coins(DailyQuests.ALL_DONE_BONUS, level), "QUEST_BONUS", "quest:$today:all", nowMs)
         val mult = if (player().toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_ALL_QUESTS * mult, "QUEST_BONUS", "quest-flag:$today:all", nowMs)
-        if (ok) addPassPoints(MonthlyPass.ALL_QUESTS_POINTS, MonthlyPass.season(today), "quest:$today:all", nowMs)
+        if (ok) awardPassEvent(PassRuleKind.ALL_QUESTS, today, today, "all", nowMs)
         ok
     }
 
@@ -1739,27 +1744,73 @@ class GameRepository(private val db: GameDatabase) {
 
     // ---- Monthly pass ----------------------------------------------------------------------
 
-    private suspend fun addPassPoints(amount: Int, month: YearMonth, source: String, nowMs: Long): Boolean =
+    private suspend fun addPassPoints(amount: Int, season: String, source: String, nowMs: Long): Boolean =
         dao.insertLedger(
             LedgerEntity(currency = "PASS", delta = amount, reason = "PASS_POINTS", sessionId = null,
-                idempotencyKey = "pass-pt:$month:$source", createdAtMs = nowMs),
+                idempotencyKey = "pass-pt:$season:$source", createdAtMs = nowMs),
         ) != -1L
 
-    suspend fun passPoints(month: YearMonth): Int = dao.ledgerSumWithPrefix("PASS", "pass-pt:$month:")
+    suspend fun passPoints(season: String): Int = dao.ledgerSumWithPrefix("PASS", "pass-pt:$season:")
+    suspend fun passPoints(month: YearMonth): Int = passPoints(month.toString())
 
-    /** Pass points today's focus has earned so far ([MonthlyPass.focusPoints]). */
-    suspend fun focusPassToday(today: LocalDate): Int =
-        dao.ledgerSumWithPrefix("PASS", "pass-pt:${MonthlyPass.season(today)}:focus:$today:")
+    /** Points [ruleId] of [season] gave on [day]. */
+    private suspend fun ruleGiven(season: String, ruleId: String, day: LocalDate): Int =
+        dao.ledgerSumWithPrefix("PASS", "pass-pt:$season:$ruleId:$day:")
 
-    /** Tops today's focus points up to what [minutesToday] is worth. Returns the points added. */
-    private suspend fun awardFocusPass(today: LocalDate, minutesToday: Int, sessionId: Long, nowMs: Long, livePercent: Int = 0): Int {
-        val add = MonthlyPass.focusPoints(minutesToday) - focusPassToday(today)
-        if (add <= 0) return 0
-        if (!addPassPoints(add, MonthlyPass.season(today), "focus:$today:$sessionId", nowMs)) return 0
-        // 限時活動「通行證點數加成」(1.0.0): extra points under their own key, so they don't count
-        // toward the day's focus cap ([focusPassToday] reads only the focus: keys).
-        val bonus = com.islandsurvival.app.domain.LiveOps.passBonus(add, livePercent)
-        return add + if (bonus > 0 && addPassPoints(bonus, MonthlyPass.season(today), "live:focus:$today:$sessionId", nowMs)) bonus else 0
+    /** Today's points from [season]'s focus-every-N-minutes rules (the pass page's "today" line). */
+    suspend fun focusPassToday(season: PassSeason, today: LocalDate): Int =
+        season.rules.filter { it.kind == PassRuleKind.FOCUS_RATE }.map { it.id }.distinct().sumOf { ruleGiven(season.key, it, today) }
+
+    suspend fun focusPassToday(today: LocalDate): Int = focusPassToday(PassSeasons.monthly(MonthlyPass.season(today)), today)
+
+    /**
+     * Pass points for one finished session, in every pass open when it started (this month's
+     * and special ones), by each pass's rules ([PassRulesEngine]). Returns the points added
+     * (the most any one pass got, for the result line).
+     */
+    private suspend fun awardPassFocus(day: LocalDate, startMs: Long, sessionMinutes: Int, minutesToday: Int, sessionId: Long, nowMs: Long, livePercent: Int, zone: ZoneId): Int {
+        val start = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDateTime()
+        val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val earlier = dao.settledSessionsBetween(from, day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            .filter { it.id != sessionId && (it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name) }
+            .map { PassFocus(Instant.ofEpochMilli(it.wallStartMs).atZone(zone).toLocalDateTime(), it.effectiveMinutes ?: 0) }
+        var best = 0
+        // The player's day decides the month (as before 1.0.0); special passes open when the session started.
+        for (season in listOf(PassSeasons.monthly(MonthlyPass.season(day), zone)) + PassSeasons.specials(startMs)) {
+            val given = mutableMapOf<String, Int>()
+            for (id in season.rules.map { it.id }.distinct()) given[id] = ruleGiven(season.key, id, day)
+            val awards = PassRulesEngine.focus(season, PassFocus(start, sessionMinutes), sessionId, earlier, minutesToday, day) { given[it] ?: 0 }
+            var got = 0
+            for (a in awards) if (addPassPoints(a.points, season.key, a.source, nowMs)) got += a.points
+            // 限時活動「通行證點數加成」: its own key, outside every rule's daily cap.
+            val bonus = com.islandsurvival.app.domain.LiveOps.passBonus(got, livePercent)
+            if (bonus > 0 && addPassPoints(bonus, season.key, "live:focus:$day:$sessionId", nowMs)) got += bonus
+            best = maxOf(best, got)
+        }
+        return best
+    }
+
+    /** Pass points for a quest, all quests, a weekly goal or the day's first open, in every open pass. */
+    private suspend fun awardPassEvent(kind: PassRuleKind, today: LocalDate, keyDay: LocalDate, what: String, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int {
+        val at = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDateTime()
+        var best = 0
+        // The player's day decides the month (as before 1.0.0); a rule's daily cap counts by the key's day.
+        for (season in listOf(PassSeasons.monthly(MonthlyPass.season(today), zone)) + PassSeasons.specials(nowMs)) {
+            val given = mutableMapOf<String, Int>()
+            for (id in season.rules.map { it.id }.distinct()) given[id] = ruleGiven(season.key, id, keyDay)
+            var got = 0
+            for (a in PassRulesEngine.event(season, kind, at, keyDay, what) { given[it] ?: 0 }) {
+                if (addPassPoints(a.points, season.key, a.source, nowMs)) got += a.points
+            }
+            best = maxOf(best, got)
+        }
+        return best
+    }
+
+    /** The day's 每天打開 App points (rules set on the admin site), once a day. */
+    suspend fun awardDailyOpen(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int = db.withTransaction {
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        awardPassEvent(PassRuleKind.DAILY_OPEN, today, today, "open", nowMs, zone)
     }
 
     /**
@@ -1773,12 +1824,16 @@ class GameRepository(private val db: GameDatabase) {
         )
     }
 
-    suspend fun passPremium(month: YearMonth): Boolean =
-        dao.countLedgerKey("pass-member:$month") > 0 || dao.countLedgerKey("pass-role:$month") > 0 ||
-            dao.countLedgerReason("PASS_PREMIUM_$month") > 0
+    suspend fun passPremium(season: String): Boolean =
+        dao.countLedgerKey("pass-member:$season") > 0 || dao.countLedgerKey("pass-role:$season") > 0 ||
+            dao.countLedgerReason("PASS_PREMIUM_$season") > 0
+
+    suspend fun passPremium(month: YearMonth): Boolean = passPremium(month.toString())
 
     /** Admin and Glory accounts get 豪華版 for every month they open the pass in. */
-    suspend fun markRolePass(month: YearMonth, nowMs: Long) {
+    suspend fun markRolePass(month: YearMonth, nowMs: Long) = markRolePass(month.toString(), nowMs)
+
+    suspend fun markRolePass(month: String, nowMs: Long) {
         dao.insertLedger(
             LedgerEntity(currency = "PASS_PREMIUM", delta = 0, reason = "PASS_ROLE", sessionId = null,
                 idempotencyKey = "pass-role:$month", createdAtMs = nowMs),
@@ -1872,7 +1927,10 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Buys 豪華版 for [month] (one purchase token, once a month). */
-    suspend fun grantPassPremium(month: YearMonth, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
+    suspend fun grantPassPremium(month: YearMonth, purchaseToken: String, nowMs: Long): Boolean = grantPassPremium(month.toString(), purchaseToken, nowMs)
+
+    /** Buys 豪華版 for a pass by its key: a month, or a special pass ("sp-…"). */
+    suspend fun grantPassPremium(month: String, purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
         if (passPremium(month)) return@withTransaction false
         dao.insertLedger(
             LedgerEntity(currency = "PASS_PREMIUM", delta = 1, reason = "PASS_PREMIUM_$month", sessionId = null,
@@ -1881,21 +1939,27 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Tiers already claimed on each track this month. */
-    suspend fun passClaimed(month: YearMonth, premium: Boolean): Set<Int> =
+    suspend fun passClaimed(month: YearMonth, premium: Boolean): Set<Int> = passClaimed(month.toString(), premium)
+
+    suspend fun passClaimed(month: String, premium: Boolean): Set<Int> =
         dao.ledgerKeysWithPrefix(passClaimPrefix(month, premium)).mapNotNull { it.substringAfterLast(':').toIntOrNull() }.toSet()
 
-    private fun passClaimPrefix(month: YearMonth, premium: Boolean) = if (premium) "pass-plus:$month:" else "pass-free:$month:"
+    private fun passClaimPrefix(month: String, premium: Boolean) = if (premium) "pass-plus:$month:" else "pass-free:$month:"
 
     /** Claims one tier on one track. Returns what it gave, or null if it can't be claimed. */
-    suspend fun claimPassTier(month: YearMonth, tier: Int, premium: Boolean, nowMs: Long): PassGift? = db.withTransaction {
-        if (tier !in 1..MonthlyPass.TIERS || tier > MonthlyPass.tier(passPoints(month))) return@withTransaction null
-        if (premium && !passPremium(month)) return@withTransaction null
+    suspend fun claimPassTier(month: YearMonth, tier: Int, premium: Boolean, nowMs: Long): PassGift? =
+        claimPassTier(month.toString(), tier, premium, nowMs)
+
+    suspend fun claimPassTier(month: String, tier: Int, premium: Boolean, nowMs: Long): PassGift? = db.withTransaction {
+        val season = PassSeasons.find(month) ?: return@withTransaction null
+        if (tier !in 1..season.tiers || tier > season.tier(passPoints(month))) return@withTransaction null
+        if (premium && (!season.hasPremium || !passPremium(month))) return@withTransaction null
         val id = dao.insertLedger(
             LedgerEntity(currency = "PASS_TIER", delta = 0, reason = if (premium) "PASS_PLUS" else "PASS_FREE", sessionId = null,
                 idempotencyKey = passClaimPrefix(month, premium) + tier, createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction null
-        val gift = if (premium) MonthlyPass.premium(tier, month) else MonthlyPass.free(tier, month)
+        val gift = season.gift(tier, premium)
         val marker = passClaimPrefix(month, premium) + tier
         val why = if (premium) "PASS_PLUS" else "PASS_FREE"
         note("COINS", gift.coins, why, "$marker:c", nowMs)
@@ -1922,9 +1986,12 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Claims every open tier on both tracks (豪華版 only when owned). */
-    suspend fun claimAllPass(month: YearMonth, nowMs: Long): List<PassGift> {
-        val reached = MonthlyPass.tier(passPoints(month))
-        val premium = passPremium(month)
+    suspend fun claimAllPass(month: YearMonth, nowMs: Long): List<PassGift> = claimAllPass(month.toString(), nowMs)
+
+    suspend fun claimAllPass(month: String, nowMs: Long): List<PassGift> {
+        val season = PassSeasons.find(month) ?: return emptyList()
+        val reached = season.tier(passPoints(month))
+        val premium = season.hasPremium && passPremium(month)
         val free = passClaimed(month, false)
         val plus = passClaimed(month, true)
         return (1..reached).flatMap { t ->
@@ -1972,7 +2039,8 @@ class GameRepository(private val db: GameDatabase) {
                 idempotencyKey = "pass-week:$start:${goal.name}", createdAtMs = nowMs),
         )
         if (id == -1L) return@withTransaction false
-        addPassPoints(WeeklyGoals.POINTS, MonthlyPass.season(today), "week:$start:${goal.name}", nowMs)
+        awardPassEvent(PassRuleKind.WEEKLY_GOAL, today, start, goal.name, nowMs)
+        true
     }
 
     suspend fun memberDailyClaimed(today: LocalDate): Boolean = dao.countLedgerKey(Subscription.dailyKey(today)) > 0

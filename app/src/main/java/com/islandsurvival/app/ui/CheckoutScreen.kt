@@ -145,7 +145,7 @@ fun CheckoutScreen(vm: GameViewModel) {
         is Purchase.Gift -> Product(
             tr("送給 ${purchase.friend.name}：${purchase.kind.label}", "For ${purchase.friend.name}: ${purchase.kind.label}"),
             if (purchase.kind == com.islandsurvival.app.domain.GiftKind.MEMBERSHIP) listOf(tr("30 天會員福利", "30 days of member perks"), tr("含豪華通行證", "Deluxe pass included"))
-            else listOf(tr("${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "${com.islandsurvival.app.domain.MonthlyPass.TIERS} deluxe tiers")),
+            else com.islandsurvival.app.domain.PassSeasons.monthly(java.time.YearMonth.now()).tiers.let { n -> listOf(tr("$n 階豪華獎勵", "$n deluxe tiers")) },
             vm.priceNow(purchase),
             Badge.GIFT,
             tr("好友禮物", "Gift"),
@@ -159,7 +159,19 @@ fun CheckoutScreen(vm: GameViewModel) {
         )
         Purchase.PassPremium -> Product(
             tr("豪華通行證", "Deluxe pass"),
-            listOf(tr("本月 ${com.islandsurvival.app.domain.MonthlyPass.TIERS} 階豪華獎勵", "This month's ${com.islandsurvival.app.domain.MonthlyPass.TIERS} deluxe tiers"), tr("已達到的階級馬上可領", "Tiers already reached can be claimed now")),
+            com.islandsurvival.app.domain.PassSeasons.monthly(java.time.YearMonth.now()).tiers.let { n ->
+                listOf(tr("本月 $n 階豪華獎勵", "This month's $n deluxe tiers"), tr("已達到的階級馬上可領", "Tiers already reached can be claimed now"))
+            },
+            vm.priceNow(purchase),
+            Badge.TICKET,
+            tr("通行證", "Pass"),
+        )
+        is Purchase.SpecialPass -> Product(
+            tr("${purchase.title}豪華版", "${purchase.title}: deluxe"),
+            listOf(
+                com.islandsurvival.app.domain.PassSeasons.find(purchase.key)?.tiers?.let { tr("$it 階豪華獎勵", "$it deluxe tiers") } ?: tr("豪華獎勵", "Deluxe rewards"),
+                tr("已達到的階級馬上可領", "Tiers already reached can be claimed now"),
+            ),
             vm.priceNow(purchase),
             Badge.TICKET,
             tr("通行證", "Pass"),

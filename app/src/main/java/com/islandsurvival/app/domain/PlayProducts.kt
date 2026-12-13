@@ -36,6 +36,7 @@ object PlayProducts {
             BundleShop.BUNDLES.forEach { put(it.id, it.priceTwd) }
             put(MEMBERSHIP, Subscription.PRICE_TWD)
             put(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD)
+            put(PassSeasons.SPECIAL_PRODUCT, PassSeasons.SPECIAL_PRICE_TWD)
             put(GIFT_MEMBERSHIP, Subscription.PRICE_TWD)
             put(GIFT_PASS, MonthlyPass.PREMIUM_PRICE_TWD)
         }

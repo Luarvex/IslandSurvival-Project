@@ -649,6 +649,9 @@ class CloudClient(private val store: CloudStore) {
         rpc("my_last_active", JSONObject(), auth = true).trim().trim('"').takeIf { it.isNotEmpty() && it != "null" }
             ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
 
+    /** 1.0.0: passes set on the admin site (monthly rewards and rules, special passes), as the server's text. */
+    suspend fun passSeasonsJson(): String = rpc("pass_seasons_now", JSONObject(), auth = store.signedIn).trim()
+
     /** 1.0.0: published pass themes for this month and next (pass_themes.sql), as the server's text. */
     suspend fun passThemesJson(): String = rpc("pass_themes_now", JSONObject(), auth = store.signedIn).trim()
 
@@ -905,6 +908,83 @@ class CloudClient(private val store: CloudStore) {
                 val zh = r.optString("title_zh").ifBlank { return@mapNotNull null }
                 month to com.islandsurvival.app.domain.MonthTheme(month, zh, r.optString("title_en").ifBlank { zh }, buildings.take(3))
             }.toMap()
+        }
+
+        /** One tier's reward ({coins, diamonds, flags, xp, maxHp, hungerCap, items:{}, buildings:{}}); unknown things are left out. */
+        fun parsePassGift(o: JSONObject?): com.islandsurvival.app.domain.PassGift {
+            if (o == null) return com.islandsurvival.app.domain.PassGift()
+            fun counts(key: String): List<Pair<String, Int>> {
+                val m = o.optJSONObject(key) ?: return emptyList()
+                return m.keys().asSequence().map { it to m.optInt(it).coerceIn(0, 999) }.filter { it.second > 0 }.toList()
+            }
+            return com.islandsurvival.app.domain.PassGift(
+                coins = o.optInt("coins").coerceIn(0, 10_000_000),
+                diamonds = o.optInt("diamonds").coerceIn(0, 100_000),
+                flags = o.optInt("flags").coerceIn(0, 1_000),
+                xp = o.optInt("xp").coerceIn(0, 1_000_000),
+                maxHp = o.optInt("maxHp").coerceIn(0, 20),
+                hungerCap = o.optInt("hungerCap").coerceIn(0, 100),
+                items = counts("items").mapNotNull { (k, n) -> com.islandsurvival.app.domain.ShopItem.entries.firstOrNull { it.name == k }?.let { it to n } },
+                buildings = counts("buildings").flatMap { (k, n) ->
+                    com.islandsurvival.app.domain.BuildingType.entries.firstOrNull { it.name == k && it != com.islandsurvival.app.domain.BuildingType.HUT }
+                        ?.let { b -> List(n.coerceAtMost(50)) { b } } ?: emptyList()
+                },
+            )
+        }
+
+        fun parsePassRule(o: JSONObject): com.islandsurvival.app.domain.PassRule? {
+            val kind = com.islandsurvival.app.domain.PassRuleKind.from(o.optString("kind")) ?: return null
+            val id = o.optString("id").takeIf { Regex("^[a-z0-9]{1,12}$").matches(it) } ?: return null
+            fun day(k: String) = o.optString(k).takeIf { it.length == 10 }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            fun hour(k: String) = if (o.has(k) && !o.isNull(k)) o.optInt(k, -1).takeIf { it in 0..24 } else null
+            val days = o.optJSONArray("days")?.let { a -> (0 until a.length()).mapNotNull { a.optInt(it).takeIf { d -> d in 1..7 }?.let { d -> java.time.DayOfWeek.of(d) } }.toSet() } ?: emptySet()
+            return com.islandsurvival.app.domain.PassRule(
+                id = id, kind = kind,
+                minutes = o.optInt("minutes").coerceIn(0, 600),
+                points = o.optInt("points").coerceIn(0, 10_000),
+                percent = o.optInt("percent").coerceIn(0, 1_000),
+                cap = o.optInt("cap").coerceIn(0, 100_000),
+                from = day("from"), to = day("to"), days = days,
+                fromHour = hour("from_hour"), toHour = hour("to_hour"),
+                allPoints = o.optBoolean("all"),
+                label = o.optString("label").takeIf { it.isNotBlank() && it != "null" }?.take(60),
+            )
+        }
+
+        /** pass_seasons_now: this month's and next month's settings, and special passes (open, coming or just ended). */
+        fun parsePassSeasons(json: String?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<com.islandsurvival.app.domain.PassSeason> {
+            val rows = runCatching { JSONArray(json.orEmpty().trim()) }.getOrNull() ?: return emptyList()
+            return (0 until rows.length()).mapNotNull { i ->
+                val r = rows.optJSONObject(i) ?: return@mapNotNull null
+                val key = r.optString("key").ifBlank { return@mapNotNull null }
+                val special = r.optString("kind") == "special"
+                val tiers = r.optInt("tiers", com.islandsurvival.app.domain.MonthlyPass.TIERS).coerceIn(1, 200)
+                fun gifts(k: String): List<com.islandsurvival.app.domain.PassGift>? {
+                    val a = r.optJSONArray(k) ?: return null
+                    return (0 until tiers).map { parsePassGift(a.optJSONObject(it)) }
+                }
+                val rules = r.optJSONArray("rules")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::parsePassRule) } }
+                val base = if (special) null else runCatching { com.islandsurvival.app.domain.PassSeasons.monthly(java.time.YearMonth.parse(key), zone) }.getOrNull()
+                if (!special && base == null) return@mapNotNull null
+                fun ms(k: String) = runCatching { java.time.OffsetDateTime.parse(r.optString(k)).toInstant().toEpochMilli() }.getOrNull()
+                val start = base?.startMs ?: ms("starts_at") ?: return@mapNotNull null
+                val end = base?.endMs ?: ms("ends_at") ?: return@mapNotNull null
+                val free = gifts("free")
+                // A month with more or fewer tiers than the formula needs its own rewards.
+                if (!special && free == null && tiers != com.islandsurvival.app.domain.MonthlyPass.TIERS) return@mapNotNull null
+                if (special && free == null) return@mapNotNull null
+                val zh = r.optString("title_zh").ifBlank { base?.titleZh ?: return@mapNotNull null }
+                com.islandsurvival.app.domain.PassSeason(
+                    key = key, special = special,
+                    titleZh = zh, titleEn = r.optString("title_en").ifBlank { base?.titleEn ?: zh },
+                    startMs = start, endMs = end, tiers = tiers,
+                    pointsPerTier = r.optInt("points_per_tier", com.islandsurvival.app.domain.MonthlyPass.POINTS_PER_TIER).coerceIn(1, 100_000),
+                    free = free, premium = gifts("premium"),
+                    hasPremium = if (special) r.optBoolean("has_premium") else true,
+                    rules = rules ?: if (special) emptyList() else com.islandsurvival.app.domain.PassSeasons.DEFAULT_RULES,
+                    noteZh = r.optString("note").takeIf { it.isNotBlank() && it != "null" },
+                )
+            }
         }
 
         fun parseSurveys(json: String?): List<com.islandsurvival.app.domain.Survey> {

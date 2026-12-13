@@ -74,6 +74,9 @@
 | `pass_premium` | 150 |
 | `pass_premium_off75` | 113 |
 | `pass_premium_off80` | 120 |
+| `pass_special` | 150 |
+| `pass_special_off75` | 113 |
+| `pass_special_off80` | 120 |
 | `gift_membership` | 250 |
 | `gift_membership_off75` | 188 |
 | `gift_membership_off80` | 200 |

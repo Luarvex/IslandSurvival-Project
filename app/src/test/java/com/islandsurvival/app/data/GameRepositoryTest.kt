@@ -1035,6 +1035,59 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `a special pass earns by its own rules next to the monthly one, with its own deluxe`() = runBlocking {
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
+        val local = java.time.ZoneId.systemDefault()
+        val morning = java.time.LocalDateTime.of(2026, 11, 3, 9, 0).atZone(local).toInstant().toEpochMilli()
+        val day = 86_400_000L
+        try {
+            com.islandsurvival.app.domain.PassSeasons.server = listOf(
+                com.islandsurvival.app.domain.PassSeason(
+                    key = "sp-anniv", special = true, titleZh = "一週年慶", titleEn = "Anniversary",
+                    startMs = morning - day, endMs = morning + 5 * day, tiers = 2, pointsPerTier = 50,
+                    free = listOf(com.islandsurvival.app.domain.PassGift(coins = 7), com.islandsurvival.app.domain.PassGift(items = listOf(ShopItem.POTION_SMALL to 2))),
+                    premium = listOf(com.islandsurvival.app.domain.PassGift(diamonds = 9), com.islandsurvival.app.domain.PassGift(buildings = listOf(BuildingType.BENCH))),
+                    rules = listOf(
+                        com.islandsurvival.app.domain.PassRule("f", com.islandsurvival.app.domain.PassRuleKind.FOCUS_RATE, minutes = 10, points = 10),
+                        com.islandsurvival.app.domain.PassRule("long", com.islandsurvival.app.domain.PassRuleKind.SESSION_BONUS, minutes = 45, points = 20),
+                        com.islandsurvival.app.domain.PassRule("open", com.islandsurvival.app.domain.PassRuleKind.DAILY_OPEN, points = 3),
+                    ),
+                ),
+            )
+            completeSession(45, morning)
+            // Monthly: 27 by the built-in rule; special: 40 (every 10 min) + 20 (45-minute session).
+            assertEquals(27, repo.passPoints(month))
+            assertEquals(60, repo.passPoints("sp-anniv"))
+            assertEquals(3, repo.awardDailyOpen(morning + 3_600_000L))
+            assertEquals(0, repo.awardDailyOpen(morning + 7_200_000L)) // once a day
+            assertEquals(63, repo.passPoints("sp-anniv"))
+            assertEquals(27, repo.passPoints(month)) // the monthly pass has no open rule
+
+            assertNull(repo.claimPassTier("sp-anniv", 2, false, morning)) // tier 1 of 2
+            val coins = repo.player.first().coins
+            assertEquals(7, repo.claimPassTier("sp-anniv", 1, false, morning)!!.coins)
+            assertEquals(coins + 7, repo.player.first().coins)
+            assertEquals(1, db.dao().countLedgerKey("pass-free:sp-anniv:1:c"))
+            // Membership deluxe is for the monthly pass only; the special one is bought on its own.
+            repo.markMemberPass(month, morning)
+            assertTrue(repo.passPremium(month))
+            assertFalse(repo.passPremium("sp-anniv"))
+            assertNull(repo.claimPassTier("sp-anniv", 1, true, morning))
+            assertTrue(repo.grantPassPremium("sp-anniv", "tok-sp", morning))
+            assertFalse(repo.grantPassPremium("sp-anniv", "tok-sp2", morning))
+            assertEquals(9, repo.claimAllPass("sp-anniv", morning).single().diamonds)
+            db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 100, reason = "TEST", sessionId = null,
+                idempotencyKey = "pass-pt:sp-anniv:test", createdAtMs = morning))
+            val bag = repo.inventory.first().values.sum()
+            assertEquals(2, repo.claimAllPass("sp-anniv", morning).size)
+            assertEquals(bag + 1, repo.inventory.first().values.sum()) // the bench (potions go to the item bag)
+            assertNull(repo.claimPassTier("sp-anniv", 3, false, morning)) // only 2 tiers
+        } finally {
+            com.islandsurvival.app.domain.PassSeasons.server = emptyList()
+        }
+    }
+
+    @Test
     fun `the membership includes the premium pass`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
         assertFalse(repo.passPremium(month))

@@ -494,6 +494,16 @@ class UiPrefs(context: Context) {
         get() = ops.getString("pass_themes", "[]") ?: "[]"
         set(v) = ops.edit().putString("pass_themes", v).apply()
 
+    /** 1.0.0: the passes set on the admin site (this month, next, special ones), as last read from the server. */
+    var passSeasonsJson: String
+        get() = ops.getString("pass_seasons", "[]") ?: "[]"
+        set(v) = ops.edit().putString("pass_seasons", v).apply()
+
+    /** The special pass 豪華版 is being bought for, until it is granted. */
+    var specialPassIntent: String
+        get() = prefs.getString("special_pass_intent", "") ?: ""
+        set(v) = prefs.edit().putString("special_pass_intent", v).apply()
+
     var banJson: String
         get() = ops.getString("ban", "") ?: ""
         set(v) = ops.edit().putString("ban", v).apply()

@@ -1,7 +1,6 @@
 # Google Play 送審準備
 
-這個資料夾是送審要用的文件，依目前 `competition` 分支的內容寫：沒有付款、沒有廣告、只從 Google Play 更新。
-正式版（`main`）有自己的一份 `docs/play/`，比賽後合併時以 `main` 的為準，再把這裡新增的內容補過去。
+這個資料夾是送審要用的文件。0.60.8 時依比賽版寫（沒有付款、沒有廣告）；**1.0.0 起有 Google Play 付款和 AdMob 獎勵廣告**，`store-listing.md`、`content-rating.md`、`data-safety.md` 已照 1.0.0 更新，送審前照這幾份重填 Play Console。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -17,14 +16,14 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 更新 | **只從 Google Play 更新**（Play 應用程式內更新，A 或 B 變了強制更新）。GitHub 自動更新已刪除，也拿掉「安裝未知應用程式」權限（`REQUEST_INSTALL_PACKAGES`） |
-| 付款、廣告 | 沒有 |
+| 付款、廣告 | 1.0.0 起：Google Play 付款（商品見 `products.md`，伺服器用 `verify-purchase` 驗證）；AdMob 獎勵廣告（`gradle.properties` 的 `admobAppId`、`admobRewardedId` 填了正式版才有） |
 | 測試工具 | 只有 Admin 帳號看得到（伺服器 `profiles.role = 'admin'`，玩家改不了）。**不要提供 Admin 帳號給審查人員** |
 | 帳號 | Google 登入；不登入也能完整遊玩（登入頁「先不登入，直接玩」） |
 | 刪除帳號 | 我的 → 設定 → 帳號與雲端存檔 → 刪除帳號（伺服器 `account_delete.sql`） |
 | 使用者產生內容 | 暱稱、島名、玩家 ID 有字詞過濾；排行榜與好友頁可以 **檢舉**、**封鎖**；Admin 在 設定 → 管理員 處理檢舉。伺服器要先跑 `docs/supabase/moderation.sql` |
 | 閃退回報 | 匿名；第一次設定時詢問，同意才傳（0.70.1 起），之後可在 我的 → 設定 → 關於 更改；Admin 在 設定 → 管理員 → 回報與閃退紀錄 看 |
 | 問題回報、建議回饋 | 我的 → 設定 → 關於，送到伺服器（`docs/supabase/feedback.sql`），不用登入 |
-| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://luarvex.com/products/islandsurvival/privacy/>（Cloudflare Pages，repo DynityTW/Luarvex-Website 的 products/islandsurvival/privacy/；第 9 節是刪除帳號說明）（`gradle.properties` 的 `privacyPolicyUrl`）。服務條款 <https://islandsurvival-terms.pages.dev/>（repo DynityTW/IslandSurvival-Terms，`termsUrl`），關於頁和登入按鈕下方都有連結（0.85.6） |
+| 隱私權政策連結 | 我的 → 設定 → 關於 → 隱私權政策，開啟 <https://luarvex.com/products/islandsurvival/privacy/>（Cloudflare Pages，repo DynityTW/Luarvex-Website 的 products/islandsurvival/privacy/；第 9 節是刪除帳號說明）（`gradle.properties` 的 `privacyPolicyUrl`）。服務條款 <https://luarvex.com/products/islandsurvival/terms/>（同一個網站 repo，`termsUrl`），關於頁和登入按鈕下方都有連結（0.85.6） |
 | 使用情況存取的揭露 | 引導頁按「前往設定」會先跳出說明（讀什麼、做什麼用、不上傳），按「同意並前往設定」才開系統設定 |
 | Android 版本 | `targetSdk`／`compileSdk` 36 |
 

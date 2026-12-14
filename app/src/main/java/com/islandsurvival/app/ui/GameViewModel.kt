@@ -1338,6 +1338,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- 1.0.0: holiday greeting on 今日 (Holidays) ----------------------------------------------
+
+    /** Today's holiday while its greeting is shown (null: none, or put away). */
+    var holiday by mutableStateOf<com.islandsurvival.app.domain.Holiday?>(null); private set
+
+    private fun loadHoliday(today: LocalDate) {
+        holiday = com.islandsurvival.app.domain.Holidays.on(today)?.takeIf { it.key != uiPrefs.holidayDismissed }
+    }
+
+    internal fun setHolidayForTest(h: com.islandsurvival.app.domain.Holiday?) {
+        holiday = h
+    }
+
+    fun dismissHoliday() {
+        holiday?.let { uiPrefs.holidayDismissed = it.key }
+        holiday = null
+    }
+
     // ---- 1.0.0: sign-in reminder for guests -----------------------------------------------------
 
     /** 1.0.0: 今日's sign-in reminder for players without an account (GuestBackupRules). */
@@ -5452,6 +5470,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         )
         loadVillage(today)
         loadRecap(today)
+        loadHoliday(today)
         repo.awardDailyOpen(System.currentTimeMillis())
         loadPass(today)
         IslandWidget.updateAll(getApplication())

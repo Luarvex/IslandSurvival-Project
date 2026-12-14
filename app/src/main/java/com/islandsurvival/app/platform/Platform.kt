@@ -322,6 +322,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getLong("guest_backup_snoozed", 0L)
         set(v) = prefs.edit().putLong("guest_backup_snoozed", v).apply()
 
+    /** 1.0.0: the holiday greeting put away on 今日 ([com.islandsurvival.app.domain.Holiday.key]). */
+    var holidayDismissed: String
+        get() = prefs.getString("holiday_dismissed", "") ?: ""
+        set(v) = prefs.edit().putString("holiday_dismissed", v).apply()
+
     /** 1.0.0: the Monday (yyyy-mm-dd) of the week whose recap card was put away on 今日. */
     var recapDismissedWeek: String
         get() = prefs.getString("recap_dismissed", "") ?: ""

@@ -91,3 +91,42 @@ class WeeklyRecapFlowTest : FlowTestBase("recap_") {
         assertEquals("2026-12-07", prefs.getString("recap_dismissed", ""))
     }
 }
+
+class HolidaysTest {
+    @Test
+    fun knowsTheLunarAndSolarHolidays() {
+        val h = com.islandsurvival.app.domain.Holidays
+        assertEquals("lunar_new_year", h.on(LocalDate.of(2027, 2, 5))?.id) // 除夕
+        assertEquals("lunar_new_year", h.on(LocalDate.of(2027, 2, 10))?.id) // 初五
+        assertNull(h.on(LocalDate.of(2027, 2, 11)))
+        assertEquals("mid_autumn", h.on(LocalDate.of(2028, 10, 3))?.id)
+        assertEquals("dragon_boat", h.on(LocalDate.of(2029, 6, 17))?.id)
+        assertEquals("christmas", h.on(LocalDate.of(2026, 12, 24))?.id)
+        assertEquals("mother", h.on(LocalDate.of(2027, 5, 9))?.id) // 2nd Sunday of May
+        assertEquals("newyear", h.on(LocalDate.of(2031, 1, 1))?.id) // solar ones go on after the table
+        assertNull(h.on(LocalDate.of(2026, 12, 14)))
+        // Every year in the table has all five lunar holidays.
+        (2027..h.lastLunarYear).forEach { y -> assertEquals(5, h.forYear(y).count { it.id in setOf("lunar_new_year", "lantern", "dragon_boat", "qixi", "mid_autumn") }) }
+    }
+}
+
+/** 1.0.0: on a holiday 今日 greets the player; 收起 puts it away until the next one. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class HolidayFlowTest : FlowTestBase("holiday_") {
+    @Test
+    fun theGreetingShowsAndPutsAway() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val xmas = com.islandsurvival.app.domain.Holidays.on(LocalDate.of(2026, 12, 25))!!
+        rule.runOnUiThread { vm.setHolidayForTest(xmas) }
+        tab("today")
+        waitTag("holiday")
+        waitText("聖誕快樂")
+        shot("card")
+        rule.onNodeWithTag("holiday-dismiss").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("holiday").fetchSemanticsNodes().isEmpty() }
+        val prefs = rule.activity.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+        assertEquals("christmas:2026", prefs.getString("holiday_dismissed", ""))
+    }
+}

@@ -85,6 +85,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (d == null) return@LazyColumn
         when (vm.todaySection) {
             TodaySection.OVERVIEW -> {
+                vm.holiday?.let { h -> item(key = "holiday") { HolidayCard(vm, h) } }
                 item(key = "next-step") { NextStepCard(vm) }
                 item(key = "guest-backup") { GuestBackupCard(vm) }
                 vm.weeklyRecap?.let { r -> item(key = "recap") { WeeklyRecapCard(vm, r) } }
@@ -343,6 +344,28 @@ fun GuestBackupCard(vm: GameViewModel) {
             onClick = vm::snoozeGuestBackup,
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("guest-backup-later"),
         ) { Text(tr("之後再說", "Later")) }
+    }
+}
+
+/** 1.0.0: a greeting on Taiwan's holidays; the events on now (節日活動 from the admin site) one tap away. */
+@Composable
+fun HolidayCard(vm: GameViewModel, h: com.islandsurvival.app.domain.Holiday) {
+    AppCard(Modifier.testTag("holiday"), color = MaterialTheme.colorScheme.primaryContainer) {
+        Text(h.title, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text(h.greeting, style = MaterialTheme.typography.bodyMedium)
+        val events = vm.livePill() != null
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            TextButton(
+                onClick = vm::dismissHoliday,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("holiday-dismiss"),
+            ) { Text(tr("收起", "Put away")) }
+            if (events) {
+                Button(
+                    onClick = vm::showLiveEvents,
+                    modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("holiday-events"),
+                ) { Text(tr("看節日活動", "Holiday events")) }
+            }
+        }
     }
 }
 

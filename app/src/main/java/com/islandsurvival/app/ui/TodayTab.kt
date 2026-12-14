@@ -87,6 +87,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             TodaySection.OVERVIEW -> {
                 item(key = "next-step") { NextStepCard(vm) }
                 item(key = "guest-backup") { GuestBackupCard(vm) }
+                vm.weeklyRecap?.let { r -> item(key = "recap") { WeeklyRecapCard(vm, r) } }
                 vm.surveys.forEach { sv -> item(key = "survey-${sv.id}") { SurveyCard(vm, sv) } }
                 item(key = "sleep") { SleepRewardCard(vm) }
                 item(key = "goal") { GoalCard(vm, d) }
@@ -342,6 +343,45 @@ fun GuestBackupCard(vm: GameViewModel) {
             onClick = vm::snoozeGuestBackup,
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("guest-backup-later"),
         ) { Text(tr("之後再說", "Later")) }
+    }
+}
+
+/** 1.0.0: last week in numbers (Monday to Wednesday), with a picture to share. */
+@Composable
+fun WeeklyRecapCard(vm: GameViewModel, r: com.islandsurvival.app.domain.WeeklyRecap) {
+    AppCard(Modifier.testTag("recap")) {
+        Text(tr("上週專注週報", "Last week's focus"), style = MaterialTheme.typography.labelLarge)
+        Text(r.range, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            r.hoursText,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("recap-hours"),
+        )
+        Text(r.headline, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("recap-headline"))
+        val rows = buildList {
+            add(tr("完成專注", "Sessions") to tr("${r.sessions} 次", "${r.sessions}"))
+            add(tr("專注天數", "Focus days") to tr("${r.focusDays} / 7 天", "${r.focusDays} / 7"))
+            r.bestDay?.let { add(tr("最認真的一天", "Best day") to "${com.islandsurvival.app.domain.WeeklyRecaps.dayName(it)}・${com.islandsurvival.app.domain.WeeklyRecaps.hours(r.bestMinutes)}") }
+            if (r.placed > 0) add(tr("島上新蓋", "Built") to tr("${r.placed} 樣", "${r.placed}"))
+        }
+        rows.forEach { (k, v) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(k, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(v, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            TextButton(
+                onClick = vm::dismissRecap,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("recap-dismiss"),
+            ) { Text(tr("收起", "Put away")) }
+            Button(
+                onClick = { vm.shareRecap() },
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("recap-share"),
+            ) { Text(tr("分享", "Share")) }
+        }
     }
 }
 

@@ -322,6 +322,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getLong("guest_backup_snoozed", 0L)
         set(v) = prefs.edit().putLong("guest_backup_snoozed", v).apply()
 
+    /** 1.0.0: the Monday (yyyy-mm-dd) of the week whose recap card was put away on 今日. */
+    var recapDismissedWeek: String
+        get() = prefs.getString("recap_dismissed", "") ?: ""
+        set(v) = prefs.edit().putString("recap_dismissed", v).apply()
+
     /** 1.0.0: when the Google Play rating card was last asked for (0 = never; [com.islandsurvival.app.domain.ReviewRules]). */
     var reviewAskedMs: Long
         get() = prefs.getLong("review_asked", 0L)

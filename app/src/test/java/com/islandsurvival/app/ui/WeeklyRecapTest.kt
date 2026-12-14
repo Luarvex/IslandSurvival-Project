@@ -1,0 +1,93 @@
+package com.islandsurvival.app.ui
+
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import com.islandsurvival.app.domain.WeekDigest
+import com.islandsurvival.app.domain.WeekSession
+import com.islandsurvival.app.domain.WeeklyRecaps
+import com.islandsurvival.app.platform.RecapImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+class WeeklyRecapRulesTest {
+    private val mon = LocalDate.of(2026, 12, 7)
+
+    private fun s(day: Long, min: Int, done: Boolean = true) =
+        WeekSession(mon.plusDays(day), done, min, min, 0, 9)
+
+    private fun week(vararg s: WeekSession, placed: Int = 0) = WeekDigest(s.toList(), placed, 0, 60)
+
+    @Test
+    fun showsMondayToWednesdayAboutTheWeekBefore() {
+        assertTrue(WeeklyRecaps.showing(LocalDate.of(2026, 12, 14))) // Monday
+        assertTrue(WeeklyRecaps.showing(LocalDate.of(2026, 12, 16))) // Wednesday
+        assertFalse(WeeklyRecaps.showing(LocalDate.of(2026, 12, 17))) // Thursday
+        assertEquals(mon, WeeklyRecaps.lastWeek(LocalDate.of(2026, 12, 16)))
+    }
+
+    @Test
+    fun countsOnlyFinishedSessions() {
+        val r = WeeklyRecaps.build(mon, week(s(0, 25), s(0, 50), s(2, 30), s(3, 90, done = false), placed = 4), week(s(0, 50)))!!
+        assertEquals(105, r.minutes)
+        assertEquals(3, r.sessions)
+        assertEquals(2, r.focusDays)
+        assertEquals(DayOfWeek.MONDAY, r.bestDay)
+        assertEquals(75, r.bestMinutes)
+        assertEquals(4, r.placed)
+        assertEquals(110, r.changePercent)
+        assertEquals("1 小時 45 分", r.hoursText)
+    }
+
+    @Test
+    fun noFocusNoCardAndNoComparisonWithAnEmptyWeek() {
+        assertNull(WeeklyRecaps.build(mon, week(s(1, 30, done = false)), week()))
+        assertNull(WeeklyRecaps.build(mon, week(s(1, 30)), week())!!.changePercent)
+    }
+}
+
+/** 1.0.0: 今日 shows last week's recap; 分享 makes a picture, 收起 puts it away for that week. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class WeeklyRecapFlowTest : FlowTestBase("recap_") {
+
+    @Test
+    fun theRecapCardSharesAPictureAndPutsAway() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val mon = LocalDate.of(2026, 12, 7)
+        val r = WeeklyRecaps.build(
+            mon,
+            WeekDigest(listOf(WeekSession(mon, true, 50, 50, 0, 9), WeekSession(mon.plusDays(3), true, 120, 120, 0, 20)), 3, 0, 60),
+            WeekDigest(listOf(WeekSession(mon.minusDays(5), true, 100, 100, 0, 9)), 0, 0, 60),
+        )!!
+        rule.runOnUiThread { vm.setRecapForTest(r) }
+        tab("today")
+        waitTag("recap")
+        waitText("2 小時 50 分")
+        waitText("比前一週多了 70%，繼續保持！")
+        shot("card")
+
+        val image = RecapImage.render(r, "測試島")
+        assertEquals(RecapImage.W, image.width)
+        assertEquals(RecapImage.H, image.height)
+        System.getenv("SCREENSHOT_DIR")?.let { dir ->
+            File(dir).mkdirs()
+            File(dir, "recap_image.png").outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+
+        rule.onNodeWithTag("recap-dismiss").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("recap").fetchSemanticsNodes().isEmpty() }
+        val prefs = rule.activity.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+        assertEquals("2026-12-07", prefs.getString("recap_dismissed", ""))
+    }
+}

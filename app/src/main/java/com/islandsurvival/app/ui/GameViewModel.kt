@@ -1305,7 +1305,40 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The activity on screen, for Google Play's payment sheet (held weakly). */
     private var host: java.lang.ref.WeakReference<android.app.Activity>? = null
 
-    // ---- 1.0.0: Google Play rating card, at most once a week (ReviewRules) ----------------------
+    // ---- 1.0.0: weekly recap on 今日 (Monday to Wednesday) ------------------------------------
+
+    /** Last week's recap while it is shown (null: not this week, nothing focused, or put away). */
+    var weeklyRecap by mutableStateOf<com.islandsurvival.app.domain.WeeklyRecap?>(null); private set
+
+    private suspend fun loadRecap(today: LocalDate) {
+        val week = com.islandsurvival.app.domain.WeeklyRecaps.lastWeek(today)
+        weeklyRecap = if (!com.islandsurvival.app.domain.WeeklyRecaps.showing(today) || uiPrefs.recapDismissedWeek == week.toString()) null
+        else com.islandsurvival.app.domain.WeeklyRecaps.build(week, repo.weekDigest(week), repo.weekDigest(week.minusDays(7)))
+    }
+
+    internal fun setRecapForTest(r: com.islandsurvival.app.domain.WeeklyRecap?) {
+        weeklyRecap = r
+    }
+
+    fun dismissRecap() {
+        weeklyRecap?.let { uiPrefs.recapDismissedWeek = it.weekStart.toString() }
+        weeklyRecap = null
+    }
+
+    /** Opens the share sheet with the recap as a picture. */
+    fun shareRecap() = viewModelScope.launch {
+        val r = weeklyRecap ?: return@launch
+        val image = com.islandsurvival.app.platform.RecapImage.render(r, shownIslandName)
+        val text = tr(
+            "我上週在「孤島求生」專注了 ${r.hoursText}（${r.sessions} 次）。${r.headline}",
+            "Last week I focused for ${r.hoursText} (${r.sessions} sessions) in Island Survival. ${r.headline}",
+        )
+        if (!com.islandsurvival.app.platform.IslandShare.shareImage(getApplication(), image, "recap.png", text, tr("分享專注週報", "Share weekly recap"))) {
+            message = tr("分享失敗，請再試一次", "Sharing failed, please try again")
+        }
+    }
+
+    // ---- 1.0.0: sign-in reminder for guests -----------------------------------------------------
 
     /** 1.0.0: 今日's sign-in reminder for players without an account (GuestBackupRules). */
     var guestBackupSnoozedMs by mutableStateOf(uiPrefs.guestBackupSnoozedMs); private set
@@ -1318,6 +1351,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         guestBackupSnoozedMs = System.currentTimeMillis()
         uiPrefs.guestBackupSnoozedMs = guestBackupSnoozedMs
     }
+
+    // ---- 1.0.0: Google Play rating card, at most once a week (ReviewRules) ----------------------
 
     /** A focus session just finished well: ask for a rating once the player is back on the tabs. */
     private var reviewPending = false
@@ -5416,6 +5451,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             vacationToday = vacation,
         )
         loadVillage(today)
+        loadRecap(today)
         repo.awardDailyOpen(System.currentTimeMillis())
         loadPass(today)
         IslandWidget.updateAll(getApplication())

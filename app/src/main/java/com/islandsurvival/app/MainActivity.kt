@@ -328,8 +328,13 @@ private fun AppRoot(vm: GameViewModel) {
         if (vm.gameOver == null) vm.comeback?.let { com.islandsurvival.app.ui.WelcomeBackOverlay(it, onDismiss = vm::dismissComeback) }
         // A story chapter waits until the level-up celebration is closed.
         if (vm.levelUp == null && vm.gameOver == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
+        // 副本: its story (when it begins, or from its details), and its details from anywhere a raid shows.
+        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) {
+            val raidStory = vm.raidStory
+            if (raidStory != null) com.islandsurvival.app.ui.RaidStoryOverlay(vm, raidStory) else com.islandsurvival.app.ui.RaidDetailDialog(vm)
+        }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
-        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
+        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && vm.raidStory == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
         // The daily wheel waits for the announcements and the tour.
         if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
             vm.popupAnnouncement == null && (vm.tutorialStep == null || vm.tutorialStep == com.islandsurvival.app.ui.TutorialStep.WHEEL) &&

@@ -118,6 +118,9 @@ interface GameDao {
     @Query("SELECT COUNT(*) FROM ledger WHERE idempotencyKey = :key")
     suspend fun ledgerKeyCount(key: String): Int
 
+    @Query("SELECT delta FROM ledger WHERE idempotencyKey = :key LIMIT 1")
+    suspend fun ledgerDelta(key: String): Int?
+
     @Query("SELECT idempotencyKey FROM ledger WHERE idempotencyKey LIKE :prefix || '%'")
     suspend fun ledgerKeysWithPrefix(prefix: String): List<String>
 

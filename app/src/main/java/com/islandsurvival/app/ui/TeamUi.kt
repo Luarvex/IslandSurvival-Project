@@ -1,6 +1,27 @@
 package com.islandsurvival.app.ui
 
 import android.content.Intent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +69,7 @@ import com.islandsurvival.app.domain.TeamMember
 import com.islandsurvival.app.domain.Teams
 import com.islandsurvival.app.domain.tr
 
-/** 1.0.0: the 團隊 card on the focus page: the team, its raid, and one tap to its open 讀書室. */
+/** 1.0.0: the 團隊 card on the focus page: the team, its raid (tap it for the details), and the way in. */
 @Composable
 fun TeamCard(vm: GameViewModel) {
     LaunchedEffect(Unit) { vm.refreshTeam() }
@@ -58,17 +79,31 @@ fun TeamCard(vm: GameViewModel) {
         SectionTitle(tr("團隊", "Team"))
         if (t == null) {
             HelpText(tr(
-                "最多 ${Teams.MAX_MEMBERS} 人的固定團隊：一起開讀書室，也一起打副本，打贏拿專屬建築。",
-                "A lasting team of up to ${Teams.MAX_MEMBERS}: open study rooms together and fight raids for exclusive buildings.",
+                "最多 ${Teams.MAX_MEMBERS} 人的固定團隊：一起開讀書室，也一起打 ${RaidKind.entries.size} 種副本，打贏拿專屬建築。",
+                "A lasting team of up to ${Teams.MAX_MEMBERS}: open study rooms together and fight ${RaidKind.entries.size} raids for exclusive buildings.",
             ))
         } else {
             Text(t.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            val raid = t.raid?.takeIf { it.running(now) }
-            HelpText(
-                if (raid != null) tr("副本「${raid.kind.label}」剩 ${raid.left} 分・${Teams.timeLeft(raid.endsMs, now)}", "Raid “${raid.kind.label}”: ${raid.left} min to go · ${Teams.timeLeft(raid.endsMs, now)}")
-                else tr("${t.members.size} 人・現在沒有副本", "${t.members.size} members · no raid right now"),
-            )
-            if (raid != null) LinearMeter(raid.progress, MaterialTheme.colorScheme.error, Modifier.testTag("team-card-raid"))
+            val raid = t.raid?.takeIf { it.ready || it.running(now) }
+            if (raid == null) {
+                HelpText(tr("${t.members.size} 人・現在沒有副本", "${t.members.size} members · no raid right now"))
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { vm.openRaidDetail(raid.kind) }.testTag("team-card-raid-open"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    SpriteIcon(raid.kind.reward.building, Modifier.size(40.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(raid.kind.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        HelpText(
+                            if (raid.ready) tr("準備中：等 ${if (raid.byMe) "你" else raid.by} 按開始", "Ready: waiting for ${if (raid.byMe) "you" else raid.by} to start")
+                            else tr("剩 ${raid.left} 分・${Teams.timeLeft(raid.endsMs ?: now, now)}", "${raid.left} min to go · ${Teams.timeLeft(raid.endsMs ?: now, now)}"),
+                        )
+                    }
+                }
+                if (!raid.ready) LinearMeter(1f - raid.progress, MaterialTheme.colorScheme.error, Modifier.testTag("team-card-raid"))
+            }
             if (t.unclaimed.isNotEmpty()) {
                 Text(tr("有 ${t.unclaimed.size} 個副本獎勵可以領！", "${t.unclaimed.size} raid reward(s) to claim!"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
@@ -238,48 +273,134 @@ private fun TeamRoomCard(vm: GameViewModel, t: Team) {
 @Composable
 private fun TeamRaidCard(vm: GameViewModel, t: Team, now: Long) {
     val raid = t.raid
-    AppCard(Modifier.testTag("team-raid"), color = if (raid?.running(now) == true) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+    val running = raid?.running(now) == true
+    AppCard(
+        Modifier.testTag("team-raid"),
+        color = when {
+            running -> MaterialTheme.colorScheme.errorContainer
+            raid?.ready == true -> MaterialTheme.colorScheme.tertiaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        },
+    ) {
         SectionTitle(tr("副本", "Raid"))
-        if (raid != null && raid.running(now)) {
-            RaidProgress(raid, now)
-            HelpText(tr("完成的專注會自動打牠（每人每天最多 ${Teams.DAY_CAP} 分）。", "Finished sessions hit it on their own (up to ${Teams.DAY_CAP} min a day each)."))
-            Button(
-                onClick = { vm.openFocusFromRoom() },
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-raid-focus"),
-            ) { Text(if (vm.active != null) tr("回到專注", "Back to my session") else tr("開始專注，出一份力", "Focus and help out")) }
-        } else {
-            if (raid != null) {
-                Text(
-                    if (raid.won) tr("上一場：打倒了「${raid.kind.label}」！", "Last raid: “${raid.kind.label}” beaten!")
-                    else tr("上一場：「${raid.kind.label}」逃走了（${raid.done} / ${raid.hp}）", "Last raid: “${raid.kind.label}” got away (${raid.done} / ${raid.hp})"),
-                    fontWeight = FontWeight.Bold,
-                )
+        when {
+            raid != null && raid.ready -> {
+                RaidHead(vm, raid.kind, if (raid.byMe) tr("你提供的・準備中", "Provided by you · ready") else tr("${raid.by} 提供的・準備中", "Provided by ${raid.by} · ready"))
+                HelpText(tr(
+                    "血量照開始時的人數算（現在 ${t.members.size} 人 = ${raid.kind.hp(t.members.size)} 分）。開始後 ${raid.kind.timeText} 內要打倒牠。",
+                    "HP follows the team size at the start (now ${t.members.size} = ${raid.kind.hp(t.members.size)} min). Once started, beat it within ${raid.kind.timeText}.",
+                ))
+                if (raid.byMe) {
+                    Button(
+                        onClick = vm::beginRaid,
+                        enabled = !vm.teamBusy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-begin"),
+                    ) { Text(tr("隊友到齊了，開始！", "Team's ready: start!")) }
+                    var confirm by remember { mutableStateOf(false) }
+                    TextButton(
+                        onClick = { confirm = true },
+                        enabled = !vm.teamBusy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-cancel"),
+                    ) { Text(tr("取消副本（退回${raid.kind.priceText}）", "Cancel the raid (${raid.kind.priceText} back)")) }
+                    if (confirm) {
+                        AlertDialog(
+                            onDismissRequest = { confirm = false },
+                            title = { Text(tr("取消「${raid.kind.label}」？", "Cancel “${raid.kind.label}”?")) },
+                            text = { Text(tr("還沒開始，花的${raid.kind.priceText}會還給你。", "It hasn't started: the ${raid.kind.priceText} comes back.")) },
+                            confirmButton = { TextButton(onClick = { confirm = false; vm.cancelRaid() }, modifier = Modifier.testTag("raid-cancel-ok")) { Text(tr("取消副本", "Cancel it")) } },
+                            dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("留著", "Keep it")) } },
+                        )
+                    }
+                } else {
+                    Text(tr("等 ${raid.by} 按「開始」就開打，先找隊友一起準備吧！", "It begins when ${raid.by} presses Start. Get ready together!"), fontWeight = FontWeight.Bold)
+                }
             }
-            HelpText(tr("挑一隻魔王，全隊一起打。", "Pick a boss and fight it as a team."))
-            Button(
-                onClick = { vm.openShop(ShopSection.RAIDS) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-raid-shop"),
-            ) { Text(tr("到商店挑副本", "Pick a raid in the shop")) }
-            if (t.tickets > 0) HelpText(tr("你有副本券 ×${t.tickets}", "You have raid tickets ×${t.tickets}"))
+            raid != null && running -> {
+                RaidHead(vm, raid.kind, tr("${raid.by} 提供的・${Teams.timeLeft(raid.endsMs ?: now, now)}", "Provided by ${raid.by} · ${Teams.timeLeft(raid.endsMs ?: now, now)}"))
+                RaidProgress(raid, now)
+                HelpText(tr("完成的專注會自動打牠（每人每天最多 ${Teams.DAY_CAP} 分）。", "Finished sessions hit it on their own (up to ${Teams.DAY_CAP} min a day each)."))
+                Button(
+                    onClick = { vm.openFocusFromRoom() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-raid-focus"),
+                ) { Text(if (vm.active != null) tr("回到專注", "Back to my session") else tr("開始專注，出一份力", "Focus and help out")) }
+            }
+            else -> {
+                if (raid != null) {
+                    Text(
+                        if (raid.won) tr("上一場：打倒了「${raid.kind.label}」！", "Last raid: “${raid.kind.label}” beaten!")
+                        else tr("上一場：「${raid.kind.label}」逃走了（${raid.done} / ${raid.hp}）", "Last raid: “${raid.kind.label}” got away (${raid.done} / ${raid.hp})"),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                HelpText(tr("到商店挑一隻魔王提供給團隊，由你決定什麼時候開始。", "Pick a boss in the shop for your team; you decide when it starts."))
+                Button(
+                    onClick = { vm.openShop(ShopSection.RAIDS) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-raid-shop"),
+                ) { Text(tr("到商店挑副本", "Pick a raid in the shop")) }
+                if (t.tickets > 0) HelpText(tr("你有副本券 ×${t.tickets}", "You have raid tickets ×${t.tickets}"))
+            }
         }
+    }
+}
+
+/** The boss, its name and a line under it; tapping it opens its details and story. */
+@Composable
+private fun RaidHead(vm: GameViewModel, kind: RaidKind, line: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { vm.openRaidDetail(kind) }.testTag("raid-head-${kind.wire}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        SpriteIcon(kind.reward.building, Modifier.size(48.dp))
+        Column(Modifier.weight(1f)) {
+            Text(kind.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            HelpText(line)
+        }
+        Text(tr("細節 ›", "Details ›"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
 private fun RaidProgress(raid: Raid, now: Long) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        SpriteIcon(raid.kind.reward.building, Modifier.size(48.dp))
-        Column(Modifier.weight(1f)) {
-            Text(raid.kind.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            HelpText(tr("${raid.by} 開的・${Teams.timeLeft(raid.endsMs, now)}", "Started by ${raid.by} · ${Teams.timeLeft(raid.endsMs, now)}"))
-        }
-    }
     LinearMeter(1f - raid.progress, MaterialTheme.colorScheme.error, Modifier.testTag("raid-hp"))
     Text(
         tr("魔王剩 ${raid.left} / ${raid.hp} 分・你打了 ${raid.mine} 分", "Boss HP ${raid.left} / ${raid.hp} · you did ${raid.mine}"),
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.testTag("raid-hp-text"),
     )
+    if (raid.rageMax > 0) {
+        LinearMeter(raid.rageProgress, Color(0xFFE8730C), Modifier.testTag("raid-rage"))
+        Text(
+            tr("怒氣 ${raid.rage} / ${raid.rageMax}：滿了就放大招「${raid.kind.ultName}」", "Rage ${raid.rage} / ${raid.rageMax}: when full, ${raid.kind.ultName}"),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("raid-rage-text"),
+        )
+    }
+    raid.nextAttackMs(now)?.let { at ->
+        HelpText(
+            tr("下次「${raid.kind.attackName}」：${Teams.timeLeft(at, now).removePrefix("剩 ")}後（這段時間有完成專注只受一半傷害）",
+                "Next ${raid.kind.attackName}: in ${Teams.timeLeft(at, now).removeSuffix(" left")} (finish a session before it to take half)"),
+            modifier = Modifier.testTag("raid-next-attack"),
+        )
+    }
+    val recent = raid.events.sortedByDescending { it.atMs }.take(3)
+    if (recent.isNotEmpty()) {
+        recent.forEach { e ->
+            Text(
+                timeAgo(e.atMs, now) + "・" + if (e.ult) tr("大招「${raid.kind.ultName}」", raid.kind.ultName) else tr("「${raid.kind.attackName}」", raid.kind.attackName),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+private fun timeAgo(atMs: Long, now: Long): String {
+    val min = ((now - atMs) / 60_000L).coerceAtLeast(0)
+    return when {
+        min < 60 -> tr("$min 分前", "${min}m ago")
+        min < 1440 -> tr("${min / 60} 小時前", "${min / 60}h ago")
+        else -> tr("${min / 1440} 天前", "${min / 1440}d ago")
+    }
 }
 
 @Composable
@@ -321,7 +442,7 @@ private fun TeamMemberRow(vm: GameViewModel, t: Team, m: TeamMember) {
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
-                if (t.raid != null && t.raid.running(System.currentTimeMillis())) HelpText(tr("這場副本打了 ${m.raidMinutes} 分", "${m.raidMinutes} min in this raid"))
+                if (t.raid != null && t.raid.state != com.islandsurvival.app.domain.RaidState.READY) HelpText(tr("這場副本打了 ${m.raidMinutes} 分", "${m.raidMinutes} min in this raid"))
             }
             if (t.mine && !m.me) {
                 TextButton(onClick = { confirmKick = true }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("請離開", "Remove")) }
@@ -358,13 +479,18 @@ private fun LeaveTeam(vm: GameViewModel) {
     }
 }
 
-/** 1.0.0: the shop's 副本 section: every raid, what it costs and what it gives. */
+private enum class RaidFilter(val label: () -> String) {
+    ALL({ tr("全部", "All") }), NORMAL({ tr("一般", "Everyone") }), MEMBER({ tr("會員限定", "Members") })
+}
+
+/** 1.0.0: the shop's 副本 section: the 50 raids (30 for everyone, 20 members-only); tap one for its details. */
 @Composable
 fun RaidsSection(vm: GameViewModel) {
     LaunchedEffect(Unit) { vm.refreshTeam() }
     val t = vm.team
     val now = System.currentTimeMillis()
-    val running = t?.raid?.takeIf { it.running(now) }
+    val current = t?.raid?.takeIf { it.ready || it.running(now) }
+    var filter by rememberSaveable { mutableStateOf(RaidFilter.ALL) }
     LazyColumn(
         Modifier.fillMaxSize().testTag("shop-raids"),
         contentPadding = PaddingValues(Spacing.lg),
@@ -375,9 +501,13 @@ fun RaidsSection(vm: GameViewModel) {
                 SectionTitle(tr("和團隊一起打副本", "Raids with your team"))
                 HelpText(
                     when {
-                        t == null -> tr("副本要組團隊才能打：先建立或加入一個團隊（最多 ${Teams.MAX_MEMBERS} 人）。", "Raids need a team: make or join one first (up to ${Teams.MAX_MEMBERS}).")
-                        running != null -> tr("「${t.name}」正在打「${running.kind.label}」：剩 ${running.left} 分・${Teams.timeLeft(running.endsMs, now)}。", "“${t.name}” is fighting “${running.kind.label}”: ${running.left} min to go · ${Teams.timeLeft(running.endsMs, now)}.")
-                        else -> tr("魔王的血量是專注分鐘（依隊員人數）。時間內打倒：有出力的隊員都拿到獎勵和專屬建築；沒打倒也有安慰獎。", "A boss's HP is focus minutes (by team size). Beat it in time: everyone who helped gets rewards and its building; if not, a small consolation.")
+                        t == null -> tr("副本只有團隊能開：先建立或加入一個團隊（最多 ${Teams.MAX_MEMBERS} 人）。", "Only teams can open raids: make or join one first (up to ${Teams.MAX_MEMBERS}).")
+                        current != null && current.ready -> tr("「${t.name}」的「${current.kind.label}」準備中，等 ${current.by} 按開始。", "“${t.name}” has “${current.kind.label}” ready; waiting for ${current.by} to start it.")
+                        current != null -> tr("「${t.name}」正在打「${current.kind.label}」：剩 ${current.left} 分・${Teams.timeLeft(current.endsMs ?: now, now)}。", "“${t.name}” is fighting “${current.kind.label}”: ${current.left} min to go · ${Teams.timeLeft(current.endsMs ?: now, now)}.")
+                        else -> tr(
+                            "提供一個副本給團隊，由你決定什麼時候開始。魔王的血量是專注分鐘，牠會定時反擊扣大家的 HP，有些還會累積怒氣放大招。會員限定副本只有會員能提供，但全隊都能一起打。",
+                            "Provide a raid for your team and start it when you're ready. A boss's HP is focus minutes; it strikes back at everyone's HP, and some build up rage for a big move. Only members can provide members-only raids, but the whole team fights them.",
+                        )
                     },
                 )
                 OutlinedButton(
@@ -386,59 +516,280 @@ fun RaidsSection(vm: GameViewModel) {
                 ) { Text(if (t == null) tr("建立或加入團隊", "Make or join a team") else tr("到團隊頁", "Go to the team")) }
             }
         }
-        val kinds = RaidKind.entries.filter { it.pay != RaidPay.TICKET || vm.payments }
-        items(kinds, key = { it.wire }) { k -> RaidOffer(vm, k, t, running != null) }
+        item(key = "filter") {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                RaidFilter.entries.forEach { f ->
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(f.label()) },
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("raid-filter-${f.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+        val kinds = RaidKind.entries.filter {
+            (it.pay != RaidPay.TICKET || vm.payments) && when (filter) {
+                RaidFilter.ALL -> true
+                RaidFilter.NORMAL -> !it.member
+                RaidFilter.MEMBER -> it.member
+            }
+        }
+        items(kinds, key = { it.wire }) { k -> RaidOffer(vm, k, t, current != null) }
     }
     RaidStartDialog(vm)
 }
 
+/** "★★★☆☆" for a raid's tier. */
+private fun stars(tier: Int): String = "★".repeat(tier.coerceIn(1, 5)) + "☆".repeat(5 - tier.coerceIn(1, 5))
+
 @Composable
 private fun RaidOffer(vm: GameViewModel, k: RaidKind, t: Team?, busy: Boolean) {
-    AppCard(Modifier.testTag("raid-${k.wire}"), color = if (k.limited) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+    AppCard(
+        Modifier.clickable { vm.openRaidDetail(k) }.testTag("raid-${k.wire}"),
+        color = when {
+            k.member -> MaterialTheme.colorScheme.tertiaryContainer
+            k.limited -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        },
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             SpriteIcon(k.reward.building, Modifier.size(56.dp))
             Column(Modifier.weight(1f)) {
-                Text(k.label + if (k.limited) tr("（限定）", " (limited)") else "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                HelpText(k.story)
+                Text(k.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    stars(k.tier) + (if (k.member) tr("・會員限定", " · members") else "") + (if (k.limited) tr("・限定", " · limited") else "") + (if (k.hasRage) tr("・有怒氣", " · rage") else ""),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (k.member) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("raid-tags-${k.wire}"),
+                )
+                HelpText(tr("血量 ${k.hp(t?.members?.size ?: 2)} 分・${k.timeText}・${k.priceText}", "HP ${k.hp(t?.members?.size ?: 2)} min · ${k.timeText} · ${k.priceText}"))
             }
+            Text(tr("細節 ›", "Details ›"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
-        val members = t?.members?.size ?: 2
-        HelpText(tr(
-            "血量 ${k.hp(members)} 分（每人 ${k.perMember} 分）・限時 ${k.timeText}",
-            "HP ${k.hp(members)} min (${k.perMember} per member) · ${k.timeText} to beat it",
-        ))
-        Text(
-            tr("打倒獎勵：金幣 ${k.reward.coins}、鑽石 ${k.reward.diamonds}、${k.reward.building.label}", "Reward: coins ${k.reward.coins}, diamonds ${k.reward.diamonds}, ${k.reward.building.label}"),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        val label = when {
-            k.pay == RaidPay.TICKET && (t?.tickets ?: 0) > 0 -> tr("用副本券開打（有 ${t?.tickets}）", "Start with a ticket (${t?.tickets} left)")
-            k.pay == RaidPay.TICKET -> tr("買副本券 NT$${vm.priceNow(Purchase.RaidTicket)} 開打", "Buy a ticket NT$${vm.priceNow(Purchase.RaidTicket)} and start")
-            else -> tr("${k.priceText}開打", "Start for ${k.priceText}")
-        }
-        Button(
-            onClick = { vm.askStartRaid(k) },
-            enabled = !busy && !vm.teamBusy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-start-${k.wire}"),
-        ) { Text(if (busy) tr("團隊正在打副本", "Your team is in a raid") else label) }
+        RaidProvideButton(vm, k, t, busy)
     }
 }
 
-/** The 開打 confirm: who pays and what happens. */
+/** 提供這個副本 (or why not now). */
+@Composable
+private fun RaidProvideButton(vm: GameViewModel, k: RaidKind, t: Team?, busy: Boolean) {
+    val label = when {
+        busy -> tr("團隊已經有副本了", "Your team has a raid")
+        k.member && !vm.subscribed() -> tr("會員才能提供（隊友提供就能一起打）", "Members provide this (join a teammate's)")
+        k.pay == RaidPay.TICKET && (t?.tickets ?: 0) > 0 -> tr("用副本券提供（有 ${t?.tickets}）", "Provide with a ticket (${t?.tickets} left)")
+        k.pay == RaidPay.TICKET -> tr("買副本券 NT$${vm.priceNow(Purchase.RaidTicket)} 提供", "Buy a ticket NT$${vm.priceNow(Purchase.RaidTicket)} to provide")
+        else -> tr("花 ${k.priceText}提供給團隊", "Provide for ${k.priceText}")
+    }
+    Button(
+        onClick = { vm.askStartRaid(k) },
+        enabled = !busy && !vm.teamBusy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-start-${k.wire}"),
+    ) { Text(label) }
+}
+
+/** The 提供 confirm: who pays and what happens. */
 @Composable
 fun RaidStartDialog(vm: GameViewModel) {
     val k = vm.raidToStart ?: return
     val members = vm.team?.members?.size ?: 1
     AlertDialog(
         onDismissRequest = { vm.raidToStart = null },
-        title = { Text(tr("開打「${k.label}」？", "Start “${k.label}”?")) },
+        title = { Text(tr("提供「${k.label}」？", "Provide “${k.label}”?")) },
         text = {
             Text(tr(
-                "花 ${k.priceText}，全隊 ${k.timeText} 內要一起專注 ${k.hp(members)} 分。開打後就不能取消。",
-                "Costs ${k.priceText}. The team has ${k.timeText} to focus ${k.hp(members)} minutes together. It can't be cancelled once started.",
+                "花 ${k.priceText}。副本會先準備好，等隊友到齊由你按「開始」，開始前都可以取消退回。開始後全隊 ${k.timeText} 內要一起專注 ${k.hp(members)} 分。",
+                "Costs ${k.priceText}. It waits until you press Start when the team is ready, and can be cancelled for a refund until then. Once started, the team has ${k.timeText} to focus ${k.hp(members)} minutes together.",
             ))
         },
-        confirmButton = { TextButton(onClick = { vm.startRaid(k) }, modifier = Modifier.testTag("raid-start-ok")) { Text(tr("開打", "Start")) } },
+        confirmButton = { TextButton(onClick = { vm.startRaid(k) }, modifier = Modifier.testTag("raid-start-ok")) { Text(tr("提供", "Provide")) } },
         dismissButton = { TextButton(onClick = { vm.raidToStart = null }) { Text(tr("取消", "Cancel")) } },
     )
+}
+
+/** A raid's details and story, opened from anywhere a raid shows (shop, team page, focus page). */
+@Composable
+fun RaidDetailDialog(vm: GameViewModel) {
+    val k = vm.raidDetail ?: return
+    val t = vm.team
+    val members = t?.members?.size ?: 2
+    val now = System.currentTimeMillis()
+    val current = t?.raid?.takeIf { it.ready || it.running(now) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = vm::closeRaidDetail,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.material3.Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.padding(Spacing.lg).widthIn(max = 560.dp).fillMaxWidth().testTag("raid-detail"),
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    BossSprite(k, Modifier.size(72.dp), animate = !LocalReducedMotion.current)
+                    Column(Modifier.weight(1f)) {
+                        Text(k.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("raid-detail-name"))
+                        Text(stars(k.tier) + (if (k.member) tr("・會員限定", " · members-only") else "") + (if (k.limited) tr("・限定", " · limited") else ""), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                Text(k.story, style = MaterialTheme.typography.bodyLarge)
+                HelpText(k.threat)
+                RaidFact(tr("血量", "HP"), tr("${k.hp(members)} 分（每人 ${k.perMember} 分 × ${maxOf(members, 2)}）", "${k.hp(members)} min (${k.perMember} × ${maxOf(members, 2)})"))
+                RaidFact(tr("時間", "Time"), tr("開始後 ${k.timeText}", "${k.timeText} once started"))
+                RaidFact(tr("反擊", "Strikes"), tr("每 ${k.attackHours} 小時「${k.attackName}」：扣最大 HP 的 ${k.attackPercent}%（之前有完成專注減半）", "Every ${k.attackHours}h, ${k.attackName}: ${k.attackPercent}% of max HP (half if you focused since the last)"))
+                RaidFact(
+                    tr("怒氣", "Rage"),
+                    if (k.hasRage) tr("全隊每打 ${k.ragePerMember * maxOf(members, 2)} 分怒氣就滿，放大招「${k.ultName}」：扣最大 HP 的 ${k.ultPercent}%", "Fills every ${k.ragePerMember * maxOf(members, 2)} team minutes: ${k.ultName} for ${k.ultPercent}% of max HP")
+                    else tr("沒有（不會放大招）", "None (no big move)"),
+                )
+                RaidFact(tr("價格", "Cost"), k.priceText + if (k.member) tr("（會員才能提供，全隊都能打）", " (members provide; the whole team fights)") else "")
+                RaidFact(tr("打倒獎勵", "Reward"), tr("金幣 ${k.reward.coins}、鑽石 ${k.reward.diamonds}、${k.reward.building.label}", "Coins ${k.reward.coins}, diamonds ${k.reward.diamonds}, ${k.reward.building.label}"))
+                HelpText(tr("HP 不會因為副本歸零；沒打倒也有安慰獎。", "Raids never take your HP to 0; a raid that gets away still pays a little."))
+                Button(
+                    onClick = { vm.showRaidStory(k) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-story"),
+                ) { Text(tr("看故事", "Watch the story")) }
+                if (current?.kind == k) {
+                    OutlinedButton(
+                        onClick = { vm.closeRaidDetail(); vm.route = Route.Team },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-team"),
+                    ) { Text(tr("到團隊頁", "Go to the team")) }
+                } else {
+                    RaidProvideButton(vm, k, t, current != null)
+                }
+                TextButton(
+                    onClick = vm::closeRaidDetail,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-close"),
+                ) { Text(tr("關閉", "Close")) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RaidFact(label: String, value: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.widthIn(min = 64.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    }
+}
+
+/** The boss, breathing (and shaking when [angry]). */
+@Composable
+private fun BossSprite(k: RaidKind, modifier: Modifier, animate: Boolean, angry: Boolean = false) {
+    val anim = rememberInfiniteTransition(label = "boss")
+    val bob by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
+    val shake by anim.animateFloat(-1f, 1f, infiniteRepeatable(tween(90, easing = LinearEasing), RepeatMode.Reverse), label = "shake")
+    Box(
+        modifier.graphicsLayer {
+            if (animate) {
+                translationY = -bob * size.height * 0.06f
+                scaleX = 1f + bob * 0.04f
+                scaleY = 1f + bob * 0.04f
+                if (angry) translationX = shake * size.width * 0.03f
+            }
+        },
+    ) { SpriteIcon(k.reward.building, Modifier.fillMaxSize()) }
+}
+
+private val StoryInk = Color(0xFF140A12)
+private val StoryPaper = Color(0xFFF7EBD3)
+private val StoryGold = Color(0xFFFFCF4D)
+
+/** 1.0.0: the raid's story, page by page, with its boss animated over a stormy sky. */
+@Composable
+fun RaidStoryOverlay(vm: GameViewModel, story: Pair<RaidKind, Int>) {
+    val (k, members) = story
+    val pages = remember(story) { k.storyPages(members) }
+    var page by remember(story) { mutableIntStateOf(0) }
+    val text = pages[page]
+    val reduced = LocalReducedMotion.current
+    var shown by remember(story, page) { mutableIntStateOf(if (reduced) text.length else 0) }
+    LaunchedEffect(story, page) {
+        while (shown < text.length) {
+            kotlinx.coroutines.delay(40)
+            shown++
+        }
+    }
+    val typing = shown < text.length
+    val last = page == pages.lastIndex
+    fun next() {
+        when {
+            typing -> shown = text.length
+            last -> vm.dismissRaidStory()
+            else -> page++
+        }
+    }
+    androidx.activity.compose.BackHandler { vm.dismissRaidStory() }
+    // The attack pages (2: strikes, 3: rage) make the boss angry.
+    val angry = page in 2..3
+    val sky = rememberInfiniteTransition(label = "sky")
+    val flash by sky.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "flash")
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(StoryInk)
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { next() }
+            .testTag("raid-story"),
+    ) {
+        if (!reduced) {
+            Canvas(Modifier.fillMaxSize()) {
+                // Rain, and a lightning flash now and then (red when the boss is angry).
+                val w = size.width
+                val h = size.height
+                for (i in 0 until 40) {
+                    val x = (i * 97 % 100) / 100f * w
+                    val y = ((i * 53 % 100) / 100f + flash) % 1f * h
+                    drawLine(StoryPaper.copy(alpha = 0.15f), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x - 6f, y + 24f), strokeWidth = 2f)
+                }
+                val bolt = if (flash > 0.92f) (1f - (flash - 0.92f) / 0.08f) else 0f
+                if (bolt > 0f) drawRect((if (angry) Color(0xFFFF4D4D) else StoryPaper).copy(alpha = 0.25f * bolt))
+            }
+        }
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("副本「${k.label}」", "Raid: ${k.label}"),
+                    color = StoryPaper.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = vm::dismissRaidStory, modifier = Modifier.testTag("raid-story-skip")) {
+                    Text(tr("略過", "Skip"), color = StoryPaper.copy(alpha = 0.7f))
+                }
+            }
+            Spacer(Modifier.weight(0.5f))
+            BossSprite(k, Modifier.size(180.dp).testTag("raid-story-boss"), animate = !reduced, angry = angry)
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text.take(shown),
+                color = StoryPaper,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 120.dp).testTag("raid-story-text"),
+            )
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                pages.indices.forEach { i ->
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (i == page) StoryGold else StoryPaper.copy(alpha = 0.3f))
+                            .padding(horizontal = if (i == page) 10.dp else 4.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { next() },
+                colors = ButtonDefaults.buttonColors(containerColor = StoryGold, contentColor = Color(0xFF3B2A12)),
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 56.dp).testTag("raid-story-next"),
+            ) { Text(if (last && !typing) tr("出發！", "Let's go!") else tr("繼續", "Next"), fontWeight = FontWeight.Bold) }
+        }
+    }
 }

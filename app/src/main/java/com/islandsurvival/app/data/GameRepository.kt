@@ -967,23 +967,60 @@ class GameRepository(private val db: GameDatabase) {
      * Pays for raid [raidId] this player started (coins or diamonds), once per raid. Takes what
      * there is if the balance dropped since. True when paid now.
      */
-    suspend fun payRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): Boolean = db.withTransaction {
-        if (kind.pay == com.islandsurvival.app.domain.RaidPay.TICKET) return@withTransaction false
+    suspend fun payRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, paid: com.islandsurvival.app.domain.RaidPay = kind.pay): Boolean = db.withTransaction {
+        if (paid == com.islandsurvival.app.domain.RaidPay.TICKET) return@withTransaction false
         val key = "raid:pay:$raidId"
-        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = "RAID_${kind.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        val reason = "RAID_${kind.wire.uppercase()}"
+        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
         if (first == -1L) return@withTransaction false
         val p = player().toDomain()
-        if (kind.pay == com.islandsurvival.app.domain.RaidPay.COINS) {
+        if (paid == com.islandsurvival.app.domain.RaidPay.COINS) {
             val n = kind.price.coerceAtMost(p.coins)
-            note("COINS", -n, "RAID_${kind.name}", "$key:c", nowMs)
+            note("COINS", -n, reason, "$key:c", nowMs)
             dao.updatePlayer(p.copy(coins = p.coins - n).toEntity())
         } else {
             val n = kind.price.coerceAtMost(p.diamonds)
-            note("DIAMONDS", -n, "RAID_${kind.name}", "$key:d", nowMs)
+            note("DIAMONDS", -n, reason, "$key:d", nowMs)
             dao.updatePlayer(p.copy(diamonds = p.diamonds - n).toEntity())
         }
         true
     }
+
+    /**
+     * A raid I provided and took back before it started: what [payRaid] took comes back, once,
+     * and only if it was taken here. True when given back now.
+     */
+    suspend fun refundRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, paid: com.islandsurvival.app.domain.RaidPay = kind.pay): Boolean = db.withTransaction {
+        if (paid == com.islandsurvival.app.domain.RaidPay.TICKET) return@withTransaction false
+        val key = "raid:pay:$raidId"
+        val taken = dao.ledgerDelta("$key:c") ?: dao.ledgerDelta("$key:d") ?: return@withTransaction false
+        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = "RAID_REFUND", sessionId = null, idempotencyKey = "raid:refund:$raidId", createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        val n = -taken
+        if (n > 0) {
+            if (paid == com.islandsurvival.app.domain.RaidPay.COINS) addCoins(n, "RAID_REFUND", "raid:refund:$raidId:c", nowMs)
+            else addDiamonds(n, "RAID_REFUND", "raid:refund:$raidId:d", nowMs)
+        }
+        true
+    }
+
+    /**
+     * The boss's strike [eventId] on this player: [dmg] HP, once per strike, never down to 0 (a raid
+     * can't end the island). The HP actually lost (null: this strike was already taken).
+     */
+    suspend fun raidStrike(eventId: Long, dmg: Int, nowMs: Long): Int? = db.withTransaction {
+        val p = player().toDomain()
+        val after = com.islandsurvival.app.domain.RaidDamage.after(p.hp, dmg)
+        val lost = p.hp - after
+        val first = dao.insertLedger(LedgerEntity(currency = "HP", delta = -lost, reason = "RAID_STRIKE", sessionId = null, idempotencyKey = "raid:hit:$eventId", createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction null
+        if (lost > 0) dao.updatePlayer(p.copy(hp = after).toEntity())
+        lost
+    }
+
+    /** A session was finished between [fromMs] and [toMs] (it guards against a raid boss's strike). */
+    suspend fun focusedBetween(fromMs: Long, toMs: Long): Boolean =
+        dao.settledSessionsBetween(fromMs, toMs).any { it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name }
 
     /** A 副本券 bought on Google Play (the server counts the tickets; this records the purchase). */
     suspend fun recordRaidTicket(purchaseToken: String, nowMs: Long): Boolean =
@@ -998,9 +1035,9 @@ class GameRepository(private val db: GameDatabase) {
      */
     suspend fun grantRaidReward(claim: com.islandsurvival.app.domain.RaidClaim, nowMs: Long): Boolean = db.withTransaction {
         val key = "raid:${claim.id}"
-        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = "RAID_REWARD_${claim.kind.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = "RAID_REWARD_${claim.kind.wire.uppercase()}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
         if (first == -1L) return@withTransaction false
-        val reason = "RAID_REWARD_${claim.kind.name}"
+        val reason = "RAID_REWARD_${claim.kind.wire.uppercase()}"
         if (claim.won) {
             val r = claim.kind.reward
             addCoins(r.coins, reason, "$key:c", nowMs)

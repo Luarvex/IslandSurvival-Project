@@ -696,12 +696,17 @@ grant execute on function public.kick_study_member(uuid) to authenticated;
 -- A team can open its own 讀書室 (a study room tied to the team): everyone in the team sees it
 -- is open and joins it with one tap.
 --
--- 副本: a boss the whole team beats by focusing. Its HP is minutes of focus (per member, at
--- least 2 members' worth); every finished session of a member counts. Beat it before the time
--- runs out: everyone who helped gets the rewards and a building only found there. One raid at a
--- time per team. The regular raids are paid with coins or diamonds in the app; the limited raid
--- with a 副本券 bought on Google Play (product raid_dragon, verified by verify-purchase into
--- public.purchases): each one starts one raid.
+-- 副本: a boss the whole team beats by focusing (50 kinds, domain/RaidCatalog.kt; 20 of them only
+-- a member (島主月卡) can open, but anyone in the team fights them). Its HP is minutes of focus (per
+-- member, at least 2 members' worth); every finished session of a member counts. Whoever pays
+-- for it prepares it, and starts it when the team is ready (or cancels it before: the app gives
+-- the coins back, a 副本券 is simply not used). Once started, the clock runs, and the boss
+-- strikes back: every few hours (an 'attack' event) and, for most bosses, with a 大招 ('ult'
+-- event) each time its rage fills (rage = minutes it was hit; rage_max per member). The app
+-- turns events into lost HP (never below 1). Beat it in time: everyone who helped gets the
+-- rewards and a building only found there. One raid at a time per team. Coins and diamonds are
+-- paid in the app; a 副本券 is bought on Google Play (product raid_ticket, verified by
+-- verify-purchase into public.purchases): each one prepares one limited raid.
 --
 --   create_team(name)              makes a team and joins it; returns the team
 --   join_team(code)                joins; returns the team
@@ -710,16 +715,21 @@ grant execute on function public.kick_study_member(uuid) to authenticated;
 --   my_team()                      the team (null: not in one)
 --   open_team_study_room()         joins the team's open 讀書室, or opens one; returns the room
 --                                  (the study_room_view jsonb of study_rooms.sql)
---   start_team_raid(kind)          starts a raid; returns the team
+--   prepare_team_raid(kind, member) pays for a raid (member: the app says this player is a
+--                                  member, for the members-only raids); returns the team
+--   begin_team_raid()              whoever prepared it starts it; returns the team
+--   cancel_team_raid()             … or cancels it before it starts; returns the team
 --   report_raid_focus(key, started_ms, minutes)
 --                                  a finished session (key: the app's session id) hits the
---                                  team's raid; returns { credited, hp, done, won }
+--                                  team's raid; returns { credited, hp, done, won, rage, rage_max }
 --   claim_raid_reward(raid)        once per player and raid: { kind, won, minutes }
 --
 -- The team (jsonb): { code, name, mine (I lead it), members: [ { id, name, username, me,
 --   leader, raid (minutes in the current raid) } ], room: { code, name, members, focusing } or
---   null, raid: { id, kind, hp, done, started, ends (epoch ms), won, over, mine (my minutes),
---   by (who started it), by_me, paid } or null, unclaimed: [ { id, kind, won, minutes } ], tickets (副本券) }.
+--   null, raid: { id, kind, state ('ready' | 'running' | 'won' | 'lost'), hp, done, created,
+--   started, ends (epoch ms; null while ready), won, over, mine (my minutes), by (who paid for
+--   it), by_me, paid, member, rage, rage_max, events: [ { id, kind ('attack' | 'ult'), at } ]
+--   (since I joined the team) } or null, unclaimed: [ { id, kind, won, minutes } ], tickets (副本券) }.
 
 create table if not exists public.teams (
   id         bigserial primary key,
@@ -750,19 +760,45 @@ create index if not exists study_rooms_team on public.study_rooms (team_id) wher
 create table if not exists public.team_raids (
   id         bigserial primary key,
   team_id    bigint not null references public.teams (id) on delete cascade,
-  kind       text not null check (kind in ('pirate', 'kraken', 'golem', 'dragon')),
+  kind       text not null,
   hp         int not null check (hp > 0),
   done       int not null default 0,
   started_by uuid references auth.users (id) on delete set null,
   paid       text not null check (paid in ('coins', 'diamonds', 'ticket')),
-  started_at timestamptz not null default now(),
-  ends_at    timestamptz not null,
-  won_at     timestamptz
+  member     boolean not null default false,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  ends_at    timestamptz,
+  won_at     timestamptz,
+  rage       int not null default 0,
+  rage_max   int not null default 0,
+  ults       int not null default 0
 );
-create index if not exists team_raids_team on public.team_raids (team_id, started_at desc);
+-- Earlier drafts of this file: four kinds only, started at once.
+alter table public.team_raids drop constraint if exists team_raids_kind_check;
+alter table public.team_raids alter column started_at drop not null, alter column started_at drop default,
+                              alter column ends_at drop not null;
+alter table public.team_raids add column if not exists member boolean not null default false,
+                              add column if not exists created_at timestamptz not null default now(),
+                              add column if not exists rage int not null default 0,
+                              add column if not exists rage_max int not null default 0,
+                              add column if not exists ults int not null default 0;
+create index if not exists team_raids_team on public.team_raids (team_id, created_at desc);
 create index if not exists team_raids_ticket on public.team_raids (started_by) where paid = 'ticket';
 alter table public.team_raids enable row level security;
 revoke all on public.team_raids from anon, authenticated;
+
+-- The boss striking back: 'attack' every few hours (n: the nth), 'ult' each time its rage fills.
+create table if not exists public.team_raid_events (
+  id      bigserial primary key,
+  raid_id bigint not null references public.team_raids (id) on delete cascade,
+  kind    text not null check (kind in ('attack', 'ult')),
+  n       int not null,
+  at      timestamptz not null,
+  unique (raid_id, kind, n)
+);
+alter table public.team_raid_events enable row level security;
+revoke all on public.team_raid_events from anon, authenticated;
 
 create table if not exists public.team_raid_hits (
   user_id     uuid not null references auth.users (id) on delete cascade,
@@ -787,35 +823,119 @@ alter table public.team_raid_claims enable row level security;
 revoke all on public.team_raid_claims from anon, authenticated;
 -- No policies: only the functions below read or write them.
 
--- The raids (keep in step with the app's domain/Teams.kt): HP minutes per member, hours to beat it.
-create or replace function public.raid_spec(p_kind text, out per_member int, out hours int, out paid text)
+-- The raids (generated with the app's domain/RaidCatalog.kt by tools/raids/gen_raids.py): HP
+-- minutes per member, hours to beat it, how it is paid, a counterattack every N hours, rage per
+-- member (0: no 大招), members only.
+-- 1.0.0 副本改版：回傳的欄位變了，舊的要先刪掉（第一版跑過的資料庫）。
+drop function if exists public.raid_spec(text);
+create or replace function public.raid_spec(p_kind text, out per_member int, out hours int, out paid text,
+                                            out attack_hours int, out rage_per_member int, out member boolean)
 language sql immutable as $$
-  select s.per_member, s.hours, s.paid
-    from (values ('pirate', 40, 48, 'coins'), ('kraken', 80, 96, 'diamonds'),
-                 ('golem', 150, 144, 'coins'), ('dragon', 200, 168, 'ticket')) as s (kind, per_member, hours, paid)
+  select s.per_member, s.hours, s.paid, s.attack_hours, s.rage_per_member, s.member
+    from (values
+    -- raids (generated by tools/raids/gen_raids.py)
+      ('pirate', 40, 48, 'coins', 12, 0, false),
+      ('crab', 40, 48, 'coins', 12, 0, false),
+      ('monkey', 40, 48, 'coins', 12, 0, false),
+      ('slime', 40, 48, 'coins', 12, 0, false),
+      ('gull', 40, 48, 'coins', 12, 0, false),
+      ('urchin', 40, 48, 'coins', 12, 0, false),
+      ('octopus', 40, 48, 'coins', 12, 0, false),
+      ('boar', 40, 48, 'coins', 12, 0, false),
+      ('kraken', 70, 72, 'coins', 12, 35, false),
+      ('serpent', 70, 72, 'diamonds', 12, 35, false),
+      ('treant', 70, 72, 'coins', 12, 35, false),
+      ('ghost_captain', 70, 72, 'diamonds', 12, 35, false),
+      ('snow_wolf', 70, 72, 'coins', 12, 35, false),
+      ('thunderbird', 70, 72, 'diamonds', 12, 35, false),
+      ('magma_slime', 70, 72, 'coins', 12, 35, false),
+      ('skeleton', 70, 72, 'diamonds', 12, 35, false),
+      ('golem', 110, 96, 'coins', 16, 55, false),
+      ('crystal_golem', 110, 96, 'diamonds', 16, 55, false),
+      ('iron_crab', 110, 96, 'coins', 16, 55, false),
+      ('scorpion', 110, 96, 'diamonds', 16, 55, false),
+      ('jungle_ape', 110, 96, 'coins', 16, 55, false),
+      ('bat_king', 110, 96, 'diamonds', 16, 55, false),
+      ('sea_dragon', 110, 96, 'coins', 16, 55, false),
+      ('frost_giant', 150, 120, 'coins', 20, 60, false),
+      ('thunder_turtle', 150, 120, 'diamonds', 20, 60, false),
+      ('ghost_fox', 150, 120, 'coins', 20, 60, false),
+      ('elder_tree', 150, 120, 'diamonds', 20, 60, false),
+      ('dragon', 200, 168, 'ticket', 24, 70, false),
+      ('leviathan', 200, 168, 'ticket', 24, 70, false),
+      ('phoenix', 200, 168, 'ticket', 24, 70, false),
+      ('moon_jelly', 50, 48, 'coins', 12, 25, true),
+      ('star_slime', 50, 48, 'diamonds', 12, 25, true),
+      ('golden_crab', 50, 48, 'coins', 12, 25, true),
+      ('sakura_spirit', 50, 48, 'diamonds', 12, 25, true),
+      ('aurora_fox', 50, 48, 'coins', 12, 25, true),
+      ('treasure_golem', 90, 72, 'coins', 12, 45, true),
+      ('coral_dragon', 90, 72, 'diamonds', 12, 45, true),
+      ('midnight_ghost', 90, 72, 'coins', 12, 45, true),
+      ('amethyst_golem', 90, 72, 'diamonds', 12, 45, true),
+      ('storm_eagle', 90, 72, 'coins', 12, 45, true),
+      ('ice_dragon', 130, 96, 'coins', 16, 65, true),
+      ('golden_ape', 130, 96, 'diamonds', 16, 65, true),
+      ('king_serpent', 130, 96, 'coins', 16, 65, true),
+      ('lich', 130, 96, 'diamonds', 16, 65, true),
+      ('magma_golem', 130, 96, 'coins', 16, 65, true),
+      ('storm_dragon', 170, 120, 'coins', 20, 70, true),
+      ('world_tree', 170, 120, 'diamonds', 20, 70, true),
+      ('diamond_golem', 170, 120, 'coins', 20, 70, true),
+      ('golden_dragon', 220, 168, 'ticket', 24, 80, true),
+      ('star_kraken', 220, 168, 'ticket', 24, 80, true)
+    -- end raids
+    ) as s (kind, per_member, hours, paid, attack_hours, rage_per_member, member)
    where s.kind = p_kind;
 $$;
 
 -- Most raid minutes a player can put in a day.
 create or replace function public.raid_day_cap() returns int language sql immutable as $$ select 600 $$;
 
--- 副本券 left: verified raid_dragon purchases minus raids started with one.
+-- 副本券 left: verified raid_ticket purchases minus raids prepared with one (a cancelled one is deleted).
 create or replace function public.raid_tickets(p_user uuid)
 returns int language sql stable security definer set search_path = public as $$
   select greatest(0,
     (select count(*)::int from public.purchases
-      where user_id = p_user and status = 'granted' and product_id ~ '^raid_dragon(_off[0-9]{2})?$')
+      where user_id = p_user and status = 'granted' and product_id ~ '^raid_ticket(_off[0-9]{2})?$')
     - (select count(*)::int from public.team_raids where started_by = p_user and paid = 'ticket'));
 $$;
 revoke all on function public.raid_tickets(uuid) from public, anon, authenticated;
+
+-- Writes the counterattacks that are due for a running raid (at started + n × attack_hours).
+create or replace function public.raid_tick(p_raid bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  r public.team_raids;
+  s record;
+  upto timestamptz;
+  k int;
+begin
+  select * into r from public.team_raids where id = p_raid;
+  if r.id is null or r.started_at is null then return; end if;
+  select * into s from public.raid_spec(r.kind);
+  if s.attack_hours is null or s.attack_hours <= 0 then return; end if;
+  upto := least(now(), r.ends_at, coalesce(r.won_at, 'infinity'::timestamptz));
+  k := floor(extract(epoch from upto - r.started_at) / (s.attack_hours * 3600.0))::int;
+  if k < 1 then return; end if;
+  insert into public.team_raid_events (raid_id, kind, n, at)
+  select r.id, 'attack', g, r.started_at + make_interval(hours => s.attack_hours * g)
+    from generate_series(1, k) g
+  on conflict (raid_id, kind, n) do nothing;
+end;
+$$;
+revoke all on function public.raid_tick(bigint) from public, anon, authenticated;
 
 create or replace function public.raid_json(r public.team_raids, p_me uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'id', r.id,
     'kind', r.kind,
+    'state', case when r.started_at is null then 'ready' when r.won_at is not null then 'won'
+                  when r.ends_at <= now() then 'lost' else 'running' end,
     'hp', r.hp,
     'done', least(r.done, r.hp),
+    'created', (extract(epoch from r.created_at) * 1000)::bigint,
     'started', (extract(epoch from r.started_at) * 1000)::bigint,
     'ends', (extract(epoch from r.ends_at) * 1000)::bigint,
     'won', r.won_at is not null,
@@ -823,7 +943,17 @@ returns jsonb language sql stable security definer set search_path = public as $
     'mine', coalesce((select sum(h.minutes)::int from public.team_raid_hits h where h.raid_id = r.id and h.user_id = p_me), 0),
     'by', coalesce(public.player_name(r.started_by), '島民'),
     'by_me', r.started_by is not distinct from p_me,
-    'paid', r.paid
+    'paid', r.paid,
+    'member', r.member,
+    'rage', r.rage,
+    'rage_max', r.rage_max,
+    'events', coalesce((
+      select jsonb_agg(jsonb_build_object('id', e.id, 'kind', e.kind, 'at', (extract(epoch from e.at) * 1000)::bigint) order by e.at, e.id)
+        from (select * from public.team_raid_events e
+               where e.raid_id = r.id
+                 and e.at >= coalesce((select m.joined_at from public.team_members m where m.user_id = p_me and m.team_id = r.team_id), '-infinity'::timestamptz)
+               order by e.at desc, e.id desc limit 100) e
+    ), '[]'::jsonb)
   );
 $$;
 revoke all on function public.raid_json(public.team_raids, uuid) from public, anon, authenticated;
@@ -838,8 +968,8 @@ declare
 begin
   select * into t from public.teams where id = p_team;
   if t.id is null then return null; end if;
-  select * into r from public.team_raids where team_id = t.id and started_at > now() - interval '14 days'
-   order by started_at desc limit 1;
+  select * into r from public.team_raids where team_id = t.id and created_at > now() - interval '14 days'
+   order by created_at desc limit 1;
   select * into rm from public.study_rooms s
    where s.team_id = t.id and s.closed_at is null
      and exists (select 1 from public.study_room_members m where m.room_id = s.id)
@@ -890,7 +1020,7 @@ $$;
 revoke all on function public.team_view(bigint, uuid) from public, anon, authenticated;
 
 create or replace function public.my_team()
-returns jsonb language plpgsql stable security definer set search_path = public as $$
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
   tid bigint;
@@ -898,6 +1028,8 @@ begin
   if me is null then raise exception 'not_signed_in'; end if;
   select team_id into tid from public.team_members where user_id = me;
   if tid is null then return null; end if;
+  perform public.raid_tick(x.id) from public.team_raids x
+    where x.team_id = tid and x.started_at is not null and x.created_at > now() - interval '14 days';
   return public.team_view(tid, me);
 end;
 $$;
@@ -1028,7 +1160,10 @@ begin
 end;
 $$;
 
-create or replace function public.start_team_raid(p_kind text)
+-- Earlier draft: started at once.
+drop function if exists public.start_team_raid(text);
+
+create or replace function public.prepare_team_raid(p_kind text, p_member boolean default false)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
@@ -1041,15 +1176,60 @@ begin
   if tid is null then raise exception 'not_in_team'; end if;
   select * into s from public.raid_spec(p_kind);
   if s.per_member is null then raise exception 'bad_raid'; end if;
+  if s.member and not coalesce(p_member, false) then raise exception 'members_only'; end if;
   perform 1 from public.teams where id = tid for update;
-  if exists (select 1 from public.team_raids where team_id = tid and won_at is null and ends_at > now()) then
+  if exists (select 1 from public.team_raids where team_id = tid and won_at is null and (started_at is null or ends_at > now())) then
     raise exception 'raid_running';
   end if;
   if s.paid = 'ticket' and public.raid_tickets(me) < 1 then raise exception 'no_raid_ticket'; end if;
   select count(*) into n from public.team_members where team_id = tid;
-  insert into public.team_raids (team_id, kind, hp, started_by, paid, ends_at)
-  values (tid, p_kind, s.per_member * greatest(n, 2), me, s.paid, now() + make_interval(hours => s.hours));
+  insert into public.team_raids (team_id, kind, hp, started_by, paid, member)
+  values (tid, p_kind, s.per_member * greatest(n, 2), me, s.paid, s.member);
   return public.team_view(tid, me);
+end;
+$$;
+
+create or replace function public.begin_team_raid()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  tid bigint;
+  r public.team_raids;
+  s record;
+  n int;
+begin
+  perform public.study_room_guard(me);
+  select team_id into tid from public.team_members where user_id = me;
+  if tid is null then raise exception 'not_in_team'; end if;
+  select * into r from public.team_raids where team_id = tid and started_at is null order by created_at desc limit 1 for update;
+  if r.id is null then raise exception 'no_raid'; end if;
+  if r.started_by is distinct from me then raise exception 'not_raid_owner'; end if;
+  select * into s from public.raid_spec(r.kind);
+  select count(*) into n from public.team_members where team_id = tid;
+  -- HP and rage follow the team as it is when the fight starts.
+  update public.team_raids
+     set hp = s.per_member * greatest(n, 2), rage_max = s.rage_per_member * greatest(n, 2),
+         started_at = now(), ends_at = now() + make_interval(hours => s.hours)
+   where id = r.id;
+  return public.team_view(tid, me);
+end;
+$$;
+
+create or replace function public.cancel_team_raid()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  tid bigint;
+  r public.team_raids;
+begin
+  perform public.study_room_guard(me);
+  select team_id into tid from public.team_members where user_id = me;
+  if tid is null then raise exception 'not_in_team'; end if;
+  select * into r from public.team_raids where team_id = tid and started_at is null order by created_at desc limit 1 for update;
+  if r.id is null then raise exception 'no_raid'; end if;
+  if r.started_by is distinct from me then raise exception 'not_raid_owner'; end if;
+  delete from public.team_raids where id = r.id;
+  return public.team_view(tid, me) || jsonb_build_object('cancelled', jsonb_build_object('id', r.id, 'kind', r.kind, 'paid', r.paid));
 end;
 $$;
 
@@ -1068,11 +1248,12 @@ begin
   if p_key is null or char_length(p_key) not between 1 and 64 then raise exception 'bad_session'; end if;
   select team_id into tid from public.team_members where user_id = me;
   if tid is null then return null; end if;
-  select * into r from public.team_raids where team_id = tid and won_at is null and ends_at > now()
+  select * into r from public.team_raids where team_id = tid and started_at is not null and won_at is null and ends_at > now()
    order by started_at desc limit 1 for update;
   if r.id is null then return null; end if;
+  perform public.raid_tick(r.id);
   if exists (select 1 from public.team_raid_hits where user_id = me and session_key = p_key) then
-    return jsonb_build_object('credited', 0, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', false);
+    return jsonb_build_object('credited', 0, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', false, 'rage', r.rage, 'rage_max', r.rage_max);
   end if;
   st := to_timestamp(coalesce(p_started_ms, 0) / 1000.0);
   en := st + make_interval(mins => least(greatest(coalesce(p_minutes, 0), 0), 240));
@@ -1088,9 +1269,18 @@ begin
   credit := greatest(0, least(credit, public.raid_day_cap() - today));
   insert into public.team_raid_hits (user_id, session_key, raid_id, minutes) values (me, p_key, r.id, credit);
   update public.team_raids set done = done + credit,
-         won_at = case when done + credit >= hp then now() else null end
+         won_at = case when done + credit >= hp then now() else null end,
+         rage = case when rage_max > 0 then rage + credit else 0 end
    where id = r.id returning * into r;
-  return jsonb_build_object('credited', credit, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', r.won_at is not null);
+  -- Its rage is full: a 大招 at the whole team (not once it is beaten).
+  while r.rage_max > 0 and r.rage >= r.rage_max loop
+    update public.team_raids set rage = rage - rage_max, ults = ults + 1 where id = r.id returning * into r;
+    if r.won_at is null then
+      insert into public.team_raid_events (raid_id, kind, n, at) values (r.id, 'ult', r.ults, now()) on conflict do nothing;
+    end if;
+  end loop;
+  return jsonb_build_object('credited', credit, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', r.won_at is not null,
+                            'rage', r.rage, 'rage_max', r.rage_max);
 end;
 $$;
 
@@ -1118,7 +1308,9 @@ revoke all on function public.join_team(text) from public, anon;
 revoke all on function public.leave_team() from public, anon;
 revoke all on function public.kick_team_member(uuid) from public, anon;
 revoke all on function public.open_team_study_room() from public, anon;
-revoke all on function public.start_team_raid(text) from public, anon;
+revoke all on function public.prepare_team_raid(text, boolean) from public, anon;
+revoke all on function public.begin_team_raid() from public, anon;
+revoke all on function public.cancel_team_raid() from public, anon;
 revoke all on function public.report_raid_focus(text, bigint, int) from public, anon;
 revoke all on function public.claim_raid_reward(bigint) from public, anon;
 grant execute on function public.my_team() to authenticated;
@@ -1127,7 +1319,9 @@ grant execute on function public.join_team(text) to authenticated;
 grant execute on function public.leave_team() to authenticated;
 grant execute on function public.kick_team_member(uuid) to authenticated;
 grant execute on function public.open_team_study_room() to authenticated;
-grant execute on function public.start_team_raid(text) to authenticated;
+grant execute on function public.prepare_team_raid(text, boolean) to authenticated;
+grant execute on function public.begin_team_raid() to authenticated;
+grant execute on function public.cancel_team_raid() to authenticated;
 grant execute on function public.report_raid_focus(text, bigint, int) to authenticated;
 grant execute on function public.claim_raid_reward(bigint) to authenticated;
 
@@ -4472,19 +4666,23 @@ end $$;
 -- 在 Supabase SQL Editor 執行；可重複執行。要先執行過 App repo 的 teams.sql，以及這個 repo 的
 -- admin_web.sql。
 --
---   admin_teams()                      還在的團隊：名稱、代碼、隊長、人數、目前的副本
+--   admin_teams()                      還在的團隊：名稱、代碼、隊長、人數、目前的副本（準備中或進行中）
 --   admin_rename_team(id, name, reason) 改團隊名稱（名稱不當時），記進操作紀錄
---   admin_close_team(id, reason)       解散一個團隊：所有人被移出、進行中的副本結束，記進操作紀錄
---   admin_raids()                      最近 30 天的副本：哪個團隊、哪一種、進度、結果
+--   admin_close_team(id, reason)       解散一個團隊：所有人被移出、進行中的副本結束、準備中的副本刪掉，記進操作紀錄
+--   admin_raids()                      最近 30 天提供的副本：哪個團隊、哪一種、狀態（準備中／進行中／打倒／逃走）、進度、怒氣、大招次數
 
 do $$ begin
   if to_regprocedure('public.is_admin()') is null then raise exception '請先執行 admin_web.sql'; end if;
   if to_regclass('public.teams') is null then raise exception '請先執行 App repo 的 docs/supabase/teams.sql'; end if;
 end $$;
 
+-- 1.0.0 的副本改版（50 種、準備後才開始）多了欄位：回傳的欄位變了要先刪掉舊的。
+drop function if exists public.admin_teams();
+drop function if exists public.admin_raids();
+
 create or replace function public.admin_teams()
 returns table (id bigint, code text, name text, leader_id uuid, leader_username text, leader_name text,
-               members int, raid_kind text, raid_hp int, raid_done int, raid_ends timestamptz, raids_won int,
+               members int, raid_kind text, raid_state text, raid_hp int, raid_done int, raid_ends timestamptz, raids_won int,
                created_at timestamptz)
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -4492,14 +4690,15 @@ begin
   return query
     select t.id, t.code, t.name, t.leader, p.username::text, public.player_name(t.leader),
            (select count(*)::int from public.team_members m where m.team_id = t.id),
-           r.kind, r.hp, least(r.done, r.hp), r.ends_at,
+           r.kind, case when r.id is null then null when r.started_at is null then 'ready' else 'running' end,
+           r.hp, least(r.done, r.hp), r.ends_at,
            (select count(*)::int from public.team_raids w where w.team_id = t.id and w.won_at is not null),
            t.created_at
       from public.teams t
       left join public.profiles p on p.id = t.leader
       left join lateral (
-        select * from public.team_raids x where x.team_id = t.id and x.won_at is null and x.ends_at > now()
-         order by x.started_at desc limit 1
+        select * from public.team_raids x where x.team_id = t.id and x.won_at is null and (x.started_at is null or x.ends_at > now())
+         order by x.created_at desc limit 1
       ) r on true
      where t.closed_at is null
      order by t.created_at desc
@@ -4535,25 +4734,32 @@ begin
   update public.teams set closed_at = now(), leader = null where id = p_id;
   -- A raid still running ends now (whoever helped can still take the consolation reward).
   update public.team_raids set ends_at = now() where team_id = p_id and won_at is null and ends_at > now();
+  -- One still waiting to start is taken away (nobody fought it).
+  delete from public.team_raids where team_id = p_id and started_at is null;
   insert into public.admin_log (admin, action, target, detail)
   values (auth.uid(), '解散團隊', t.name, jsonb_build_object('code', t.code, 'reason', nullif(trim(coalesce(p_reason, '')), '')));
 end;
 $$;
 
 create or replace function public.admin_raids()
-returns table (id bigint, team_name text, team_code text, kind text, paid text, hp int, done int,
-               helpers int, started_at timestamptz, ends_at timestamptz, won_at timestamptz, started_by text)
+returns table (id bigint, team_name text, team_code text, kind text, member boolean, state text, paid text, hp int, done int,
+               helpers int, rage int, rage_max int, ults int, created_at timestamptz,
+               started_at timestamptz, ends_at timestamptz, won_at timestamptz, started_by text)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'not_admin'; end if;
   return query
-    select r.id, t.name, t.code, r.kind, r.paid, r.hp, least(r.done, r.hp),
+    select r.id, t.name, t.code, r.kind, r.member,
+           case when r.started_at is null then 'ready' when r.won_at is not null then 'won'
+                when r.ends_at <= now() then 'lost' else 'running' end,
+           r.paid, r.hp, least(r.done, r.hp),
            (select count(distinct h.user_id)::int from public.team_raid_hits h where h.raid_id = r.id and h.minutes > 0),
+           r.rage, r.rage_max, r.ults, r.created_at,
            r.started_at, r.ends_at, r.won_at, public.player_name(r.started_by)
       from public.team_raids r
       join public.teams t on t.id = r.team_id
-     where r.started_at > now() - interval '30 days'
-     order by r.started_at desc
+     where r.created_at > now() - interval '30 days'
+     order by r.created_at desc
      limit 500;
 end;
 $$;

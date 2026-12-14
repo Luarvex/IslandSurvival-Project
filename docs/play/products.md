@@ -91,6 +91,6 @@
 | `gift_pass` | 150 |
 | `gift_pass_off75` | 113 |
 | `gift_pass_off80` | 120 |
-| `raid_dragon` | 90 |
-| `raid_dragon_off75` | 68 |
-| `raid_dragon_off80` | 72 |
+| `raid_ticket` | 90 |
+| `raid_ticket_off75` | 68 |
+| `raid_ticket_off80` | 72 |

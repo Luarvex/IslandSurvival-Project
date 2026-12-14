@@ -363,6 +363,16 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("raid_queue", "") ?: ""
         set(v) = prefs.edit().putString("raid_queue", v).apply()
 
+    /** 1.0.0: raids whose opening story was already shown ("id;id;…", the last 30). */
+    var raidStorySeen: String
+        get() = prefs.getString("raid_story_seen", "") ?: ""
+        set(v) = prefs.edit().putString("raid_story_seen", v).apply()
+
+    /** 1.0.0: the limited raid a 副本券 is being bought for (provided right after the purchase). */
+    var raidIntent: String
+        get() = prefs.getString("raid_intent", "") ?: ""
+        set(v) = prefs.edit().putString("raid_intent", v).apply()
+
     /** 1.0.0: 封印加成 fixed when a session started: "sessionId:percent|allHeavy|count". */
     var sealBoost: String
         get() = prefs.getString("seal_boost", "") ?: ""

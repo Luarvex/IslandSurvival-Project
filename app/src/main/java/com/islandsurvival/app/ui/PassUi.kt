@@ -96,7 +96,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
         val season = pass.season
         SectionTitle(season.title) {
             Text(
-                if (pass.ended) tr("已結束", "Ended") else tr("還剩 ${pass.daysLeft} 天", "${pass.daysLeft} days left"),
+                if (pass.ended) tr("已結束・補領剩 ${pass.graceDays} 天", "Ended · ${pass.graceDays} days to claim") else tr("還剩 ${pass.daysLeft} 天", "${pass.daysLeft} days left"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -119,7 +119,7 @@ private fun PassHeaderCard(vm: GameViewModel, pass: PassUi) {
         )
         HelpText(
             when {
-                pass.ended -> tr("活動已結束，已達到的階級還能補領幾天。", "This pass has ended; reached tiers can still be claimed for a few days.")
+                pass.ended -> tr("通行證已結束，不會再累積點數。已達到但還沒領的獎勵，${pass.graceDays} 天內記得補領，過了就不能領了。", "This pass has ended and earns no more points. Claim reached rewards within ${pass.graceDays} days; after that they're gone.")
                 season.special -> tr("和月通行證分開計算，專注和任務的點數兩邊都會加。", "Separate from the monthly pass: focus and quests count for both.")
                 else -> tr("每月 1 號重置。", "Resets on the 1st of each month.")
             },

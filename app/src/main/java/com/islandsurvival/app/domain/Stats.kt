@@ -36,9 +36,11 @@ data class FocusLabel(val tag: FocusTag, val sub: String? = null) {
 
     companion object {
         fun parse(key: String?): FocusLabel? {
-            if (key.isNullOrBlank()) return null
-            val tag = FocusTag.from(key.substringBefore('/')) ?: return null
-            return FocusLabel(tag, key.substringAfter('/', "").trim().ifBlank { null })
+            // A 星期一礦坑 run keeps the category it was focused on after "MINE:".
+            val k = key?.removePrefix(MineRules.TAG + ":")
+            if (k.isNullOrBlank()) return null
+            val tag = FocusTag.from(k.substringBefore('/')) ?: return null
+            return FocusLabel(tag, k.substringAfter('/', "").trim().ifBlank { null })
         }
     }
 }

@@ -43,6 +43,7 @@ import com.islandsurvival.app.domain.AppealRules
 import com.islandsurvival.app.domain.FocusTag
 import com.islandsurvival.app.domain.SessionRecord
 import com.islandsurvival.app.domain.HungerRules
+import com.islandsurvival.app.domain.Defense
 import com.islandsurvival.app.domain.HpRules
 import com.islandsurvival.app.domain.Contribution
 import com.islandsurvival.app.domain.FriendGift
@@ -155,7 +156,7 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun sessionDiamonds(id: Long): Int = dao.ledgerSumWithPrefix("DIAMONDS", "settle:$id:DIAMONDS")
 
     /** The session is a 星期一礦坑 run (0.80.21). */
-    suspend fun isMineSession(id: Long): Boolean = dao.session(id)?.tag == com.islandsurvival.app.domain.MineRules.TAG
+    suspend fun isMineSession(id: Long): Boolean = com.islandsurvival.app.domain.MineRules.isMine(dao.session(id)?.tag)
 
     suspend fun unsettledSessions(): List<FocusSession> = dao.unsettledSessions().map { it.toDomain() }
 
@@ -163,11 +164,11 @@ class GameRepository(private val db: GameDatabase) {
         dao.insertSession(s.toEntity().copy(tag = tag ?: label?.key))
 
     /** Starts this Monday's one mine run: the try is used from now on, whatever happens. */
-    suspend fun startMine(s: FocusSession, today: LocalDate): Long? = db.withTransaction {
+    suspend fun startMine(s: FocusSession, today: LocalDate, label: com.islandsurvival.app.domain.FocusLabel? = null): Long? = db.withTransaction {
         val p = player().toDomain()
         if (!com.islandsurvival.app.domain.MineRules.isOpen(today) || p.mineTried(today)) return@withTransaction null
         dao.updatePlayer(p.copy(mineDate = today, mineMinutes = 0).toEntity())
-        dao.insertSession(s.toEntity().copy(tag = com.islandsurvival.app.domain.MineRules.TAG))
+        dao.insertSession(s.toEntity().copy(tag = com.islandsurvival.app.domain.MineRules.tag(label)))
     }
 
     /** Every settled session for the statistics page; minutes only count for completed ones. */
@@ -237,10 +238,11 @@ class GameRepository(private val db: GameDatabase) {
             prosperity = com.islandsurvival.app.domain.Prosperity.bonusFor(dao.buildings().mapNotNull { it.toDomain()?.type }, tiles.count { it.owned }),
             zone = zone,
             bond = com.islandsurvival.app.domain.BondRules.buff(bondLevel),
-            mine = entity.tag == com.islandsurvival.app.domain.MineRules.TAG,
+            mine = com.islandsurvival.app.domain.MineRules.isMine(entity.tag),
             live = live,
             seal = seal,
             studyRoom = studyRoom,
+            defenseLand = tiles.count { it.owned && !it.damaged },
         )
 
         val marker = dao.insertLedger(
@@ -852,6 +854,10 @@ class GameRepository(private val db: GameDatabase) {
                     addItem(item, -n)
                 }
             }
+            GiftKind.RAID -> {
+                val k = g.raid ?: return@withTransaction false
+                if (!takeRaidItem(k, "giftout:raid:${UUID.randomUUID()}", nowMs)) return@withTransaction false
+            }
             // Paid gifts are bought, not taken from the save.
             GiftKind.MEMBERSHIP, GiftKind.PASS, GiftKind.PAID_PACK -> Unit
         }
@@ -868,6 +874,7 @@ class GameRepository(private val db: GameDatabase) {
                 dao.updatePlayer(p.copy(diamonds = p.diamonds + g.amount).toEntity())
             }
             GiftKind.PACK -> g.items.forEach { (item, n) -> addItem(item, n) }
+            GiftKind.RAID -> g.raid?.let { addRaidItem(it, 1, "giftrefund:${UUID.randomUUID()}", nowMs) }
             GiftKind.MEMBERSHIP, GiftKind.PASS, GiftKind.PAID_PACK -> Unit
         }
     }
@@ -932,6 +939,7 @@ class GameRepository(private val db: GameDatabase) {
         )
         r.items.forEach { (item, n) -> giveItem(item, n) }
         r.buildings.forEach { (type, n) -> addInventory(type, n, countAsObtained = true) }
+        r.raids.forEach { (k, n) -> addRaidItem(k, n, "$key:raid:${k.wire}", nowMs) }
         true
     }
 
@@ -967,67 +975,129 @@ class GameRepository(private val db: GameDatabase) {
      * Pays for raid [raidId] this player started (coins or diamonds), once per raid. Takes what
      * there is if the balance dropped since. True when paid now.
      */
-    suspend fun payRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, paid: com.islandsurvival.app.domain.RaidPay = kind.pay): Boolean = db.withTransaction {
-        if (paid == com.islandsurvival.app.domain.RaidPay.TICKET) return@withTransaction false
-        val key = "raid:pay:$raidId"
-        val reason = "RAID_${kind.wire.uppercase()}"
-        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = reason, sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
-        if (first == -1L) return@withTransaction false
+    // ---- 1.0.0: 副本 in the bag (domain/Teams.kt RaidItems) ------------------------------------
+
+    /** 副本 in the bag. */
+    val raidStock: Flow<Map<com.islandsurvival.app.domain.RaidKind, Int>> = dao.observeRaidStock().map { rows ->
+        rows.mapNotNull { r -> com.islandsurvival.app.domain.RaidKind.of(r.wire)?.takeIf { r.n > 0 }?.let { it to r.n } }.toMap()
+    }
+
+    suspend fun raidCount(kind: com.islandsurvival.app.domain.RaidKind): Int = dao.raidStock(kind.wire)
+
+    /** [n] of [kind] into the bag, once per [key]. */
+    private suspend fun addRaidItem(kind: com.islandsurvival.app.domain.RaidKind, n: Int, key: String, nowMs: Long): Boolean =
+        n > 0 && dao.insertLedger(
+            LedgerEntity(currency = com.islandsurvival.app.domain.RaidItems.CURRENCY, delta = n, reason = kind.wire, sessionId = null,
+                idempotencyKey = key, createdAtMs = nowMs),
+        ) != -1L
+
+    /** One [kind] out of the bag, once per [key]; false when there is none (or [key] was used). */
+    private suspend fun takeRaidItem(kind: com.islandsurvival.app.domain.RaidKind, key: String, nowMs: Long): Boolean {
+        if (dao.raidStock(kind.wire) < 1) return false
+        return dao.insertLedger(
+            LedgerEntity(currency = com.islandsurvival.app.domain.RaidItems.CURRENCY, delta = -1, reason = kind.wire, sessionId = null,
+                idempotencyKey = key, createdAtMs = nowMs),
+        ) != -1L
+    }
+
+    /** Buys one [kind] into the bag with coins or diamonds (a 副本券 one comes from Google Play). */
+    suspend fun buyRaid(kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): PlaceCheck = db.withTransaction {
         val p = player().toDomain()
-        if (paid == com.islandsurvival.app.domain.RaidPay.COINS) {
-            val n = kind.price.coerceAtMost(p.coins)
-            note("COINS", -n, reason, "$key:c", nowMs)
-            dao.updatePlayer(p.copy(coins = p.coins - n).toEntity())
-        } else {
-            val n = kind.price.coerceAtMost(p.diamonds)
-            note("DIAMONDS", -n, reason, "$key:d", nowMs)
-            dao.updatePlayer(p.copy(diamonds = p.diamonds - n).toEntity())
+        val reason = "BUY_RAID_${kind.wire.uppercase()}"
+        val key = "buy:raid:${kind.wire}:$nowMs:${UUID.randomUUID()}"
+        when (kind.pay) {
+            com.islandsurvival.app.domain.RaidPay.COINS -> {
+                if (p.coins < kind.price) return@withTransaction PlaceCheck.NOT_ENOUGH_COINS
+                note("COINS", -kind.price, reason, "$key:c", nowMs)
+                dao.updatePlayer(p.copy(coins = p.coins - kind.price).toEntity())
+            }
+            com.islandsurvival.app.domain.RaidPay.DIAMONDS -> {
+                if (p.diamonds < kind.price) return@withTransaction PlaceCheck.NOT_ENOUGH_DIAMONDS
+                spendDiamonds(p, kind.price, reason, nowMs)
+            }
+            else -> return@withTransaction PlaceCheck.NOT_PURCHASABLE
         }
-        true
+        addRaidItem(kind, 1, key, nowMs)
+        PlaceCheck.OK
+    }
+
+    /** 會員專區: a past month's 豪華通行證 raid, for members, with diamonds. */
+    suspend fun buyPastRaid(kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): PlaceCheck = db.withTransaction {
+        val p = player().toDomain()
+        val check = when {
+            !kind.pass -> PlaceCheck.NOT_PURCHASABLE
+            !com.islandsurvival.app.domain.RaidItems.buyable(kind, com.islandsurvival.app.domain.PassThemes.today(nowMs, zone)) -> PlaceCheck.PASS_SEASON
+            !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
+            p.diamonds < kind.price -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+            else -> PlaceCheck.OK
+        }
+        if (check != PlaceCheck.OK) return@withTransaction check
+        spendDiamonds(p, kind.price, "BUY_RAID_${kind.wire.uppercase()}", nowMs)
+        addRaidItem(kind, 1, "buy:raid:${kind.wire}:$nowMs:${UUID.randomUUID()}", nowMs)
+        PlaceCheck.OK
     }
 
     /**
-     * A raid I provided and took back before it started: what [payRaid] took comes back, once,
-     * and only if it was taken here. True when given back now.
+     * A raid I provided to the team takes one [kind] out of the bag, once per raid (also if the
+     * app closed right after). False when it was already taken, or the bag has none.
      */
-    suspend fun refundRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, paid: com.islandsurvival.app.domain.RaidPay = kind.pay): Boolean = db.withTransaction {
-        if (paid == com.islandsurvival.app.domain.RaidPay.TICKET) return@withTransaction false
-        val key = "raid:pay:$raidId"
-        val taken = dao.ledgerDelta("$key:c") ?: dao.ledgerDelta("$key:d") ?: return@withTransaction false
-        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = "RAID_REFUND", sessionId = null, idempotencyKey = "raid:refund:$raidId", createdAtMs = nowMs))
-        if (first == -1L) return@withTransaction false
-        val n = -taken
-        if (n > 0) {
-            if (paid == com.islandsurvival.app.domain.RaidPay.COINS) addCoins(n, "RAID_REFUND", "raid:refund:$raidId:c", nowMs)
-            else addDiamonds(n, "RAID_REFUND", "raid:refund:$raidId:d", nowMs)
-        }
-        true
+    suspend fun payRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): Boolean = db.withTransaction {
+        takeRaidItem(kind, "raid:pay:$raidId", nowMs)
     }
 
+    /** A raid I provided and took back before it started goes back into the bag, once (only if it came out of it). */
+    suspend fun refundRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): Boolean = db.withTransaction {
+        dao.ledgerDelta("raid:pay:$raidId") ?: return@withTransaction false
+        addRaidItem(kind, 1, "raid:refund:$raidId", nowMs)
+    }
+
+
+    /** 1.0.0: 防禦值, the owned land that isn't burnt ([com.islandsurvival.app.domain.Defense]). */
+    suspend fun defense(): Int = dao.tiles().count { it.owned && !it.damaged }
+
     /**
-     * The boss's strike [eventId] on this player: [dmg] HP, once per strike, never down to 0 (a raid
-     * can't end the island). The HP actually lost (null: this strike was already taken).
+     * 1.0.0: the boss's strikes of the days before [day], settled once (each strike once, by its
+     * id). HP can reach 0: then it's a Game Over like hunger's (a 防火符 stops the fire once). The
+     * HP it took (null: nothing new).
      */
-    suspend fun raidStrike(eventId: Long, dmg: Int, nowMs: Long): Int? = db.withTransaction {
+    suspend fun raidSettle(day: LocalDate, hits: List<Pair<Long, Int>>, nowMs: Long): Int? = db.withTransaction {
+        val fresh = hits.filter { (id, _) -> dao.countLedgerKey("raid:hit:$id") == 0 }
+        if (fresh.isEmpty()) return@withTransaction null
+        fresh.forEach { (id, dmg) ->
+            dao.insertLedger(LedgerEntity(currency = "HP", delta = 0, reason = "RAID_STRIKE_$dmg", sessionId = null, idempotencyKey = "raid:hit:$id", createdAtMs = nowMs))
+        }
         val p = player().toDomain()
-        val after = com.islandsurvival.app.domain.RaidDamage.after(p.hp, dmg)
-        val lost = p.hp - after
-        val first = dao.insertLedger(LedgerEntity(currency = "HP", delta = -lost, reason = "RAID_STRIKE", sessionId = null, idempotencyKey = "raid:hit:$eventId", createdAtMs = nowMs))
-        if (first == -1L) return@withTransaction null
-        if (lost > 0) dao.updatePlayer(p.copy(hp = after).toEntity())
-        lost
+        var newHp = (p.hp - fresh.sumOf { it.second }).coerceAtLeast(0)
+        if (newHp == 0 && p.hp > 0 && itemCount(ShopItem.FIRE_CHARM) > 0) {
+            addItem(ShopItem.FIRE_CHARM, -1)
+            newHp = 1
+        }
+        dao.insertLedger(LedgerEntity(currency = "HP", delta = newHp - p.hp, reason = "RAID_STRIKE", sessionId = null,
+            idempotencyKey = "raid:day:$day:${UUID.randomUUID()}", createdAtMs = nowMs))
+        var next = p.copy(hp = newHp)
+        if (com.islandsurvival.app.domain.GameOverRules.happens(p.hp, newHp)) {
+            val burned = Wildfire.burn(dao.tiles().filter { it.owned && !it.damaged }.map { Tile(it.x, it.y) })
+            burned.forEach { dao.setTileDamaged(it.x, it.y, true) }
+            if (burned.isNotEmpty()) next = next.copy(lastDisasterAtMs = nowMs)
+            val (xp, g) = com.islandsurvival.app.domain.GameOverRules.penalty(p.xp)
+            pendingGameOver = g
+            next = next.copy(xp = xp)
+            if (g.xpLost > 0) {
+                dao.insertLedger(LedgerEntity(currency = "XP_LOST", delta = -g.xpLost, reason = "GAME_OVER", sessionId = null,
+                    idempotencyKey = "gameover:${UUID.randomUUID()}", createdAtMs = nowMs))
+            }
+        }
+        dao.updatePlayer(next.toEntity())
+        p.hp - newHp
     }
 
     /** A session was finished between [fromMs] and [toMs] (it guards against a raid boss's strike). */
     suspend fun focusedBetween(fromMs: Long, toMs: Long): Boolean =
         dao.settledSessionsBetween(fromMs, toMs).any { it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name }
 
-    /** A 副本券 bought on Google Play (the server counts the tickets; this records the purchase). */
-    suspend fun recordRaidTicket(purchaseToken: String, nowMs: Long): Boolean =
-        dao.insertLedger(
-            LedgerEntity(currency = "TICKET", delta = 1, reason = "RAID_TICKET", sessionId = null,
-                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
-        ) != -1L
+    /** A 副本券 bought on Google Play: the limited raid it was bought for, into the bag, once per purchase. */
+    suspend fun recordRaidTicket(purchaseToken: String, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): Boolean =
+        db.withTransaction { addRaidItem(kind, 1, "purchase:$purchaseToken", nowMs) }
 
     /**
      * A finished raid's reward, once per raid: a beaten raid pays its [com.islandsurvival.app.domain.RaidReward]
@@ -1040,11 +1110,11 @@ class GameRepository(private val db: GameDatabase) {
         val reason = "RAID_REWARD_${claim.kind.wire.uppercase()}"
         if (claim.won) {
             val r = claim.kind.reward
-            addCoins(r.coins, reason, "$key:c", nowMs)
+            addCoins(com.islandsurvival.app.domain.Teams.raidCoins(r.coins, claim.bonus), reason, "$key:c", nowMs)
             addDiamonds(r.diamonds, reason, "$key:d", nowMs)
             grantItem(r.building, reason, "$key:b", nowMs)
         } else {
-            val c = com.islandsurvival.app.domain.Teams.consolation(claim.minutes)
+            val c = com.islandsurvival.app.domain.Teams.raidCoins(com.islandsurvival.app.domain.Teams.consolation(claim.minutes), claim.bonus)
             if (c > 0) addCoins(c, reason, "$key:c", nowMs)
         }
         true
@@ -1084,6 +1154,15 @@ class GameRepository(private val db: GameDatabase) {
                 if (diamonds > 0) addDiamonds(diamonds, "GIFT_IN_TOPUP", "$key:d", nowMs)
                 if (coins > 0) addCoins(coins, "GIFT_IN_TOPUP", "$key:c", nowMs)
                 true
+            }
+            // 副本 from a friend: into the bag. One this version doesn't know is marked received anyway.
+            GiftKind.RAID -> {
+                val k = g.raid
+                if (k == null) {
+                    dao.insertLedger(LedgerEntity(currency = "GIFT", delta = 0, reason = "GIFT_IN_RAID", sessionId = null, idempotencyKey = key, createdAtMs = nowMs)) != -1L
+                } else {
+                    addRaidItem(k, 1, key, nowMs)
+                }
             }
             GiftKind.PASS -> giftedPassMonth(nowMs).let { month ->
                 dao.insertLedger(
@@ -1144,7 +1223,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun applyHunger(nowMs: Long): HungerResult = db.withTransaction {
         val p = dao.player()?.toDomain() ?: return@withTransaction HungerResult(0, emptyList())
-        val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
+        val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus, Defense.percent(defense()))
         if (tick.state == p.hunger) return@withTransaction HungerResult(0, emptyList())
         var newHp = (p.hp - tick.hpLoss).coerceAtLeast(0)
         if (newHp == 0 && p.hp > 0 && itemCount(ShopItem.FIRE_CHARM) > 0) {
@@ -1518,7 +1597,7 @@ class GameRepository(private val db: GameDatabase) {
             if (p.restUntilMs > nowMs) return@withTransaction ItemCheck.ALREADY_RESTING
             if (p.streak.restTickets <= 0) return@withTransaction ItemCheck.NONE_OWNED
             // Hunger up to now first, so the pause starts now.
-            val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
+            val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus, Defense.percent(defense()))
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
             dao.updatePlayer(
                 p.copy(
@@ -1559,7 +1638,7 @@ class GameRepository(private val db: GameDatabase) {
             ItemKind.BUFF -> p.copy(buffs = Buffs.activate(p.buffs, item.buff!!, nowMs))
             ItemKind.FULL -> {
                 // Hunger up to now, then no hunger for the pill's hours.
-                val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus)
+                val tick = HungerRules.advance(p.hunger, nowMs, Progression.levelFor(p.xp), p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus, Defense.percent(defense()))
                 p.copy(
                     hunger = tick.state,
                     hp = (p.hp - tick.hpLoss).coerceAtLeast(0),
@@ -1961,9 +2040,17 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun passPremium(season: String): Boolean =
         dao.countLedgerKey("pass-member:$season") > 0 || dao.countLedgerKey("pass-role:$season") > 0 ||
+            dao.countLedgerKey("pass-team:$season") > 0 ||
             dao.countLedgerReason("PASS_PREMIUM_$season") > 0
 
     suspend fun passPremium(month: YearMonth): Boolean = passPremium(month.toString())
+
+    /** 1.0.0: the team's 團隊月卡 gave [month]'s 豪華版 (the server counted the seat). True the first time. */
+    suspend fun markTeamPass(month: String, nowMs: Long): Boolean =
+        dao.insertLedger(
+            LedgerEntity(currency = "PASS_PREMIUM", delta = 0, reason = "PASS_TEAM", sessionId = null,
+                idempotencyKey = "pass-team:$month", createdAtMs = nowMs),
+        ) != -1L
 
     /** Admin and Glory accounts get 豪華版 for every month they open the pass in. */
     suspend fun markRolePass(month: YearMonth, nowMs: Long) = markRolePass(month.toString(), nowMs)
@@ -2087,6 +2174,8 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun claimPassTier(month: String, tier: Int, premium: Boolean, nowMs: Long): PassGift? = db.withTransaction {
         val season = PassSeasons.find(month) ?: return@withTransaction null
+        // An ended pass: 7 more days to claim, then it's closed.
+        if (!PassSeasons.claimable(season, nowMs)) return@withTransaction null
         if (tier !in 1..season.tiers || tier > season.tier(passPoints(month))) return@withTransaction null
         if (premium && (!season.hasPremium || !passPremium(month))) return@withTransaction null
         val id = dao.insertLedger(
@@ -2116,6 +2205,7 @@ class GameRepository(private val db: GameDatabase) {
         )
         gift.items.forEach { (item, n) -> giveItem(item, n) }
         gift.buildings.forEach { addInventory(it, +1, countAsObtained = true) }
+        gift.raids.groupingBy { it }.eachCount().forEach { (k, n) -> addRaidItem(k, n, "$marker:raid:${k.wire}", nowMs) }
         if (gift.xp > 0) grantLevelUps(p.xp, p.xp + gift.xp, p.createdAtMs, nowMs)
         gift
     }

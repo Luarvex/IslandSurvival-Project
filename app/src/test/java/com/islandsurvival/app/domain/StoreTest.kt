@@ -48,6 +48,22 @@ class StoreTest {
         assertEquals(36, MineRules.diamonds(500))
         assertEquals(5 * 60_000L, MineRules.toNextMs(0))
         assertEquals(60_000L, MineRules.toNextMs(4 * 60_000L))
+        // 1.0.0: higher islands dig faster (+1% every 2 levels: Lv100 ×1.49), never shown in numbers.
+        assertEquals(100, MineRules.percent(1))
+        assertEquals(149, MineRules.percent(100))
+        assertEquals(53, MineRules.maxDiamonds(100))
+        assertEquals(14, MineRules.diamonds(47, 100))
+        assertEquals(1, MineRules.dugAt(5 * 60_000L, 1))
+        assertEquals(1, MineRules.dugAt(4 * 60_000L, 100)) // 5 min × 100 / 149 ≈ 3 min 21 s
+        assertTrue(MineRules.msPerDiamond(100) < MineRules.msPerDiamond(1))
+        // The run keeps the category it was focused on, and still counts as a mine run.
+        val label = FocusLabel(FocusTag.entries.first(), "數學")
+        val tag = MineRules.tag(label)
+        assertTrue(MineRules.isMine(tag))
+        assertTrue(MineRules.isMine(MineRules.TAG))
+        assertFalse(MineRules.isMine(label.key))
+        assertEquals(label, FocusLabel.parse(tag))
+        assertEquals(null, FocusLabel.parse(MineRules.TAG))
     }
 
     @Test

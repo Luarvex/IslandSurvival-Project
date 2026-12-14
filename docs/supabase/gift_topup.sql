@@ -10,11 +10,14 @@
 -- 這個方案（或它的折扣商品 _off75／_off80）已經驗證過的購買紀錄才送得出去。
 --
 -- 這裡換掉 send_gift（以 gift_admin.sql 為底，管理員送免費禮物的例外照舊），並放寬 gifts 的 kind。
+-- 1.0.0 也可以送副本（kind 'raid'，items 是 [{"raid": "kraken"}]）：從自己背包拿一份給好友，
+-- 一天最多送 5 份，存檔被標記的帳號不能送。
+--
 -- 之後如果重跑 friends.sql、gift_no_minimum.sql 或 gift_admin.sql，要再跑一次這份。
 
 alter table public.gifts drop constraint if exists gifts_kind_check;
 alter table public.gifts add constraint gifts_kind_check
-  check (kind in ('coins', 'diamonds', 'pack', 'membership', 'pass', 'item', 'paid_pack'));
+  check (kind in ('coins', 'diamonds', 'pack', 'membership', 'pass', 'item', 'paid_pack', 'raid'));
 
 create or replace function public.send_gift(p_to uuid, p_kind text, p_amount int, p_items jsonb, p_token text)
 returns bigint language plpgsql security definer set search_path = public as $$
@@ -92,6 +95,24 @@ begin
     end if;
     p_amount := 1;
     p_items := jsonb_build_array(jsonb_build_object('pack', p_items->0->>'pack'));
+  elsif p_kind = 'raid' then
+    -- A raid from the bag (the app takes it out before sending).
+    if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) <> 1
+       or coalesce(p_items->0->>'raid', '') !~ '^[a-z_]{1,40}$' then
+      raise exception 'bad_amount';
+    end if;
+    if exists (select 1 from public.saves s where s.user_id = me and s.flagged)
+       and not exists (select 1 from public.profiles pr where pr.id = me and pr.role = 'admin') then
+      raise exception 'gift_blocked';
+    end if;
+    perform pg_advisory_xact_lock(hashtext('gift:' || me::text));
+    if (select count(*) from public.gifts
+         where sender = me and kind = 'raid' and (created_at at time zone 'Asia/Taipei')::date = today) >= 5 then
+      raise exception 'raid_gift_limit';
+    end if;
+    p_amount := 1;
+    p_token := null;
+    p_items := jsonb_build_array(jsonb_build_object('raid', p_items->0->>'raid'));
   else
     raise exception 'bad_kind';
   end if;

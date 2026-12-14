@@ -47,6 +47,7 @@ object PlayProducts {
             put(GIFT_MEMBERSHIP, Subscription.PRICE_TWD)
             put(GIFT_PASS, MonthlyPass.PREMIUM_PRICE_TWD)
             put(Teams.TICKET_PRODUCT, Teams.TICKET_PRICE_TWD)
+            put(Teams.CARD_PRODUCT, Teams.CARD_PRICE_TWD)
         }
     }
 

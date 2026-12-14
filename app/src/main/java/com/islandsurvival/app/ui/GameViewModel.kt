@@ -122,7 +122,10 @@ sealed interface Route {
     data object Visit : Route
     /** Choosing a gift for a friend (see GameViewModel.openGift). */
     data object Gift : Route
-    data class AppPicker(val from: Tab) : Route
+    /** [back]: where its back arrow goes (1.0.0: the mine's setup page, or the tabs). */
+    data class AppPicker(val from: Tab, val back: Route = Tabs) : Route
+    /** 1.0.0: getting ready for the 星期一礦坑 (category, sealed apps) before the clock starts. */
+    data object MineSetup : Route
     data class Result(val sessionId: Long) : Route
     /** Simulated payment page for a paid product. */
     data object Checkout : Route
@@ -227,6 +230,8 @@ sealed interface Purchase {
     data object PassPremium : Purchase
     /** 1.0.0: a 副本券 (one limited raid, domain/Teams.kt). */
     data object RaidTicket : Purchase
+    /** 1.0.0: a 團隊月卡 (30 days for the buyer's team, domain/Teams.kt). */
+    data object TeamCard : Purchase
     /** 1.0.0: 豪華版 of a special pass (一週年慶…), one product for every special pass. */
     data class SpecialPass(val key: String, val title: String) : Purchase
     /** A membership or pass bought for a friend. */
@@ -254,8 +259,9 @@ data class PassUi(
     /** Points from today's focus, out of [focusCap] (0: no daily cap). */
     val focusToday: Int = 0,
     val focusCap: Int = MonthlyPass.FOCUS_DAILY_MAX,
-    /** A special pass that has ended: reached tiers can still be claimed for a few days. */
+    /** The pass has ended: reached tiers can still be claimed for [graceDays] more days. */
     val ended: Boolean = false,
+    val graceDays: Int = 0,
 ) {
     val key: String get() = season.key
     val tier: Int get() = season.tier(points)
@@ -348,6 +354,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val world: StateFlow<List<WorldTile>> = repo.world.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<Map<BuildingType, Int>> = repo.inventory.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val items: StateFlow<Map<ShopItem, Int>> = repo.items.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    /** 1.0.0: 副本 in the bag. */
+    val raidStock: StateFlow<Map<com.islandsurvival.app.domain.RaidKind, Int>> = repo.raidStock.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sessionRecords: StateFlow<List<SessionRecord>> = repo.sessionRecords.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -965,7 +973,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** System back: full-screen page → its tab; any tab → the island; island → leave the app. */
     fun back(): Boolean = when {
-        route is Route.AppPicker -> { route = Route.Tabs; true }
+        route is Route.AppPicker -> { route = (route as Route.AppPicker).back; true }
+        route is Route.MineSetup -> { route = Route.Tabs; true }
         route is Route.Result -> { route = Route.Tabs; true }
         route is Route.Checkout -> { finishCheckout(); true }
         route is Route.Gift -> { closeGift(); true }
@@ -1291,16 +1300,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         repo.clampHpToMax()
         val r = repo.applyHunger(System.currentTimeMillis())
         if (r.burned.isNotEmpty()) pendingFire = r.burned.toSet()
+        defense = repo.defense()
         r.gameOver?.let {
             gameOver = it
             Sounds.play(Sfx.GAME_OVER)
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, "Game Over", com.islandsurvival.app.domain.GameOverRules.note(it))
         }
         if (r.hpLoss > 0) {
-            message = tr("土地貧瘠了：HP −${r.hpLoss}。完成專注就能補充土地養分", "Your land is barren: HP −${r.hpLoss}. Finish a focus session to feed the soil")
+            message = tr("土地貧瘠了：HP −${r.hpLoss}。完成專注就能補充土地養分" + defenseNote(), "Your land is barren: HP −${r.hpLoss}. Finish a focus session to feed the soil" + defenseNote())
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, tr("土地貧瘠了", "Your land is barren"), tr("HP −${r.hpLoss}。完成專注就能補充土地養分", "HP −${r.hpLoss}. Finish a focus session to feed it"))
         }
         Reminders.rescheduleHunger(getApplication())
+    }
+
+    private fun defenseNote(): String = com.islandsurvival.app.domain.Defense.percent(defense).let {
+        if (it > 0) tr("（防禦值讓扣血慢了 $it%）", " (defense slowed it by $it%)") else ""
     }
 
     /** The app went to the background: plan the island's reminders from the latest state. */
@@ -1576,6 +1590,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openRaidDetail(kind: com.islandsurvival.app.domain.RaidKind) {
         raidDetail = kind
+        viewModelScope.launch { defense = repo.defense() }
     }
 
     fun closeRaidDetail() {
@@ -1618,6 +1633,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         teamReadMs = now
         viewModelScope.launch {
             sendRaidHits()
+            retryTeamCards()
             val t = runCatching { cloud.myTeam() }.getOrElse { return@launch } // offline: keep what was last read
             setTeam(t)
         }
@@ -1627,14 +1643,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         team = t
         teamLoaded = true
         uiPrefs.inTeam = t != null
-        // A raid this player provided is paid here (once per raid), also if the app closed right after.
+        if (t != null) takeTeamPass(t)
+        // A raid this player provided comes out of the bag here (once per raid), also if the app closed right after.
         val r = t?.raid ?: return
-        if (r.byMe && r.paid != com.islandsurvival.app.domain.RaidPay.TICKET) {
-            if (repo.payRaid(r.id, r.kind, System.currentTimeMillis(), r.paid)) {
-                loadDaily()
-                uploadSoon()
-            }
-        }
+        if (r.byMe && repo.payRaid(r.id, r.kind, System.currentTimeMillis())) uploadSoon()
         if (r.state != com.islandsurvival.app.domain.RaidState.READY) {
             // The story is told once per raid, when it is first seen begun.
             val seen = uiPrefs.raidStorySeen.split(';').filter { it.isNotBlank() }
@@ -1646,30 +1658,45 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 防禦值 as last worked out (the owned land that isn't burnt). */
+    var defense by androidx.compose.runtime.mutableIntStateOf(0); private set
+
+    /** The boss's strikes today, waiting for tomorrow's settlement (the team page shows them). */
+    var raidPending by mutableStateOf<com.islandsurvival.app.domain.RaidPending?>(null); private set
+
     /**
-     * The boss's strikes since I joined, each taken once: [com.islandsurvival.app.domain.RaidKind.attackPercent]
-     * of max HP (half if I finished a session since its last strike), its 大招 [com.islandsurvival.app.domain.RaidKind.ultPercent].
+     * 1.0.0: the boss's strikes are settled once a day. Each strike (since I joined) is
+     * [com.islandsurvival.app.domain.RaidKind.attackPercent] of max HP (half if I finished a session
+     * in the hours before it), a 大招 [com.islandsurvival.app.domain.RaidKind.ultPercent]; the ones
+     * from the days before today are taken now, all at once, and today's wait. HP can reach 0.
      */
     private suspend fun applyRaidStrikes(r: com.islandsurvival.app.domain.Raid) {
-        val fresh = r.events.filter { it.id !in struckEvents }
-        if (fresh.isEmpty()) return
         val p = player.value ?: return
         val maxHp = p.maxHp()
         val now = System.currentTimeMillis()
-        var lost = 0
-        var ults = 0
-        var attacks = 0
-        for (e in fresh) {
-            struckEvents += e.id
+        val today = LocalDate.now()
+        val dayStart = today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        defense = repo.defense()
+        val off = com.islandsurvival.app.domain.Defense.percent(defense)
+        val hits = r.events.map { e ->
             val guarded = !e.ult && repo.focusedBetween(e.atMs - r.kind.attackHours * 3_600_000L, e.atMs)
-            val dmg = com.islandsurvival.app.domain.RaidDamage.damage(maxHp, if (e.ult) r.kind.ultPercent else r.kind.attackPercent, guarded)
-            val got = repo.raidStrike(e.id, dmg, now) ?: continue
-            lost += got
-            if (e.ult) ults++ else attacks++
+            val raw = com.islandsurvival.app.domain.RaidDamage.damage(maxHp, if (e.ult) r.kind.ultPercent else r.kind.attackPercent, guarded)
+            Triple(e, com.islandsurvival.app.domain.Defense.reduce(raw, off), guarded)
         }
-        if (attacks + ults == 0) return
-        val what = if (ults > 0) tr("大招「${r.kind.ultName}」", "${r.kind.ultName}") else tr("「${r.kind.attackName}」", "${r.kind.attackName}")
-        message = tr("「${r.kind.label}」用$what 反擊！HP −$lost", "${r.kind.label} struck back with $what! HP −$lost")
+        val (due, later) = hits.partition { it.first.atMs < dayStart }
+        raidPending = later.takeIf { it.isNotEmpty() }?.let { l ->
+            com.islandsurvival.app.domain.RaidPending(r.kind, l.size, l.count { it.first.ult }, l.sumOf { it.second })
+        }
+        val fresh = due.filter { it.first.id !in struckEvents }
+        if (fresh.isEmpty()) return
+        fresh.forEach { struckEvents += it.first.id }
+        val lost = repo.raidSettle(today, fresh.map { it.first.id to it.second }, now) ?: return
+        val ults = fresh.count { it.first.ult }
+        message = tr(
+            "副本每日結算：「${r.kind.label}」反擊了 ${fresh.size} 次${if (ults > 0) "（含大招 $ults 次）" else ""}，${if (off > 0) "防禦減傷 $off%，" else ""}HP −$lost",
+            "Raid daily settlement: ${r.kind.label} struck ${fresh.size} time(s)${if (ults > 0) " ($ults big move(s))" else ""}, ${if (off > 0) "defense −$off%, " else ""}HP −$lost",
+        )
+        repo.takeGameOver()?.let { gameOver = it; Sounds.play(Sfx.GAME_OVER) }
         loadDaily()
         uploadSoon()
     }
@@ -1709,6 +1736,112 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         message = tr("已請 ${m.name} 離開團隊", "${m.name} was removed from the team")
     }
 
+    /** The leader's settings (null: unchanged); the server checks who may change what. */
+    fun updateTeam(
+        name: String? = null, notice: String? = null, showFocus: Boolean? = null, open: Boolean? = null,
+        raidRule: com.islandsurvival.app.domain.RaidRule? = null, emblem: Int? = null,
+    ) {
+        val n = name?.trim()
+        if (n != null && (n.isEmpty() || !com.islandsurvival.app.domain.NameFilter.isClean(n))) {
+            message = if (n.isEmpty()) tr("幫團隊取個名字", "Give your team a name") else tr("這個名稱不能用，換一個吧", "That name can’t be used, try another")
+            return
+        }
+        val nt = notice?.trim()?.take(com.islandsurvival.app.domain.Teams.NOTICE_MAX)
+        if (nt != null && nt.isNotEmpty() && !com.islandsurvival.app.domain.NameFilter.isClean(nt)) {
+            message = tr("公告裡有不能用的字，改一下吧", "The notice has words that can't be used")
+            return
+        }
+        teamTask {
+            setTeam(cloud.updateTeam(n, nt, showFocus, open, raidRule, emblem))
+            message = tr("團隊設定已更新", "Team settings saved")
+        }
+    }
+
+    fun transferTeamLeader(m: com.islandsurvival.app.domain.TeamMember) = teamTask {
+        setTeam(cloud.transferTeamLeader(m.id))
+        message = tr("${m.name} 現在是隊長了", "${m.name} leads the team now")
+    }
+
+    fun setTeamVice(m: com.islandsurvival.app.domain.TeamMember, on: Boolean) = teamTask {
+        setTeam(cloud.setTeamVice(m.id, on))
+        message = if (on) tr("${m.name} 成為副隊長", "${m.name} is a vice leader") else tr("${m.name} 不再是副隊長", "${m.name} is no longer a vice leader")
+    }
+
+    fun newTeamCode() = teamTask {
+        setTeam(cloud.newTeamCode())
+        message = tr("換好新代碼了，舊代碼和舊連結不能再用", "New code ready; the old code and link no longer work")
+    }
+
+    /** Buys a 團隊月卡 for my team (Google Play). */
+    fun buyTeamCard() {
+        val t = team
+        when {
+            t == null -> message = tr("先建立或加入一個團隊", "Make or join a team first")
+            t.suspended != null -> message = tr("這個團隊被停權了，暫時不能買團隊月卡", "This team is suspended")
+            else -> requestPurchase(Purchase.TeamCard)
+        }
+    }
+
+    /** Starts a bought card on the server, or keeps its token to try again ([retryTeamCards]). */
+    private suspend fun activateTeamCard(token: String): com.islandsurvival.app.domain.Team? {
+        val t = try {
+            cloud.activateTeamCard(token)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (t == null) {
+            uiPrefs.teamCardQueue = (uiPrefs.teamCardQueue.split(';').filter { it.isNotBlank() && it != token } + token).takeLast(5).joinToString(";")
+        } else {
+            uiPrefs.teamCardQueue = uiPrefs.teamCardQueue.split(';').filter { it.isNotBlank() && it != token }.joinToString(";")
+            setTeam(t)
+        }
+        return t
+    }
+
+    /** Cards paid for but not started yet (no network then). */
+    private suspend fun retryTeamCards() {
+        for (token in uiPrefs.teamCardQueue.split(';').filter { it.isNotBlank() }) {
+            val t = try {
+                cloud.activateTeamCard(token)
+            } catch (e: com.islandsurvival.app.platform.CloudException) {
+                // Not a card the server knows (yet), or not in a team: try again next time, unless it's refused for good.
+                if ("no_team_card" in e.code) uiPrefs.teamCardQueue = uiPrefs.teamCardQueue.split(';').filter { it != token }.joinToString(";")
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return
+            } ?: continue
+            uiPrefs.teamCardQueue = uiPrefs.teamCardQueue.split(';').filter { it.isNotBlank() && it != token }.joinToString(";")
+            team = t
+            message = tr("團隊月卡啟用了！", "The team card is on!")
+        }
+    }
+
+    /** With a 團隊月卡 on, this month's 豪華通行證 (once a month; the server counts the seats). */
+    private suspend fun takeTeamPass(t: com.islandsurvival.app.domain.Team) {
+        if (t.card == null || t.suspended != null) return
+        val month = java.time.YearMonth.from(com.islandsurvival.app.domain.PassThemes.today()).toString()
+        if (repo.passPremium(month) && t.passMonth == month) return
+        val got = t.passMonth ?: try {
+            cloud.claimTeamPass()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: com.islandsurvival.app.platform.CloudException) {
+            if ("team_card_full" in e.code && !repo.passPremium(month)) message = com.islandsurvival.app.domain.Teams.error(e.code)
+            return
+        } catch (e: Exception) {
+            return
+        }
+        if (got.matches(Regex("\\d{4}-\\d{2}")) && repo.markTeamPass(got, System.currentTimeMillis())) {
+            message = tr("團隊月卡：你拿到 ${got.substringAfter('-').toInt()} 月豪華通行證了！", "Team card: you've got the deluxe pass for $got!")
+            uploadSoon()
+            loadDaily()
+        }
+    }
+
     /** The team's 讀書室: joins the open one, or opens one; then shows it. */
     fun openTeamRoom() = teamTask {
         val room = cloud.openTeamStudyRoom()
@@ -1718,10 +1851,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         teamReadMs = 0L
     }
 
-    /** Asks to start [kind] (the confirm dialog), or explains why it can't start now. */
+    /** Asks to provide [kind] from the bag to the team (the confirm dialog), or explains why it can't now. */
     fun askStartRaid(kind: com.islandsurvival.app.domain.RaidKind) {
         val t = team
-        val p = player.value ?: return
         when {
             !cloudStore.signedIn && !roomTestSignedIn -> message = tr("先登入 Google 帳號，再加入團隊", "Sign in with Google, then join a team")
             t == null -> {
@@ -1730,17 +1862,89 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             t.raid?.let { it.ready || it.running(System.currentTimeMillis()) } == true -> message = tr("團隊已經有一個副本了，打完再開下一個", "Your team already has a raid; finish it first")
             kind.member && !subscribed() -> {
-                message = tr("「${kind.label}」是會員限定副本：要島主月卡才能開，不過隊友開了你就能一起打", "“${kind.label}” is members-only: an island pass opens it, but you can fight one a teammate opens")
+                message = tr("「${kind.label}」是會員限定副本：要島主月卡才能提供，不過隊友提供了你就能一起打", "“${kind.label}” is members-only: an island pass lets you provide it, but you can fight one a teammate provides")
                 requestPurchase(Purchase.Membership)
             }
-            kind.pay == com.islandsurvival.app.domain.RaidPay.COINS && p.coins < kind.price -> message = tr("金幣不夠（要 ${kind.price}）", "Not enough coins (needs ${kind.price})")
-            kind.pay == com.islandsurvival.app.domain.RaidPay.DIAMONDS && p.diamonds < kind.price -> message = tr("鑽石不夠（要 ${kind.price}）", "Not enough diamonds (needs ${kind.price})")
-            kind.pay == com.islandsurvival.app.domain.RaidPay.TICKET && t.tickets < 1 -> {
-                uiPrefs.raidIntent = kind.wire
-                requestPurchase(Purchase.RaidTicket)
+            (raidStock.value[kind] ?: 0) < 1 -> {
+                message = tr("背包裡沒有「${kind.label}」，先買一個", "No “${kind.label}” in your bag; get one first")
+                raidDetail = kind
             }
             else -> raidToStart = kind
         }
+    }
+
+    /**
+     * Gets one [kind] into the bag: coins or diamonds here, a 副本券 on Google Play, a past 豪華通行證
+     * raid with diamonds in the 會員專區.
+     */
+    fun buyRaid(kind: com.islandsurvival.app.domain.RaidKind) {
+        if (buyingBuilding) return
+        if (kind.member && !subscribed()) {
+            message = tr("「${kind.label}」是會員限定副本：要島主月卡才能買和提供（隊友提供的你都能一起打）", "“${kind.label}” is members-only: an island pass lets you buy and provide it (you can fight a teammate's)")
+            return
+        }
+        when (kind.pay) {
+            com.islandsurvival.app.domain.RaidPay.TICKET -> {
+                if (kind.member && !subscribed()) {
+                    message = tr("會員限定的限定副本要島主月卡才能買", "This members-only limited raid needs an island pass")
+                    return
+                }
+                uiPrefs.raidIntent = kind.wire
+                requestPurchase(Purchase.RaidTicket)
+                return
+            }
+            else -> Unit
+        }
+        buyingBuilding = true
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val c = try {
+                if (kind.pass) repo.buyPastRaid(kind, now) else repo.buyRaid(kind, now)
+            } finally {
+                buyingBuilding = false
+            }
+            Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
+            message = if (c == PlaceCheck.OK) {
+                uploadSoon()
+                tr("買好了：副本「${kind.label}」，已放進背包。到團隊頁或副本細節提供給團隊", "Bought: raid “${kind.label}”, now in your bag. Provide it from the team page or its details")
+            } else {
+                c.message
+            }
+            loadDaily()
+        }
+    }
+
+    /** A raid from the bag waiting for the friend to give it to (the picker dialog). */
+    var giftRaidPick by mutableStateOf<com.islandsurvival.app.domain.RaidKind?>(null)
+
+    fun openGiftRaid(kind: com.islandsurvival.app.domain.RaidKind) {
+        if (!cloudStore.signedIn && !roomTestSignedIn) {
+            message = tr("先登入 Google 帳號才能送禮", "Sign in with Google to give gifts")
+            return
+        }
+        giftRaidPick = kind
+        loadFriends()
+    }
+
+    /** Gives one [kind] from the bag to friend [f] (taken first, put back if sending fails). */
+    fun sendRaidGift(f: com.islandsurvival.app.domain.Friend, kind: com.islandsurvival.app.domain.RaidKind) = friendTask {
+        val now = System.currentTimeMillis()
+        val g = com.islandsurvival.app.domain.FriendGift(0, "", com.islandsurvival.app.domain.GiftKind.RAID, 1, raid = kind)
+        if (!repo.takeForGift(g, now)) {
+            message = tr("背包裡沒有「${kind.label}」", "No “${kind.label}” in your bag")
+            return@friendTask
+        }
+        try {
+            cloud.sendGift(f.userId, g)
+        } catch (e: Exception) {
+            repo.refundGift(g, now)
+            throw e
+        }
+        uploadSoon()
+        giftSent = g.lines()
+        Sounds.play(Sfx.COIN)
+        message = tr("已把副本「${kind.label}」送給 ${f.name}", "Sent raid “${kind.label}” to ${f.name}")
+        giftRaidPick = null
     }
 
     /** The confirm dialog's 提供: the server keeps it ready for me to start, then it is paid ([setTeam]). */
@@ -1761,19 +1965,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         Sounds.play(Sfx.CHEST)
     }
 
-    /** Takes back the raid I provided before it starts; what it cost comes back. */
+    /** Takes back the raid I provided before it starts; it goes back into the bag. */
     fun cancelRaid() = teamTask {
         val (t, c) = cloud.cancelTeamRaid()
-        if (c != null && repo.refundRaid(c.id, c.kind, System.currentTimeMillis(), c.paid)) {
-            loadDaily()
-            uploadSoon()
-        }
+        if (c != null && repo.refundRaid(c.id, c.kind, System.currentTimeMillis())) uploadSoon()
         setTeam(t)
-        message = when {
-            c == null -> tr("副本取消了", "Raid cancelled")
-            c.paid == com.islandsurvival.app.domain.RaidPay.TICKET -> tr("「${c.kind.label}」取消了，副本券還給你", "“${c.kind.label}” cancelled; your ticket is back")
-            else -> tr("「${c.kind.label}」取消了，${c.kind.priceText}還給你", "“${c.kind.label}” cancelled; ${c.kind.priceText} back")
-        }
+        message = if (c == null) tr("副本取消了", "Raid cancelled") else tr("「${c.kind.label}」取消了，放回背包", "“${c.kind.label}” cancelled and back in your bag")
     }
 
     /** Takes a finished raid's reward (the server hands each out once). */
@@ -1798,11 +1995,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun raidRewardText(c: com.islandsurvival.app.domain.RaidClaim): String = if (c.won) {
         val r = c.kind.reward
-        tr("打倒了「${c.kind.label}」！金幣 +${r.coins}、鑽石 +${r.diamonds}、${r.building.label}（在圖鑑和背包裡）",
-            "Beat “${c.kind.label}”! Coins +${r.coins}, diamonds +${r.diamonds}, ${r.building.label} (in your bag)")
+        val coins = com.islandsurvival.app.domain.Teams.raidCoins(r.coins, c.bonus)
+        tr("打倒了「${c.kind.label}」！金幣 +$coins${if (c.bonus) "（團隊月卡加成）" else ""}、鑽石 +${r.diamonds}、${r.building.label}（在圖鑑和背包裡）",
+            "Beat “${c.kind.label}”! Coins +$coins${if (c.bonus) " (team card bonus)" else ""}, diamonds +${r.diamonds}, ${r.building.label} (in your bag)")
     } else {
-        tr("「${c.kind.label}」沒打完，你專注了 ${c.minutes} 分：金幣 +${com.islandsurvival.app.domain.Teams.consolation(c.minutes)}",
-            "“${c.kind.label}” got away. Your ${c.minutes} min: coins +${com.islandsurvival.app.domain.Teams.consolation(c.minutes)}")
+        val coins = com.islandsurvival.app.domain.Teams.raidCoins(com.islandsurvival.app.domain.Teams.consolation(c.minutes), c.bonus)
+        tr("「${c.kind.label}」沒打完，你專注了 ${c.minutes} 分：金幣 +$coins", "“${c.kind.label}” got away. Your ${c.minutes} min: coins +$coins")
     }
 
     /** A finished session hits the team's raid: queued (it survives no network), then sent. */
@@ -2168,7 +2366,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun finishCheckout() {
         val fromPass = pendingPurchase.let { it == Purchase.PassPremium || it is Purchase.SpecialPass }
         val gift = pendingPurchase.let { it is Purchase.Gift || it is Purchase.GiftPack }
-        val raid = pendingPurchase == Purchase.RaidTicket
+        val raid = pendingPurchase == Purchase.RaidTicket || pendingPurchase == Purchase.TeamCard
         pendingPurchase = null
         checkoutResult = null
         // A gift for a friend goes back to that friend's gift page.
@@ -2302,6 +2500,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         Purchase.PassPremium -> chargeFor(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
         is Purchase.SpecialPass -> chargeFor(PassSeasons.SPECIAL_PRODUCT, PassSeasons.SPECIAL_PRICE_TWD, false)
         Purchase.RaidTicket -> chargeFor(com.islandsurvival.app.domain.Teams.TICKET_PRODUCT, com.islandsurvival.app.domain.Teams.TICKET_PRICE_TWD, false)
+        Purchase.TeamCard -> chargeFor(com.islandsurvival.app.domain.Teams.CARD_PRODUCT, com.islandsurvival.app.domain.Teams.CARD_PRICE_TWD, false)
         is Purchase.Gift -> chargeFor("gift_${p.kind.wire}", giftPrice(p.kind), false)
         is Purchase.GiftPack -> chargeFor(p.packId, p.listTwd, true)
     }
@@ -2359,15 +2558,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         Purchase.RaidTicket -> {
-            repo.recordRaidTicket(token, now)
-            // The server counts the ticket (verify-purchase recorded it): provide the raid it was bought for.
-            val kind = com.islandsurvival.app.domain.RaidKind.of(uiPrefs.raidIntent)?.takeIf { it.limited && (!it.member || subscribed()) }
+            // The limited raid it was bought for (a purchase restored on a new phone: the first one).
+            val kind = com.islandsurvival.app.domain.RaidKind.of(uiPrefs.raidIntent)?.takeIf { it.limited }
+                ?: com.islandsurvival.app.domain.RaidKind.entries.first { it.limited && !it.member }
             uiPrefs.raidIntent = ""
-            val ready = kind != null && team != null && team?.raid?.let { it.ready || it.running(now) } != true &&
-                runCatching { cloud.prepareTeamRaid(kind, subscribed()) }.getOrNull()?.also { setTeam(it) } != null
-            listOf(tr("副本券 ×1", "Raid ticket ×1")) +
-                if (ready) tr("「${kind!!.label}」準備好了，到團隊頁按「開始」", "“${kind!!.label}” is ready: press Start on the team page")
-                else tr("副本券留著，隨時可以在商店的副本開限定副本", "The ticket is kept: open a limited raid from the shop any time")
+            repo.recordRaidTicket(token, kind, now)
+            listOf(tr("副本「${kind.label}」×1", "Raid “${kind.label}” ×1"), tr("已放進背包，隨時可以提供給團隊", "In your bag: provide it to your team any time"))
+        }
+        Purchase.TeamCard -> {
+            // Started on the server (it checks the purchase); kept to try again if that fails now.
+            val t = activateTeamCard(token)
+            listOf(tr("團隊月卡 ${com.islandsurvival.app.domain.Teams.CARD_DAYS} 天", "Team card, ${com.islandsurvival.app.domain.Teams.CARD_DAYS} days")) +
+                if (t != null) tr("「${t.name}」的月卡到 ${java.time.Instant.ofEpochMilli(t.card?.untilMs ?: now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}，全隊都有本月豪華通行證", "“${t.name}” has it until ${java.time.Instant.ofEpochMilli(t.card?.untilMs ?: now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}; everyone gets this month's deluxe pass")
+                else tr("還沒啟用（網路不穩或還不在團隊裡）；連上後會自動再試", "Not on yet (no connection, or not in a team); it will try again")
         }
         Purchase.PassPremium -> {
             // This month, or the first month after it without 豪華版 (nothing paid goes to waste).
@@ -2446,6 +2649,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP -> Purchase.Membership
             MonthlyPass.PREMIUM_PRODUCT -> Purchase.PassPremium
             com.islandsurvival.app.domain.Teams.TICKET_PRODUCT -> Purchase.RaidTicket
+            com.islandsurvival.app.domain.Teams.CARD_PRODUCT -> Purchase.TeamCard
             // Picked up again after the app closed mid-purchase: the special pass it was for.
             PassSeasons.SPECIAL_PRODUCT -> specialPassFor(uiPrefs.specialPassIntent)?.let { Purchase.SpecialPass(it.key, it.title) }
             com.islandsurvival.app.domain.PlayProducts.GIFT_MEMBERSHIP, com.islandsurvival.app.domain.PlayProducts.GIFT_PASS -> {
@@ -5561,7 +5765,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (repo.activeSession() != null) return@withLock
             val now = time.now()
             val s = FocusEngine.start(com.islandsurvival.app.domain.MineRules.MAX_MINUTES, now)
-            val id = repo.startMine(s, today)
+            val id = repo.startMine(s, today, focusLabel)
             if (id == null) {
                 message = if (com.islandsurvival.app.domain.MineRules.isOpen(today)) tr("這星期一的礦坑已經挖過了，下星期一再來", "You’ve had this Monday’s mine run. Come back next Monday")
                 else tr("礦坑星期一才開放", "The mine opens on Mondays")
@@ -6185,11 +6389,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val goals = WeeklyGoals.forWeek(WeeklyGoals.weekStart(today)).map {
             WeeklyGoalUi(WeeklyGoals.progress(it, week), it.name in weekClaimed)
         }
-        val seasons = listOf(PassSeasons.monthly(month)) + PassSeasons.shown(now)
+        // Last month's pass stays 7 days for rewards not claimed yet (no more points).
+        val seasons = listOf(PassSeasons.monthly(month)) + listOfNotNull(PassSeasons.lastMonthly(today, now)) + PassSeasons.shown(now)
         passes = seasons.map { season ->
-            if (role.freePremiumPass) repo.markRolePass(season.key, now)
+            if (role.freePremiumPass && now < season.endMs) repo.markRolePass(season.key, now)
             PassUi(
-                month = month,
+                month = if (season.special) month else runCatching { YearMonth.parse(season.key) }.getOrDefault(month),
                 season = season,
                 points = repo.passPoints(season.key),
                 premium = repo.passPremium(season.key),
@@ -6201,6 +6406,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 focusToday = repo.focusPassToday(season, today),
                 focusCap = season.focusCap(today),
                 ended = now >= season.endMs,
+                graceDays = PassSeasons.graceDaysLeft(season, now),
             )
         }
         if (passKey != null && passes.none { it.key == passKey }) passKey = null

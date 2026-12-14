@@ -4,6 +4,7 @@ package com.islandsurvival.app.domain
  * Hunger rises while the player is not focusing and focus feeds the island again.
  * When it reaches the cap (which grows with level), the island starves: −10 HP (scaled) every
  * 10 minutes (20 up to Lv10, 15 up to Lv20) until the player focuses. HP reaching 0 this way starts the wildfire too.
+ * 1.0.0: the island's [Defense] stretches those intervals (up to 2.5× at 60%).
  *
  * Time is consumed exactly: [HungerState.updatedAtMs] only advances by the time that was
  * turned into hunger points or starvation ticks, so applying it often or rarely gives the
@@ -37,6 +38,12 @@ object HungerRules {
     }
     const val STARVE_HP = 10
 
+    /**
+     * 1.0.0 防禦值: the island's [Defense] slows the starving ticks down (60% defense: a tick every
+     * 2.5× as long), so each tick still costs the same HP but they come less often.
+     */
+    fun starveIntervalMs(level: Int, defensePercent: Int): Long = Defense.slowed(starveIntervalMs(level), defensePercent)
+
     /** Cap rises with level: Lv1 100, Lv10 190, Lv20 290, Lv100 1,090. */
     fun max(level: Int): Int = 100 + 10 * (level.coerceIn(1, Progression.MAX_LEVEL) - 1)
 
@@ -61,13 +68,13 @@ object HungerRules {
      * Brings hunger up to [nowMs]. Never moves time backwards (a clock set back just pauses it).
      * Time before [restUntilMs] (a rest ticket's day) doesn't count; [slow] halves the rate.
      */
-    fun advance(s: HungerState, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false, capBonus: Int = 0): HungerTick {
+    fun advance(s: HungerState, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false, capBonus: Int = 0, defensePercent: Int = 0): HungerTick {
         if (s.updatedAtMs <= 0L) return HungerTick(s.copy(updatedAtMs = nowMs), 0)
         if (restUntilMs > s.updatedAtMs) {
             // Resting: skip that time entirely, starvation included.
             val resumed = s.copy(updatedAtMs = minOf(restUntilMs, nowMs), starveCarryMs = 0)
             if (restUntilMs >= nowMs) return HungerTick(resumed, 0)
-            return advance(resumed, nowMs, level, 0, slow, capBonus)
+            return advance(resumed, nowMs, level, 0, slow, capBonus, defensePercent)
         }
         val elapsed = nowMs - s.updatedAtMs
         if (elapsed <= 0L) return HungerTick(s, 0)
@@ -84,7 +91,7 @@ object HungerRules {
             )
         }
         val starving = s.starveCarryMs + (elapsed - msToFull)
-        val interval = starveIntervalMs(level)
+        val interval = starveIntervalMs(level, defensePercent)
         val ticks = starving / interval
         return HungerTick(
             HungerState(cap, nowMs, starving % interval),
@@ -111,8 +118,8 @@ object HungerRules {
      * and when starvation would bring [hp] to 0 ([HungerOutlook.zeroHpAtMs]). Used to schedule the
      * hunger reminders; both are ≥ [nowMs].
      */
-    fun outlook(s: HungerState, hp: Int, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false, capBonus: Int = 0): HungerOutlook {
-        val tick = advance(s, nowMs, level, restUntilMs, slow, capBonus)
+    fun outlook(s: HungerState, hp: Int, nowMs: Long, level: Int, restUntilMs: Long = 0, slow: Boolean = false, capBonus: Int = 0, defensePercent: Int = 0): HungerOutlook {
+        val tick = advance(s, nowMs, level, restUntilMs, slow, capBonus, defensePercent)
         val st = tick.state
         val hpNow = (hp - tick.hpLoss).coerceAtLeast(0)
         val cap = max(level) + capBonus
@@ -129,7 +136,7 @@ object HungerRules {
         }
         val tickHp = starveHp(level)
         val ticks = (hpNow + tickHp - 1) / tickHp
-        val zeroAt = if (hpNow <= 0) fullAt else maxOf(fullAt, fullAt + ticks * starveIntervalMs(level) - carry)
+        val zeroAt = if (hpNow <= 0) fullAt else maxOf(fullAt, fullAt + ticks * starveIntervalMs(level, defensePercent) - carry)
         return HungerOutlook(fullAt, zeroAt)
     }
 }

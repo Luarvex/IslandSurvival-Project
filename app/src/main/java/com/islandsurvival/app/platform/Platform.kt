@@ -363,6 +363,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("raid_queue", "") ?: ""
         set(v) = prefs.edit().putString("raid_queue", v).apply()
 
+    /** 1.0.0: 團隊月卡 purchases not started on the server yet ("token;token"). */
+    var teamCardQueue: String
+        get() = prefs.getString("team_card_queue", "") ?: ""
+        set(v) = prefs.edit().putString("team_card_queue", v).apply()
+
     /** 1.0.0: raids whose opening story was already shown ("id;id;…", the last 30). */
     var raidStorySeen: String
         get() = prefs.getString("raid_story_seen", "") ?: ""

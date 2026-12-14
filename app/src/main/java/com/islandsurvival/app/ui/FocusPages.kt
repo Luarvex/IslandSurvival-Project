@@ -94,7 +94,8 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
     // 星期一礦坑 (0.80.21): a stopwatch; the ring fills toward the next diamond.
     val mine = session.id != 0L && session.id == vm.mineSessionId
     val minedMs = FocusEngine.activeMs(session, now)
-    val dug = com.islandsurvival.app.domain.MineRules.diamonds((minedMs / 60_000L).toInt())
+    val mineLevel = player?.let { com.islandsurvival.app.domain.Progression.levelFor(it.xp) } ?: 1
+    val dug = com.islandsurvival.app.domain.MineRules.dugAt(minedMs, mineLevel)
     var confirmFinish by remember { mutableStateOf(false) }
 
     // The logic above ticks twice a second; the ring follows the display's frames instead, so it
@@ -110,7 +111,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
     }
     val ringFraction = {
         if (mine) {
-            val step = com.islandsurvival.app.domain.MineRules.MINUTES_PER_DIAMOND * 60_000L
+            val step = com.islandsurvival.app.domain.MineRules.msPerDiamond(mineLevel)
             val ms = if (paused || reduced) minedMs else minedMs + (frameElapsed - now.elapsedMs).coerceIn(0L, 1_000L)
             (ms % step).toFloat() / step
         } else {
@@ -159,8 +160,8 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         }
         if (mine) {
             Text(
-                if (dug >= com.islandsurvival.app.domain.MineRules.MAX_DIAMONDS) tr("挖到底了！", "You’ve reached the bottom!")
-                else tr("再專注 ${formatMs(com.islandsurvival.app.domain.MineRules.toNextMs(minedMs))} 挖到下一顆鑽石", "${formatMs(com.islandsurvival.app.domain.MineRules.toNextMs(minedMs))} more for the next diamond"),
+                if (dug >= com.islandsurvival.app.domain.MineRules.maxDiamonds(mineLevel)) tr("挖到底了！", "You’ve reached the bottom!")
+                else tr("外圈滿了就挖到下一顆鑽石，專注越久挖越多", "When the ring fills, another diamond is dug; the longer, the more"),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
             )
@@ -357,7 +358,7 @@ fun ResultScreen(vm: GameViewModel, sessionId: Long) {
             }
             item(key = "rewards") {
                 // A 星期一礦坑 run pays diamonds instead of coins (0.80.23).
-                val mine = s.tag == com.islandsurvival.app.domain.MineRules.TAG
+                val mine = com.islandsurvival.app.domain.MineRules.isMine(s.tag)
                 val diamonds by androidx.compose.runtime.produceState(0, s.id, s.settled) { value = vm.sessionDiamonds(s.id) }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     RewardTile(Badge.STAR, tr("經驗", "XP"), signed(s.xpGained ?: 0), Modifier.weight(1f))
@@ -497,7 +498,7 @@ fun AppPickerScreen(vm: GameViewModel) {
     val apps = vm.installedApps
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(tr("選擇封印的 App", "Pick apps to seal"), tr("已選 ${blocked.size} 個", "${blocked.size} picked"), onBack = { vm.route = Route.Tabs })
+        ScreenHeader(tr("選擇封印的 App", "Pick apps to seal"), tr("已選 ${blocked.size} 個", "${blocked.size} picked"), onBack = { vm.route = (vm.route as? Route.AppPicker)?.back ?: Route.Tabs })
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },

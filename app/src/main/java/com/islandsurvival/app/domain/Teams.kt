@@ -13,7 +13,31 @@ data class TeamMember(
     val leader: Boolean,
     /** Minutes this member put into the current raid. */
     val raidMinutes: Int,
+    /** 副隊長 (a 團隊月卡 team). */
+    val vice: Boolean = false,
+    /** Their 專注紀錄 (null: the leader keeps it to each player). */
+    val focus: MemberFocus? = null,
 )
+
+/** A member's finished sessions, as the team sees them ([MemberFocus.month]: 團隊月卡 only). */
+data class MemberFocus(val today: Int, val week: Int, val month: Int?, val sessions: List<FocusMark>)
+
+data class FocusMark(val atMs: Long, val minutes: Int)
+
+/** Who may provide a raid: anyone, or the leader (and 副隊長). */
+enum class RaidRule(val wire: String) {
+    ALL("all"), LEADER("leader");
+
+    companion object {
+        fun of(wire: String?): RaidRule = entries.firstOrNull { it.wire == wire } ?: ALL
+    }
+}
+
+/** The 團隊月卡 on the team: until when, and who bought the last one. */
+data class TeamCardState(val untilMs: Long, val by: String)
+
+/** An admin stopped the team (停權). */
+data class TeamSuspension(val atMs: Long, val reason: String)
 
 /** The team's open 讀書室, as the team page shows it. */
 data class TeamRoom(val code: String, val name: String, val members: Int, val focusing: Int)
@@ -69,7 +93,9 @@ data class Raid(
 }
 
 /** A finished raid I helped in and haven't taken the reward of. */
-data class RaidClaim(val id: Long, val kind: RaidKind, val won: Boolean, val minutes: Int)
+data class RaidClaim(val id: Long, val kind: RaidKind, val won: Boolean, val minutes: Int,
+    /** The team had a 團隊月卡: [Teams.CARD_COIN_BONUS]% more coins. */
+    val bonus: Boolean = false)
 
 data class Team(
     val code: String,
@@ -82,10 +108,34 @@ data class Team(
     val unclaimed: List<RaidClaim>,
     /** 副本券 left (each opens one limited raid). */
     val tickets: Int,
-)
+    val notice: String = "",
+    /** 徽章 colour, 0 to 11 ([Teams.EMBLEMS]). */
+    val emblem: Int = 0,
+    /** 人數上限: 10, or 20 with a 團隊月卡. */
+    val max: Int = Teams.MAX_MEMBERS,
+    /** Members see each other's 專注紀錄. */
+    val showFocus: Boolean = true,
+    /** New players may join with the code. */
+    val open: Boolean = true,
+    val raidRule: RaidRule = RaidRule.ALL,
+    val suspended: TeamSuspension? = null,
+    val card: TeamCardState? = null,
+    /** This month's 豪華通行證 was taken from the card ("2026-12"). */
+    val passMonth: String? = null,
+) {
+    val me: TeamMember? get() = members.firstOrNull { it.me }
+    val hasCard: Boolean get() = card != null
+    /** I can change the notice and remove members: the leader, or a 副隊長. */
+    val canManage: Boolean get() = mine || me?.vice == true
+    /** I may provide a raid under the team's rule. */
+    val canProvide: Boolean get() = suspended == null && (raidRule == RaidRule.ALL || canManage)
+    val full: Boolean get() = members.size >= max
+}
 
 enum class RaidPay(val wire: String) {
-    COINS("coins"), DIAMONDS("diamonds"), TICKET("ticket");
+    COINS("coins"), DIAMONDS("diamonds"), TICKET("ticket"),
+    /** A 豪華通行證 raid: from that month's pass, then members buy it with diamonds ([RaidItems]). */
+    PASS("pass");
 
     companion object {
         fun of(wire: String?): RaidPay? = entries.firstOrNull { it.wire == wire }
@@ -122,6 +172,8 @@ data class RaidKind(
     val ragePerMember: Int,
     val ultPercent: Int,
     val reward: RaidReward,
+    /** A 豪華通行證 raid's calendar month (1–12; 0: not a pass raid). */
+    val month: Int = 0,
 ) {
     val label: String get() = labelText.toString()
     val story: String get() = storyText.toString()
@@ -133,6 +185,12 @@ data class RaidKind(
     /** Only for a while, opened with a 副本券 from Google Play. */
     val limited: Boolean get() = pay == RaidPay.TICKET
 
+    /** From the 豪華通行證 ([month]), and later the members' shop. */
+    val pass: Boolean get() = pay == RaidPay.PASS
+
+    /** Can be bought in the shop's 副本 page (coins, diamonds or a 副本券). */
+    val inShop: Boolean get() = !pass
+
     /** The raid's HP for a team of [members]. */
     fun hp(members: Int): Int = perMember * maxOf(members, 2)
 
@@ -142,6 +200,7 @@ data class RaidKind(
             RaidPay.COINS -> tr("$price 金幣", "$price coins")
             RaidPay.DIAMONDS -> tr("$price 鑽石", "$price diamonds")
             RaidPay.TICKET -> tr("副本券 ×1", "Raid ticket ×1")
+            RaidPay.PASS -> tr("$month 月豪華通行證", "Deluxe pass, month $month")
         }
 
     /** "2 天", "7 天". */
@@ -168,6 +227,66 @@ data class RaidKind(
     }
 }
 
+/**
+ * 1.0.0: 副本 are items. Bought (or won, given, gifted) into the bag, they stay there until whoever
+ * holds one provides it to the team. The stock is kept in the ledger ([CURRENCY], reason = the
+ * raid's wire, delta ±1), so it is in saves and backups like everything else.
+ *
+ * Each month's 豪華通行證 gives one pass raid at tier [PASS_TIER] (the admin site can pick which,
+ * [MonthTheme.raid]; otherwise the one for that calendar month). Once its month is over, members
+ * buy it in the 會員專區 with diamonds ([RaidKind.price]), except in a month that gives it again.
+ */
+object RaidItems {
+    const val CURRENCY = "RAID_ITEM"
+    const val PASS_TIER = 40
+    /** Raids a player can give friends a day (gift_topup.sql checks the same). */
+    const val GIFTS_PER_DAY = 5
+
+    val PASS_KINDS: List<RaidKind> get() = RaidKind.entries.filter { it.pass }
+
+    /** The pass raid [month] gives: the admin's choice, or the one for that calendar month. */
+    fun forMonth(month: java.time.YearMonth): RaidKind? =
+        PassThemes.overrides[month]?.raid ?: PASS_KINDS.firstOrNull { it.month == month.monthValue }
+
+    /** The first month [k] was in the pass, before [before]. */
+    fun firstShown(k: RaidKind, before: java.time.YearMonth): java.time.YearMonth? =
+        generateSequence(PassThemes.FIRST_MONTH) { it.plusMonths(1) }.takeWhile { it < before }.firstOrNull { forMonth(it) == k }
+
+    /** Members can buy [k] now: its month has been, and this month's pass isn't giving it. */
+    fun buyable(k: RaidKind, today: java.time.LocalDate): Boolean {
+        val now = java.time.YearMonth.from(today)
+        return k.pass && forMonth(now) != k && firstShown(k, now) != null
+    }
+
+    /** The bag's raids, most valuable first (pass, limited, members', then by tier). */
+    fun sorted(stock: Map<RaidKind, Int>): List<Pair<RaidKind, Int>> =
+        stock.filterValues { it > 0 }.toList().sortedWith(compareByDescending<Pair<RaidKind, Int>> { it.first.tier }.thenBy { RaidKind.entries.indexOf(it.first) })
+}
+
+/**
+ * 1.0.0: 防禦值 = the owned land that isn't burnt. Every [PER_PERCENT] of it takes 1% off every HP
+ * loss, up to [MAX_PERCENT]%: a raid boss's strikes and giving up a focus session cost less
+ * ([reduce]), and starving ticks come less often ([slowed]).
+ */
+object Defense {
+    const val PER_PERCENT = 5
+    const val MAX_PERCENT = 60
+
+    fun percent(defense: Int): Int = (defense.coerceAtLeast(0) / PER_PERCENT).coerceAtMost(MAX_PERCENT)
+
+    /** [dmg] after [percent]% off (a strike that hits still takes at least 1). */
+    fun reduce(dmg: Int, percent: Int): Int =
+        if (dmg <= 0) 0 else (dmg - dmg * percent.coerceIn(0, MAX_PERCENT) / 100).coerceAtLeast(1)
+
+    /** The land needed for [percent]% off. */
+    fun landFor(percent: Int): Int = percent.coerceIn(0, MAX_PERCENT) * PER_PERCENT
+    /** For HP lost over time (hunger): the same loss, spread over a longer [intervalMs]. */
+    fun slowed(intervalMs: Long, percent: Int): Long = intervalMs * 100 / (100 - percent.coerceIn(0, MAX_PERCENT))
+}
+
+/** Today's strikes on me, settled tomorrow: how many, how many were 大招, the HP they'll take. */
+data class RaidPending(val kind: RaidKind, val strikes: Int, val ults: Int, val hp: Int)
+
 /** The boss's hits on this player, worked out in the app (HP is kept on the phone). */
 object RaidDamage {
     /** A strike for [percent]% of [maxHp], halved when [guarded]; at least 1, and never down to 0 HP. */
@@ -176,12 +295,42 @@ object RaidDamage {
         return if (guarded) (raw + 1) / 2 else raw
     }
 
-    /** What is left after [dmg]: never below 1 (a raid can't end the island). */
+    /** What is left after [dmg] (1.0.0 first draft: never below 1; the daily settlement can reach 0). */
     fun after(hp: Int, dmg: Int): Int = (hp - dmg).coerceAtLeast(minOf(hp, 1))
 }
 
 object Teams {
     const val MAX_MEMBERS = 10
+    /** With a 團隊月卡. */
+    const val CARD_MAX_MEMBERS = 20
+
+    /** 團隊月卡: 30 days for the whole team, a one-time Google Play product. */
+    const val CARD_PRODUCT = "team_card"
+    const val CARD_PRICE_TWD = 400
+    const val CARD_DAYS = 30
+    const val CARD_COIN_BONUS = 20
+    const val CARD_EXTRA_HOURS = 24
+    const val NOTICE_MAX = 60
+    const val MAX_VICE = 2
+
+    /** The 12 徽章 colours. */
+    val EMBLEMS: List<Long> = listOf(
+        0xFF2E7D6BL, 0xFF3D6FD8L, 0xFF8E44ADL, 0xFFD8435EL, 0xFFE8730CL, 0xFFC9A227L,
+        0xFF5B8C2AL, 0xFF1C9BB0L, 0xFF6D4C41L, 0xFF455A64L, 0xFFE05FA6L, 0xFF222222L,
+    )
+
+    /** What a 團隊月卡 adds, as the team page lists it. */
+    fun cardPerks(): List<String> = listOf(
+        tr("人數上限 $MAX_MEMBERS → $CARD_MAX_MEMBERS 人", "Up to $CARD_MAX_MEMBERS members (instead of $MAX_MEMBERS)"),
+        tr("全員都有當月的豪華通行證（不含特殊通行證）", "This month's deluxe pass for everyone (not special passes)"),
+        tr("副本時間多 $CARD_EXTRA_HOURS 小時、金幣獎勵 +$CARD_COIN_BONUS%", "Raids last $CARD_EXTRA_HOURS h longer and pay +$CARD_COIN_BONUS% coins"),
+        tr("最多 $MAX_VICE 位副隊長（可以請人離開、改公告、提供副本）", "Up to $MAX_VICE vice leaders (remove members, edit the notice, provide raids)"),
+        tr("團隊公告和團隊徽章顏色", "A team notice and emblem colour"),
+        tr("30 天專注紀錄（免費 7 天）和本月排行", "30 days of focus records (7 free) and the month's ranking"),
+    )
+
+    /** Raid reward coins with the card's bonus. */
+    fun raidCoins(base: Int, bonus: Boolean): Int = if (bonus) base + base * CARD_COIN_BONUS / 100 else base
     const val NAME_MAX = 12
 
     /** The 副本券 (one limited raid), a one-time Google Play product. */
@@ -212,11 +361,19 @@ object Teams {
     /** The server's error codes in words. */
     fun error(code: String): String? = when {
         "team_not_found" in code -> tr("找不到這個團隊，確認一下代碼", "No team with that code. Check it and try again")
-        "team_full" in code -> tr("團隊滿了（最多 $MAX_MEMBERS 人）", "The team is full (at most $MAX_MEMBERS)")
+        "team_full" in code -> tr("團隊滿了（免費團隊最多 $MAX_MEMBERS 人，有團隊月卡最多 $CARD_MAX_MEMBERS 人）", "The team is full ($MAX_MEMBERS, or $CARD_MAX_MEMBERS with a team card)")
+        "team_suspended" in code -> tr("這個團隊被停權了，暫時不能使用", "This team is suspended")
+        "team_not_open" in code -> tr("這個團隊目前不開放加入", "This team isn't taking new members")
+        "leader_only_raid" in code -> tr("隊長設定只有隊長（和副隊長）能提供副本", "The leader set raids to be provided by the leader (and vice leaders) only")
+        "needs_team_card" in code -> tr("這是團隊月卡的功能", "That needs a team card")
+        "too_many_vice" in code -> tr("最多 $MAX_VICE 位副隊長", "At most $MAX_VICE vice leaders")
+        "bad_team_notice" in code -> tr("公告裡有不能用的字，改一下吧", "The notice has words that can't be used")
+        "no_team_card" in code -> tr("團隊現在沒有團隊月卡", "Your team has no team card on")
+        "team_card_full" in code -> tr("這張團隊月卡的通行證名額（$CARD_MAX_MEMBERS 人）用完了", "This team card's $CARD_MAX_MEMBERS passes are used up")
         "already_in_team" in code -> tr("你已經在一個團隊裡了，先離開才能加入別的", "You're already in a team; leave it first")
         "too_many_teams" in code -> tr("今天建立太多團隊了，明天再來", "You've made too many teams today. Try again tomorrow")
         "bad_team_name" in code -> tr("這個名稱不能用，換一個吧", "That name can’t be used, try another")
-        "not_leader" in code -> tr("只有隊長可以請別人離開", "Only the leader can remove someone")
+        "not_leader" in code -> tr("只有隊長（或副隊長）可以這樣做", "Only the leader (or a vice leader) can do that")
         "not_in_team" in code -> tr("先加入一個團隊", "Join a team first")
         "raid_running" in code -> tr("團隊已經有一個副本在打了，打完再開下一個", "Your team is already in a raid; finish it first")
         "no_raid_ticket" in code -> tr("沒有副本券了", "No raid tickets left")
@@ -225,6 +382,7 @@ object Teams {
         "not_raid_owner" in code -> tr("只有提供這個副本的人可以開始或取消", "Only whoever provided this raid can start or cancel it")
         "no_raid" in code -> tr("團隊現在沒有準備中的副本", "Your team has no raid waiting to start")
         "not_claimable" in code -> tr("這個副本還不能領獎勵", "This raid's reward can't be claimed yet")
+        "raid_gift_limit" in code -> tr("今天送的副本已經 ${RaidItems.GIFTS_PER_DAY} 個了，明天再送", "You've given ${RaidItems.GIFTS_PER_DAY} raids today; try again tomorrow")
         else -> null
     }
 }

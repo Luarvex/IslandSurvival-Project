@@ -2698,6 +2698,66 @@ object ExtraSprites {
             "...NYNNYN...", ".N.NNNNNN.N.", "N..N.NN.N..N", "NN.N.NN.N.NN",
             ".xx.x..x.xx.", "..x......x..", "..SSSSSSSS..", ".SsSSSSSSsS.",
         ),
+        BuildingType.RAID_NIAN to listOf(
+            "..R......R..", "..RR....RR..", "..RRRRRRRRR.", ".RRkRRRRkRRR",
+            ".RRRRYYRRRR.", "..RRnnnnRR..", "...RRRRRR...", "..RRRRRRRR..",
+            "..RR.RR.RR..", "..nn.nn.nn..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_HEART_THIEF to listOf(
+            "h..........h", "hh...YY...hh", "hhh.hYYh.hhh", ".hhhhkkhhhhh",
+            "..hhhhhhhh..", "...hhhhhh...", "....hrrh....", "....rrrr....",
+            ".....rr.....", "....Y..Y....", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_POLLEN_QUEEN to listOf(
+            "Y..........Y", "YY...AA...YY", "YYY.YAAY.YYY", ".YYYYkkYYYYY",
+            "..YYYYYYYY..", "...YYYYYY...", "....YttY....", "....tttt....",
+            ".....tt.....", "....A..A....", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_TOY_KING to listOf(
+            "...OOOOOO...", "..OOkOOkOO..", "..OOOOOOOO..", "...OBBBBO...",
+            ".OOOOOOOOOO.", "OOYOOOOOOYOO", "OO.OOOOOO.OO", "BB.OOYYOO.BB",
+            "...OO..OO...", "..BBB..BBB..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_CARNATION to listOf(
+            "...rrrrrr...", "..rrgrrgrr..", ".rrrrrrrrrr.", ".rrgrrrrgrr.",
+            "..rrrrrrrr..", "....kRRk....", ".....RR.....", "....RRRR....",
+            "...RR..RR...", "..R......R..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_EXAM_GOLEM to listOf(
+            "...llllll...", "..llkllkll..", "..llllllll..", "...lSSSSl...",
+            ".llllllllll.", "llRllllllRll", "ll.llllll.ll", "SS.llRRll.SS",
+            "...ll..ll...", "..SSS..SSS..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_SHARK_KING to listOf(
+            "......BBBB..", ".....BBkBBBB", "......BBBBl.", "......BB....",
+            "...BBBB.....", "..BB..BB....", "..B....BB...", "...BB..BBB..",
+            ".....NNNNN..", "............", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_MILKY_DRAGON to listOf(
+            "Q.........Q.", "QQ.NNNN..QQ.", ".QNNiNNNNQ..", "..NNNNNNN...",
+            ".xxNNNNNN...", "...NNNNNNN..", "..NQNNNNNNN.", ".NNNNNNN.NNN",
+            "..NN..NN..N.", "..xx..xx....", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_MOON_RABBIT to listOf(
+            "..l......l..", "..ll....ll..", "..lllllllll.", ".llkllllklll",
+            ".llllYYllll.", "..lliiiill..", "...llllll...", "..llllllll..",
+            "..ll.ll.ll..", "..ii.ii.ii..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_PUMPKIN_KING to listOf(
+            "............", ".....KK.....", "....EEEE....", "...EEEEEE...",
+            "..EEYEEYEE..", "..EEEEEEEE..", ".EEEEeeEEEE.", ".EEEEEEEEEE.",
+            "EEeEEEEEEeEE", "eeeeeeeeeeee", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_SCARECROW to listOf(
+            "...YYYYYY...", "..YYkYYkYY..", "..YYYYYYYY..", "...YTTTTY...",
+            ".YYYYYYYYYY.", "YYRYYYYYYRYY", "YY.YYYYYY.YY", "TT.YYRRYY.TT",
+            "...YY..YY...", "..TTT..TTT..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_BLIZZARD to listOf(
+            "....llll....", "...llllll...", "..llkllkll..", "..llllllll..",
+            "..lllbblll..", "..llllllll..", ".llllllllll.", ".llillllill.",
+            ".l.ll..ll.l.", ".b..b..b..b.", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
         // end 副本
     )
 }

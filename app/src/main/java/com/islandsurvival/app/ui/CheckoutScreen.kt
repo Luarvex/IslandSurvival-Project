@@ -184,6 +184,14 @@ fun CheckoutScreen(vm: GameViewModel) {
             Badge.TICKET,
             tr("副本", "Raid"),
         )
+        Purchase.TeamCard -> Product(
+            tr("團隊月卡（${com.islandsurvival.app.domain.Teams.CARD_DAYS} 天）", "Team card (${com.islandsurvival.app.domain.Teams.CARD_DAYS} days)"),
+            listOf(tr("給「${vm.team?.name ?: "團隊"}」整個團隊", "For the whole team “${vm.team?.name ?: "team"}”")) + com.islandsurvival.app.domain.Teams.cardPerks() +
+                tr("還有月卡時再買，會接在後面", "Bought while one is on, it starts when that ends"),
+            vm.priceNow(purchase),
+            Badge.PASS,
+            tr("團隊", "Team"),
+        )
         is Purchase.SpecialPass -> Product(
             tr("${purchase.title}豪華版", "${purchase.title}: deluxe"),
             listOf(

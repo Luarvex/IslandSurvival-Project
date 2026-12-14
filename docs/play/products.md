@@ -94,3 +94,6 @@
 | `raid_ticket` | 90 |
 | `raid_ticket_off75` | 68 |
 | `raid_ticket_off80` | 72 |
+| `team_card` | 400 |
+| `team_card_off75` | 300 |
+| `team_card_off80` | 320 |

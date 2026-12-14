@@ -300,6 +300,7 @@ private fun AppRoot(vm: GameViewModel) {
             active != null -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { RunningScreen(vm, active) } }
             route is Route.Result -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { ResultScreen(vm, route.sessionId) } }
             route is Route.AppPicker -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AppPickerScreen(vm) } }
+            route is Route.MineSetup -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.MineSetupScreen(vm) } }
             route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { CheckoutScreen(vm) } }
             route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { StatsScreen(vm) } }
             route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
@@ -332,6 +333,7 @@ private fun AppRoot(vm: GameViewModel) {
         if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) {
             val raidStory = vm.raidStory
             if (raidStory != null) com.islandsurvival.app.ui.RaidStoryOverlay(vm, raidStory) else com.islandsurvival.app.ui.RaidDetailDialog(vm)
+            com.islandsurvival.app.ui.RaidGiftPickDialog(vm)
         }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
         if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && vm.raidStory == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }

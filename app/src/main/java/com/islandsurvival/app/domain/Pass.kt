@@ -19,8 +19,11 @@ data class PassGift(
     val items: List<Pair<ShopItem, Int>> = emptyList(),
     /** A building pack: these go into the bag. */
     val buildings: List<BuildingType> = emptyList(),
+    /** 副本 into the bag (1.0.0). */
+    val raids: List<RaidKind> = emptyList(),
 ) {
     fun lines(): List<String> = buildList {
+        raids.forEach { add(tr("副本「${it.label}」", "Raid: ${it.label}")) }
         if (buildings.isNotEmpty()) add(tr("建物禮包：", "Building bundle: ") + buildings.joinToString(tr("、", ", ")) { it.label })
         if (maxHp > 0) add(tr("最大 HP +$maxHp（永久）", "Max HP +$maxHp (permanent)"))
         if (hungerCap > 0) add(tr("土地養分上限 +$hungerCap（永久）", "Soil nutrient cap +$hungerCap (permanent)"))
@@ -35,6 +38,7 @@ data class PassGift(
         coins + o.coins, diamonds + o.diamonds, flags + o.flags, xp + o.xp, maxHp + o.maxHp, hungerCap + o.hungerCap,
         (items + o.items).groupBy({ it.first }, { it.second }).map { (item, n) -> item to n.sum() },
         buildings + o.buildings,
+        raids + o.raids,
     )
 }
 
@@ -151,6 +155,8 @@ object MonthlyPass {
         }
         // The month's theme: one limited building at 15, 30 and 50 (domain/PassThemes.kt).
         PassThemes.building(month, tier)?.let { g += PassGift(buildings = listOf(it)) }
+        // The month's 副本 (1.0.0, [RaidItems]).
+        if (tier == RaidItems.PASS_TIER) RaidItems.forMonth(month)?.let { g += PassGift(raids = listOf(it)) }
         if (tier == TIERS) {
             g += PassGift(
                 coins = 3_000, diamonds = 230, xp = 1_000, maxHp = 3, hungerCap = 20,

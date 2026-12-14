@@ -804,8 +804,10 @@ class GameRepositoryTest {
     @Test
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
-        // 48 h to reach the Lv1 cap, then HP 50 lasts 100 more minutes (a tick every 20 at Lv1).
-        val r1 = repo.applyHunger(t0.wallMs + 48 * hour + 40 * 60_000L)
+        // 48 h to reach the Lv1 cap, then a tick every 20 minutes at Lv1, a little slower with the
+        // starting island's 25 tiles of 防禦值 (5%: about 21 minutes).
+        assertEquals(5, com.islandsurvival.app.domain.Defense.percent(repo.defense()))
+        val r1 = repo.applyHunger(t0.wallMs + 48 * hour + 43 * 60_000L)
         assertEquals(20, r1.hpLoss)
         assertEquals(30, repo.player.first().hp)
         assertTrue(r1.burned.isEmpty())
@@ -1134,18 +1136,20 @@ class GameRepositoryTest {
     @Test
     fun `the admin auto-fill of 0473 is taken back once, leaving real progress`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
+        // While that month's pass can still be claimed (1.0.0: 7 days after it ends, no later).
+        val inSeason = today.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val dao = db.dao()
         val start = repo.player.first()
         // Real progress: 250 points from quests, tiers 1 and 2 claimed on the free track.
         dao.insertLedger(LedgerEntity(currency = "PASS", delta = 250, reason = "TEST", sessionId = null,
-            idempotencyKey = "pass-pt:$month:quest:test", createdAtMs = t0.wallMs))
-        repo.claimPassTier(month, 1, false, t0.wallMs)
-        repo.claimPassTier(month, 2, false, t0.wallMs)
+            idempotencyKey = "pass-pt:$month:quest:test", createdAtMs = inSeason))
+        repo.claimPassTier(month, 1, false, inSeason)
+        repo.claimPassTier(month, 2, false, inSeason)
         // What 0.47.3 did on top: points to tier 50 and every tier claimed.
         dao.insertLedger(LedgerEntity(currency = "PASS", delta = 4_750, reason = "PASS_POINTS", sessionId = null,
-            idempotencyKey = "pass-pt:$month:admin:1", createdAtMs = t0.wallMs))
-        repo.markRolePass(month, t0.wallMs)
-        repo.claimAllPass(month, t0.wallMs)
+            idempotencyKey = "pass-pt:$month:admin:1", createdAtMs = inSeason))
+        repo.markRolePass(month, inSeason)
+        repo.claimAllPass(month, inSeason)
         val filled = repo.player.first()
         assertTrue(filled.maxHpBonus > 0 && filled.hungerCapBonus > 0)
 
@@ -1162,7 +1166,7 @@ class GameRepositoryTest {
         assertTrue(after.hp <= after.maxHp())
         assertFalse(repo.undoAdminFill()) // only once
         // Tier 2 can be claimed again from the real points.
-        assertNotNull(repo.claimPassTier(month, 2, true, t0.wallMs))
+        assertNotNull(repo.claimPassTier(month, 2, true, inSeason))
     }
 
     @Test

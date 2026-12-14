@@ -12,6 +12,8 @@ data class CodeReward(
     val coinMultiplier: Double = 1.0,
     /** Hours of [BuffType.SHOP_SALE] (half price in the shop). 0 = none. */
     val shopSaleHours: Int = 0,
+    /** 副本 into the bag (1.0.0). */
+    val raids: List<Pair<RaidKind, Int>> = emptyList(),
 ) {
     fun lines(): List<String> = buildList {
         if (coinMultiplier > 1.0) add(tr("現有金幣 ×${GiftCodeRules.formatMultiplier(coinMultiplier)}", "Current coins ×${GiftCodeRules.formatMultiplier(coinMultiplier)}"))
@@ -21,6 +23,7 @@ data class CodeReward(
         if (flags > 0) add(tr("開拓旗 ×$flags", "Flags ×$flags"))
         items.forEach { (item, n) -> add("${item.label} ×$n") }
         buildings.forEach { (type, n) -> add("${type.label} ×$n") }
+        raids.forEach { (k, n) -> add(tr("副本「${k.label}」×$n", "Raid: ${k.label} ×$n")) }
     }
 
     val isEmpty: Boolean get() = lines().isEmpty()

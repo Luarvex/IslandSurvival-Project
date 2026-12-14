@@ -38,7 +38,14 @@ enum class PassTheme(val zh: String, val en: String, val buildings: List<Buildin
 
 /** One month's theme as the server sends it: a title and the three buildings (tiers 15, 30, 50). */
 /** [buildings]: one per tier in [PassThemes.TIERS]; null leaves that tier without one (a building this version lacks). */
-data class MonthTheme(val month: YearMonth, val titleZh: String, val titleEn: String, val buildings: List<BuildingType?>) {
+data class MonthTheme(
+    val month: YearMonth,
+    val titleZh: String,
+    val titleEn: String,
+    val buildings: List<BuildingType?>,
+    /** The 豪華通行證 raid the admin picked for this month (null: the built-in one, [RaidItems.forMonth]). */
+    val raid: RaidKind? = null,
+) {
     val title: String get() = tr(titleZh, titleEn)
 }
 

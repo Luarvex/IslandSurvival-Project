@@ -121,6 +121,13 @@ interface GameDao {
     @Query("SELECT delta FROM ledger WHERE idempotencyKey = :key LIMIT 1")
     suspend fun ledgerDelta(key: String): Int?
 
+    /** 1.0.0: 副本 in the bag, by raid ([com.islandsurvival.app.domain.RaidItems]). */
+    @Query("SELECT reason AS wire, SUM(delta) AS n FROM ledger WHERE currency = 'RAID_ITEM' GROUP BY reason")
+    fun observeRaidStock(): kotlinx.coroutines.flow.Flow<List<RaidStockRow>>
+
+    @Query("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE currency = 'RAID_ITEM' AND reason = :wire")
+    suspend fun raidStock(wire: String): Int
+
     @Query("SELECT idempotencyKey FROM ledger WHERE idempotencyKey LIKE :prefix || '%'")
     suspend fun ledgerKeysWithPrefix(prefix: String): List<String>
 

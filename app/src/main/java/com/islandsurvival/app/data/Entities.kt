@@ -152,3 +152,6 @@ data class InventoryEntity(
     val count: Int,
     val obtainedTotal: Int,
 )
+
+/** 1.0.0: one raid's count in the bag (ledger rows summed, [GameDao.observeRaidStock]). */
+data class RaidStockRow(val wire: String, val n: Int)

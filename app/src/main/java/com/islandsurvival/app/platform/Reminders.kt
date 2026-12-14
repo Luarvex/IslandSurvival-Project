@@ -94,7 +94,8 @@ object Reminders {
         val p = dao.player()?.toDomain() ?: return@withContext null
         if (com.islandsurvival.app.domain.VacationRules.on(p.restUntilMs)) return@withContext null // 度假模式: no hunger
         val level = Progression.levelFor(p.xp)
-        HungerRules.outlook(p.hunger, p.hp, nowMs, level, p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus) to p.hp
+        val defense = com.islandsurvival.app.domain.Defense.percent(dao.tiles().count { it.owned && !it.damaged })
+        HungerRules.outlook(p.hunger, p.hp, nowMs, level, p.restUntilMs, p.subscribed(nowMs), p.hungerCapBonus, defense) to p.hp
     }
 
     /** Re-plans the hunger alarms from the saved state (call after anything that changes hunger). */

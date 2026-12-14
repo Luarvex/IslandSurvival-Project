@@ -160,10 +160,12 @@ object ItemRules {
  * 島主月卡 members dig twice the diamonds.
  */
 object MineRules {
+    /** Minutes per diamond at Lv1; higher levels dig faster ([percent]). Never shown to players. */
     const val MINUTES_PER_DIAMOND = 5
     val MAX_MINUTES: Int get() = FocusRules.MAX_MINUTES
-    val MAX_DIAMONDS: Int get() = MAX_MINUTES / MINUTES_PER_DIAMOND
-    /** focus_session.tag of a mine run. */
+    /** Diamonds a full run digs at Lv1 (36). */
+    val MAX_DIAMONDS: Int get() = maxDiamonds(1)
+    /** focus_session.tag of a mine run (1.0.0: "MINE:<focus category key>" when one was picked). */
     const val TAG = "MINE"
 
     fun isOpen(day: LocalDate): Boolean = day.dayOfWeek == DayOfWeek.MONDAY
@@ -174,14 +176,32 @@ object MineRules {
         return d
     }
 
-    /** Diamonds for [minutes] focused in one run. */
-    fun diamonds(minutes: Int): Int = minutes.coerceIn(0, MAX_MINUTES) / MINUTES_PER_DIAMOND
+    /** 1.0.0: the island's level speeds up the digging: +1% every 2 levels (Lv100 ≈ ×1.5). */
+    fun percent(level: Int): Int = 100 + (level.coerceIn(1, Progression.MAX_LEVEL) - 1) / 2
+
+    /** Diamonds for [minutes] focused in one run at [level]. */
+    fun diamonds(minutes: Int, level: Int = 1): Int =
+        minutes.coerceIn(0, MAX_MINUTES) * percent(level) / (MINUTES_PER_DIAMOND * 100)
+
+    fun maxDiamonds(level: Int): Int = diamonds(MAX_MINUTES, level)
+
+    /** Focus time per diamond at [level]. */
+    fun msPerDiamond(level: Int): Long = MINUTES_PER_DIAMOND * 60_000L * 100 / percent(level)
+
+    /** Diamonds dug after [activeMs] of focus (the running stopwatch). */
+    fun dugAt(activeMs: Long, level: Int = 1): Int =
+        (activeMs.coerceIn(0, MAX_MINUTES * 60_000L) / msPerDiamond(level)).toInt()
 
     /** Milliseconds of focus still needed for the next diamond, after [activeMs]. */
-    fun toNextMs(activeMs: Long): Long {
-        val step = MINUTES_PER_DIAMOND * 60_000L
+    fun toNextMs(activeMs: Long, level: Int = 1): Long {
+        val step = msPerDiamond(level)
         return step - activeMs.coerceAtLeast(0) % step
     }
+
+    /** The session tag of a mine run focused on [label]. */
+    fun tag(label: FocusLabel?): String = if (label == null) TAG else "$TAG:${label.key}"
+
+    fun isMine(tag: String?): Boolean = tag == TAG || tag?.startsWith("$TAG:") == true
 }
 
 // ---- Newbie quests -----------------------------------------------------------------------

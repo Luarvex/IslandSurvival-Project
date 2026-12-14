@@ -241,8 +241,23 @@ object PassSeasons {
     /** Bought 豪華版 for a special pass that already had it (two phones at once): diamonds instead. */
     const val SPECIAL_REFUND_DIAMONDS = 150
 
-    /** Days after a special pass ends that its reached tiers can still be claimed. */
+    /**
+     * Days after any pass (monthly or special) ends that its reached tiers can still be claimed;
+     * no more points are earned then, and after it nothing can be claimed.
+     */
     const val CLAIM_GRACE_DAYS = 7
+    const val GRACE_MS = CLAIM_GRACE_DAYS * 86_400_000L
+
+    /** [season]'s rewards can still be claimed at [nowMs] (open, or ended less than 7 days ago). */
+    fun claimable(season: PassSeason, nowMs: Long): Boolean = nowMs < season.endMs + GRACE_MS
+
+    /** Days left to claim an ended pass (counting today). */
+    fun graceDaysLeft(season: PassSeason, nowMs: Long): Int =
+        ((season.endMs + GRACE_MS - nowMs + 86_399_999L) / 86_400_000L).toInt().coerceAtLeast(0)
+
+    /** Last month's pass while its rewards can still be claimed (the first 7 days of a month). */
+    fun lastMonthly(today: java.time.LocalDate, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): PassSeason? =
+        monthly(YearMonth.from(today).minusMonths(1), zone).takeIf { nowMs >= it.endMs && claimable(it, nowMs) }
 
     /** What the server sent (pass_seasons_now), cached on the phone. */
     @Volatile var server: List<PassSeason> = emptyList()
@@ -261,7 +276,7 @@ object PassSeasons {
 
     /** Special passes to show: open ones, and ended ones whose tiers can still be claimed. */
     fun shown(nowMs: Long): List<PassSeason> =
-        server.filter { it.special && nowMs >= it.startMs && nowMs < it.endMs + CLAIM_GRACE_DAYS * 86_400_000L }
+        server.filter { it.special && nowMs >= it.startMs && nowMs < it.endMs + GRACE_MS }
 
     /** Every pass a point earned at [atMs] counts for: this month's and the open special ones. */
     fun earning(atMs: Long, zone: ZoneId = ZoneId.systemDefault()): List<PassSeason> =

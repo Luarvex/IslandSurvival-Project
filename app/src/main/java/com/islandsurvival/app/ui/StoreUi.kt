@@ -39,6 +39,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,7 +118,7 @@ internal fun formatTime(ms: Long): String =
 internal fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(dateFormat)
 
 @Composable
-private fun ShopRow(
+internal fun ShopRow(
     icon: @Composable () -> Unit,
     title: String,
     lines: List<String>,
@@ -235,24 +241,78 @@ private fun AdChestDialog(vm: GameViewModel, ui: AdChestUi) {
 
 // ---- Bag and fertilizer (island tab) -------------------------------------------------------
 
+/** 1.0.0: what the 背包 shows (with a search across all of them). */
+private enum class BagFilter(private val labelText: com.islandsurvival.app.domain.Txt) {
+    ALL(com.islandsurvival.app.domain.Txt("全部", "All")),
+    ITEMS(com.islandsurvival.app.domain.Txt("道具", "Items")),
+    BUILDINGS(com.islandsurvival.app.domain.Txt("建築", "Buildings")),
+    ANIMALS(com.islandsurvival.app.domain.Txt("動物", "Animals")),
+    RAIDS(com.islandsurvival.app.domain.Txt("副本", "Raids")),
+    ;
+    val label: String get() = labelText.toString()
+    fun shows(f: BagFilter): Boolean = this == ALL || this == f
+}
+
+/** The bag's item groups, in this order. */
+private fun itemGroup(kind: ItemKind): String = when (kind) {
+    ItemKind.HEAL, ItemKind.ELIXIR -> tr("回復 HP", "Healing")
+    ItemKind.FOOD, ItemKind.FULL, ItemKind.FERTILIZE, ItemKind.REST, ItemKind.VACATION -> tr("土地與休息", "Land and rest")
+    ItemKind.BOOST, ItemKind.BUFF -> tr("加成", "Boosts")
+    ItemKind.CHARM -> tr("護符（自動生效）", "Charms (work by themselves)")
+    ItemKind.FLAG -> tr("其他", "Other")
+}
+
+private fun itemGroupOrder(kind: ItemKind): Int = when (kind) {
+    ItemKind.HEAL, ItemKind.ELIXIR -> 0
+    ItemKind.FOOD, ItemKind.FULL, ItemKind.FERTILIZE, ItemKind.REST, ItemKind.VACATION -> 1
+    ItemKind.BOOST, ItemKind.BUFF -> 2
+    ItemKind.CHARM -> 3
+    ItemKind.FLAG -> 4
+}
+
 /**
- * The 背包 tab (0.22.0, in the bottom bar where 專注 used to be): items to use, and buildings
- * waiting to be placed on the island.
+ * The 背包 tab (0.22.0, in the bottom bar where 專注 used to be): items to use, buildings waiting
+ * to be placed, animals and raids. 1.0.0: a search box and 全部／道具／建築／動物／副本 chips (with
+ * how many of each) so a full bag stays easy to look through; items are grouped by what they do
+ * and buildings by category.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BagTab(vm: GameViewModel) {
     val items by vm.items.collectAsStateWithLifecycle()
     val inventory by vm.inventory.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     val p = player ?: return
-    val owned = ShopItem.entries.filter { it.stored && (items[it] ?: 0) > 0 }
+    var filter by rememberSaveable { mutableStateOf(BagFilter.ALL) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val q = query.trim()
+    fun hit(vararg text: String): Boolean = q.isEmpty() || text.any { it.contains(q, ignoreCase = true) }
+
     val placed by vm.buildings.collectAsStateWithLifecycle()
     // Animals live on the island; the bag shows how many are out there and lets them come and go.
     val onIsland = placed.filter { it.type.isAnimal }.groupingBy { it.type }.eachCount()
-    val animals = BuildingType.entries.filter { it.isAnimal && ((onIsland[it] ?: 0) > 0 || (inventory[it] ?: 0) > 0) }
-    val buildings = BuildingType.entries.filter { it.removable && !it.isAnimal && (inventory[it] ?: 0) > 0 }
+    val allAnimals = BuildingType.entries.filter { it.isAnimal && ((onIsland[it] ?: 0) > 0 || (inventory[it] ?: 0) > 0) }
+    val allBuildings = BuildingType.entries.filter { it.removable && !it.isAnimal && (inventory[it] ?: 0) > 0 }
+    val allOwned = ShopItem.entries.filter { it.stored && (items[it] ?: 0) > 0 }
+    val raidStock by vm.raidStock.collectAsStateWithLifecycle()
+    val allRaids = com.islandsurvival.app.domain.RaidItems.sorted(raidStock)
+    val counts = mapOf(
+        BagFilter.ITEMS to allOwned.sumOf { items[it] ?: 0 } + if (p.streak.restTickets > 0) 1 else 0,
+        BagFilter.BUILDINGS to allBuildings.sumOf { inventory[it] ?: 0 },
+        BagFilter.ANIMALS to allAnimals.size,
+        BagFilter.RAIDS to allRaids.sumOf { it.second },
+    )
+
+    val showRest = filter.shows(BagFilter.ITEMS) && hit(ShopItem.REST_TICKET.label, ShopItem.REST_TICKET.description)
+    val owned = if (filter.shows(BagFilter.ITEMS)) allOwned.filter { hit(it.label, it.description) }.sortedBy { itemGroupOrder(it.kind) } else emptyList()
+    val animals = if (filter.shows(BagFilter.ANIMALS)) allAnimals.filter { hit(it.label) } else emptyList()
+    val buildings = if (filter.shows(BagFilter.BUILDINGS)) allBuildings.filter { hit(it.label, BuildingCategory.of(it).label) } else emptyList()
+    val byCategory = buildings.groupBy { BuildingCategory.of(it) }.toSortedMap(compareBy { it.ordinal })
+    val raids = if (filter.shows(BagFilter.RAIDS)) allRaids.filter { (k, _) -> hit(k.label) } else emptyList()
     val nowMs = System.currentTimeMillis()
     val active = p.buffs.filterValues { it.active(nowMs) }
+    val nothing = !showRest && owned.isEmpty() && animals.isEmpty() && buildings.isEmpty() && raids.isEmpty()
+
     LazyColumn(
         Modifier.fillMaxSize().testTag("bag-tab"),
         contentPadding = PaddingValues(Spacing.lg),
@@ -264,7 +324,7 @@ fun BagTab(vm: GameViewModel) {
         if (p.restUntilMs > nowMs) {
             item(key = "rest-on") { HelpText(tr("土地不會貧瘠：到 ${formatTime(p.restUntilMs)}", "No barren land until ${formatTime(p.restUntilMs)}"), color = MaterialTheme.colorScheme.primary) }
         }
-        if (active.isNotEmpty()) {
+        if (active.isNotEmpty() && filter.shows(BagFilter.ITEMS) && q.isEmpty()) {
             item(key = "buffs") {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag("active-buffs")) {
                     Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -283,8 +343,38 @@ fun BagTab(vm: GameViewModel) {
                 }
             }
         }
-        item(key = "items-title") { Text(tr("道具", "Items"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.sm)) }
-        item(key = "rest") {
+        item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(20) },
+                label = { Text(tr("找背包裡的東西", "Search the bag")) },
+                singleLine = true,
+                leadingIcon = { GlyphIcon(Glyph.SEARCH, contentDescription = null, size = IconSize.md) },
+                trailingIcon = if (query.isNotEmpty()) ({
+                    androidx.compose.material3.IconButton(onClick = { query = "" }, modifier = Modifier.testTag("bag-search-clear")) {
+                        GlyphIcon(Glyph.CLOSE, contentDescription = tr("清除", "Clear"), size = IconSize.md)
+                    }
+                }) else null,
+                modifier = Modifier.fillMaxWidth().testTag("bag-search"),
+            )
+        }
+        item(key = "filters") {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                BagFilter.entries.forEach { f ->
+                    val n = if (f == BagFilter.ALL) null else counts[f] ?: 0
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(if (n == null) f.label else "${f.label} $n") },
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("bag-filter-${f.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+        if (showRest || owned.isNotEmpty()) {
+            item(key = "items-title") { BagHeader(tr("道具", "Items")) }
+        }
+        if (showRest) item(key = "rest") {
             ShopRow(
                 icon = { BadgeIcon(Badge.TICKET, contentDescription = null, size = 36.dp) },
                 title = if (vm.unlimited) tr("休息券：無限", "Rest tickets: unlimited") else tr("休息券 ×${p.streak.restTickets}", "Rest tickets ×${p.streak.restTickets}"),
@@ -294,44 +384,80 @@ fun BagTab(vm: GameViewModel) {
                 tag = "use-REST_TICKET",
             ) { vm.useItem(ShopItem.REST_TICKET) }
         }
-        items(owned, key = { it.name }) { item ->
-            ShopRow(
-                icon = { BadgeIcon(itemBadge(item), contentDescription = null, size = 36.dp) },
-                title = if (vm.unlimited) tr("${item.label}：無限", "${item.label}: unlimited") else "${item.label} ×${items[item] ?: 0}",
-                lines = listOf(item.description),
-                action = if (item.kind == ItemKind.CHARM) null else tr("使用", "Use"),
-                enabled = true,
-                tag = "use-${item.name}",
-            ) { vm.useItem(item) }
+        owned.groupBy { itemGroup(it.kind) }.forEach { (group, list) ->
+            item(key = "ig-$group") { HelpText(group, Modifier.padding(top = Spacing.xs)) }
+            items(list, key = { it.name }) { item ->
+                ShopRow(
+                    icon = { BadgeIcon(itemBadge(item), contentDescription = null, size = 36.dp) },
+                    title = if (vm.unlimited) tr("${item.label}：無限", "${item.label}: unlimited") else "${item.label} ×${items[item] ?: 0}",
+                    lines = listOf(item.description),
+                    action = if (item.kind == ItemKind.CHARM) null else tr("使用", "Use"),
+                    enabled = true,
+                    tag = "use-${item.name}",
+                ) { vm.useItem(item) }
+            }
         }
-        if (owned.isEmpty()) item(key = "items-empty") { HelpText(tr("還沒有道具", "No items yet")) }
-        if (animals.isNotEmpty()) {
-            item(key = "animals-title") {
-                Column(Modifier.padding(top = Spacing.sm)) {
-                    Text(tr("動物", "Animals"), style = MaterialTheme.typography.titleMedium)
-                    HelpText(tr("− 叫回背包，＋ 放回島上", "− calls one back to the bag, + lets one out"))
+        if (byCategory.isNotEmpty()) {
+            item(key = "buildings-title") { BagHeader(tr("建築", "Buildings"), tr("點「放到島上」就能擺出去", "Tap “Place on the island” to put one out")) }
+            byCategory.forEach { (cat, list) ->
+                item(key = "bc-${cat.name}") { HelpText("${cat.label}（${list.sumOf { inventory[it] ?: 0 }}）", Modifier.padding(top = Spacing.xs)) }
+                items(list, key = { "b-${it.name}" }) { type ->
+                    ShopRow(
+                        icon = { SpriteIcon(type, Modifier.size(40.dp)) },
+                        title = "${type.label} ×${inventory[type] ?: 0}",
+                        lines = emptyList(),
+                        action = tr("放到島上", "Place on the island"),
+                        enabled = true,
+                        tag = "bag-place-${type.name}",
+                    ) { vm.placeFromBag(type) }
                 }
             }
+        }
+        if (animals.isNotEmpty()) {
+            item(key = "animals-title") { BagHeader(tr("動物", "Animals"), tr("− 叫回背包，＋ 放回島上", "− calls one back to the bag, + lets one out")) }
             items(animals, key = { "a-${it.name}" }) { type -> AnimalRow(vm, type, onIsland[type] ?: 0, inventory[type] ?: 0) }
         }
-        item(key = "buildings-title") { Text(tr("建築", "Buildings"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.sm)) }
-        items(buildings, key = { "b-${it.name}" }) { type ->
-            ShopRow(
-                icon = { SpriteIcon(type, Modifier.size(40.dp)) },
-                title = "${type.label} ×${inventory[type] ?: 0}",
-                lines = listOf(BuildingCategory.of(type).label),
-                action = tr("放到島上", "Place on the island"),
-                enabled = true,
-                tag = "bag-place-${type.name}",
-            ) { vm.placeFromBag(type) }
+        if (raids.isNotEmpty()) {
+            item(key = "raids-title") { BagHeader(tr("副本", "Raids"), tr("提供給團隊一起打，或送給好友", "Provide one to your team, or give one to a friend")) }
+            items(raids, key = { "r-${it.first.wire}" }) { (k, n) ->
+                ShopRow(
+                    icon = { SpriteIcon(k.reward.building, Modifier.size(40.dp)) },
+                    title = "${k.label} ×$n",
+                    lines = listOf("★".repeat(k.tier) + tr("・血量每人 ${k.perMember} 分・${k.timeText}", " · ${k.perMember} min each · ${k.timeText}")),
+                    action = tr("細節", "Details"),
+                    enabled = true,
+                    tag = "bag-raid-${k.wire}",
+                ) { vm.openRaidDetail(k) }
+            }
         }
-        if (buildings.isEmpty()) item(key = "buildings-empty") { HelpText(tr("還沒有建築", "No buildings yet")) }
+        if (nothing) item(key = "empty") {
+            HelpText(
+                when {
+                    q.isNotEmpty() -> tr("找不到「$q」", "Nothing matches “$q”")
+                    filter == BagFilter.ITEMS -> tr("還沒有道具", "No items yet")
+                    filter == BagFilter.BUILDINGS -> tr("還沒有建築", "No buildings yet")
+                    filter == BagFilter.ANIMALS -> tr("還沒有動物", "No animals yet")
+                    filter == BagFilter.RAIDS -> tr("還沒有副本：在商店的「副本」買，或從豪華通行證、好友那裡拿到", "No raids yet: buy them under Raids in the shop, or get them from the deluxe pass or friends")
+                    else -> tr("背包是空的", "The bag is empty")
+                },
+                Modifier.padding(vertical = Spacing.md).testTag("bag-empty"),
+            )
+        }
         item(key = "shop") {
             OutlinedButton(
-                onClick = { vm.openShop(ShopSection.ITEMS) },
+                onClick = { vm.openShop(if (filter == BagFilter.RAIDS) ShopSection.RAIDS else ShopSection.ITEMS) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(top = Spacing.sm),
             ) { Text(tr("去商店", "To the shop")) }
         }
+    }
+}
+
+/** A section title in the bag, with a line of help. */
+@Composable
+private fun BagHeader(title: String, help: String? = null) {
+    Column(Modifier.padding(top = Spacing.sm)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (help != null) HelpText(help)
     }
 }
 
@@ -458,7 +584,8 @@ fun NewbieCard(vm: GameViewModel) {
 
 /**
  * 星期一礦坑 (0.80.21): on Mondays, one stopwatch run — the longer the focus, the more diamonds
- * (one every [MineRules.MINUTES_PER_DIAMOND] minutes). Other days: when it opens, and last time.
+ * (faster at higher levels; 1.0.0 doesn't say how many minutes make one). Opens the setup page
+ * ([MineSetupScreen]). Other days: when it opens, and last time.
  */
 @Composable
 fun MineCard(vm: GameViewModel, today: LocalDate) {
@@ -470,16 +597,16 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
     AppCard(Modifier.testTag("mine-card")) {
         SectionTitle(tr("星期一礦坑", "Monday mine")) { BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.md) }
         HelpText(
-            tr("每星期一一次挑戰：用碼表計時，能連續專注多久就挖多久，每 ${MineRules.MINUTES_PER_DIAMOND} 分鐘挖到 1 顆鑽石（最多 ${MineRules.MAX_DIAMONDS} 顆）。按「暫停並結算」就照目前挖到的鑽石結算；打開封印的 App 用下去就算失敗。",
-                "One try every Monday: a stopwatch counts how long you focus, and every ${MineRules.MINUTES_PER_DIAMOND} minutes digs out a diamond (up to ${MineRules.MAX_DIAMONDS}). “Stop and collect” pays what you’ve dug; using a sealed app anyway ends it with nothing."),
+            tr("每星期一一次挑戰：用碼表計時，能連續專注多久就挖多久，挖得越久鑽石越多，島的等級越高挖得越快。進去前可以選專注分類和要封印的 App。",
+                "One try every Monday: a stopwatch counts how long you focus; the longer, the more diamonds, and a higher island level digs faster. Pick a category and the apps to seal before you go in."),
         )
         when {
             open && running -> Text(tr("挖礦中……回到計時畫面看看挖了幾顆", "Digging… see the timer for how many so far"), style = MaterialTheme.typography.bodyLarge)
             open && !tried -> Button(
-                onClick = vm::startMine,
+                onClick = { vm.route = Route.MineSetup },
                 enabled = vm.active == null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("mine-start"),
-            ) { Text(tr("進入礦坑（開始計時）", "Enter the mine (start the clock)"), style = MaterialTheme.typography.titleMedium) }
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("mine-open"),
+            ) { Text(tr("進入礦坑", "Enter the mine"), style = MaterialTheme.typography.titleMedium) }
             open -> Text(
                 tr("今天挖了 ${p.mineMinutes} 分鐘，得到 ${MineRules.diamonds(p.mineMinutes)} 顆鑽石。下星期一再來！", "Today: ${p.mineMinutes} minutes, ${MineRules.diamonds(p.mineMinutes)} diamonds. See you next Monday!"),
                 style = MaterialTheme.typography.bodyLarge,

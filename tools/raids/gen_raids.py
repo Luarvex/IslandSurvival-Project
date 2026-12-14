@@ -27,6 +27,8 @@ TIERS = {
     "M3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 4000, "DIAMONDS": 50}, per=130, hours=96, ah=16, ap=5, rage=65, ult=12, coins=6500, dia=50),
     "M4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 6000, "DIAMONDS": 70}, per=170, hours=120, ah=20, ap=6, rage=70, ult=12, coins=9000, dia=70),
     "M5": dict(pay=["TICKET"], price={"TICKET": 1}, per=220, hours=168, ah=24, ap=6, rage=80, ult=14, coins=12000, dia=160),
+    # 每月豪華通行證限定：當月從豪華通行證拿到；過季後會員專區用鑽石買（price）。
+    "P": dict(pay=["PASS"], price={"PASS": 120}, per=120, hours=96, ah=16, ap=5, rage=55, ult=12, coins=5000, dia=40),
 }
 
 # wire, tier, 中文, English, family (sprite shape), colours (main, dark, accent, eyes), building (中文, English)
@@ -149,7 +151,42 @@ SHAPES = {
     "dragon": ["3.........3.", "33.1111..33.", ".311411113..", "..1111111...", ".22111111...", "...1111111..", "..131111111.", ".1111111.111", "..11..11..1.", "..22..22....", "..SSSSSSSS..", ".SsSSSSSSsS."],
 }
 
+# 每月豪華通行證的 12 隻（月份, wire, 中文, English, family, colours, building, 故事, 威脅）。
+PASS_BOSSES = [
+    (1, "nian", "年獸", "The Nian Beast", "beast", "RnYk", ("年獸鞭炮雕像", "Nian Firecracker Statue"),
+     ("除夕夜，「年獸」從海裡爬上岸，把年貨全都翻得亂七八糟！", "On New Year's Eve the Nian Beast climbs out of the sea and wrecks the festive goods!"),
+     ("春聯被撕破、紅包被叼走，只有大家一起專注發出的光芒能把牠嚇跑。", "Couplets torn, red envelopes stolen: only the light of the team's focus can scare it off.")),
+    (2, "heart_thief", "愛心怪盜", "The Heart Thief", "bird", "hrYk", ("愛心怪盜面具", "Heart Thief's Mask")),
+    (3, "pollen_queen", "花粉蜂后", "The Pollen Queen", "bird", "YtAk", ("蜂后花蜜罐", "Pollen Queen's Honey Jar"),
+     ("春天的花園裡，「花粉蜂后」帶著蜂群佔領了每一朵花。", "In the spring garden the Pollen Queen and her swarm have taken every flower."),
+     ("花粉滿天飛，大家噴嚏打不停，花園的花都快被吸乾了。", "Pollen fills the air, everyone sneezes, and the flowers are being drained dry.")),
+    (4, "toy_king", "玩具機器人王", "The Toy Robot King", "golem", "OBYk", ("發條機器人", "Wind-Up Robot"),
+     ("兒童節前夕，「玩具機器人王」帶著發條大軍在島上遊行。", "On the eve of Children's Day the Toy Robot King parades its wind-up army across the island."),
+     ("它把溜滑梯和鞦韆都搬走了，小朋友哭成一片。", "It has carried off the slides and swings, and the children are in tears.")),
+    (5, "carnation", "康乃馨花妖", "The Carnation Sprite", "tree", "rRgk", ("康乃馨花籃", "Carnation Basket")),
+    (6, "exam_golem", "考卷魔像", "The Exam Golem", "golem", "lSRk", ("畢業紀念書塔", "Graduation Book Tower"),
+     ("畢業季到了，「考卷魔像」用一疊疊考卷堆成身體，擋住了畢業典禮。", "Graduation season: the Exam Golem, made of piles of tests, blocks the ceremony."),
+     ("牠每走一步就掉下一張考卷，全島都在加考！", "Every step it takes drops another test; the whole island is sitting an exam!")),
+    (7, "shark_king", "巨浪鯊魚王", "The Wave Shark King", "snake", "BNlk", ("衝浪鯊魚板", "Shark Surfboard"),
+     ("夏日海灘上，「巨浪鯊魚王」掀起大浪，沒人敢下水。", "On the summer beach the Wave Shark King whips up huge waves; nobody dares to swim."),
+     ("沙堡被沖垮、西瓜被吞掉，暑假都快泡湯了。", "Sandcastles washed away, watermelons swallowed: summer is ruined.")),
+    (8, "milky_dragon", "銀河鵲橋龍", "The Milky Way Dragon", "dragon", "NxQi", ("星河鵲橋燈", "Starry Bridge Lantern"),
+     ("七夕夜，「銀河鵲橋龍」盤在天上，把鵲橋咬斷了！", "On Qixi night the Milky Way Dragon coils across the sky and bites the magpie bridge in two!"),
+     ("牛郎織女見不到面，滿天的星星都黯淡下來。", "The Cowherd and the Weaver can't meet, and every star has dimmed.")),
+    (9, "moon_rabbit", "月宮巨兔", "The Giant Moon Rabbit", "beast", "liYk", ("玉兔搗藥臼", "Moon Rabbit's Mortar")),
+    (10, "pumpkin_king", "南瓜魔王", "The Pumpkin King", "slime", "EeKY", ("南瓜魔王燈", "Pumpkin King Lantern"),
+     ("萬聖夜，「南瓜魔王」帶著小鬼們挨家挨戶搗蛋。", "On Halloween night the Pumpkin King leads its imps from door to door making mischief."),
+     ("不給糖就搗蛋：島上的糖果都被搶光了！", "Trick or treat: every sweet on the island has been grabbed!")),
+    (11, "scarecrow", "稻草巨人", "The Straw Giant", "golem", "YTRk", ("豐收稻草人", "Harvest Scarecrow"),
+     ("秋收時節，田裡的稻草人變成了「稻草巨人」，守著稻穀不讓人收。", "At harvest the field's scarecrow turns into the Straw Giant and won't let anyone reap."),
+     ("烏鴉跟著牠在田裡亂飛，再不收成稻子就要爛掉了。", "Crows swirl around it; if the rice isn't brought in soon it will rot.")),
+    (12, "blizzard", "暴風雪精靈", "The Blizzard Spirit", "ghost", "lbik", ("雪精靈水晶球", "Blizzard Snow Globe"),
+     ("年底的慶典前，「暴風雪精靈」把整座島凍成冰塊。", "Just before the year-end festival the Blizzard Spirit freezes the whole island solid."),
+     ("許願樹被雪埋住，倒數的燈也點不亮了。", "The wishing tree is buried in snow and the countdown lights won't come on.")),
+]
+
 assert len(BOSSES) == 50
+assert len(PASS_BOSSES) == 12 and [p[0] for p in PASS_BOSSES] == list(range(1, 13))
 assert sum(1 for b in BOSSES if b[1].startswith("M")) == 20
 for k, rows in SHAPES.items():
     assert len(rows) == 12, k
@@ -173,7 +210,17 @@ def bosses():
             wire=wire, tier=tier, zh=zh, en=en, fam=fam, colors=colors, pay=pay, price=t["price"][pay],
             per=t["per"], hours=t["hours"], ah=t["ah"], ap=t["ap"], rage=t["rage"], ult=t["ult"],
             coins=t["coins"], dia=t["dia"], member=tier.startswith("M"), limited=pay == "TICKET",
-            building="RAID_" + wire.upper(), b_zh=b_zh, b_en=b_en,
+            building="RAID_" + wire.upper(), b_zh=b_zh, b_en=b_en, month=0, story=None, threat=None,
+        ))
+    t = TIERS["P"]
+    for entry in PASS_BOSSES:
+        month, wire, zh, en, fam, colors, (b_zh, b_en) = entry[:7]
+        out.append(dict(
+            wire=wire, tier="P5", zh=zh, en=en, fam=fam, colors=colors, pay="PASS", price=t["price"]["PASS"],
+            per=t["per"], hours=t["hours"], ah=t["ah"], ap=t["ap"], rage=t["rage"], ult=t["ult"],
+            coins=t["coins"], dia=t["dia"], member=False, limited=False,
+            building="RAID_" + wire.upper(), b_zh=b_zh, b_en=b_en, month=month,
+            story=entry[7] if len(entry) > 7 else None, threat=entry[8] if len(entry) > 8 else None,
         ))
     return out
 
@@ -194,13 +241,16 @@ def write_catalog(bs):
         "",
         "// Generated by tools/raids/gen_raids.py: change the tables there and run it again.",
         "",
-        "/** 1.0.0: the 50 副本 (30 for everyone, 20 that only members can open; anyone in the team fights them). */",
+        "/**",
+        " * 1.0.0: the 62 副本: 30 for everyone, 20 only members can open (anyone in the team fights them),",
+        " * and 12 from the 豪華通行證, one a month (sold in the members' shop once their month is over).",
+        " */",
         "object RaidCatalog {",
         "    val ALL: List<RaidKind> = listOf(",
     ]
     for b in bs:
-        zh_story, en_story = STORY[b["fam"]]
-        tz, te = THREAT[b["fam"]]
+        zh_story, en_story = b["story"] or STORY[b["fam"]]
+        tz, te = b["threat"] or THREAT[b["fam"]]
         (az, ae), (uz, ue) = MOVES[b["fam"]]
         lines.append(
             f'        RaidKind("{b["wire"]}", Txt("{kt(b["zh"])}", "{kt(b["en"])}"), '
@@ -209,7 +259,8 @@ def write_catalog(bs):
             f'tier = {b["tier"][1]}, member = {"true" if b["member"] else "false"}, perMember = {b["per"]}, hours = {b["hours"]}, '
             f'pay = RaidPay.{b["pay"]}, price = {b["price"]}, attackHours = {b["ah"]}, attackPercent = {b["ap"]}, '
             f'ragePerMember = {b["rage"]}, ultPercent = {b["ult"]}, '
-            f'reward = RaidReward({b["coins"]}, {b["dia"]}, BuildingType.{b["building"]})),'
+            f'reward = RaidReward({b["coins"]}, {b["dia"]}, BuildingType.{b["building"]})'
+            + (f', month = {b["month"]}' if b["month"] else '') + '),'
         )
     lines += ["    )", "}", ""]
     (SRC / "domain/RaidCatalog.kt").write_text("\n".join(lines))
@@ -253,9 +304,9 @@ def write_admin(bs):
     if not js.parent.exists():
         print(f"(no admin repo at {admin}: raids.js not written)")
         return
-    kinds = {b["wire"]: {"name": b["zh"], "tier": int(b["tier"][1]), "member": b["member"], "limited": b["limited"]} for b in bs}
+    kinds = {b["wire"]: {"name": b["zh"], "tier": int(b["tier"][1]), "member": b["member"], "limited": b["limited"], "month": b["month"]} for b in bs}
     js.write_text(
-        "// 孤島求生的 50 種副本（App repo 的 tools/raids/gen_raids.py 產生，不要手改）。\n"
+        "// 孤島求生的 62 種副本（App repo 的 tools/raids/gen_raids.py 產生，不要手改）。\n"
         "export const RAID_KINDS = " + json.dumps(kinds, ensure_ascii=False, indent=2) + ";\n",
         encoding="utf-8",
     )

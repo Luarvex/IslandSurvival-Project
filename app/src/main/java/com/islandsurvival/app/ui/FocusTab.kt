@@ -180,6 +180,14 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                             HelpText(tr("每日任務：做完一個，連續天數 +1", "Daily quests: finish one, streak +1"))
                             HelpText(tr("土地養分：不專注會流失，土地貧瘠時扣 HP", "Soil nutrients: they drain without focus; barren land costs HP"))
                             HelpText(tr("放棄會扣分；緊急退出不扣分也沒獎勵", "Giving up costs HP; an emergency exit costs nothing and gives nothing"))
+                            val pct = com.islandsurvival.app.domain.Defense.percent(vm.defense)
+                            HelpText(
+                                tr(
+                                    "防禦值 ${vm.defense}（減傷 $pct%）：沒燒焦的土地越多越強，每 ${com.islandsurvival.app.domain.Defense.PER_PERCENT} 塊減 1%，最多 ${com.islandsurvival.app.domain.Defense.MAX_PERCENT}%。放棄專注和副本 Boss 的扣血會變少，土地貧瘠時扣血也會變慢",
+                                    "Defense ${vm.defense} (−$pct%): the more unburnt land, the stronger; 1% per ${com.islandsurvival.app.domain.Defense.PER_PERCENT} tiles, up to ${com.islandsurvival.app.domain.Defense.MAX_PERCENT}%. Giving up and raid bosses take less HP, and barren land drains it more slowly",
+                                ),
+                                Modifier.testTag("defense-help"),
+                            )
                         }
                     }
                 }

@@ -48,6 +48,21 @@ class HungerTest {
     }
 
     @Test
+    fun `defense slows the starving ticks down`() {
+        val full = HungerState(100, t0)
+        // 50% defense: a tick every 40 minutes at Lv1 instead of 20.
+        assertEquals(40L, HungerRules.starveIntervalMs(1, 50) / min)
+        assertEquals(50L, HungerRules.starveIntervalMs(1, 60) / min) // at most 60%: 2.5×
+        assertEquals(10, HungerRules.advance(full, t0 + 70 * min, 1, defensePercent = 50).hpLoss)
+        assertEquals(30, HungerRules.advance(full, t0 + 70 * min, 1, defensePercent = 0).hpLoss)
+        // The outlook moves the empty-HP time back to match.
+        val plain = HungerRules.outlook(full, 20, t0, 1)
+        val guarded = HungerRules.outlook(full, 20, t0, 1, defensePercent = 50)
+        assertEquals(40 * min, plain.zeroHpAtMs - t0)
+        assertEquals(80 * min, guarded.zeroHpAtMs - t0)
+    }
+
+    @Test
     fun `reaching the cap mid-way only starves for the time after it`() {
         // 90 → 100 takes 4 h 48 min (28.8 minutes a point); then 60 more minutes of starving (3 ticks).
         val r = HungerRules.advance(HungerState(90, t0), t0 + 4 * hour + 48 * min + 60 * min, 1)

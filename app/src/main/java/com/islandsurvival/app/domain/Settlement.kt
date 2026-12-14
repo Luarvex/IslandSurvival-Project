@@ -229,6 +229,8 @@ object Settlement {
         seal: SealBoost = SealBoost(),
         /** 讀書室加成 (1.0.0): others in the study room focused for at least half of the session. */
         studyRoom: Boolean = false,
+        /** 防禦值 (1.0.0): the island's unburnt owned land ([Defense]). */
+        defenseLand: Int = 0,
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -238,6 +240,8 @@ object Settlement {
         val levelBefore = Progression.levelFor(p.xp)
         val maxHp = p.maxHp(levelBefore)
         val phase = DayPhase.at(session.wallStartMs, zone)
+        // 1.0.0 防禦值: the island's unburnt land softens every HP loss.
+        val defense = Defense.percent(defenseLand)
         val completed = session.status == FocusStatus.COMPLETED
 
         // The usage window is in wall time: unusable if the clock was changed mid-session.
@@ -255,7 +259,7 @@ object Settlement {
         // Hunger: it rises until the session starts, pauses while focusing, the session feeds
         // the island (completed or unverified), then it rises again from the session's end.
         val sessionEnd = (session.endWallMs ?: nowMs).coerceIn(session.wallStartMs, maxOf(session.wallStartMs, nowMs))
-        val beforeSession = HungerRules.advance(p.hunger, session.wallStartMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus)
+        val beforeSession = HungerRules.advance(p.hunger, session.wallStartMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus, defense)
         var hungerState = beforeSession.state
         if (hungerState.updatedAtMs < sessionEnd) hungerState = hungerState.copy(updatedAtMs = sessionEnd)
         val fed = session.status == FocusStatus.COMPLETED || session.status == FocusStatus.UNVERIFIED
@@ -264,10 +268,10 @@ object Settlement {
             val feedMinutes = if (phase == DayPhase.DAY) effectiveMinutes * 3 / 2 else effectiveMinutes
             hungerState = HungerRules.feed(hungerState, feedMinutes, levelBefore)
         }
-        val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus)
+        val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus, defense)
         p = p.copy(hunger = afterSession.state)
         val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
-        if (hungerHpLoss > 0) notes += tr("太久沒專注，土地貧瘠了：HP −$hungerHpLoss", "No focus for too long, the land went barren: HP −$hungerHpLoss")
+        if (hungerHpLoss > 0) notes += tr("太久沒專注，土地貧瘠了：HP −$hungerHpLoss" + (if (defense > 0) "（防禦值讓扣血慢了 $defense%）" else ""), "No focus for too long, the land went barren: HP −$hungerHpLoss" + (if (defense > 0) " (defense slowed it by $defense%)" else ""))
         if (fed && hungerBeforeFeed > hungerState.hunger) notes += tr("專注補充了土地養分：土地養分 +${hungerBeforeFeed - hungerState.hunger}", "Focus fed the soil: soil nutrients +${hungerBeforeFeed - hungerState.hunger}")
 
         var xp = 0
@@ -349,7 +353,7 @@ object Settlement {
                 val grit = p.buff(BuffType.GRIT_BADGE, nowMs)
                 val guard = sealedApp != null && p.buff(BuffType.GUARD_SHIELD, nowMs)
                 val soften = grit || guard
-                val hpCost = LevelScale.hp(FocusRewards.abandonHp(remaining), levelBefore).let { if (soften) it / 2 else it }
+                val hpCost = LevelScale.hp(FocusRewards.abandonHp(remaining), levelBefore).let { if (soften) it / 2 else it }.let { Defense.reduce(it, defense) }
                 val coinCost = LevelScale.coins(FocusRewards.abandonCoins(remaining), levelBefore).let { if (soften) it / 2 else it }.coerceAtMost(p.coins)
                 hp -= hpCost
                 coins -= coinCost
@@ -358,6 +362,7 @@ object Settlement {
                 } else {
                     tr("主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多", "Gave up ($remaining min left): HP −$hpCost, coins −$coinCost; the time focused gives only part of its XP. The more time left, the more it costs")
                 }
+                if (defense > 0) notes += tr("防禦值減傷 $defense%", "Defense took $defense% off the HP lost")
                 if (guard) notes += tr("守護盾生效：失敗扣分減少", "Guard shield: the failure cost less") else if (grit) notes += tr("堅毅徽章生效：放棄扣分減少", "Grit badge: giving up cost less")
             }
 
@@ -464,7 +469,7 @@ object Settlement {
             notes += tr("雙倍金幣券生效：金幣翻倍", "Double coin coupon: double coins")
         }
 
-        // 星期一礦坑: a stopwatch run pays a diamond for every few minutes focused (none when it failed).
+        // 星期一礦坑: a stopwatch run pays diamonds for the minutes focused, faster at higher levels (none when it failed).
         var mineDiamonds = 0
         var mineLayers = 0
         if (mine) {
@@ -474,7 +479,7 @@ object Settlement {
             val paid = fed || session.status == FocusStatus.EMERGENCY
             val minutes = if (paid) effectiveMinutes.coerceAtMost(MineRules.MAX_MINUTES) else 0
             // 島主月卡: members dig twice the diamonds.
-            var found = MineRules.diamonds(minutes) * (if (subscribed) 2 else 1)
+            var found = MineRules.diamonds(minutes, levelBefore) * (if (subscribed) 2 else 1)
             if (found > 0 && p.buff(BuffType.MINER_LAMP, nowMs)) {
                 found = found * 3 / 2
                 p = p.copy(buffs = Buffs.consume(p.buffs, BuffType.MINER_LAMP))
@@ -482,11 +487,11 @@ object Settlement {
             }
             p = p.copy(mineDate = day, mineMinutes = minutes, diamonds = p.diamonds + found)
             mineDiamonds = found
-            mineLayers = minutes / MineRules.MINUTES_PER_DIAMOND
+            mineLayers = MineRules.diamonds(minutes, levelBefore)
             notes += when {
                 !paid -> tr("礦坑挑戰失敗：這次沒有挖到鑽石，下星期一再來", "The mine run failed: no diamonds this time. Try again next Monday")
                 found > 0 -> tr("礦坑挑戰：連續專注 $minutes 分鐘，挖到鑽石 +$found", "Mine run: $minutes minutes focused, diamonds +$found")
-                else -> tr("礦坑挑戰：專注 $minutes 分鐘，不到 ${MineRules.MINUTES_PER_DIAMOND} 分鐘，沒有挖到鑽石", "Mine run: $minutes minutes, under ${MineRules.MINUTES_PER_DIAMOND}, so no diamonds")
+                else -> tr("礦坑挑戰：專注 $minutes 分鐘，還沒挖到鑽石。下次專注久一點", "Mine run: $minutes minutes, not deep enough for a diamond yet. Stay longer next time")
             }
         }
 

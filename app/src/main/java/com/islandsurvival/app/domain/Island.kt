@@ -664,6 +664,18 @@ enum class BuildingType(
     RAID_DIAMOND_GOLEM(Txt("鑽石巨像雕像", "Diamond Colossus Statue"), 0, purchasable = false),
     RAID_GOLDEN_DRAGON(Txt("黃金神龍雕像", "Golden Divine Dragon Statue"), 0, purchasable = false),
     RAID_STAR_KRAKEN(Txt("星海巨妖雕像", "Starsea Kraken Statue"), 0, purchasable = false),
+    RAID_NIAN(Txt("年獸鞭炮雕像", "Nian Firecracker Statue"), 0, purchasable = false),
+    RAID_HEART_THIEF(Txt("愛心怪盜面具", "Heart Thief's Mask"), 0, purchasable = false),
+    RAID_POLLEN_QUEEN(Txt("蜂后花蜜罐", "Pollen Queen's Honey Jar"), 0, purchasable = false),
+    RAID_TOY_KING(Txt("發條機器人", "Wind-Up Robot"), 0, purchasable = false),
+    RAID_CARNATION(Txt("康乃馨花籃", "Carnation Basket"), 0, purchasable = false),
+    RAID_EXAM_GOLEM(Txt("畢業紀念書塔", "Graduation Book Tower"), 0, purchasable = false),
+    RAID_SHARK_KING(Txt("衝浪鯊魚板", "Shark Surfboard"), 0, purchasable = false),
+    RAID_MILKY_DRAGON(Txt("星河鵲橋燈", "Starry Bridge Lantern"), 0, purchasable = false),
+    RAID_MOON_RABBIT(Txt("玉兔搗藥臼", "Moon Rabbit's Mortar"), 0, purchasable = false),
+    RAID_PUMPKIN_KING(Txt("南瓜魔王燈", "Pumpkin King Lantern"), 0, purchasable = false),
+    RAID_SCARECROW(Txt("豐收稻草人", "Harvest Scarecrow"), 0, purchasable = false),
+    RAID_BLIZZARD(Txt("雪精靈水晶球", "Blizzard Snow Globe"), 0, purchasable = false),
     // end 副本
     ;
 

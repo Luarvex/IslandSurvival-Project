@@ -44,6 +44,8 @@ enum class GiftKind(val wire: String, private val labelText: Txt, val paid: Bool
     PASS("pass", Txt("豪華通行證", "Deluxe pass"), true),
     /** 1.0.0: a diamond or coin top-up (儲值) bought for the friend; [FriendGift.packId] says which. */
     PAID_PACK("paid_pack", Txt("儲值禮物", "Top-up gift"), true),
+    /** 1.0.0: a 副本 from the sender's bag ([FriendGift.raid]). */
+    RAID("raid", Txt("副本", "Raid")),
     ;
 
     val label: String get() = labelText.toString()
@@ -67,6 +69,8 @@ data class FriendGift(
     val items: List<Pair<ShopItem, Int>> = emptyList(),
     /** [GiftKind.PAID_PACK]: the top-up's id ([DiamondShop] or [CoinShop]). */
     val packId: String? = null,
+    /** [GiftKind.RAID]: which one. */
+    val raid: RaidKind? = null,
 ) {
     fun lines(): List<String> = when (kind) {
         GiftKind.COINS -> listOf(tr("金幣 ×$amount", "Coins ×$amount"))
@@ -75,6 +79,7 @@ data class FriendGift(
         GiftKind.MEMBERSHIP -> listOf(tr("島主月卡 30 天", "Island Owner pass, 30 days"))
         GiftKind.PASS -> listOf(tr("豪華通行證", "Deluxe pass"))
         GiftKind.PAID_PACK -> listOfNotNull(packId?.let { TopUpGift.label(it) })
+        GiftKind.RAID -> listOfNotNull(raid?.let { tr("副本「${it.label}」", "Raid: ${it.label}") })
     }
 }
 

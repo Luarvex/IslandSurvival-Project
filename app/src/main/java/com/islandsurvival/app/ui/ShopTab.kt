@@ -1124,6 +1124,27 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
             HelpText(tr("還沒有過季的建築：每個月通行證結束後就會出現在這裡", "Nothing yet: each month's buildings show up here once its pass is over"))
         }
         items(limited, key = { "limited-${it.name}" }) { t -> LimitedRow(vm, t, p, active) }
+        // 1.0.0: past months' 豪華通行證 raids, for members, with diamonds.
+        val pastRaids = com.islandsurvival.app.domain.RaidItems.PASS_KINDS.filter { com.islandsurvival.app.domain.RaidItems.buyable(it, today) }
+        item(key = "past-raids-title") {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                SectionTitle(tr("過季通行證副本", "Past pass raids"))
+                HelpText(tr("每月豪華通行證第 ${com.islandsurvival.app.domain.RaidItems.PASS_TIER} 階送的副本，那個月過了以後會員可以用鑽石買，買了放進背包", "Each month's deluxe pass gives a raid at tier ${com.islandsurvival.app.domain.RaidItems.PASS_TIER}; after that month, members buy it with diamonds into the bag"))
+            }
+        }
+        if (pastRaids.isEmpty()) item(key = "past-raids-none") {
+            HelpText(tr("還沒有過季的副本：每個月通行證結束後就會出現在這裡", "Nothing yet: each month's raid shows up here once its pass is over"))
+        }
+        items(pastRaids, key = { "past-raid-${it.wire}" }) { k ->
+            ShopRow(
+                icon = { SpriteIcon(k.reward.building, Modifier.size(40.dp)) },
+                title = k.label,
+                lines = listOf(tr("${k.month} 月通行證副本・${k.price} 鑽石", "Month ${k.month} pass raid · ${k.price} diamonds")),
+                action = if (active) tr("${k.price} 鑽石", "${k.price} diamonds") else tr("會員限定", "Members"),
+                enabled = active && !vm.buyingBuilding,
+                tag = "past-raid-${k.wire}",
+            ) { vm.buyRaid(k) }
+        }
         item(key = "perks-title") { SectionTitle(tr("${Subscription.PERKS.size} 項會員福利", "${Subscription.PERKS.size} member perks")) }
         items(Subscription.PERKS, key = { it }) { perk ->
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {

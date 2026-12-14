@@ -412,6 +412,8 @@ class CloudClient(private val store: CloudStore) {
         val items = when {
             // 儲值禮物: which top-up (gift_topup.sql checks it against the purchase).
             g.packId != null -> JSONArray().put(JSONObject().put("pack", g.packId))
+            // 副本 (1.0.0): which one, from the sender's bag.
+            g.raid != null -> JSONArray().put(JSONObject().put("raid", g.raid.wire))
             g.items.isEmpty() -> JSONObject.NULL
             else -> JSONArray().apply { g.items.forEach { (item, n) -> put(JSONObject().put("item", item.name).put("n", n)) } }
         }
@@ -570,6 +572,34 @@ class CloudClient(private val store: CloudStore) {
 
     suspend fun claimRaidReward(raidId: Long): com.islandsurvival.app.domain.RaidClaim? =
         rpc("claim_raid_reward", JSONObject().put("p_raid", raidId), auth = true).let { body -> parseRaidClaim(runCatching { JSONObject(body.trim()) }.getOrNull()) }
+
+    /** 隊長的設定 (null: unchanged). */
+    suspend fun updateTeam(name: String? = null, notice: String? = null, showFocus: Boolean? = null, open: Boolean? = null,
+                           raidRule: com.islandsurvival.app.domain.RaidRule? = null, emblem: Int? = null): com.islandsurvival.app.domain.Team? {
+        val o = JSONObject()
+        name?.let { o.put("p_name", it) }
+        notice?.let { o.put("p_notice", it) }
+        showFocus?.let { o.put("p_show_focus", it) }
+        open?.let { o.put("p_open", it) }
+        raidRule?.let { o.put("p_raid_rule", it.wire) }
+        emblem?.let { o.put("p_emblem", it) }
+        return parseTeam(rpc("update_team", o, auth = true))
+    }
+
+    suspend fun transferTeamLeader(userId: String): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("transfer_team_leader", JSONObject().put("p_user", userId), auth = true))
+
+    suspend fun setTeamVice(userId: String, on: Boolean): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("set_team_vice", JSONObject().put("p_user", userId).put("p_on", on), auth = true))
+
+    suspend fun newTeamCode(): com.islandsurvival.app.domain.Team? = parseTeam(rpc("new_team_code", JSONObject(), auth = true))
+
+    /** A 團隊月卡 purchase starts (or extends) the team's card. */
+    suspend fun activateTeamCard(token: String): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("activate_team_card", JSONObject().put("p_token", token), auth = true))
+
+    /** This month's 豪華通行證 from the team's card: the month ("2026-12"). */
+    suspend fun claimTeamPass(): String = rpc("claim_team_pass", JSONObject(), auth = true).trim().trim('"')
 
     data class RaidHit(val credited: Int, val hp: Int, val done: Int, val won: Boolean, val rage: Int = 0, val rageMax: Int = 0)
 
@@ -939,6 +969,12 @@ class CloudClient(private val store: CloudStore) {
                     com.islandsurvival.app.domain.GiftKind.PACK -> if (items.isEmpty()) return@mapNotNull null
                     else -> Unit
                 }
+                // A raid this version doesn't know is still listed (and marked received) as nothing.
+                val raid = if (kind == com.islandsurvival.app.domain.GiftKind.RAID) {
+                    com.islandsurvival.app.domain.RaidKind.of(r.optJSONArray("items")?.optJSONObject(0)?.str("raid"))
+                } else {
+                    null
+                }
                 val packId = if (kind == com.islandsurvival.app.domain.GiftKind.PAID_PACK) {
                     r.optJSONArray("items")?.optJSONObject(0)?.str("pack") ?: return@mapNotNull null
                 } else {
@@ -951,6 +987,7 @@ class CloudClient(private val store: CloudStore) {
                     amount = if (kind == com.islandsurvival.app.domain.GiftKind.PACK) items.sumOf { it.second } else amount,
                     items = items,
                     packId = packId,
+                    raid = raid,
                 )
             }
         }
@@ -987,7 +1024,8 @@ class CloudClient(private val store: CloudStore) {
                         ?.takeIf { it in com.islandsurvival.app.domain.PassThemes.ALL }
                 }
                 val zh = r.optString("title_zh").ifBlank { return@mapNotNull null }
-                month to com.islandsurvival.app.domain.MonthTheme(month, zh, r.optString("title_en").ifBlank { zh }, buildings.take(3))
+                val raid = com.islandsurvival.app.domain.RaidKind.of(r.str("raid"))?.takeIf { it.pass }
+                month to com.islandsurvival.app.domain.MonthTheme(month, zh, r.optString("title_en").ifBlank { zh }, buildings.take(3), raid)
             }.toMap()
         }
 
@@ -1009,6 +1047,9 @@ class CloudClient(private val store: CloudStore) {
                 buildings = counts("buildings").flatMap { (k, n) ->
                     com.islandsurvival.app.domain.BuildingType.entries.firstOrNull { it.name == k && it != com.islandsurvival.app.domain.BuildingType.HUT }
                         ?.let { b -> List(n.coerceAtMost(50)) { b } } ?: emptyList()
+                },
+                raids = counts("raids").flatMap { (k, n) ->
+                    com.islandsurvival.app.domain.RaidKind.of(k)?.let { r -> List(n.coerceAtMost(10)) { r } } ?: emptyList()
                 },
             )
         }
@@ -1146,6 +1187,7 @@ class CloudClient(private val store: CloudStore) {
                 buildings = pairs("buildings") { runCatching { com.islandsurvival.app.domain.BuildingType.valueOf(it) }.getOrNull() },
                 coinMultiplier = o.optDouble("coinMultiplier", 1.0).takeIf { !it.isNaN() }?.coerceIn(1.0, com.islandsurvival.app.domain.GiftCodeRules.MAX_MULTIPLIER) ?: 1.0,
                 shopSaleHours = o.optInt("shopSaleHours").coerceIn(0, com.islandsurvival.app.domain.GiftCodeRules.MAX_SALE_HOURS),
+                raids = pairs("raids") { com.islandsurvival.app.domain.RaidKind.of(it) }.map { (k, n) -> k to n.coerceAtMost(10) },
             )
         }
 
@@ -1380,6 +1422,17 @@ class CloudClient(private val store: CloudStore) {
                     me = m.optBoolean("me"),
                     leader = m.optBoolean("leader"),
                     raidMinutes = m.optInt("raid"),
+                    vice = m.optBoolean("vice"),
+                    focus = m.optJSONObject("focus")?.let { f ->
+                        val ss = f.optJSONArray("sessions") ?: JSONArray()
+                        com.islandsurvival.app.domain.MemberFocus(
+                            today = f.optInt("today"), week = f.optInt("week"),
+                            month = if (f.isNull("month") || !f.has("month")) null else f.optInt("month"),
+                            sessions = (0 until ss.length()).mapNotNull { j ->
+                                ss.optJSONObject(j)?.let { x -> com.islandsurvival.app.domain.FocusMark(x.optLong("at"), x.optInt("minutes")) }
+                            },
+                        )
+                    },
                 )
             }
             val room = t.optJSONObject("room")?.let { r ->
@@ -1408,13 +1461,24 @@ class CloudClient(private val store: CloudStore) {
             }
             val open = t.optJSONArray("unclaimed") ?: JSONArray()
             val unclaimed = (0 until open.length()).mapNotNull { parseRaidClaim(open.optJSONObject(it)) }
-            return com.islandsurvival.app.domain.Team(code, t.str("name") ?: tr("團隊", "Team"), t.optBoolean("mine"), members, room, raid, unclaimed, t.optInt("tickets"))
+            return com.islandsurvival.app.domain.Team(
+                code, t.str("name") ?: tr("團隊", "Team"), t.optBoolean("mine"), members, room, raid, unclaimed, t.optInt("tickets"),
+                notice = t.str("notice").orEmpty(),
+                emblem = t.optInt("emblem").coerceIn(0, com.islandsurvival.app.domain.Teams.EMBLEMS.lastIndex),
+                max = t.optInt("max", com.islandsurvival.app.domain.Teams.MAX_MEMBERS).takeIf { it > 0 } ?: com.islandsurvival.app.domain.Teams.MAX_MEMBERS,
+                showFocus = t.optBoolean("show_focus", true),
+                open = t.optBoolean("open", true),
+                raidRule = com.islandsurvival.app.domain.RaidRule.of(t.str("raid_rule")),
+                suspended = t.optJSONObject("suspended")?.let { com.islandsurvival.app.domain.TeamSuspension(it.optLong("at"), it.str("reason").orEmpty()) },
+                card = t.optJSONObject("card")?.let { com.islandsurvival.app.domain.TeamCardState(it.optLong("until"), it.str("by") ?: tr("島民", "Islander")) },
+                passMonth = t.str("pass_month"),
+            )
         }
 
         fun parseRaidClaim(o: JSONObject?): com.islandsurvival.app.domain.RaidClaim? {
             if (o == null) return null
             val kind = com.islandsurvival.app.domain.RaidKind.of(o.str("kind")) ?: return null
-            return com.islandsurvival.app.domain.RaidClaim(o.optLong("id"), kind, o.optBoolean("won"), o.optInt("minutes"))
+            return com.islandsurvival.app.domain.RaidClaim(o.optLong("id"), kind, o.optBoolean("won"), o.optInt("minutes"), o.optBoolean("bonus"))
         }
 
         fun parseCofocus(json: String): List<com.islandsurvival.app.domain.CoFocus> {

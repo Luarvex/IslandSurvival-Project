@@ -278,8 +278,18 @@ class AppFlowTest : FlowTestBase("") {
 
         tab("bag")
         waitTag("bag-tab")
-        waitText("還沒有道具")
+        waitTag("bag-search")
         shot("5b_bag")
+        // 1.0.0: chips narrow the bag down, and the search looks through all of it.
+        rule.onNodeWithTag("bag-filter-buildings").performClick()
+        waitText("還沒有建築")
+        rule.onNodeWithTag("bag-filter-all").performClick()
+        rule.onNodeWithTag("bag-search").performTextInput("休息")
+        waitTag("use-REST_TICKET")
+        rule.onNodeWithTag("bag-search-clear").performClick()
+        rule.onNodeWithTag("bag-search").performTextInput("沒有這個東西")
+        waitText("找不到「沒有這個東西」")
+        rule.onNodeWithTag("bag-search-clear").performClick()
 
         tab("island")
         waitTag("btn-build")
@@ -1677,13 +1687,29 @@ class MineFlowTest : FlowTestBase("mine_") {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val diamonds = vm.player.value!!.diamonds
+        // 1.0.0: the setup page first: the category (kept on the run) and the sealed apps.
+        rule.runOnUiThread { vm.route = Route.MineSetup }
+        waitTag("mine-setup")
+        waitTag("mine-start")
+        rule.onNodeWithTag("mine-pick-apps").performClick()
+        waitText("選擇封印的 App")
+        rule.runOnUiThread { vm.back() }
+        waitTag("mine-setup")
+        shot("47_mine_setup")
+        rule.runOnUiThread { vm.selectFocusLabel(com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.entries.first())) }
         rule.runOnUiThread { vm.startMineForTest(java.time.LocalDate.of(2026, 11, 16)) }
         waitTag("mine-clock")
-        // 23 minutes in: 4 diamonds, the next in 2 minutes; no pause, and 結束挖礦 instead of 放棄.
+        kotlinx.coroutines.runBlocking {
+            val tag = com.islandsurvival.app.data.GameDatabase.get(rule.activity).dao().session(vm.mineSessionId)?.tag
+            assertEquals(com.islandsurvival.app.domain.MineRules.tag(com.islandsurvival.app.domain.FocusLabel(com.islandsurvival.app.domain.FocusTag.entries.first())), tag)
+        }
+        // 23 minutes in: 4 diamonds (how long a diamond takes isn't written anywhere); no pause,
+        // and 結束挖礦 instead of 放棄.
         ShadowSystemClock.advanceBy(Duration.ofMinutes(23))
         rule.mainClock.advanceTimeBy(1_000)
         waitText("已挖到 4 顆")
-        waitText("02:00")
+        waitText("專注越久挖越多")
+        assertTrue(rule.onAllNodesWithText("再專注", substring = true).fetchSemanticsNodes().none())
         assertTrue(rule.onAllNodesWithTag("btn-abandon").fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithTag("btn-emergency").fetchSemanticsNodes().isEmpty())
         shot("47_mine_running")

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -52,11 +53,13 @@ class TeamRulesTest {
         RaidKind.entries.forEach { k ->
             assertTrue("${k.wire} in raid_spec", text.contains("('${k.wire}', ${k.perMember}, ${k.hours}, '${k.pay.wire}', ${k.attackHours}, ${k.ragePerMember}, ${k.member})"))
         }
-        // 30 for everyone, 20 only members can open; every one different.
-        assertEquals(50, RaidKind.entries.size)
+        // 30 for everyone, 20 only members can open, 12 from the monthly pass; every one different.
+        assertEquals(62, RaidKind.entries.size)
         assertEquals(20, RaidKind.entries.count { it.member })
-        assertEquals(50, RaidKind.entries.map { it.wire }.toSet().size)
-        assertEquals(50, RaidKind.entries.map { it.label }.toSet().size)
+        assertEquals((1..12).toList(), RaidKind.entries.filter { it.pass }.map { it.month }.sorted())
+        assertTrue(RaidKind.entries.filter { it.pass }.all { !it.member && !it.inShop && it.price == 120 })
+        assertEquals(62, RaidKind.entries.map { it.wire }.toSet().size)
+        assertEquals(62, RaidKind.entries.map { it.label }.toSet().size)
         assertTrue(RaidKind.entries.any { it.hasRage } && RaidKind.entries.any { !it.hasRage })
         RaidKind.entries.forEach { k ->
             assertTrue(k.wire, k.attackHours in 1..k.hours && k.attackPercent in 1..10)
@@ -86,7 +89,13 @@ class TeamRulesTest {
         assertTrue(PlayProducts.all().any { it.first == "raid_ticket_off75" })
         assertEquals(JoinLink.Team("K7PX2M"), JoinLink.parse(JoinLink.teamUrl("k7px2m")))
         assertEquals("https://luarvex.com/products/islandsurvival/join/?team=K7PX2M", JoinLink.teamUrl("K7PX2M"))
-        assertEquals("團隊滿了（最多 10 人）", Teams.error("team_full"))
+        assertEquals("團隊滿了（免費團隊最多 10 人，有團隊月卡最多 20 人）", Teams.error("team_full"))
+        // 團隊月卡: NT$400, a one-time product like the rest.
+        assertEquals(400, PlayProducts.catalog[Teams.CARD_PRODUCT])
+        assertTrue(PlayProducts.all().any { it.first == "team_card_off80" })
+        assertEquals(120, Teams.raidCoins(100, bonus = true))
+        assertEquals(100, Teams.raidCoins(100, bonus = false))
+        assertTrue(Teams.cardPerks().any { "20" in it } && Teams.cardPerks().any { "不含特殊通行證" in it })
         assertEquals("你已經在一個團隊裡了，先離開才能加入別的", com.islandsurvival.app.domain.FriendErrors.message("already_in_team"))
     }
 
@@ -113,7 +122,43 @@ class TeamRulesTest {
         assertFalse(r.running(1500))
         assertEquals(listOf(RaidClaim(7, RaidKind.PIRATE, true, 60)), t.unclaimed) // an unknown raid is left out
         assertEquals(2, t.tickets)
+        // Before 1.0.0's settings: the defaults.
+        assertEquals(Teams.MAX_MEMBERS, t.max)
+        assertTrue(t.showFocus && t.open && !t.hasCard && t.suspended == null)
+        assertTrue(t.canProvide)
         assertNull(CloudClient.parseTeam("null"))
+    }
+
+    @Test
+    fun readsTheLeadersSettingsTheCardAndFocusRecords() {
+        val t = CloudClient.parseTeam(
+            """{"code":"K7PX2M","name":"讀書會","mine":false,
+               "members":[{"id":"u1","name":"Amy","me":true,"leader":false,"vice":true,"raid":0,
+                           "focus":{"today":25,"week":90,"month":300,"sessions":[{"at":1000,"minutes":25}]}},
+                          {"id":"u2","name":"Bob","me":false,"leader":true,"raid":0,"focus":null}],
+               "unclaimed":[],"tickets":0,"notice":"週末衝副本","emblem":5,"max":20,"show_focus":false,"open":false,
+               "raid_rule":"leader","suspended":null,"card":{"until":5000,"by":"Bob"},"pass_month":"2026-12"}""",
+        )!!
+        val me = t.me!!
+        assertTrue(me.vice)
+        assertEquals(com.islandsurvival.app.domain.MemberFocus(25, 90, 300, listOf(com.islandsurvival.app.domain.FocusMark(1000, 25))), me.focus)
+        assertNull(t.members[1].focus) // hidden by the leader
+        assertEquals("週末衝副本", t.notice)
+        assertEquals(5, t.emblem)
+        assertEquals(20, t.max)
+        assertFalse(t.showFocus || t.open)
+        assertEquals(com.islandsurvival.app.domain.RaidRule.LEADER, t.raidRule)
+        assertEquals(com.islandsurvival.app.domain.TeamCardState(5000, "Bob"), t.card)
+        assertEquals("2026-12", t.passMonth)
+        // A 副隊長 manages and provides under the leader-only rule; a suspended team does neither.
+        assertTrue(t.canManage && t.canProvide)
+        assertFalse(t.copy(members = t.members.map { it.copy(vice = false) }).canProvide)
+        val s = CloudClient.parseTeam(
+            """{"code":"K7PX2M","name":"讀書會","members":[],"unclaimed":[],"tickets":0,"suspended":{"at":9,"reason":"名稱不當"}}""",
+        )!!
+        assertEquals(com.islandsurvival.app.domain.TeamSuspension(9, "名稱不當"), s.suspended)
+        assertFalse(s.canProvide)
+        assertEquals(RaidClaim(7, RaidKind.PIRATE, true, 60, bonus = true), CloudClient.parseRaidClaim(org.json.JSONObject("""{"id":7,"kind":"pirate","won":true,"minutes":60,"bonus":true}""")))
     }
 
     @Test
@@ -158,55 +203,121 @@ class TeamRulesTest {
 
 @RunWith(RobolectricTestRunner::class)
 class RaidRewardTest {
-
     @Test
-    fun aRaidIsPaidOnceAndItsRewardGivenOnce() = runBlocking {
+    fun raidsAreBagItemsBoughtProvidedAndRewardedOnce() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), GameDatabase::class.java).allowMainThreadQueries().build()
         try {
             val repo = GameRepository(db)
-            val now = 1_800_000_000_000L
+            val now = System.currentTimeMillis()
             repo.ensureInitialized(now)
-            db.dao().updatePlayer(db.dao().player()!!.copy(coins = 1_000, diamonds = 50))
+            db.dao().updatePlayer(db.dao().player()!!.copy(coins = 1000, diamonds = 50))
             val serpent = RaidKind.of("serpent")!! // 25 diamonds
+            // Bought into the bag.
+            assertEquals(com.islandsurvival.app.domain.PlaceCheck.OK, repo.buyRaid(RaidKind.PIRATE, now))
+            assertEquals(com.islandsurvival.app.domain.PlaceCheck.OK, repo.buyRaid(serpent, now))
+            assertEquals(com.islandsurvival.app.domain.PlaceCheck.NOT_ENOUGH_COINS, repo.buyRaid(RaidKind.PIRATE, now))
+            assertEquals(com.islandsurvival.app.domain.PlaceCheck.NOT_PURCHASABLE, repo.buyRaid(RaidKind.DRAGON, now)) // a 副本券 on Play
+            var p = repo.player.first()
+            assertEquals(1000 - RaidKind.PIRATE.price, p.coins)
+            assertEquals(25, p.diamonds)
+            assertEquals(mapOf(RaidKind.PIRATE to 1, serpent to 1), repo.raidStock.first())
+            // Provided: out of the bag once per raid; nothing to take, nothing provided.
             assertTrue(repo.payRaid(7, RaidKind.PIRATE, now))
             assertFalse(repo.payRaid(7, RaidKind.PIRATE, now))
-            assertFalse(repo.payRaid(9, RaidKind.DRAGON, now)) // paid with a ticket on Google Play
-            assertTrue(repo.payRaid(8, serpent, now))
-            var p = repo.player.first()
-            assertEquals(400, p.coins)
-            assertEquals(25, p.diamonds)
-            // Taken back before it started: paid back once.
-            assertTrue(repo.refundRaid(8, serpent, now))
-            assertFalse(repo.refundRaid(8, serpent, now))
-            assertFalse(repo.refundRaid(99, serpent, now)) // never paid here
-            assertEquals(50, repo.player.first().diamonds)
-            assertTrue(repo.payRaid(11, serpent, now))
-            p = repo.player.first()
-            assertEquals(25, p.diamonds)
+            assertFalse(repo.payRaid(9, RaidKind.DRAGON, now))
+            assertEquals(0, repo.raidCount(RaidKind.PIRATE))
+            // Cancelled before it started: back in the bag, once.
+            assertTrue(repo.refundRaid(7, RaidKind.PIRATE, now))
+            assertFalse(repo.refundRaid(7, RaidKind.PIRATE, now))
+            assertFalse(repo.refundRaid(99, serpent, now)) // never provided here
+            assertEquals(1, repo.raidCount(RaidKind.PIRATE))
+            // A 副本券 bought on Play: the raid it was for, once per purchase.
+            assertTrue(repo.recordRaidTicket("tok", RaidKind.DRAGON, now))
+            assertFalse(repo.recordRaidTicket("tok", RaidKind.DRAGON, now))
+            assertEquals(1, repo.raidCount(RaidKind.DRAGON))
 
+            // Given to a friend: taken, put back when sending fails, and received once.
+            val gift = com.islandsurvival.app.domain.FriendGift(0, "", com.islandsurvival.app.domain.GiftKind.RAID, 1, raid = serpent)
+            assertTrue(repo.takeForGift(gift, now))
+            assertFalse(repo.takeForGift(gift, now))
+            repo.refundGift(gift, now)
+            assertEquals(1, repo.raidCount(serpent))
+            assertTrue(repo.receiveGift(gift.copy(id = 41), now))
+            assertFalse(repo.receiveGift(gift.copy(id = 41), now))
+            assertEquals(2, repo.raidCount(serpent))
+
+            // From a 禮包碼 (or mail, events, surveys).
+            assertTrue(repo.grantCodeReward(com.islandsurvival.app.domain.CodeReward("RAID2", raids = listOf(RaidKind.KRAKEN to 2)), now))
+            assertEquals(2, repo.raidCount(RaidKind.KRAKEN))
+
+            // Past pass raids: members only, with diamonds, once their month is over.
+            val nian = RaidKind.of("nian")!!
+            com.islandsurvival.app.domain.PassThemes.testToday = java.time.LocalDate.of(2027, 1, 20)
+            try {
+                assertEquals(com.islandsurvival.app.domain.PlaceCheck.PASS_SEASON, repo.buyPastRaid(nian, now)) // January gives it now
+                com.islandsurvival.app.domain.PassThemes.testToday = java.time.LocalDate.of(2027, 2, 3)
+                assertEquals(com.islandsurvival.app.domain.PlaceCheck.MEMBERS_ONLY, repo.buyPastRaid(nian, now))
+                assertEquals(com.islandsurvival.app.domain.PlaceCheck.PASS_SEASON, repo.buyPastRaid(RaidKind.of("pollen_queen")!!, now)) // March not yet
+                repo.subscribe("sub", now)
+                db.dao().updatePlayer(db.dao().player()!!.copy(diamonds = 200))
+                assertEquals(com.islandsurvival.app.domain.PlaceCheck.OK, repo.buyPastRaid(nian, now))
+                assertEquals(1, repo.raidCount(nian))
+                assertEquals(80, repo.player.first().diamonds)
+            } finally {
+                com.islandsurvival.app.domain.PassThemes.testToday = null
+            }
+
+            val coins = repo.player.first().coins
             val won = RaidClaim(7, RaidKind.PIRATE, won = true, minutes = 60)
             assertTrue(repo.grantRaidReward(won, now))
             assertFalse(repo.grantRaidReward(won, now))
-            p = repo.player.first()
-            assertEquals(400 + RaidKind.PIRATE.reward.coins, p.coins)
-            assertEquals(25 + RaidKind.PIRATE.reward.diamonds, p.diamonds)
+            assertEquals(coins + RaidKind.PIRATE.reward.coins, repo.player.first().coins)
             assertEquals(1, repo.inventory.first()[BuildingType.RAID_PIRATE])
+            // 團隊月卡: +20% coins.
+            assertTrue(repo.grantRaidReward(RaidClaim(8, RaidKind.KRAKEN, won = false, minutes = 12, bonus = true), now))
+            assertEquals(coins + RaidKind.PIRATE.reward.coins + 144, repo.player.first().coins)
 
-            assertTrue(repo.grantRaidReward(RaidClaim(8, RaidKind.KRAKEN, won = false, minutes = 12), now))
-            assertEquals(400 + RaidKind.PIRATE.reward.coins + 120, repo.player.first().coins)
-            assertEquals(null, repo.inventory.first()[BuildingType.RAID_KRAKEN]?.takeIf { it > 0 })
-
-            assertTrue(repo.recordRaidTicket("tok", now))
-            assertFalse(repo.recordRaidTicket("tok", now))
-
-            // The boss's strikes: each taken once, never down to 0 HP.
+            // The boss's strikes, settled once a day: each strike once; HP can reach 0 (Game Over).
+            val day = java.time.LocalDate.of(2026, 12, 14)
             db.dao().updatePlayer(db.dao().player()!!.copy(hp = 10))
-            assertEquals(4, repo.raidStrike(1, 4, now))
-            assertNull(repo.raidStrike(1, 4, now))
-            assertEquals(5, repo.raidStrike(2, 50, now))
-            assertEquals(1, repo.player.first().hp)
-            assertEquals(0, repo.raidStrike(3, 5, now))
-            assertEquals(1, repo.player.first().hp)
+            assertEquals(7, repo.raidSettle(day, listOf(1L to 4, 2L to 3), now))
+            assertNull(repo.raidSettle(day, listOf(1L to 4, 2L to 3), now))
+            assertEquals(3, repo.player.first().hp)
+            assertNull(repo.takeGameOver())
+            // Only the new one; a 防火符 (if any) stops the first fall to 0, then it's Game Over.
+            var id = 3L
+            while (repo.player.first().hp > 0 && id < 10) repo.raidSettle(day.plusDays(id), listOf(id++ to 50), now)
+            assertEquals(0, repo.player.first().hp)
+            assertNotNull(repo.takeGameOver())
+            // 防禦值: 1% off per 5 tiles of unburnt land, up to 60%.
+            assertEquals(5, com.islandsurvival.app.domain.Defense.percent(25))
+            assertEquals(60, com.islandsurvival.app.domain.Defense.percent(1000))
+            assertEquals(8, com.islandsurvival.app.domain.Defense.reduce(10, 20))
+            assertEquals(1, com.islandsurvival.app.domain.Defense.reduce(1, 60))
+            assertEquals(0, com.islandsurvival.app.domain.Defense.reduce(0, 60))
+            assertEquals(db.dao().tiles().count { it.owned && !it.damaged }, repo.defense())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun theDeluxePassGivesTheMonthsRaidAndTheTeamCardGivesThePass() = runBlocking {
+        // Tier 40 of 豪華版: that month's raid.
+        assertEquals(listOf(RaidKind.of("nian")), com.islandsurvival.app.domain.MonthlyPass.premium(40, java.time.YearMonth.of(2027, 1)).raids)
+        assertEquals(listOf(RaidKind.of("blizzard")), com.islandsurvival.app.domain.MonthlyPass.premium(40, java.time.YearMonth.of(2026, 12)).raids)
+        assertTrue(com.islandsurvival.app.domain.MonthlyPass.premium(39, java.time.YearMonth.of(2027, 1)).raids.isEmpty())
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), GameDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val repo = GameRepository(db)
+            val now = System.currentTimeMillis()
+            repo.ensureInitialized(now)
+            // The team card: that month's deluxe pass, once (not a special pass).
+            assertFalse(repo.passPremium("2026-12"))
+            assertTrue(repo.markTeamPass("2026-12", now))
+            assertFalse(repo.markTeamPass("2026-12", now))
+            assertTrue(repo.passPremium("2026-12"))
+            assertFalse(repo.passPremium("2027-01"))
         } finally {
             db.close()
         }
@@ -217,6 +328,7 @@ class RaidRewardTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class TeamFlowTest : FlowTestBase("team_") {
+    @org.junit.After fun unpin() { com.islandsurvival.app.domain.PassThemes.testToday = null }
 
     private fun team(now: Long, raid: Raid?, claims: List<RaidClaim> = emptyList(), room: TeamRoom? = null) = Team(
         "K7PX2M", "讀書會", true,
@@ -278,7 +390,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.runOnUiThread { vm.setTeamForTest(team(now, waiting.copy(by = "Amy", byMe = true))) }
         waitTag("raid-begin")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("raid-cancel"))
-        waitText("取消副本（退回1000 金幣）")
+        waitText("取消副本（放回背包）")
         shot("ready")
         rule.onNodeWithTag("raid-cancel").performClick()
         waitText("取消「月光水母」？")
@@ -297,27 +409,38 @@ class TeamFlowTest : FlowTestBase("team_") {
     }
 
     @Test
-    fun theBossStrikesBackOnceAndLessForWhoeverFocused() {
+    fun theBossesStrikesAreSettledOnceADay() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val now = System.currentTimeMillis()
         val p = vm.player.value!!
         val max = p.maxHp()
+        val dayStart = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        // Two strikes yesterday (settled now), one today (waits for tomorrow).
         val raid = Raid(
-            7, RaidKind.KRAKEN, 140, 10, now - 20 * 3_600_000, now + 50 * 3_600_000, won = false, over = false, mine = 0, by = "Bob", byMe = false,
-            events = listOf(RaidEvent(101, false, now - 8 * 3_600_000), RaidEvent(102, true, now - 3_600_000)),
+            7, RaidKind.KRAKEN, 140, 10, dayStart - 30 * 3_600_000, dayStart + 40 * 3_600_000, won = false, over = false, mine = 0, by = "Bob", byMe = false,
+            events = listOf(RaidEvent(101, false, dayStart - 8 * 3_600_000), RaidEvent(102, true, dayStart - 3_600_000), RaidEvent(103, false, minOf(now, dayStart + 60_000))),
         )
         runBlocking { vm.applyTeamForTest(team(now, raid)) }
-        val a = RaidDamage.after(p.hp, RaidDamage.damage(max, RaidKind.KRAKEN.attackPercent, guarded = false))
-        val expected = RaidDamage.after(a, RaidDamage.damage(max, RaidKind.KRAKEN.ultPercent, guarded = false))
+        // The new island's land already gives a little defense.
+        val off = com.islandsurvival.app.domain.Defense.percent(vm.defense)
+        assertTrue(vm.defense > 0)
+        val lost = listOf(RaidKind.KRAKEN.attackPercent, RaidKind.KRAKEN.ultPercent).sumOf {
+            com.islandsurvival.app.domain.Defense.reduce(RaidDamage.damage(max, it, guarded = false), off)
+        }
         // Read from the database: Robolectric passes Room's changes on to the flows lazily.
         val db = com.islandsurvival.app.data.GameDatabase.get(rule.activity)
-        assertEquals(expected, runBlocking { db.dao().player()?.hp })
-        waitText("用大招「深海漩渦」 反擊！HP −8")
+        assertEquals((p.hp - lost).coerceAtLeast(0), runBlocking { db.dao().player()?.hp })
+        waitText("副本每日結算：「深海巨魷」反擊了 2 次（含大招 1 次），" + (if (off > 0) "防禦減傷 $off%，" else "") + "HP −$lost")
+        assertEquals(1, vm.raidPending?.strikes)
         // The same strikes again: nothing more.
         runBlocking { vm.applyTeamForTest(team(now, raid)) }
         rule.waitForIdle()
-        assertEquals(expected, runBlocking { db.dao().player()?.hp })
+        assertEquals((p.hp - lost).coerceAtLeast(0), runBlocking { db.dao().player()?.hp })
+        rule.runOnUiThread { vm.route = Route.Team }
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("raid-pending"))
+        waitText("今天被打了 1 次：明天結算 HP −")
+        shot("pending")
     }
 
     @Test
@@ -333,58 +456,126 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitTag("raid-claim-7")
         waitText("打倒了「深海巨魷」！")
         waitText("上一場：打倒了「深海巨魷」！")
-        waitText("到商店挑副本")
+        waitText("背包裡還沒有副本")
         shot("claim")
         rule.onNodeWithTag("team-raid-shop").performScrollTo().performClick()
         waitTag("shop-raids")
         waitTag("raid-pirate")
         waitText("血量 80 分・2 天・600 金幣")
+        waitText("買進背包（600 金幣）")
     }
 
     @Test
-    fun theShopsFiftyRaidsFilterAndOpenTheirDetails() {
+    fun theShopSellsRaidsIntoTheBagAndTheyAreProvidedFromIt() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val db = com.islandsurvival.app.data.GameDatabase.get(rule.activity)
+        runBlocking { db.dao().updatePlayer(db.dao().player()!!.copy(coins = 5_000)) }
         rule.runOnUiThread { vm.setTeamForTest(null); vm.openShop(ShopSection.RAIDS) }
         waitTag("shop-raids")
         waitText("副本只有團隊能開")
         shot("shop_none")
-        rule.onNodeWithTag("raid-start-pirate").performScrollTo().performClick()
-        // No team: off to make or join one.
-        waitTag("team-join")
-        rule.onNodeWithTag("team-join-go").assertIsNotEnabled()
-        rule.onNodeWithTag("team-code").performTextInput("k7p x2m")
-        rule.onNodeWithTag("team-join-go").assertIsEnabled()
-        // With a team: members-only raids are marked, and a non-member can't provide one.
-        val now = System.currentTimeMillis()
-        rule.runOnUiThread {
-            vm.setTeamForTest(team(now, null))
-            vm.openShop(ShopSection.RAIDS)
-        }
-        waitTag("raid-filter-member")
+        // Bought into the bag without a team.
+        rule.onNodeWithTag("raid-buy-pirate").performScrollTo().performClick()
+        rule.waitUntil(5_000) { runBlocking { db.dao().raidStock("pirate") } == 1 }
+        waitText("已放進背包")
+        // Members-only raids are marked; a non-member can't buy one.
         rule.onNodeWithTag("raid-filter-member").performClick()
         waitTag("raid-moon_jelly")
         assertTrue(rule.onAllNodesWithTag("raid-pirate").fetchSemanticsNodes().isEmpty())
-        waitText("會員才能提供（隊友提供就能一起打）")
+        waitText("會員限定（加入會員才能買）")
         shot("shop_member")
+        // The pass raids say where they come from.
+        // (This month's pass raid: December's is the blizzard.)
+        com.islandsurvival.app.domain.PassThemes.testToday = java.time.LocalDate.of(2026, 12, 14)
+        rule.onNodeWithTag("raid-filter-pass").performScrollTo().performClick()
+        rule.onNodeWithTag("shop-raids").performScrollToNode(hasTestTag("raid-blizzard"))
+        rule.onNodeWithTag("raid-how-blizzard", useUnmergedTree = true).assertExists()
+        shot("shop_pass")
         // Tapping a raid opens its details and story.
+        rule.onNodeWithTag("shop-raids").performScrollToNode(hasTestTag("raid-filter-all"))
+        rule.onNodeWithTag("raid-filter-all").performClick()
+        rule.onNodeWithTag("shop-raids").performScrollToNode(hasTestTag("raid-moon_jelly"))
         rule.onNodeWithTag("raid-moon_jelly").performClick()
         waitTag("raid-detail")
         waitText("每 12 小時「")
         waitText("放大招「")
+        waitText("每天結算一次")
         shot("detail")
         rule.onNodeWithTag("raid-detail-story").performScrollTo().performClick()
         waitTag("raid-story")
         repeat(10) { if (vm.raidStory != null) rule.onNodeWithTag("raid-story-next").performClick() }
         rule.waitUntil(3_000) { vm.raidStory == null }
         rule.runOnUiThread { vm.closeRaidDetail() }
-        // A raid for everyone: the confirm dialog.
-        rule.onNodeWithTag("raid-filter-all").performClick()
-        waitTag("raid-pirate")
-        rule.runOnUiThread { vm.raidToStart = RaidKind.PIRATE }
+        // In a team: the bag's raids are picked on the team page.
+        val now = System.currentTimeMillis()
+        rule.runOnUiThread { vm.setTeamForTest(team(now, null)); vm.route = Route.Team }
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-pick-pirate"))
+        waitText("黑帆海盜船 ×1")
+        shot("team_pick")
+        rule.onNodeWithTag("team-pick-go-pirate").performClick()
         waitText("提供「黑帆海盜船」？")
+        waitText("從背包拿出一個")
         waitTag("raid-start-ok")
         shot("confirm")
         assertNotNull(vm.raidToStart)
+        // The bag lists it too.
+        rule.runOnUiThread { vm.raidToStart = null; vm.route = Route.Tabs }
+    }
+
+    @Test
+    fun theLeaderManagesTheTeamAndTheCardAddsMore() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val now = System.currentTimeMillis()
+        val members = listOf(
+            TeamMember("u1", "Amy", "amy", me = true, leader = true, raidMinutes = 0,
+                focus = com.islandsurvival.app.domain.MemberFocus(25, 120, null, listOf(com.islandsurvival.app.domain.FocusMark(now - 3_600_000, 25)))),
+            TeamMember("u2", "Bob", "bob", me = false, leader = false, raidMinutes = 0, focus = com.islandsurvival.app.domain.MemberFocus(50, 200, null, emptyList())),
+        )
+        val free = Team("K7PX2M", "讀書會", true, members, null, null, emptyList(), 0)
+        rule.runOnUiThread { vm.setTeamForTest(free); vm.route = Route.Team }
+        waitTag("team")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
+        waitText("NT$400 / 30 天")
+        shot("card_offer")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-focus"))
+        waitText("本週專注排行")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-settings"))
+        waitText("團隊公告、徽章顏色和副隊長要有團隊月卡才能用。")
+        shot("settings_free")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-member-bob"))
+        rule.onNodeWithTag("team-member-menu-bob").performClick()
+        waitText("轉讓隊長")
+        assertTrue(rule.onAllNodesWithText("設為副隊長").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("轉讓隊長").performClick()
+        waitText("把隊長交給 Bob？")
+        rule.onNodeWithText("取消").performClick()
+        // With the card: 20 members, a notice, an emblem, 副隊長.
+        val card = free.copy(
+            max = 20, notice = "週末衝副本", emblem = 3, card = com.islandsurvival.app.domain.TeamCardState(now + 20 * 86_400_000L, "Amy"),
+            passMonth = java.time.YearMonth.now().toString(),
+            members = members.map { it.copy(focus = it.focus?.copy(month = it.focus!!.week * 3)) },
+        )
+        rule.runOnUiThread { vm.setTeamForTest(card) }
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-head"))
+        waitTag("team-card-badge")
+        waitTag("team-notice")
+        waitText("週末衝副本")
+        shot("card_head")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-focus"))
+        waitText("本月專注排行")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
+        waitText("Amy 買的月卡：剩 19 天")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-member-bob"))
+        rule.onNodeWithTag("team-member-menu-bob").performClick()
+        waitText("設為副隊長")
+        rule.onNodeWithText("設為副隊長").performClick()
+        // Suspended: a banner, no raids or room.
+        rule.runOnUiThread { vm.setTeamForTest(card.copy(suspended = com.islandsurvival.app.domain.TeamSuspension(now, "名稱不當"))) }
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-suspended"))
+        waitText("原因：名稱不當")
+        assertTrue(rule.onAllNodesWithTag("team-raid").fetchSemanticsNodes().isEmpty())
+        shot("suspended")
     }
 }

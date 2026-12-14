@@ -19,6 +19,26 @@
 -- ---------------------------------------------------------------------------------------
 -- 停權
 -- ---------------------------------------------------------------------------------------
+-- 管理員找人（1.0.0）：玩家 ID（可以帶 @）或帳號編號（uuid）都行。還沒設定玩家 ID 的帳號
+-- 只能用帳號編號找。玩家 ID 最多 20 字、不會有「-」，所以兩種不會混淆。
+-- ---------------------------------------------------------------------------------------
+create or replace function public.admin_user_ref(p_ref text)
+returns uuid language plpgsql stable security definer set search_path = public as $$
+declare
+  r text := lower(trim(trim(coalesce(p_ref, '')), '@'));
+  u uuid;
+begin
+  if r ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    select p.id into u from public.profiles p where p.id = r::uuid;
+  elsif r <> '' then
+    select p.id into u from public.profiles p where p.username = r;
+  end if;
+  return u;
+end;
+$$;
+revoke all on function public.admin_user_ref(text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------
 create table if not exists public.bans (
   user_id        uuid primary key references auth.users (id) on delete cascade,
   kind           text not null check (kind in ('social', 'full')),
@@ -259,7 +279,7 @@ declare
   result jsonb;
 begin
   if not public.is_admin() then raise exception 'not_admin'; end if;
-  select p.id into them from public.profiles p where p.username = lower(trim(trim(p_username), '@'));
+  them := public.admin_user_ref(p_username);
   if them is null then raise exception 'user_not_found'; end if;
   select jsonb_build_object(
            'username', (select username::text from public.profiles where id = them),

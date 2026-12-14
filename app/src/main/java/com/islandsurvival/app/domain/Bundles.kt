@@ -29,6 +29,12 @@ data class Bundle(
             items.forEach { (item, n) -> add("${item.label} ×$n") }
         }
 
+    /**
+     * The Google Play product. 1.0.0: the four seasonal bundles share one, [BundleShop.SEASONAL_PRODUCT]
+     * (same price); which contents it gives depends on the date. [id] stays per bundle, for the ledger.
+     */
+    val productId: String get() = if (season != null) BundleShop.SEASONAL_PRODUCT else id
+
     /** The ledger reason recorded for each purchase; counting them enforces [limit]. */
     val ledgerReason: String get() = "BUNDLE_$id"
 
@@ -85,6 +91,9 @@ object BundlePricing {
  * ([BundlePricing]); the contents were chosen to land on that ladder.
  */
 object BundleShop {
+    /** The one Play product for whichever seasonal bundle is on sale ([Bundle.productId]). */
+    const val SEASONAL_PRODUCT = "bundle_season"
+
     val BUNDLES = listOf(
         Bundle(
             "bundle_pouch", Txt("小小補給袋", "Little Supply Pouch"), Txt("一點金幣和食物，墊墊肚子", "A few coins and snacks to tide you over"),
@@ -183,6 +192,9 @@ object BundleShop {
 
     /** What the shop shows on [day]: every all-year bundle plus this season's one. */
     fun onSale(day: java.time.LocalDate): List<Bundle> = BUNDLES.filter { it.onSale(day) }
+
+    /** The seasonal bundle on sale on [day]: what [SEASONAL_PRODUCT] gives then. */
+    fun seasonal(day: java.time.LocalDate): Bundle = BUNDLES.single { it.season?.isOpen(day) == true }
 
     fun canBuy(bundle: Bundle, bought: Int): Boolean = bundle.limit == null || bought < bundle.limit
 }

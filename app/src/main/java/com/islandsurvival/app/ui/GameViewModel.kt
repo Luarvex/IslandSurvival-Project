@@ -1557,7 +1557,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun productFor(p: Purchase): Pair<String, Int> = when (p) {
         is Purchase.Pack -> chargeFor(p.pack.id, p.pack.priceTwd, true)
         is Purchase.Coins -> chargeFor(p.pack.id, p.pack.priceTwd, true)
-        is Purchase.Bundled -> chargeFor(p.bundle.id, p.bundle.priceTwd, false)
+        is Purchase.Bundled -> chargeFor(p.bundle.productId, p.bundle.priceTwd, false)
         Purchase.Membership -> chargeFor(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD, false)
         Purchase.PassPremium -> chargeFor(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
         is Purchase.SpecialPass -> chargeFor(PassSeasons.SPECIAL_PRODUCT, PassSeasons.SPECIAL_PRICE_TWD, false)
@@ -1683,7 +1683,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         com.islandsurvival.app.domain.DiamondShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Pack(it) }
         com.islandsurvival.app.domain.CoinShop.PACKS.firstOrNull { it.id == base }?.let { return Purchase.Coins(it) }
-        com.islandsurvival.app.domain.BundleShop.BUNDLES.firstOrNull { it.id == base }?.let { return Purchase.Bundled(it) }
+        // The seasonal bundle paid for but not granted: this season's contents (same price for all four).
+        if (base == com.islandsurvival.app.domain.BundleShop.SEASONAL_PRODUCT) {
+            return Purchase.Bundled(com.islandsurvival.app.domain.BundleShop.seasonal(com.islandsurvival.app.domain.PassThemes.today()))
+        }
+        com.islandsurvival.app.domain.BundleShop.BUNDLES.firstOrNull { it.season == null && it.id == base }?.let { return Purchase.Bundled(it) }
         return when (base) {
             com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP -> Purchase.Membership
             MonthlyPass.PREMIUM_PRODUCT -> Purchase.PassPremium

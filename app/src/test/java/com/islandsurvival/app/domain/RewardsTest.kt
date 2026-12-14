@@ -114,6 +114,13 @@ class RewardsTest {
         assertEquals(BundleSeason.entries.toSet(), BundleShop.BUNDLES.mapNotNull { it.season }.toSet())
         // Every month belongs to exactly one season.
         assertEquals((1..12).toList(), BundleSeason.entries.flatMap { it.months }.sorted())
+        // One Play product for all four: same price, and the date picks the contents.
+        val seasonal = BundleShop.BUNDLES.filter { it.season != null }
+        assertEquals(setOf(BundleShop.SEASONAL_PRODUCT), seasonal.map { it.productId }.toSet())
+        assertEquals(setOf(655), seasonal.map { it.priceTwd }.toSet())
+        assertEquals(655, PlayProducts.catalog[BundleShop.SEASONAL_PRODUCT])
+        assertTrue(BundleShop.BUNDLES.none { it.season != null && PlayProducts.catalog.containsKey(it.id) })
+        assertEquals("bundle_autumn", BundleShop.seasonal(java.time.LocalDate.of(2027, 11, 30)).id)
         assertEquals("bundle_winter", BundleShop.onSale(java.time.LocalDate.of(2026, 12, 14)).single { it.season != null }.id)
         assertEquals("bundle_spring", BundleShop.onSale(java.time.LocalDate.of(2027, 3, 1)).single { it.season != null }.id)
         assertEquals("bundle_winter", BundleShop.onSale(java.time.LocalDate.of(2027, 2, 28)).single { it.season != null }.id)

@@ -813,7 +813,7 @@ private fun DiamondsSection(vm: GameViewModel) {
             val pair = bundles.subList(i - i % 2, minOf(i - i % 2 + 2, bundles.size))
             val contentRows = (pair.maxOf { bundleLines(it).size } + 1) / 2
             val soldOut = !BundleShop.canBuy(bundle, vm.bundlesBought[bundle.id] ?: 0)
-            BundleCard(bundle, soldOut, vm.charge(bundle.id, bundle.priceTwd), contentRows) { vm.detailBundle = bundle }
+            BundleCard(bundle, soldOut, vm.charge(bundle.productId, bundle.priceTwd), contentRows) { vm.detailBundle = bundle }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("鑽石", "Diamonds"), Modifier.padding(top = Spacing.md)) }
         items(DiamondShop.PACKS, key = { it.id }) { pack -> PackCard(pack, vm.charge(pack.id, pack.priceTwd, topUp = true)) { vm.requestPurchase(Purchase.Pack(pack)) } }
@@ -954,7 +954,7 @@ private fun BundleDetailSheet(vm: GameViewModel, bundle: Bundle) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("價格", "Price"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        PriceText(bundle.priceTwd, vm.charge(bundle.id, bundle.priceTwd), big = true)
+                        PriceText(bundle.priceTwd, vm.charge(bundle.productId, bundle.priceTwd), big = true)
                     }
                     Button(
                         onClick = {

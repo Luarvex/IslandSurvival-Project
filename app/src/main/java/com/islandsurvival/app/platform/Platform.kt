@@ -317,6 +317,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("palette", "AMBER") ?: "AMBER"
         set(v) = prefs.edit().putString("palette", v).apply()
 
+    /** 1.0.0: when 之後再說 hid the sign-in reminder on 今日 (0 = never; GuestBackupRules). */
+    var guestBackupSnoozedMs: Long
+        get() = prefs.getLong("guest_backup_snoozed", 0L)
+        set(v) = prefs.edit().putLong("guest_backup_snoozed", v).apply()
+
     /** 1.0.0: when the Google Play rating card was last asked for (0 = never; [com.islandsurvival.app.domain.ReviewRules]). */
     var reviewAskedMs: Long
         get() = prefs.getLong("review_asked", 0L)

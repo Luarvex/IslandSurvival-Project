@@ -86,6 +86,7 @@ fun TodayTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         when (vm.todaySection) {
             TodaySection.OVERVIEW -> {
                 item(key = "next-step") { NextStepCard(vm) }
+                item(key = "guest-backup") { GuestBackupCard(vm) }
                 vm.surveys.forEach { sv -> item(key = "survey-${sv.id}") { SurveyCard(vm, sv) } }
                 item(key = "sleep") { SleepRewardCard(vm) }
                 item(key = "goal") { GoalCard(vm, d) }
@@ -317,6 +318,31 @@ fun ChestDialog(name: String, item: com.islandsurvival.app.domain.BuildingType, 
         },
         confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("收下", "Take it")) } },
     )
+}
+
+/** 1.0.0: playing without an account, the island lives only on this phone; ask to sign in. */
+@Composable
+fun GuestBackupCard(vm: GameViewModel) {
+    val player by vm.player.collectAsStateWithLifecycle()
+    val p = player ?: return
+    if (!vm.showGuestBackup(com.islandsurvival.app.domain.Progression.levelFor(p.xp))) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AppCard(Modifier.testTag("guest-backup"), color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Text(tr("把島備份到雲端", "Back up your island"), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        HelpText(tr(
+            "現在島只存在這支手機上，換手機或刪掉 App 就不見了。登入 Google 帳號就會自動備份，也能加好友、送禮、上排行榜。",
+            "Right now your island lives only on this phone: a new phone or reinstalling loses it. Sign in with Google to back it up, and to add friends, send gifts and join the leaderboards.",
+        ))
+        Button(
+            onClick = { vm.signInWithGoogle(context) },
+            enabled = !vm.cloudBusy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("guest-backup-go"),
+        ) { Text(tr("用 Google 登入", "Sign in with Google")) }
+        TextButton(
+            onClick = vm::snoozeGuestBackup,
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("guest-backup-later"),
+        ) { Text(tr("之後再說", "Later")) }
+    }
 }
 
 /** 「下一步」 (1.0.0): one suggestion at the top of 總覽, with a button that goes there. */

@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -74,5 +75,44 @@ class ReviewFlowTest : FlowTestBase("review_") {
             Thread.sleep(50)
         }
         assertTrue("condition not met", done())
+    }
+}
+
+class GuestBackupRulesTest {
+    private val day = 24L * 60 * 60 * 1000
+
+    @Test
+    fun `asks guests from Lv3, and 之後再說 waits two weeks`() {
+        val now = 100 * day
+        val rules = com.islandsurvival.app.domain.GuestBackupRules
+        assertFalse(rules.show(signedIn = false, cloudConfigured = true, level = 2, snoozedAtMs = 0, nowMs = now))
+        assertTrue(rules.show(signedIn = false, cloudConfigured = true, level = 3, snoozedAtMs = 0, nowMs = now))
+        assertFalse(rules.show(signedIn = true, cloudConfigured = true, level = 9, snoozedAtMs = 0, nowMs = now))
+        assertFalse(rules.show(signedIn = false, cloudConfigured = false, level = 9, snoozedAtMs = 0, nowMs = now))
+        assertFalse(rules.show(signedIn = false, cloudConfigured = true, level = 9, snoozedAtMs = now - 13 * day, nowMs = now))
+        assertTrue(rules.show(signedIn = false, cloudConfigured = true, level = 9, snoozedAtMs = now - 14 * day, nowMs = now))
+    }
+}
+
+/** 1.0.0: 今日 asks a guest with an island worth keeping to sign in; 之後再說 hides it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class GuestBackupFlowTest : FlowTestBase("guest_") {
+
+    @Test
+    fun aGuestAtLv3SeesTheBackupCardUntilLater() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        tab("today")
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithTag("guest-backup").fetchSemanticsNodes().isEmpty())
+        rule.runOnUiThread { vm.setLevelForTest(5) }
+        waitTag("guest-backup")
+        rule.runOnUiThread { vm.dismissLevelUp(); while (vm.story != null) vm.finishStory() }
+        rule.waitForIdle()
+        waitText("把島備份到雲端")
+        shot("guest_backup")
+        rule.onNodeWithTag("guest-backup-later").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("guest-backup").fetchSemanticsNodes().isEmpty() }
     }
 }

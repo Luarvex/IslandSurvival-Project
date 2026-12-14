@@ -1307,6 +1307,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 1.0.0: Google Play rating card, at most once a week (ReviewRules) ----------------------
 
+    /** 1.0.0: 今日's sign-in reminder for players without an account (GuestBackupRules). */
+    var guestBackupSnoozedMs by mutableStateOf(uiPrefs.guestBackupSnoozedMs); private set
+
+    fun showGuestBackup(level: Int): Boolean = com.islandsurvival.app.domain.GuestBackupRules.show(
+        cloudSignedIn, cloudConfigured, level, guestBackupSnoozedMs, System.currentTimeMillis(),
+    )
+
+    fun snoozeGuestBackup() {
+        guestBackupSnoozedMs = System.currentTimeMillis()
+        uiPrefs.guestBackupSnoozedMs = guestBackupSnoozedMs
+    }
+
     /** A focus session just finished well: ask for a rating once the player is back on the tabs. */
     private var reviewPending = false
 

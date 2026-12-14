@@ -3,7 +3,7 @@
 -- Run after schema.sql, moderation.sql and ops.sql (Supabase → SQL Editor). Safe to run again.
 -- =====================================================================================
 -- A room of up to 8 players who see each other focus in real time. Anyone signed in opens one
--- and gets a 6-letter code (also shown as a QR code); others join with the code. Friends are not
+-- and gets a 6-letter code (and an invite link); others join with the code. Friends are not
 -- needed. Each player is in at most one room; a room closes when its last player leaves.
 --
 --   create_study_room(name)        opens a room and joins it; returns the room
@@ -122,6 +122,8 @@ declare
 begin
   perform public.study_room_guard(me);
   if nm = '' then nm := '讀書室'; end if;
+  -- The same word filter as 暱稱 and 島名 (moderation.sql); the admin site can close a room too.
+  if not public.name_ok(nm) then raise exception 'bad_room_name'; end if;
   -- At most 10 new rooms a day each.
   if (select count(*) from public.study_rooms where owner = me and created_at > now() - interval '1 day') >= 10 then
     raise exception 'too_many_rooms';

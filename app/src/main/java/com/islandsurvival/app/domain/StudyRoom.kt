@@ -103,6 +103,8 @@ object StudyRooms {
         "room_not_found" in code -> tr("找不到這個讀書室，確認一下代碼", "No study room with that code. Check it and try again")
         "room_full" in code -> tr("讀書室滿了（最多 $MAX_MEMBERS 人）", "The study room is full (at most $MAX_MEMBERS)")
         "too_many_rooms" in code -> tr("今天開太多讀書室了，明天再來", "You’ve opened too many study rooms today. Try again tomorrow")
+        "bad_room_name" in code -> tr("這個名稱不能用，換一個吧", "That name can’t be used, try another")
+        "room_closed" in code -> tr("這間讀書室已經被關閉了", "This study room was closed")
         "not_owner" in code -> tr("只有開房的人可以請別人離開", "Only the person who opened the room can remove someone")
         else -> null
     }

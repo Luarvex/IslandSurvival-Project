@@ -1405,7 +1405,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun createStudyRoom(name: String) = roomTask {
+    fun createStudyRoom(name: String) {
+        // The server checks the same words (name_ok); checked here first to answer at once.
+        if (!com.islandsurvival.app.domain.NameFilter.isClean(name.trim())) {
+            message = tr("這個名稱不能用，換一個吧", "That name can’t be used, try another")
+            return
+        }
+        createRoomNow(name)
+    }
+
+    private fun createRoomNow(name: String) = roomTask {
         enterRoom(cloud.createStudyRoom(name.trim()))
         beatRoom()
     }

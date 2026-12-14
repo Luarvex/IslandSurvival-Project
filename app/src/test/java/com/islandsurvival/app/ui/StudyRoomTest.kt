@@ -53,6 +53,14 @@ class StudyRoomRulesTest {
     }
 
     @Test
+    fun roomNamesGoThroughTheNameFilter() {
+        // The same list as 暱稱 / 島名 (the server's name_ok); its answer has its own message.
+        assertFalse(com.islandsurvival.app.domain.NameFilter.isClean("期末靠北"))
+        assertTrue(com.islandsurvival.app.domain.NameFilter.isClean("期末衝刺"))
+        assertEquals("這個名稱不能用，換一個吧", StudyRooms.error("bad_room_name"))
+    }
+
+    @Test
     fun readsTheServersRoom() {
         val r = CloudClient.parseStudyRoom(
             """{"code":"K7PX2M","name":"期末衝刺","mine":true,"members":[

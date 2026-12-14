@@ -130,6 +130,8 @@ sealed interface Route {
     data object Stats : Route
     /** Achievements and their rewards. */
     data object Achievements : Route
+    /** 1.0.0: 讀書室. */
+    data object StudyRoom : Route
     /** Every building, collected or not (圖鑑). */
     data object Collection : Route
     /** The top island owners (排行榜). */
@@ -953,7 +955,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route is Route.Leaderboard -> { route = Route.Tabs; true }
         route is Route.FriendFocus -> { closeFriendFocus(); true }
         route is Route.AdminFeedback || route is Route.Feedback -> { route = Route.Tabs; true }
-        route is Route.Stats || route is Route.Achievements || route is Route.Collection -> { route = Route.Tabs; true }
+        route is Route.Stats || route is Route.Achievements || route is Route.Collection || route is Route.StudyRoom -> { route = Route.Tabs; true }
         detailBuilding != null -> { detailBuilding = null; true }
         detailBundle != null -> { detailBundle = null; true }
         fertilizing != null -> { fertilizing = null; true }
@@ -1285,6 +1287,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The app went to the background: plan the island's reminders from the latest state. */
     fun onStop() {
+        appForeground = false
+        stopRoomLoop()
         IslandWidget.updateAll(getApplication())
         if (!ready) return
         saveAndUpload()
@@ -1336,6 +1340,190 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!com.islandsurvival.app.platform.IslandShare.shareImage(getApplication(), image, "recap.png", text, tr("分享專注週報", "Share weekly recap"))) {
             message = tr("分享失敗，請再試一次", "Sharing failed, please try again")
         }
+    }
+
+    // ---- 1.0.0: 讀書室 (StudyRoom; docs/supabase/study_rooms.sql) ------------------------------
+
+    /** The room this player is in, as last read (null: none). */
+    var studyRoom by mutableStateOf<com.islandsurvival.app.domain.StudyRoom?>(null); private set
+    var studyRoomBusy by mutableStateOf(false); private set
+
+    /** The room's page is on screen: check in more often. */
+    var studyRoomOpen = false
+        set(v) {
+            field = v
+            if (v) startRoomLoop(now = true)
+        }
+
+    val inStudyRoom: Boolean get() = (roomTestSignedIn && studyRoom != null) || (cloudConfigured && cloudSignedIn && uiPrefs.inStudyRoom)
+
+    /** Signed in, as far as 讀書室 is concerned (tests stand in for the server). */
+    val roomSignedIn: Boolean get() = roomTestSignedIn || cloudSignedIn
+    private var roomTestSignedIn by mutableStateOf(false)
+    private var roomJob: kotlinx.coroutines.Job? = null
+    private var appForeground = false
+
+    /** Others' sessions seen in the room (member:started → until), for 讀書室加成. */
+    private val roomSessions = HashMap<String, Long>()
+
+    private fun roomTask(block: suspend () -> Unit) {
+        if (studyRoomBusy) return
+        studyRoomBusy = true
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = friendError(e)
+            } finally {
+                studyRoomBusy = false
+            }
+        }
+    }
+
+    private fun enterRoom(room: com.islandsurvival.app.domain.StudyRoom?) {
+        studyRoom = room
+        uiPrefs.inStudyRoom = room != null
+        if (room != null) {
+            noteRoom(room)
+            startRoomLoop()
+        }
+    }
+
+    fun createStudyRoom(name: String) = roomTask {
+        enterRoom(cloud.createStudyRoom(name.trim()))
+        beatRoom()
+    }
+
+    fun joinStudyRoom(code: String) {
+        val c = com.islandsurvival.app.domain.StudyRooms.normalize(code)
+        if (!com.islandsurvival.app.domain.StudyRooms.isCode(c)) {
+            message = tr("讀書室代碼是 6 個英文字母和數字", "A study room code is 6 letters and digits")
+            return
+        }
+        roomTask {
+            val room = cloud.joinStudyRoom(c)
+            enterRoom(room)
+            beatRoom()
+            if (room != null) message = tr("加入了「${room.name}」", "Joined “${room.name}”")
+        }
+    }
+
+    fun leaveStudyRoom() = roomTask {
+        cloud.leaveStudyRoom()
+        enterRoom(null)
+        roomSessions.clear()
+    }
+
+    fun kickStudyMember(m: com.islandsurvival.app.domain.RoomMember) = roomTask {
+        studyRoom = cloud.kickStudyMember(m.id)
+        message = tr("已請 ${m.name} 離開讀書室", "${m.name} was removed from the room")
+    }
+
+    private fun noteRoom(room: com.islandsurvival.app.domain.StudyRoom) {
+        val nowMs = System.currentTimeMillis()
+        // A session that is no longer the member's current one ended by now at the latest.
+        room.members.filter { !it.me }.forEach { m ->
+            val current = if (m.state == com.islandsurvival.app.domain.RoomState.FOCUS) "${m.id}:${m.startedMs}" else null
+            roomSessions.entries.filter { it.key.startsWith("${m.id}:") && it.key != current && it.value > nowMs }.forEach { it.setValue(nowMs) }
+        }
+        room.members.filter { !it.me && it.state == com.islandsurvival.app.domain.RoomState.FOCUS }.forEach { m ->
+            val start = m.startedMs ?: return@forEach
+            val until = m.untilMs ?: return@forEach
+            roomSessions["${m.id}:$start"] = until
+        }
+        // A day is plenty to look back on.
+        val old = System.currentTimeMillis() - 86_400_000L
+        roomSessions.entries.removeAll { it.value < old }
+    }
+
+    /** Tells the room what this player is doing now, and reads the room back. */
+    private suspend fun beatRoom() {
+        if (!inStudyRoom) return
+        val now = time.now()
+        val s = active?.let { FocusEngine.normalize(it, now) }?.takeIf { it.status.isActive && it.id != mineSessionId }
+        val state = when {
+            s == null -> com.islandsurvival.app.domain.RoomState.IDLE
+            s.status == FocusStatus.PAUSED -> com.islandsurvival.app.domain.RoomState.PAUSED
+            else -> com.islandsurvival.app.domain.RoomState.FOCUS
+        }
+        val until = s?.let { now.wallMs + FocusEngine.pauseLeftNowMs(it, now) + FocusEngine.remainingMs(it, now) }
+        val room = runCatching {
+            cloud.studyRoomBeat(state, s?.wallStartMs, until, player.value?.rolledTo(LocalDate.now())?.focusMinutesToday ?: 0)
+        }.getOrElse { return } // offline: keep what was last read
+        studyRoom = room
+        if (room == null) uiPrefs.inStudyRoom = false else noteRoom(room)
+    }
+
+    private fun startRoomLoop(now: Boolean = false) {
+        if (!appForeground || !inStudyRoom) return
+        if (roomJob?.isActive == true) {
+            if (now) viewModelScope.launch { beatRoom() }
+            return
+        }
+        roomJob = viewModelScope.launch {
+            while (appForeground && inStudyRoom) {
+                beatRoom()
+                kotlinx.coroutines.delay(if (studyRoomOpen) com.islandsurvival.app.domain.StudyRooms.FAST_BEAT_MS else com.islandsurvival.app.domain.StudyRooms.BEAT_MS)
+            }
+        }
+    }
+
+    private fun stopRoomLoop() {
+        roomJob?.cancel()
+        roomJob = null
+    }
+
+    /** 讀書室加成 for session [s]: others in the room focused for at least half of it. */
+    private fun roomBonus(s: FocusSession): Boolean {
+        if (roomSessions.isEmpty() || s.id == mineSessionId) return false
+        val end = s.endWallMs ?: return false
+        val others = roomSessions.map { (k, until) -> k.substringAfterLast(':').toLong() to until }
+        return com.islandsurvival.app.domain.StudyRooms.earned(others, s.wallStartMs, end)
+    }
+
+    fun openFocusFromRoom() {
+        route = Route.Tabs
+        selectTab(Tab.FOCUS)
+    }
+
+    /** Opens the scanner; a 讀書室 code joins it, a friend's code sends them a request. */
+    fun scanJoinCode(context: android.content.Context) {
+        com.islandsurvival.app.platform.QrScanner.scan(context) { text -> if (text != null) handleJoinText(text) }
+    }
+
+    /** A scanned code or an opened link ([com.islandsurvival.app.domain.JoinLink]). */
+    fun handleJoinText(text: String) {
+        val link = com.islandsurvival.app.domain.JoinLink.parse(text)
+        if (link == null) {
+            message = tr("這不是孤島求生的 QR code", "That isn’t an Island Survival QR code")
+            return
+        }
+        if (!cloudConfigured || !cloudStore.signedIn) {
+            message = tr("先登入 Google 帳號，再掃一次", "Sign in with Google first, then scan again")
+            return
+        }
+        when (link) {
+            is com.islandsurvival.app.domain.JoinLink.Room -> {
+                route = Route.StudyRoom
+                joinStudyRoom(link.code)
+            }
+            is com.islandsurvival.app.domain.JoinLink.Friend -> {
+                if (link.username == myUsername) {
+                    message = tr("這是你自己的 QR code", "That’s your own QR code")
+                } else {
+                    addFriend(link.username)
+                }
+            }
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setStudyRoomForTest(room: com.islandsurvival.app.domain.StudyRoom?) {
+        roomTestSignedIn = true
+        studyRoom = room
+        room?.let { noteRoom(it) }
     }
 
     // ---- 1.0.0: 封印加成 (SealBonus) ------------------------------------------------------------
@@ -1927,6 +2115,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun usageSettingsIntent() = usage.settingsIntent()
 
     fun onResume() {
+        appForeground = true
+        startRoomLoop()
         Reminders.dismissHunger(getApplication())
         refreshPermissions()
         onboarded = uiPrefs.onboarded
@@ -5011,7 +5201,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val damagedBefore = repo.damagedTiles.first()
         val xpBefore = player.value?.xp
         val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs, bondLevel = bestBondLevel, live = com.islandsurvival.app.domain.LiveOps.boost(liveEvents, now.wallMs),
-            seal = if (s.id == mineSessionId) com.islandsurvival.app.domain.SealBoost() else sealBoostAtEnd(s.id, blocked))
+            seal = if (s.id == mineSessionId) com.islandsurvival.app.domain.SealBoost() else sealBoostAtEnd(s.id, blocked),
+            studyRoom = roomBonus(s))
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
         val levelGifts = repo.takeLevelUps()
         val lost = repo.takeGameOver()
@@ -5063,6 +5254,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun publish(s: FocusSession?) {
         active = s
         syncBlocker()
+        if (inStudyRoom) viewModelScope.launch { beatRoom() }
         // The widgets count down during a session and go back to today's minutes after it.
         IslandWidget.updateAll(getApplication())
     }

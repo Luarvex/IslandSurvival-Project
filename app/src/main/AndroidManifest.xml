@@ -72,6 +72,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="islandsurvival" android:host="auth-callback" />
             </intent-filter>
+            <!-- 1.0.0: 讀書室 and friend links from luarvex.com/products/islandsurvival/join/ (JoinLink). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="islandsurvival" android:host="join" />
+            </intent-filter>
         </activity>
 
         <receiver

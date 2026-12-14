@@ -224,6 +224,8 @@ object Settlement {
         live: LiveBoost = LiveBoost(),
         /** 封印加成 (1.0.0) for the apps sealed when the session started ([SealBonus]). */
         seal: SealBoost = SealBoost(),
+        /** 讀書室加成 (1.0.0): others in the study room focused for at least half of the session. */
+        studyRoom: Boolean = false,
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -417,6 +419,10 @@ object Settlement {
                     notes += seal.label + tr("：經驗與金幣提升", ": more XP and coins")
                 }
             }
+        }
+        if (completed && studyRoom && xp > 0) {
+            xp = xp * (100 + StudyRooms.XP_PERCENT) / 100
+            notes += tr("讀書室一起專注：經驗 +${StudyRooms.XP_PERCENT}%", "Focused together in the study room: XP +${StudyRooms.XP_PERCENT}%")
         }
         if (fed && subscribed && (xp > 0 || coins > 0)) {
             xp += xp * Subscription.FOCUS_BONUS_PERCENT / 100

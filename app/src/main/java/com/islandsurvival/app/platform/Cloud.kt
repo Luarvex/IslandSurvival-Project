@@ -493,6 +493,32 @@ class CloudClient(private val store: CloudStore) {
     suspend fun claimCofocus(friend: String, day: java.time.LocalDate): Int =
         rpc("claim_cofocus", JSONObject().put("p_friend", friend).put("p_day", day.toString()), auth = true).trim().toIntOrNull() ?: 0
 
+    // ---- 讀書室 (docs/supabase/study_rooms.sql, 1.0.0) -------------------------------------------
+
+    suspend fun createStudyRoom(name: String): com.islandsurvival.app.domain.StudyRoom? =
+        parseStudyRoom(rpc("create_study_room", JSONObject().put("p_name", name), auth = true))
+
+    suspend fun joinStudyRoom(code: String): com.islandsurvival.app.domain.StudyRoom? =
+        parseStudyRoom(rpc("join_study_room", JSONObject().put("p_code", code), auth = true))
+
+    suspend fun leaveStudyRoom() {
+        rpc("leave_study_room", JSONObject(), auth = true)
+    }
+
+    /** Checks in with what this player is doing; null when they aren't in a room (any more). */
+    suspend fun studyRoomBeat(state: com.islandsurvival.app.domain.RoomState, startedMs: Long?, untilMs: Long?, todayMinutes: Int): com.islandsurvival.app.domain.StudyRoom? =
+        parseStudyRoom(
+            rpc(
+                "study_room_beat",
+                JSONObject().put("p_state", state.wire).put("p_started_ms", startedMs ?: JSONObject.NULL)
+                    .put("p_until_ms", untilMs ?: JSONObject.NULL).put("p_today", todayMinutes),
+                auth = true,
+            ),
+        )
+
+    suspend fun kickStudyMember(userId: String): com.islandsurvival.app.domain.StudyRoom? =
+        parseStudyRoom(rpc("kick_study_member", JSONObject().put("p_user", userId), auth = true))
+
     // ---- 幫忙蓋要先經過同意 (docs/supabase/build_requests.sql, 競賽版 0.81.9) ----------------
 
     /** Asks [owner] to let the caller help build; "pending" or "accepted". */
@@ -1254,6 +1280,29 @@ class CloudClient(private val store: CloudStore) {
         }
 
         /** my_cofocus rows: {friend, day, minutes, started, claimed}. */
+        /** A 讀書室 out of the server's jsonb (null: "null", not in a room). */
+        fun parseStudyRoom(json: String): com.islandsurvival.app.domain.StudyRoom? {
+            val r = runCatching { JSONObject(json.trim()) }.getOrNull() ?: return null
+            val code = r.str("code") ?: return null
+            val rows = r.optJSONArray("members") ?: JSONArray()
+            val members = (0 until rows.length()).mapNotNull { i ->
+                val m = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.RoomMember(
+                    id = m.str("id") ?: return@mapNotNull null,
+                    name = m.str("name") ?: tr("島民", "Islander"),
+                    username = m.str("username"),
+                    me = m.optBoolean("me"),
+                    owner = m.optBoolean("owner"),
+                    state = com.islandsurvival.app.domain.RoomState.of(m.str("state")),
+                    startedMs = if (m.isNull("started")) null else m.optLong("started"),
+                    untilMs = if (m.isNull("until")) null else m.optLong("until"),
+                    todayMinutes = m.optInt("today"),
+                    seenSec = m.optInt("seen"),
+                )
+            }
+            return com.islandsurvival.app.domain.StudyRoom(code, r.str("name") ?: tr("讀書室", "Study room"), r.optBoolean("mine"), members)
+        }
+
         fun parseCofocus(json: String): List<com.islandsurvival.app.domain.CoFocus> {
             val rows = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
             return (0 until rows.length()).mapNotNull { i ->

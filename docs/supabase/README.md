@@ -620,3 +620,15 @@ App 讀 `pass_themes_now()`（這個月和下個月已發布的主題）。SQL �
 ## 滿意度問卷（1.0.0）
 
 App 讀 `my_surveys()`、送 `submit_survey(id, answers)`。SQL 在 `Luarvex-Admin/sql/surveys.sql`（`ops.sql`、`admin_web.sql` 之後）。沒執行的話 App 不顯示問卷。
+
+## 讀書室（1.0.0）
+
+SQL Editor 執行 [`study_rooms.sql`](study_rooms.sql)（要先跑過 schema.sql、moderation.sql、ops.sql）；可重複執行。
+
+- 任何登入的玩家都能開讀書室（每天最多 10 間），拿到 6 碼代碼和 QR code；最多 8 人，不用是好友。每個人同時只在一間，最後一個人離開時讀書室關閉。
+- App 開著時每 30 秒（讀書室頁面上每 10 秒）回報自己在專注、暫停還是休息，同時讀回房間；被停權的人會被移出。互相封鎖的人看不到對方。
+- 完成專注時，其他人一起專注的時間超過一半：經驗 +10%（App 端計算）。
+- 房主可以請人離開（對方之後仍可用代碼再加入）。
+- 沒跑這支 SQL 時，開或加入讀書室會顯示錯誤，其他功能不受影響。
+
+好友 QR code 不需要新的 SQL：QR code 是 `https://luarvex.com/products/islandsurvival/join/?friend=玩家ID`（讀書室是 `?room=代碼`），App 掃到就送出好友邀請；用手機相機掃會開官網的 join 頁，再按「用 App 打開」。

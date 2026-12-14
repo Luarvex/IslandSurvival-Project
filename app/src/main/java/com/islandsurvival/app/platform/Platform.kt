@@ -338,6 +338,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getLong("guest_backup_snoozed", 0L)
         set(v) = prefs.edit().putLong("guest_backup_snoozed", v).apply()
 
+    /** 1.0.0: this player is in a 讀書室 (the app checks in while it is open). */
+    var inStudyRoom: Boolean
+        get() = prefs.getBoolean("in_study_room", false)
+        set(v) = prefs.edit().putBoolean("in_study_room", v).apply()
+
     /** 1.0.0: 封印加成 fixed when a session started: "sessionId:percent|allHeavy|count". */
     var sealBoost: String
         get() = prefs.getString("seal_boost", "") ?: ""

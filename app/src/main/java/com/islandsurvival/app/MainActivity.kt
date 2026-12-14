@@ -181,6 +181,11 @@ class MainActivity : ComponentActivity() {
             intent.data = null // not again when the activity is recreated
             vm.finishBrowserSignIn(data.toString())
         }
+        // 1.0.0: a 讀書室 or friend link opened from the website (domain/StudyRoom.kt's JoinLink).
+        if (data != null && data.scheme == com.islandsurvival.app.domain.JoinLink.APP_SCHEME && data.host == com.islandsurvival.app.domain.JoinLink.APP_HOST) {
+            intent.data = null
+            vm.handleJoinText(data.toString())
+        }
         if (intent?.getStringExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN) == com.islandsurvival.app.platform.IslandWidget.OPEN_FOCUS) {
             intent.removeExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN)
             vm.openFocusFromWidget()
@@ -298,6 +303,7 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Checkout -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { CheckoutScreen(vm) } }
             route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { StatsScreen(vm) } }
             route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
+            route is Route.StudyRoom -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.StudyRoomScreen(vm) } }
             route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
             route is Route.Leaderboard -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.LeaderboardScreen(vm) } }

@@ -600,7 +600,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return@launch
         }
         val level = Progression.levelFor(p.xp)
-        val streak = daily?.streak?.count ?: 0
+        // 連續天數 from the save (today's count is already in: the day was settled before this).
+        val streak = repo.currentPlayer()?.streak?.let { StreakRules.rollover(it, LocalDate.now()).streak.count } ?: 1
         val caption = "$shownIslandName・Lv $level" + if (streak > 0) tr("・連續 $streak 天", " · $streak-day streak") else ""
         val text = tr("我在「孤島求生」用專注蓋出來的「$shownIslandName」：Lv $level", "“$shownIslandName”, the island I built by focusing in Island Survival: Lv $level") + if (streak > 0) tr("，已經連續 $streak 天", ", on a $streak-day streak") else ""
         if (!com.islandsurvival.app.platform.IslandShare.share(getApplication(), map, caption, text)) {
@@ -2003,12 +2004,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         tr("「${c.kind.label}」沒打完，你專注了 ${c.minutes} 分：金幣 +$coins", "“${c.kind.label}” got away. Your ${c.minutes} min: coins +$coins")
     }
 
-    /** A finished session hits the team's raid: queued (it survives no network), then sent. */
-    private fun queueRaidHit(s: FocusSession) {
-        if (!uiPrefs.inTeam || s.id == mineSessionId) return
-        val minutes = s.targetMinutes
+    /**
+     * A finished session hits the team's raid, wherever it was started (the focus tab, a mine run…):
+     * 1 minute = 1 HP. Queued (it survives no network), then sent.
+     */
+    private suspend fun queueRaidHit(s: FocusSession) {
+        if (!uiPrefs.inTeam) return
+        // A mine run has no set length: the minutes actually dug count.
+        val minutes = if (s.id == mineSessionId) ((s.activeMsAtEnd ?: 0L) / 60_000L).toInt() else s.targetMinutes
         if (minutes <= 0) return
-        uiPrefs.raidQueue = (uiPrefs.raidQueue.split(';').filter { it.isNotBlank() } + "${s.wallStartMs}:$minutes").takeLast(20).joinToString(";")
+        // 連續天數 from the save (today's count is already in: the day was settled before this).
+        val streak = repo.currentPlayer()?.streak?.let { StreakRules.rollover(it, LocalDate.now()).streak.count } ?: 1
+        uiPrefs.raidQueue = (uiPrefs.raidQueue.split(';').filter { it.isNotBlank() } + "${s.wallStartMs}:$minutes:$streak").takeLast(20).joinToString(";")
         viewModelScope.launch {
             sendRaidHits()
             teamReadMs = 0L
@@ -2018,18 +2025,27 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private var sendingHits = false
 
+    /** "（連續天數 +10%）" after a hit's damage; nothing at ±0. */
+    private fun bonusText(pct: Int): String = when {
+        pct > 100 -> tr("（連續天數 +${pct - 100}%）", " (streak +${pct - 100}%)")
+        pct < 100 -> tr("（連續天數斷了 −${100 - pct}%）", " (streak broken −${100 - pct}%)")
+        else -> ""
+    }
+
     private suspend fun sendRaidHits() {
         if (sendingHits || !cloudConfigured || !cloudStore.signedIn) return
         sendingHits = true
         try {
             val now = System.currentTimeMillis()
             for (item in uiPrefs.raidQueue.split(';').filter { it.isNotBlank() }) {
-                val start = item.substringBefore(':').toLongOrNull()
-                val minutes = item.substringAfter(':').toIntOrNull()
+                val parts = item.split(':')
+                val start = parts.getOrNull(0)?.toLongOrNull()
+                val minutes = parts.getOrNull(1)?.toIntOrNull()
+                val streak = parts.getOrNull(2)?.toIntOrNull() ?: 1
                 val drop = start == null || minutes == null || now - start > 86_400_000L
                 if (!drop) {
                     val hit = try {
-                        cloud.reportRaidFocus("s$start", start!!, minutes!!)
+                        cloud.reportRaidFocus("s$start", start!!, minutes!!, streak)
                     } catch (e: com.islandsurvival.app.platform.CloudException) {
                         null // the server said no (not in a team…): don't send it again
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2038,10 +2054,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         return // no network: try again later
                     }
                     if (hit != null && hit.credited > 0 && hit.rageMax > 0 && !hit.won && hit.rage * 10 >= hit.rageMax * 8) {
-                        message = tr("副本 −${hit.credited}！Boss 怒氣快滿了（${hit.rage}/${hit.rageMax}）", "Raid −${hit.credited}! The boss is nearly enraged (${hit.rage}/${hit.rageMax})")
+                        message = tr("對魔王造成 ${hit.credited} 傷害${bonusText(hit.pct)}！Boss 怒氣快滿了（${hit.rage}/${hit.rageMax}）", "${hit.credited} damage to the boss${bonusText(hit.pct)}! It's nearly enraged (${hit.rage}/${hit.rageMax})")
                     } else if (hit != null && hit.credited > 0) {
                         message = if (hit.won) tr("副本打倒了！到團隊頁領獎勵", "Raid beaten! Claim the reward on the team page")
-                        else tr("副本 −${hit.credited}（剩 ${(hit.hp - hit.done).coerceAtLeast(0)} 分）", "Raid −${hit.credited} (${(hit.hp - hit.done).coerceAtLeast(0)} min left)")
+                        else tr("對魔王造成 ${hit.credited} 傷害${bonusText(hit.pct)}（HP ${(hit.hp - hit.done).coerceAtLeast(0)}/${hit.hp}）", "${hit.credited} damage to the boss${bonusText(hit.pct)} (HP ${(hit.hp - hit.done).coerceAtLeast(0)}/${hit.hp})")
                     }
                 }
                 uiPrefs.raidQueue = uiPrefs.raidQueue.split(';').filter { it.isNotBlank() && it != item }.joinToString(";")

@@ -101,7 +101,7 @@ fun TeamCard(vm: GameViewModel) {
                         Text(raid.kind.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         HelpText(
                             if (raid.ready) tr("準備中：等 ${if (raid.byMe) "你" else raid.by} 按開始", "Ready: waiting for ${if (raid.byMe) "you" else raid.by} to start")
-                            else tr("剩 ${raid.left} 分・${Teams.timeLeft(raid.endsMs ?: now, now)}", "${raid.left} min to go · ${Teams.timeLeft(raid.endsMs ?: now, now)}"),
+                            else tr("HP ${raid.left}/${raid.hp}・${Teams.timeLeft(raid.endsMs ?: now, now)}", "HP ${raid.left}/${raid.hp} · ${Teams.timeLeft(raid.endsMs ?: now, now)}"),
                         )
                     }
                 }
@@ -220,8 +220,8 @@ private fun RaidAboutCard() {
     AppCard {
         SectionTitle(tr("副本是什麼？", "What are raids?"))
         HelpText(tr(
-            "到商店的「副本」挑一隻魔王，全隊完成的專注分鐘就是對牠的傷害。時間內打倒牠，每個有出力的隊員都拿到獎勵和只有副本才有的建築。",
-            "Pick a boss under 副本 (Raids) in the shop. Every minute the team focuses hits it. Beat it in time: everyone who helped gets rewards and a building found only there.",
+            "到商店的「副本」挑一隻魔王，全隊當天在任何地方完成的專注都會自動攻擊牠（1 分鐘 = 1 傷害，不用特地從副本開始）。時間內打倒牠，每個有出力的隊員都拿到獎勵和只有副本才有的建築。",
+            "Pick a boss under 副本 (Raids) in the shop. Every minute the team focuses that day hits it, wherever it starts. Beat it in time: everyone who helped gets rewards and a building found only there.",
         ))
     }
 }
@@ -383,8 +383,8 @@ private fun TeamRaidCard(vm: GameViewModel, t: Team, now: Long) {
             raid != null && raid.ready -> {
                 RaidHead(vm, raid.kind, if (raid.byMe) tr("你提供的・準備中", "Provided by you · ready") else tr("${raid.by} 提供的・準備中", "Provided by ${raid.by} · ready"))
                 HelpText(tr(
-                    "血量照開始時的人數算（現在 ${t.members.size} 人 = ${raid.kind.hp(t.members.size)} 分）。開始後 ${raid.kind.timeText} 內要打倒牠。",
-                    "HP follows the team size at the start (now ${t.members.size} = ${raid.kind.hp(t.members.size)} min). Once started, beat it within ${raid.kind.timeText}.",
+                    "HP 照開始時的人數算（現在 ${t.members.size} 人 = HP ${raid.kind.hp(t.members.size)}）。開始後 ${raid.kind.timeText} 內要打倒牠。當天在任何地方完成的專注都會自動攻擊，1 分鐘 = 1 傷害。",
+                    "HP follows the team size at the start (now ${t.members.size} = HP ${raid.kind.hp(t.members.size)}). Once started, beat it within ${raid.kind.timeText}. Focus finished anywhere that day hits it: 1 minute = 1 damage.",
                 ))
                 if (raid.byMe) {
                     Button(
@@ -414,7 +414,7 @@ private fun TeamRaidCard(vm: GameViewModel, t: Team, now: Long) {
             raid != null && running -> {
                 RaidHead(vm, raid.kind, tr("${raid.by} 提供的・${Teams.timeLeft(raid.endsMs ?: now, now)}", "Provided by ${raid.by} · ${Teams.timeLeft(raid.endsMs ?: now, now)}"))
                 RaidProgress(vm, raid, now)
-                HelpText(tr("完成的專注會自動打牠（每人每天最多 ${Teams.DAY_CAP} 分）。", "Finished sessions hit it on their own (up to ${Teams.DAY_CAP} min a day each)."))
+                HelpText(tr("當天在任何地方完成的專注都會自動打牠，1 分鐘 = 1 傷害（每人每天最多 ${Teams.DAY_CAP} 傷害）。", "Focus finished anywhere that day hits it on its own: 1 minute = 1 damage (up to ${Teams.DAY_CAP} a day each)."))
                 Button(
                     onClick = { vm.openFocusFromRoom() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-raid-focus"),
@@ -454,7 +454,7 @@ private fun TeamRaidPicker(vm: GameViewModel, t: Team) {
                 SpriteIcon(k.reward.building, Modifier.size(40.dp))
                 Column(Modifier.weight(1f)) {
                     Text("${k.label} ×$n", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    HelpText(stars(k.tier) + tr("・血量 ${k.hp(t.members.size)} 分・${k.timeText}", " · HP ${k.hp(t.members.size)} · ${k.timeText}"))
+                    HelpText(stars(k.tier) + tr("・HP ${k.hp(t.members.size)}・${k.timeText}", " · HP ${k.hp(t.members.size)} · ${k.timeText}"))
                 }
                 Button(
                     onClick = { vm.askStartRaid(k) },
@@ -491,10 +491,18 @@ private fun RaidHead(vm: GameViewModel, kind: RaidKind, line: String) {
 private fun RaidProgress(vm: GameViewModel, raid: Raid, now: Long) {
     LinearMeter(1f - raid.progress, MaterialTheme.colorScheme.error, Modifier.testTag("raid-hp"))
     Text(
-        tr("魔王剩 ${raid.left} / ${raid.hp} 分・你打了 ${raid.mine} 分", "Boss HP ${raid.left} / ${raid.hp} · you did ${raid.mine}"),
+        tr("魔王 HP ${raid.left}/${raid.hp}・你造成 ${raid.mine} 傷害", "Boss HP ${raid.left}/${raid.hp} · you dealt ${raid.mine}"),
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.testTag("raid-hp-text"),
     )
+    vm.daily?.streak?.count?.let { streak ->
+        Text(
+            Teams.streakDamageText(streak),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (Teams.streakPercent(streak) < 100) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("raid-streak"),
+        )
+    }
     if (raid.rageMax > 0) {
         LinearMeter(raid.rageProgress, Color(0xFFE8730C), Modifier.testTag("raid-rage"))
         Text(
@@ -622,7 +630,7 @@ private fun TeamMemberRow(vm: GameViewModel, t: Team, m: TeamMember, now: Long) 
         AlertDialog(
             onDismissRequest = { confirmKick = false },
             title = { Text(tr("請 ${m.name} 離開團隊？", "Remove ${m.name} from the team?")) },
-            text = { Text(tr("對方打過的副本分鐘會留著，獎勵也照樣能領。", "Their raid minutes stay, and they can still claim rewards.")) },
+            text = { Text(tr("對方對副本造成的傷害會留著，獎勵也照樣能領。", "Their raid damage stays, and they can still claim rewards.")) },
             confirmButton = { TextButton(onClick = { confirmKick = false; vm.kickTeamMember(m) }, modifier = Modifier.testTag("team-kick-ok")) { Text(tr("請離開", "Remove")) } },
             dismissButton = { TextButton(onClick = { confirmKick = false }) { Text(tr("取消", "Cancel")) } },
         )
@@ -752,10 +760,10 @@ fun RaidsSection(vm: GameViewModel) {
                     when {
                         t == null -> tr("副本只有團隊能開：先建立或加入一個團隊（最多 ${Teams.MAX_MEMBERS} 人）。", "Only teams can open raids: make or join one first (up to ${Teams.MAX_MEMBERS}).")
                         current != null && current.ready -> tr("「${t.name}」的「${current.kind.label}」準備中，等 ${current.by} 按開始。", "“${t.name}” has “${current.kind.label}” ready; waiting for ${current.by} to start it.")
-                        current != null -> tr("「${t.name}」正在打「${current.kind.label}」：剩 ${current.left} 分・${Teams.timeLeft(current.endsMs ?: now, now)}。", "“${t.name}” is fighting “${current.kind.label}”: ${current.left} min to go · ${Teams.timeLeft(current.endsMs ?: now, now)}.")
+                        current != null -> tr("「${t.name}」正在打「${current.kind.label}」：HP ${current.left}/${current.hp}・${Teams.timeLeft(current.endsMs ?: now, now)}。", "“${t.name}” is fighting “${current.kind.label}”: HP ${current.left}/${current.hp} · ${Teams.timeLeft(current.endsMs ?: now, now)}.")
                         else -> tr(
-                            "買下的副本會放進背包，想打的時候再到團隊頁提供給團隊，由你決定什麼時候開始；也可以送給好友。魔王的血量是專注分鐘，牠會定時反擊扣大家的 HP，有些還會累積怒氣放大招。會員限定副本只有會員能提供，但全隊都能一起打。",
-                            "Raids you buy go to your bag: provide one to your team from the team page when you want, and start it when you're ready, or give it to a friend. A boss's HP is focus minutes; it strikes back at everyone's HP, and some build up rage for a big move. Only members can provide members-only raids, but the whole team fights them.",
+                            "買下的副本會放進背包，想打的時候再到團隊頁提供給團隊，由你決定什麼時候開始；也可以送給好友。當天在任何地方完成的專注都會自動攻擊魔王（1 分鐘 = 1 傷害，不用特地從副本開始），牠會定時反擊扣大家的 HP，有些還會累積怒氣放大招。會員限定副本只有會員能提供，但全隊都能一起打。",
+                            "Raids you buy go to your bag: provide one to your team from the team page when you want, and start it when you're ready, or give it to a friend. Any focus you finish that day hits the boss, wherever you start it (1 minute = 1 damage); it strikes back at everyone's HP, and some build up rage for a big move. Only members can provide members-only raids, but the whole team fights them.",
                         )
                     },
                 )
@@ -825,7 +833,7 @@ private fun RaidOffer(vm: GameViewModel, k: RaidKind, t: Team?, busy: Boolean, h
                     color = if (k.member) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("raid-tags-${k.wire}"),
                 )
-                HelpText(tr("血量 ${k.hp(t?.members?.size ?: 2)} 分・${k.timeText}・${k.priceText}", "HP ${k.hp(t?.members?.size ?: 2)} min · ${k.timeText} · ${k.priceText}"))
+                HelpText(tr("HP ${k.hp(t?.members?.size ?: 2)}・${k.timeText}・${k.priceText}", "HP ${k.hp(t?.members?.size ?: 2)} · ${k.timeText} · ${k.priceText}"))
                 if (have > 0) Text(tr("背包裡有 $have 個", "$have in your bag"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("raid-have-${k.wire}"))
             }
             Text(tr("細節 ›", "Details ›"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -933,12 +941,14 @@ fun RaidDetailDialog(vm: GameViewModel) {
                 }
                 Text(k.story, style = MaterialTheme.typography.bodyLarge)
                 HelpText(k.threat)
-                RaidFact(tr("血量", "HP"), tr("${k.hp(members)} 分（每人 ${k.perMember} 分 × ${maxOf(members, 2)}）", "${k.hp(members)} min (${k.perMember} × ${maxOf(members, 2)})"))
+                RaidFact("HP", tr("${k.hp(members)}（每人 ${k.perMember} × ${maxOf(members, 2)}）", "${k.hp(members)} (${k.perMember} × ${maxOf(members, 2)})"))
+                RaidFact(tr("攻擊", "Attack"), tr("當天在任何地方完成的專注都會自動打牠：1 分鐘 = 1 傷害", "Any focus you finish that day hits it, wherever you start it: 1 minute = 1 damage"))
+                RaidFact(tr("連續天數", "Streak"), tr("連續 3 天 +5%、7 天 +10%、14 天 +15%、30 天 +20%；斷掉 −10%", "3 days +5%, 7 +10%, 14 +15%, 30 +20%; broken −10%"))
                 RaidFact(tr("時間", "Time"), tr("開始後 ${k.timeText}", "${k.timeText} once started"))
                 RaidFact(tr("反擊", "Strikes"), tr("每 ${k.attackHours} 小時「${k.attackName}」：扣最大 HP 的 ${k.attackPercent}%（之前有完成專注減半）", "Every ${k.attackHours}h, ${k.attackName}: ${k.attackPercent}% of max HP (half if you focused since the last)"))
                 RaidFact(
                     tr("怒氣", "Rage"),
-                    if (k.hasRage) tr("全隊每打 ${k.ragePerMember * maxOf(members, 2)} 分怒氣就滿，放大招「${k.ultName}」：扣最大 HP 的 ${k.ultPercent}%", "Fills every ${k.ragePerMember * maxOf(members, 2)} team minutes: ${k.ultName} for ${k.ultPercent}% of max HP")
+                    if (k.hasRage) tr("全隊每造成 ${k.ragePerMember * maxOf(members, 2)} 傷害怒氣就滿，放大招「${k.ultName}」：扣最大 HP 的 ${k.ultPercent}%", "Fills every ${k.ragePerMember * maxOf(members, 2)} team damage: ${k.ultName} for ${k.ultPercent}% of max HP")
                     else tr("沒有（不會放大招）", "None (no big move)"),
                 )
                 RaidFact(tr("價格", "Cost"), k.priceText + if (k.member) tr("（會員才能提供，全隊都能打）", " (members provide; the whole team fights)") else "")

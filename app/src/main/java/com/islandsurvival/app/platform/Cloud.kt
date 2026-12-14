@@ -563,11 +563,11 @@ class CloudClient(private val store: CloudStore) {
 
     data class CancelledRaid(val id: Long, val kind: com.islandsurvival.app.domain.RaidKind, val paid: com.islandsurvival.app.domain.RaidPay)
 
-    /** A finished session hits the team's raid; the minutes it counted for (null: no raid running). */
-    suspend fun reportRaidFocus(sessionKey: String, startedMs: Long, minutes: Int): RaidHit? {
-        val body = rpc("report_raid_focus", JSONObject().put("p_key", sessionKey).put("p_started_ms", startedMs).put("p_minutes", minutes), auth = true)
+    /** A finished session hits the team's raid; the damage it did (null: no raid running). [streak]: 連續天數, for the bonus. */
+    suspend fun reportRaidFocus(sessionKey: String, startedMs: Long, minutes: Int, streak: Int): RaidHit? {
+        val body = rpc("report_raid_focus", JSONObject().put("p_key", sessionKey).put("p_started_ms", startedMs).put("p_minutes", minutes).put("p_streak", streak), auth = true)
         val o = runCatching { JSONObject(body.trim()) }.getOrNull() ?: return null
-        return RaidHit(o.optInt("credited"), o.optInt("hp"), o.optInt("done"), o.optBoolean("won"), o.optInt("rage"), o.optInt("rage_max"))
+        return RaidHit(o.optInt("credited"), o.optInt("hp"), o.optInt("done"), o.optBoolean("won"), o.optInt("rage"), o.optInt("rage_max"), o.optInt("pct", 100))
     }
 
     suspend fun claimRaidReward(raidId: Long): com.islandsurvival.app.domain.RaidClaim? =
@@ -601,7 +601,7 @@ class CloudClient(private val store: CloudStore) {
     /** This month's 豪華通行證 from the team's card: the month ("2026-12"). */
     suspend fun claimTeamPass(): String = rpc("claim_team_pass", JSONObject(), auth = true).trim().trim('"')
 
-    data class RaidHit(val credited: Int, val hp: Int, val done: Int, val won: Boolean, val rage: Int = 0, val rageMax: Int = 0)
+    data class RaidHit(val credited: Int, val hp: Int, val done: Int, val won: Boolean, val rage: Int = 0, val rageMax: Int = 0, val pct: Int = 100)
 
     // ---- 幫忙蓋要先經過同意 (docs/supabase/build_requests.sql, 競賽版 0.81.9) ----------------
 

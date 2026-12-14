@@ -415,7 +415,7 @@ fun BagTab(vm: GameViewModel) {
                 ShopRow(
                     icon = { SpriteIcon(k.reward.building, Modifier.size(40.dp)) },
                     title = "${k.label} ×$n",
-                    lines = listOf("★".repeat(k.tier) + tr("・血量每人 ${k.perMember} 分・${k.timeText}", " · ${k.perMember} min each · ${k.timeText}")),
+                    lines = listOf("★".repeat(k.tier) + tr("・HP 每人 ${k.perMember}・${k.timeText}", " · HP ${k.perMember} each · ${k.timeText}")),
                     action = tr("細節", "Details"),
                     enabled = true,
                     tag = "bag-raid-${k.wire}",

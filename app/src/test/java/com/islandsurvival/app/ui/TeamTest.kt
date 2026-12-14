@@ -352,7 +352,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("team-card"))
         waitText("建立或加入團隊")
         rule.runOnUiThread { vm.setTeamForTest(team(now, raid, room = TeamRoom("ABCDEF", "讀書會", 2, 1))) }
-        waitText("剩 5 分・剩 1 天")
+        waitText("HP 5/140・剩 1 天")
         // The team's open room shows on the study room card.
         rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("study-room-card"))
         waitText("團隊的「讀書會」開著")
@@ -360,7 +360,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("team-open").performClick()
         waitTag("team")
         waitText("K7P X2M")
-        waitText("魔王剩 5 / 140 分・你打了 30 分")
+        waitText("魔王 HP 5/140・你造成 30 傷害")
         waitText("怒氣 50 / 70：滿了就放大招「深海漩渦」")
         waitTag("raid-next-attack")
         waitText("30 分前・「觸手拍擊」")
@@ -461,7 +461,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("team-raid-shop").performScrollTo().performClick()
         waitTag("shop-raids")
         waitTag("raid-pirate")
-        waitText("血量 80 分・2 天・600 金幣")
+        waitText("HP 80・2 天・600 金幣")
         waitText("買進背包（600 金幣）")
     }
 

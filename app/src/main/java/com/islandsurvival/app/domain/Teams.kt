@@ -344,6 +344,34 @@ object Teams {
     const val REFRESH_MS = 60_000L
 
     /** A raid that wasn't beaten: everyone who helped still gets coins for the minutes they put in. */
+    /**
+     * 連續天數 (the daily-goal streak) bends raid damage a little; the server's raid_streak_pct:
+     * broken −10%, 1–2 days ±0, 3+ +5%, 7+ +10%, 14+ +15%, 30+ +20%.
+     */
+    fun streakPercent(streak: Int): Int = when {
+        streak <= 0 -> 90
+        streak < 3 -> 100
+        streak < 7 -> 105
+        streak < 14 -> 110
+        streak < 30 -> 115
+        else -> 120
+    }
+
+    /** Damage [minutes] of focus does at [streak] days (server: raid_damage). */
+    fun raidDamage(minutes: Int, streak: Int): Int = (minutes.coerceAtLeast(0) * streakPercent(streak) / 100).coerceAtMost(240)
+
+    /** "連續 7 天：傷害 +10%" / "斷了：傷害 −10%" / "連續 1 天：傷害不變". */
+    fun streakDamageText(streak: Int): String {
+        val pct = streakPercent(streak) - 100
+        val head = if (streak <= 0) tr("連續天數斷了", "Streak broken") else tr("連續 $streak 天", "$streak-day streak")
+        val tail = when {
+            pct > 0 -> tr("傷害 +$pct%", "damage +$pct%")
+            pct < 0 -> tr("傷害 −${-pct}%", "damage −${-pct}%")
+            else -> tr("傷害不變（連續 3 天起加成）", "normal damage (bonus from 3 days)")
+        }
+        return head + tr("：", ": ") + tail
+    }
+
     fun consolation(minutes: Int): Int = (minutes * 10).coerceIn(0, 500)
 
     /** "剩 1 天 4 小時", "剩 35 分". */

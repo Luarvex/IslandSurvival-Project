@@ -761,10 +761,13 @@ grant execute on function public.kick_study_member(uuid) to authenticated;
 --                                  player is a member, for the members-only raids); returns the team
 --   begin_team_raid()              whoever prepared it starts it; returns the team
 --   cancel_team_raid()             … or cancels it before it starts; returns the team
---   report_raid_focus(key, started_ms, minutes)
+--   report_raid_focus(key, started_ms, minutes, streak)
 --                                  a finished session (key: the app's session id): kept for the
---                                  專注紀錄 and hits the team's raid; returns { credited, hp,
---                                  done, won, rage, rage_max } (null: no raid)
+--                                  專注紀錄 and hits the team's raid (any session finished today
+--                                  counts, wherever it was started; 1 minute = 1 damage, bent by
+--                                  the 連續天數 streak: raid_streak_pct); returns { credited, hp,
+--                                  done, won, rage, rage_max, pct } (null: no raid). A raid that
+--                                  begins later today takes the day's earlier sessions at once.
 --   claim_raid_reward(raid)        once per player and raid: { kind, won, minutes, bonus }
 --
 -- The team (jsonb): { code, name, mine (I lead it), members: [ { id, name, username, me,
@@ -827,6 +830,9 @@ create table if not exists public.team_focus (
   primary key (user_id, session_key)
 );
 create index if not exists team_focus_team on public.team_focus (team_id, user_id, started_at desc);
+-- The 連續天數 bonus the player had when the session ended (%, 90–120): a raid started later the
+-- same day still hits with it.
+alter table public.team_focus add column if not exists pct int not null default 100;
 alter table public.team_focus enable row level security;
 revoke all on public.team_focus from anon, authenticated;
 
@@ -1403,6 +1409,7 @@ declare
   r public.team_raids;
   s record;
   n int;
+  f record;
 begin
   perform public.study_room_guard(me);
   select team_id into tid from public.team_members where user_id = me;
@@ -1420,6 +1427,14 @@ begin
          -- 團隊月卡: a day longer.
          ends_at = now() + make_interval(hours => s.hours + case when public.team_has_card(tid) then 24 else 0 end)
    where id = r.id;
+  -- Focus the team already finished today (before the start) hits it at once: 1 minute = 1
+  -- damage, with each session's 連續天數 bonus.
+  for f in select x.user_id, x.session_key, x.minutes, x.pct from public.team_focus x
+            where x.team_id = tid and x.started_at + make_interval(mins => x.minutes) >= public.raid_day_start()
+              and not exists (select 1 from public.team_raid_hits h where h.user_id = x.user_id and h.session_key = x.session_key)
+            order by x.started_at loop
+    perform public.raid_apply_hit(r.id, f.user_id, f.session_key, public.raid_damage(f.minutes, f.pct));
+  end loop;
   return public.team_view(tid, me);
 end;
 $$;
@@ -1442,54 +1457,43 @@ begin
 end;
 $$;
 
-create or replace function public.report_raid_focus(p_key text, p_started_ms bigint, p_minutes int)
-returns jsonb language plpgsql security definer set search_path = public as $$
+-- 連續天數 (the daily-goal streak) bends a hit a little: broken −10%, 1–2 days ±0, 3+ +5%,
+-- 7+ +10%, 14+ +15%, 30+ +20%. 1 focus minute = 1 damage before it.
+create or replace function public.raid_streak_pct(p_streak int) returns int language sql immutable as $$
+  select case when coalesce(p_streak, 0) <= 0 then 90 when p_streak < 3 then 100 when p_streak < 7 then 105
+              when p_streak < 14 then 110 when p_streak < 30 then 115 else 120 end
+$$;
+
+create or replace function public.raid_damage(p_minutes int, p_pct int) returns int language sql immutable as $$
+  select least(240, (greatest(coalesce(p_minutes, 0), 0) * least(greatest(coalesce(p_pct, 100), 90), 120)) / 100)
+$$;
+
+-- The start of today on the Taiwan clock (a session from today hits a raid started later today).
+create or replace function public.raid_day_start() returns timestamptz language sql stable as $$
+  select ((now() at time zone 'Asia/Taipei')::date)::timestamp at time zone 'Asia/Taipei'
+$$;
+
+-- Puts one hit on a running raid (the day cap, rage and its 大招 included). The caller holds
+-- the raid row's lock.
+create or replace function public.raid_apply_hit(p_raid bigint, p_user uuid, p_key text, p_damage int)
+returns public.team_raids language plpgsql security definer set search_path = public as $$
 declare
-  me uuid := auth.uid();
-  tid bigint;
   r public.team_raids;
-  st timestamptz;
-  en timestamptz;
-  credit int;
   today int;
+  credit int;
 begin
-  perform public.study_room_guard(me);
-  if p_key is null or char_length(p_key) not between 1 and 64 then raise exception 'bad_session'; end if;
-  select team_id into tid from public.team_members where user_id = me;
-  if tid is null then return null; end if;
-  if exists (select 1 from public.teams where id = tid and suspended_at is not null) then return null; end if;
-  -- 專注紀錄 (any session that ended in the last day).
-  if p_started_ms is not null and coalesce(p_minutes, 0) > 0 then
-    st := to_timestamp(p_started_ms / 1000.0);
-    if st + make_interval(mins => least(p_minutes, 240)) between now() - interval '1 day' and now() + interval '5 minutes' then
-      insert into public.team_focus (user_id, session_key, team_id, minutes, started_at)
-      values (me, p_key, tid, least(p_minutes, 240), st) on conflict do nothing;
-    end if;
+  select coalesce(sum(minutes), 0) into today from public.team_raid_hits where user_id = p_user and at > now() - interval '1 day';
+  credit := greatest(0, least(coalesce(p_damage, 0), 240, public.raid_day_cap() - today));
+  insert into public.team_raid_hits (user_id, session_key, raid_id, minutes) values (p_user, p_key, p_raid, credit)
+    on conflict do nothing;
+  if not found then
+    select * into r from public.team_raids where id = p_raid;
+    return r;
   end if;
-  select * into r from public.team_raids where team_id = tid and started_at is not null and won_at is null and ends_at > now()
-   order by started_at desc limit 1 for update;
-  if r.id is null then return null; end if;
-  perform public.raid_tick(r.id);
-  if exists (select 1 from public.team_raid_hits where user_id = me and session_key = p_key) then
-    return jsonb_build_object('credited', 0, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', false, 'rage', r.rage, 'rage_max', r.rage_max);
-  end if;
-  st := to_timestamp(coalesce(p_started_ms, 0) / 1000.0);
-  en := st + make_interval(mins => least(greatest(coalesce(p_minutes, 0), 0), 240));
-  -- A session that finished (give or take a little clock drift) in the last day; only the part
-  -- after the raid started counts.
-  if en > now() + interval '5 minutes' or en < now() - interval '1 day' then
-    credit := 0;
-  else
-    credit := greatest(0, floor(extract(epoch from en - greatest(st, r.started_at)) / 60)::int);
-    credit := least(credit, greatest(coalesce(p_minutes, 0), 0), 240);
-  end if;
-  select coalesce(sum(minutes), 0) into today from public.team_raid_hits where user_id = me and at > now() - interval '1 day';
-  credit := greatest(0, least(credit, public.raid_day_cap() - today));
-  insert into public.team_raid_hits (user_id, session_key, raid_id, minutes) values (me, p_key, r.id, credit);
   update public.team_raids set done = done + credit,
-         won_at = case when done + credit >= hp then now() else null end,
+         won_at = case when won_at is not null then won_at when done + credit >= hp then now() else null end,
          rage = case when rage_max > 0 then rage + credit else 0 end
-   where id = r.id returning * into r;
+   where id = p_raid returning * into r;
   -- Its rage is full: a 大招 at the whole team (not once it is beaten).
   while r.rage_max > 0 and r.rage >= r.rage_max loop
     update public.team_raids set rage = rage - rage_max, ults = ults + 1 where id = r.id returning * into r;
@@ -1497,8 +1501,58 @@ begin
       insert into public.team_raid_events (raid_id, kind, n, at) values (r.id, 'ult', r.ults, now()) on conflict do nothing;
     end if;
   end loop;
-  return jsonb_build_object('credited', credit, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', r.won_at is not null,
-                            'rage', r.rage, 'rage_max', r.rage_max);
+  return r;
+end;
+$$;
+
+-- The 3-argument version (before the streak bonus) goes: next to a 4-argument one with a
+-- default, a 3-argument call would be ambiguous.
+drop function if exists public.report_raid_focus(text, bigint, int);
+create or replace function public.report_raid_focus(p_key text, p_started_ms bigint, p_minutes int, p_streak int default 0)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  tid bigint;
+  r public.team_raids;
+  st timestamptz;
+  en timestamptz;
+  pct int := public.raid_streak_pct(p_streak);
+  dmg int;
+  before int;
+begin
+  perform public.study_room_guard(me);
+  if p_key is null or char_length(p_key) not between 1 and 64 then raise exception 'bad_session'; end if;
+  select team_id into tid from public.team_members where user_id = me;
+  if tid is null then return null; end if;
+  if exists (select 1 from public.teams where id = tid and suspended_at is not null) then return null; end if;
+  -- 專注紀錄 (any session that ended in the last day). A raid started later today still counts it.
+  if p_started_ms is not null and coalesce(p_minutes, 0) > 0 then
+    st := to_timestamp(p_started_ms / 1000.0);
+    if st + make_interval(mins => least(p_minutes, 240)) between now() - interval '1 day' and now() + interval '5 minutes' then
+      insert into public.team_focus (user_id, session_key, team_id, minutes, started_at, pct)
+      values (me, p_key, tid, least(p_minutes, 240), st, pct) on conflict do nothing;
+    end if;
+  end if;
+  select * into r from public.team_raids where team_id = tid and started_at is not null and won_at is null and ends_at > now()
+   order by started_at desc limit 1 for update;
+  if r.id is null then return null; end if;
+  perform public.raid_tick(r.id);
+  if exists (select 1 from public.team_raid_hits where user_id = me and session_key = p_key) then
+    return jsonb_build_object('credited', 0, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', false, 'rage', r.rage, 'rage_max', r.rage_max, 'pct', pct);
+  end if;
+  st := to_timestamp(coalesce(p_started_ms, 0) / 1000.0);
+  en := st + make_interval(mins => least(greatest(coalesce(p_minutes, 0), 0), 240));
+  -- A session that finished (give or take a little clock drift) today, or since the raid started:
+  -- all of it counts, wherever it was started from.
+  if en > now() + interval '5 minutes' or en < now() - interval '1 day' or en < least(r.started_at, public.raid_day_start()) then
+    dmg := 0;
+  else
+    dmg := public.raid_damage(p_minutes, pct);
+  end if;
+  before := r.done;
+  r := public.raid_apply_hit(r.id, me, p_key, dmg);
+  return jsonb_build_object('credited', r.done - before, 'hp', r.hp, 'done', least(r.done, r.hp), 'won', r.won_at is not null,
+                            'rage', r.rage, 'rage_max', r.rage_max, 'pct', pct);
 end;
 $$;
 
@@ -1707,7 +1761,8 @@ revoke all on function public.open_team_study_room() from public, anon;
 revoke all on function public.prepare_team_raid(text, boolean) from public, anon;
 revoke all on function public.begin_team_raid() from public, anon;
 revoke all on function public.cancel_team_raid() from public, anon;
-revoke all on function public.report_raid_focus(text, bigint, int) from public, anon;
+revoke all on function public.report_raid_focus(text, bigint, int, int) from public, anon;
+revoke all on function public.raid_apply_hit(bigint, uuid, text, int) from public, anon, authenticated;
 revoke all on function public.claim_raid_reward(bigint) from public, anon;
 revoke all on function public.update_team(text, text, boolean, boolean, text, int) from public, anon;
 revoke all on function public.set_team_vice(uuid, boolean) from public, anon;
@@ -1724,7 +1779,7 @@ grant execute on function public.open_team_study_room() to authenticated;
 grant execute on function public.prepare_team_raid(text, boolean) to authenticated;
 grant execute on function public.begin_team_raid() to authenticated;
 grant execute on function public.cancel_team_raid() to authenticated;
-grant execute on function public.report_raid_focus(text, bigint, int) to authenticated;
+grant execute on function public.report_raid_focus(text, bigint, int, int) to authenticated;
 grant execute on function public.claim_raid_reward(bigint) to authenticated;
 grant execute on function public.update_team(text, text, boolean, boolean, text, int) to authenticated;
 grant execute on function public.set_team_vice(uuid, boolean) to authenticated;

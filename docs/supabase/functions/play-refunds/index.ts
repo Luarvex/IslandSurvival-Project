@@ -37,13 +37,17 @@ async function googleAccessToken(): Promise<string> {
   return j.access_token;
 }
 
-/** Every voided purchase since [startMs]: purchase token → when it was voided. */
+/**
+ * Every voided purchase since [startMs] (one-time products and subscriptions): purchase token
+ * → when it was voided. A subscription month is recorded as "<token>#<order>" (verify-purchase),
+ * so it is listed under that key too.
+ */
 async function voided(startMs: number): Promise<Map<string, number>> {
   const access = await googleAccessToken();
   const out = new Map<string, number>();
   let page: string | undefined;
   for (let i = 0; i < 50; i++) {
-    const q = new URLSearchParams({ startTime: String(startMs), maxResults: "1000" });
+    const q = new URLSearchParams({ startTime: String(startMs), maxResults: "1000", type: "1" });
     if (page) q.set("token", page);
     const r = await fetch(
       `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/purchases/voidedpurchases?${q}`,
@@ -52,7 +56,10 @@ async function voided(startMs: number): Promise<Map<string, number>> {
     if (!r.ok) throw new Error(`google_${r.status}`);
     const j = await r.json();
     for (const v of j.voidedPurchases ?? []) {
-      if (v.purchaseToken) out.set(String(v.purchaseToken), Number(v.voidedTimeMillis) || Date.now());
+      if (!v.purchaseToken) continue;
+      const at = Number(v.voidedTimeMillis) || Date.now();
+      out.set(String(v.purchaseToken), at);
+      if (v.orderId) out.set(`${v.purchaseToken}#${v.orderId}`, at);
     }
     page = j.tokenPagination?.nextPageToken;
     if (!page) break;

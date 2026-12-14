@@ -552,12 +552,13 @@ class CloudClient(private val store: CloudStore) {
 
     /**
      * Asks the server (the verify-purchase Edge Function) to check a Google Play purchase with
-     * Google and record it. True when it is a real, paid purchase of [productId] for this account.
+     * Google and record it. Ok when it is a real, paid purchase of [productId] for this account;
+     * for a subscription, also its latest order and when the paid month ends.
      */
-    suspend fun verifyPurchase(productId: String, token: String): Boolean {
+    suspend fun verifyPurchase(productId: String, token: String): Verified {
         val body = JSONObject().put("productId", productId).put("purchaseToken", token)
         val reply = call("POST", "/functions/v1/verify-purchase", body.toString(), auth = true)
-        return runCatching { JSONObject(reply).optBoolean("ok") }.getOrDefault(false)
+        return parseVerified(reply)
     }
 
     /** The first-purchase discount the server gives this account (schema.sql): 75, 80 or 100. */
@@ -1279,7 +1280,15 @@ class CloudClient(private val store: CloudStore) {
             }
         }
 
-        /** my_cofocus rows: {friend, day, minutes, started, claimed}. */
+        /** verify-purchase's reply: {ok, orderId?, expiresAt? (ms)}; anything else is a no. */
+        fun parseVerified(json: String): Verified {
+            val o = runCatching { JSONObject(json.trim()) }.getOrNull() ?: return Verified.NO
+            if (!o.optBoolean("ok")) return Verified.NO
+            val order = o.optString("orderId", "").takeIf { it.isNotBlank() && it != "null" }
+            val until = o.optLong("expiresAt", 0L).takeIf { it > 0 }
+            return Verified(true, order, until)
+        }
+
         /** A 讀書室 out of the server's jsonb (null: "null", not in a room). */
         fun parseStudyRoom(json: String): com.islandsurvival.app.domain.StudyRoom? {
             val r = runCatching { JSONObject(json.trim()) }.getOrNull() ?: return null

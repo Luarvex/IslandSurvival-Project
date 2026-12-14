@@ -1042,21 +1042,46 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                     BadgeIcon(Badge.CROWN, contentDescription = null, size = 56.dp)
                     Text(tr("島主月卡", "Island membership"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
+                        val first = vm.membershipPrice()
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            PriceText(Subscription.PRICE_TWD, vm.charge(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD), big = true)
-                            Text(tr(" / 30 天", " / 30 days"), style = MaterialTheme.typography.titleMedium)
+                            PriceText(Subscription.PRICE_TWD, first, big = true)
+                            Text(tr(" / 月", " / month"), style = MaterialTheme.typography.titleMedium)
                         }
-                        com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore)?.let {
-                            Text(it, style = MaterialTheme.typography.labelLarge)
-                        }
+                        // 1.0.0: an auto-renewing subscription; Play's rules ask for the terms up front.
+                        Text(
+                            if (first < Subscription.PRICE_TWD) tr("首月 NT$$first，之後每月 NT$${Subscription.PRICE_TWD} 自動續訂", "First month NT$$first, then NT$${Subscription.PRICE_TWD} a month")
+                            else tr("每月 NT$${Subscription.PRICE_TWD} 自動續訂", "NT$${Subscription.PRICE_TWD} a month, renews automatically"),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.testTag("membership-terms"),
+                        )
                     }
                     if (active) {
-                        Text(tr("會員有效至 ${formatDate(p.subscriptionUntilMs)}", "Member until ${formatDate(p.subscriptionUntilMs)}"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(
+                            if (vm.memberAutoRenew) tr("下次續訂：${formatDate(p.subscriptionUntilMs)}", "Renews on ${formatDate(p.subscriptionUntilMs)}")
+                            else tr("會員有效至 ${formatDate(p.subscriptionUntilMs)}", "Member until ${formatDate(p.subscriptionUntilMs)}"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.testTag("membership-until"),
+                        )
                     }
-                    Button(
-                        onClick = { vm.requestPurchase(Purchase.Membership) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-membership"),
-                    ) { Text(if (active) tr("續訂一個月", "Renew for a month") else tr("立即開通", "Join now")) }
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    if (active && vm.memberAutoRenew) {
+                        OutlinedButton(
+                            onClick = { vm.manageSubscription(context) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("manage-membership"),
+                        ) { Text(tr("管理訂閱（Google Play）", "Manage subscription (Google Play)")) }
+                    } else {
+                        Button(
+                            onClick = { vm.requestPurchase(Purchase.Membership) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("buy-membership"),
+                        ) { Text(if (active) tr("開始訂閱（到期後自動續訂）", "Subscribe (renews when this ends)") else tr("立即訂閱", "Subscribe now")) }
+                    }
+                    Text(
+                        tr("隨時可以在 Google Play 取消，取消後會員維持到這期結束，不會再扣款。", "Cancel any time in Google Play; you stay a member until the paid month ends and aren't charged again."),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                     if (active) {
                         OutlinedButton(
                             onClick = vm::claimMemberDaily,

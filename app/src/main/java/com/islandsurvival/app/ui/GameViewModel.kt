@@ -1226,6 +1226,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             checkWheel()
             uploadCrashes()
             finishUnfinishedPurchases()
+            syncSubscriptions()
             refreshPrices()
             // Autosave every 5 minutes while the app is open.
             launch {
@@ -1643,7 +1644,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val billing: BillingGateway by lazy {
         if (playBilling) {
             com.islandsurvival.app.platform.PlayBilling(getApplication(), { host?.get() }, { cloudStore.userId }) { productId, token ->
-                runCatching { cloud.verifyPurchase(productId, token) }.getOrDefault(false)
+                runCatching { cloud.verifyPurchase(productId, token) }.getOrDefault(com.islandsurvival.app.platform.Verified.NO)
             }
         } else {
             MockBilling
@@ -1881,6 +1882,64 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         return id to (playPrices[id] ?: com.islandsurvival.app.domain.FirstPurchase.price(list, paidBefore, member))
     }
 
+    /**
+     * 1.0.0: the subscription's first payment: Google Play's welcome month for anyone who never
+     * subscribed (Play decides; the test build guesses from never having been a member), else
+     * the monthly price.
+     */
+    fun membershipPrice(): Int {
+        val id = com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP
+        playPrices[id]?.let { return it }
+        return if ((player.value?.subscriptionUntilMs ?: 0L) > 0L) Subscription.PRICE_TWD
+        else com.islandsurvival.app.domain.PlayProducts.welcomePrice(Subscription.PRICE_TWD)
+    }
+
+    /** 1.0.0: the 島主月卡 renews by itself every month (until cancelled in Google Play). */
+    var memberAutoRenew by mutableStateOf(uiPrefs.memberAutoRenew); private set
+
+    private fun noteAutoRenew(on: Boolean) {
+        memberAutoRenew = on
+        uiPrefs.memberAutoRenew = on
+    }
+
+    /** Google Play's page to manage or cancel the subscription. */
+    fun manageSubscription(context: android.content.Context) {
+        val url = com.islandsurvival.app.domain.PlayProducts.manageUrl(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, context.packageName)
+        runCatching {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { message = tr("打不開 Google Play，請到 Play 商店 → 付款和訂閱 → 訂閱", "Couldn't open Google Play; go to Play Store → Payments & subscriptions → Subscriptions") }
+    }
+
+    /**
+     * 1.0.0: picks up 島主月卡 renewals (and a first month whose delivery was interrupted): each new
+     * Google Play order is granted once. Asks the server at most every 6 hours unless the paid time
+     * is about to run out.
+     */
+    private fun syncSubscriptions(force: Boolean = false) {
+        if (!playBilling || !cloudStore.signedIn) return
+        val now = System.currentTimeMillis()
+        val until = player.value?.subscriptionUntilMs ?: 0L
+        val soon = until - now < 2 * 86_400_000L
+        if (!force && !soon && now - uiPrefs.subscriptionSyncMs < 6 * 3_600_000L) return
+        viewModelScope.launch {
+            val subs = runCatching { billing.subscriptions() }.getOrNull() ?: return@launch
+            uiPrefs.subscriptionSyncMs = System.currentTimeMillis()
+            val member = subs.filter { it.productId == com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP }
+            if (member.isNotEmpty()) noteAutoRenew(member.any { it.autoRenewing })
+            val got = mutableListOf<String>()
+            for (s in member) {
+                val fresh = repo.subscribe("${s.token}#${s.orderId}", System.currentTimeMillis(), s.expiresAtMs)
+                if (!s.acknowledged || fresh) billing.finish(s.token)
+                if (fresh) got += tr("島主月卡續訂：會員到 ${java.text.SimpleDateFormat("M/d", java.util.Locale.TAIWAN).format(java.util.Date(s.expiresAtMs))}", "Membership renewed until ${java.text.SimpleDateFormat("MMM d", java.util.Locale.ENGLISH).format(java.util.Date(s.expiresAtMs))}")
+            }
+            if (got.isNotEmpty()) {
+                message = got.joinToString(tr("、", ", ")) + tr("（已送續訂道具）", " (renewal items added)")
+                refresh()
+                loadDaily()
+            }
+        }
+    }
+
     /** The checkout's price for [p]. */
     fun priceNow(p: Purchase): Int = productFor(p).second
 
@@ -1889,7 +1948,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         is Purchase.Pack -> chargeFor(p.pack.id, p.pack.priceTwd, true)
         is Purchase.Coins -> chargeFor(p.pack.id, p.pack.priceTwd, true)
         is Purchase.Bundled -> chargeFor(p.bundle.productId, p.bundle.priceTwd, false)
-        Purchase.Membership -> chargeFor(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, Subscription.PRICE_TWD, false)
+        Purchase.Membership -> com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP to membershipPrice()
         Purchase.PassPremium -> chargeFor(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
         is Purchase.SpecialPass -> chargeFor(PassSeasons.SPECIAL_PRODUCT, PassSeasons.SPECIAL_PRICE_TWD, false)
         is Purchase.Gift -> chargeFor("gift_${p.kind.wire}", giftPrice(p.kind), false)
@@ -1897,7 +1956,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Gives what [p] bought (once per purchase [token]); the lines for the receipt. */
-    private suspend fun grant(p: Purchase, token: String, now: Long): List<String> = when (p) {
+    private suspend fun grant(p: Purchase, token: String, now: Long, orderId: String? = null, paidUntilMs: Long? = null): List<String> = when (p) {
         is Purchase.Pack -> {
             val got = repo.grantDiamonds(p.pack.total, token, now)
             // 限時活動「儲值鑽石加贈」(1.0.0)
@@ -1917,9 +1976,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (repo.grantBundle(p.bundle, token, now)) p.bundle.contents else listOf(tr("這個禮包已經買過了", "You've already bought this bundle"))
         }
         Purchase.Membership -> {
-            repo.subscribe(token, now)
+            // A Google Play subscription: one grant per order (renewals reuse the token).
+            repo.subscribe(if (orderId != null) "$token#$orderId" else token, now, paidUntilMs)
             listOf(
-                tr("島主月卡 30 天", "Island membership, 30 days"),
+                if (paidUntilMs != null) tr("島主月卡（每月自動續訂）", "Island membership (renews monthly)") else tr("島主月卡 30 天", "Island membership, 30 days"),
                 tr("休息券 ×${Subscription.WELCOME_REST_TICKETS}", "Rest tickets ×${Subscription.WELCOME_REST_TICKETS}"),
                 tr("開拓旗 ×${Subscription.WELCOME_FLAGS}", "Flags ×${Subscription.WELCOME_FLAGS}"),
             ) + Subscription.WELCOME_ITEMS.map { (item, n) -> "${item.label} ×$n" } + tr("本月豪華通行證", "This month's deluxe pass")
@@ -1967,8 +2027,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         return when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
                 Sounds.play(Sfx.PURCHASE)
-                checkoutResult = grant(p, r.token, System.currentTimeMillis())
+                checkoutResult = grant(p, r.token, System.currentTimeMillis(), r.orderId, r.expiresAtMs)
                 billing.finish(r.token)
+                if (p == Purchase.Membership) noteAutoRenew(true)
                 if (p is Purchase.Gift || p is Purchase.GiftPack) uiPrefs.giftIntent = ""
                 loadDaily()
                 true
@@ -2112,6 +2173,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         appForeground = true
         startRoomLoop()
+        if (ready) syncSubscriptions()
         Reminders.dismissHunger(getApplication())
         refreshPermissions()
         onboarded = uiPrefs.onboarded

@@ -1,7 +1,18 @@
 # Google Play 商品清單
 
-由 `PlayProductsTest` 自動產生（`PLAY_CATALOG_OUT=1`）。在 Play Console → 營利 → 產品 → **應用程式內產品** 逐一建立，全部都是「一次性、消耗型」商品。
-價格要和下表**完全一樣**（新台幣）；`_off75`、`_off80` 是首購 75 折、第二次 8 折或島主月卡儲值 8 折用的同一商品。
+由 `PlayProductsTest` 自動產生（`PLAY_CATALOG_OUT=1`）。
+
+## 訂閱（Play Console → 營利 → 產品 → **訂閱**）
+
+| 訂閱 ID | 基本方案 ID | 價格 | 優惠 |
+| --- | --- | --- | --- |
+| `island_membership` | `monthly`（每月自動續訂） | NT$250 / 月 | `welcome`：新訂閱者第一個月 NT$188（資格：從未訂閱過） |
+
+詳細設定步驟見 [billing.md](billing.md) 的「島主月卡訂閱」。
+
+## 應用程式內產品（Play Console → 營利 → 產品 → **應用程式內產品**）
+
+全部都是「一次性、消耗型」商品。價格要和下表**完全一樣**（新台幣）；`_off75`、`_off80` 是首購 75 折、第二次 8 折或島主月卡儲值 8 折用的同一商品。
 
 | 商品 ID | 價格（NT$） |
 | --- | --- |
@@ -68,9 +79,6 @@
 | `bundle_deluxe` | 1160 |
 | `bundle_deluxe_off75` | 870 |
 | `bundle_deluxe_off80` | 928 |
-| `membership_monthly` | 250 |
-| `membership_monthly_off75` | 188 |
-| `membership_monthly_off80` | 200 |
 | `pass_premium` | 150 |
 | `pass_premium_off75` | 113 |
 | `pass_premium_off80` | 120 |

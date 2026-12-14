@@ -11,7 +11,7 @@ class PlayProductsTest {
         assertEquals("diamonds_330", PlayProducts.id("diamonds_330", 100))
         assertEquals("diamonds_330_off75", PlayProducts.id("diamonds_330", 75))
         assertEquals("diamonds_330" to 75, PlayProducts.parse("diamonds_330_off75"))
-        assertEquals("membership_monthly" to 100, PlayProducts.parse("membership_monthly"))
+        assertEquals("island_membership" to 100, PlayProducts.parse("island_membership"))
         // Every product can be told apart and Play accepts the ids (a–z, 0–9, _ and ., ≤ 40).
         val all = PlayProducts.all()
         assertEquals(all.size, all.map { it.first }.distinct().size)
@@ -19,7 +19,11 @@ class PlayProductsTest {
             assertTrue(id, Regex("^[a-z0-9][a-z0-9_.]{0,39}$").matches(id))
             assertTrue("$id costs NT$$price, below the NT$${PlayProducts.MIN_PRICE_TWD} minimum", price >= PlayProducts.MIN_PRICE_TWD)
         }
-        assertEquals(PlayProducts.catalog.size * 3, all.size)
+        // The subscription has no discounted copies (its first-month offer lives inside it).
+        assertEquals((PlayProducts.catalog.size - PlayProducts.SUBSCRIPTIONS.size) * 3 + PlayProducts.SUBSCRIPTIONS.size, all.size)
+        assertTrue(PlayProducts.all().none { it.first.startsWith(PlayProducts.MEMBERSHIP + "_off") })
+        assertEquals(188, PlayProducts.welcomePrice(Subscription.PRICE_TWD))
+        assertTrue(PlayProducts.isSubscription(PlayProducts.MEMBERSHIP) && !PlayProducts.isSubscription(PlayProducts.GIFT_MEMBERSHIP))
     }
 
     /**
@@ -44,11 +48,25 @@ class PlayProductsTest {
     private fun productsTable(): String = buildString {
         appendLine("# Google Play 商品清單")
         appendLine()
-        appendLine("由 `PlayProductsTest` 自動產生（`PLAY_CATALOG_OUT=1`）。在 Play Console → 營利 → 產品 → **應用程式內產品** 逐一建立，全部都是「一次性、消耗型」商品。")
-        appendLine("價格要和下表**完全一樣**（新台幣）；`_off75`、`_off80` 是首購 75 折、第二次 8 折或島主月卡儲值 8 折用的同一商品。")
+        appendLine("由 `PlayProductsTest` 自動產生（`PLAY_CATALOG_OUT=1`）。")
+        appendLine()
+        appendLine("## 訂閱（Play Console → 營利 → 產品 → **訂閱**）")
+        appendLine()
+        appendLine("| 訂閱 ID | 基本方案 ID | 價格 | 優惠 |")
+        appendLine("| --- | --- | --- | --- |")
+        PlayProducts.SUBSCRIPTIONS.forEach { id ->
+            val price = PlayProducts.catalog.getValue(id)
+            appendLine("| `$id` | `${PlayProducts.BASE_PLAN}`（每月自動續訂） | NT$$price / 月 | `${PlayProducts.WELCOME_OFFER}`：新訂閱者第一個月 NT$${PlayProducts.welcomePrice(price)}（資格：從未訂閱過） |")
+        }
+        appendLine()
+        appendLine("詳細設定步驟見 [billing.md](billing.md) 的「島主月卡訂閱」。")
+        appendLine()
+        appendLine("## 應用程式內產品（Play Console → 營利 → 產品 → **應用程式內產品**）")
+        appendLine()
+        appendLine("全部都是「一次性、消耗型」商品。價格要和下表**完全一樣**（新台幣）；`_off75`、`_off80` 是首購 75 折、第二次 8 折或島主月卡儲值 8 折用的同一商品。")
         appendLine()
         appendLine("| 商品 ID | 價格（NT$） |")
         appendLine("| --- | --- |")
-        PlayProducts.all().forEach { (id, price) -> appendLine("| `$id` | $price |") }
+        PlayProducts.oneTime().forEach { (id, price) -> appendLine("| `$id` | $price |") }
     }
 }

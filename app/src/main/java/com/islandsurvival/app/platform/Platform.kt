@@ -338,6 +338,16 @@ class UiPrefs(context: Context) {
         get() = prefs.getLong("guest_backup_snoozed", 0L)
         set(v) = prefs.edit().putLong("guest_backup_snoozed", v).apply()
 
+    /** 1.0.0: the 島主月卡 subscription renews by itself (Google Play says so); false once cancelled. */
+    var memberAutoRenew: Boolean
+        get() = prefs.getBoolean("member_auto_renew", false)
+        set(v) = prefs.edit().putBoolean("member_auto_renew", v).apply()
+
+    /** 1.0.0: when the app last asked Google Play about the subscription (renewals). */
+    var subscriptionSyncMs: Long
+        get() = prefs.getLong("subscription_sync", 0L)
+        set(v) = prefs.edit().putLong("subscription_sync", v).apply()
+
     /** 1.0.0: this player is in a 讀書室 (the app checks in while it is open). */
     var inStudyRoom: Boolean
         get() = prefs.getBoolean("in_study_room", false)

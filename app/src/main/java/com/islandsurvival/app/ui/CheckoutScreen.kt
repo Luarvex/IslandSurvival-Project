@@ -137,7 +137,12 @@ fun CheckoutScreen(vm: GameViewModel) {
         )
         Purchase.Membership -> Product(
             tr("島主月卡", "Island membership"),
-            listOf(tr("30 天", "30 days"), tr("${Subscription.PERKS.size} 項會員福利", "${Subscription.PERKS.size} member perks"), tr("含豪華通行證", "Deluxe pass included")),
+            listOf(
+                if (vm.priceNow(purchase) < Subscription.PRICE_TWD) tr("首月優惠，之後每月 NT$${Subscription.PRICE_TWD} 自動續訂", "First-month offer, then NT$${Subscription.PRICE_TWD} a month")
+                else tr("每月 NT$${Subscription.PRICE_TWD} 自動續訂", "NT$${Subscription.PRICE_TWD} a month, renews automatically"),
+                tr("隨時可在 Google Play 取消", "Cancel any time in Google Play"),
+                tr("${Subscription.PERKS.size} 項會員福利，含豪華通行證", "${Subscription.PERKS.size} member perks, deluxe pass included"),
+            ),
             vm.priceNow(purchase),
             Badge.CROWN,
             tr("訂閱", "Membership"),

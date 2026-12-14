@@ -1749,7 +1749,12 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Starts or extends the membership by a month and hands out the welcome pack (once per token). */
-    suspend fun subscribe(purchaseToken: String, nowMs: Long): Boolean = db.withTransaction {
+    /**
+     * One paid month of 島主月卡 (each Google Play renewal is a new [purchaseToken] key:
+     * token#order). Adds 30 days, and at least up to [paidUntilMs] (when Google Play says the
+     * month ends), plus the welcome items. False when this key was already granted.
+     */
+    suspend fun subscribe(purchaseToken: String, nowMs: Long, paidUntilMs: Long? = null): Boolean = db.withTransaction {
         val id = dao.insertLedger(
             LedgerEntity(currency = "MEMBER", delta = 1, reason = "SUBSCRIBE", sessionId = null,
                 idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
@@ -1759,7 +1764,7 @@ class GameRepository(private val db: GameDatabase) {
         val p = player().toDomain()
         dao.updatePlayer(
             p.copy(
-                subscriptionUntilMs = Subscription.extend(p.subscriptionUntilMs, nowMs),
+                subscriptionUntilMs = maxOf(Subscription.extend(p.subscriptionUntilMs, nowMs), paidUntilMs ?: 0L),
                 flags = p.flags + Subscription.WELCOME_FLAGS,
                 streak = StreakRules.addTickets(p.streak, Subscription.WELCOME_REST_TICKETS),
             ).toEntity(),

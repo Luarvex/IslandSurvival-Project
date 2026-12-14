@@ -588,6 +588,19 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `1_0_0 the membership subscription grants each Play order once`() = runBlocking {
+        val day = 86_400_000L
+        val playEnd = t0.wallMs + 31 * day
+        assertTrue(repo.subscribe("tok#GPA.1", t0.wallMs, playEnd))
+        assertEquals(playEnd, repo.player.first().subscriptionUntilMs) // Google's end when it is later than 30 days
+        assertFalse(repo.subscribe("tok#GPA.1", t0.wallMs + day, playEnd)) // the same order: once
+        // The renewal: a new order on the same token, items again.
+        assertTrue(repo.subscribe("tok#GPA.1..0", playEnd, playEnd + 28 * day))
+        assertEquals(playEnd + 30 * day, repo.player.first().subscriptionUntilMs)
+        assertEquals(2, repo.items.first()[ShopItem.POTION_LARGE])
+    }
+
+    @Test
     fun `live events 1_0_0 - more ad chests, diamond bonus, login gift, pass points`() = runBlocking {
         // 廣告寶箱加碼: the day's limit goes up while the event is on.
         repeat(3) { n -> repo.claimAdChest(today, n + 1, 0, t0.wallMs) }

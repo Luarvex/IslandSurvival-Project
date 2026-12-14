@@ -8,13 +8,22 @@ export const CATALOG: Record<string, number> = catalog;
 /** Diamond and coin top-ups: 島主月卡 members may buy them at 8 折. */
 export const TOP_UPS = new Set(Object.keys(CATALOG).filter((id) => id.startsWith("diamonds_") || id.startsWith("coins_")));
 
+/** Auto-renewing subscriptions (1.0.0: the 島主月卡); everything else is a one-time product. */
+export const SUBSCRIPTIONS = new Set(["island_membership"]);
+
+/** The subscription offer with the first month at 75 percent (new subscribers only; Play checks). */
+export const WELCOME_OFFER = "welcome";
+
 /** "diamonds_330_off75" → { base: "diamonds_330", percent: 75 }; unknown products → null. */
 export function parseProduct(productId: string): { base: string; percent: number } | null {
   if (typeof productId !== "string" || !/^[a-z0-9_]{1,60}$/.test(productId)) return null;
   const m = /^(.+)_off(75|80)$/.exec(productId);
   const base = m ? m[1] : productId;
   const percent = m ? Number(m[2]) : 100;
-  return base in CATALOG ? { base, percent } : null;
+  if (!(base in CATALOG)) return null;
+  // A subscription has no discounted copies: its welcome month is an offer inside it.
+  if (SUBSCRIPTIONS.has(base) && percent !== 100) return null;
+  return { base, percent };
 }
 
 /** The price that product is sold at in Play Console. */
@@ -37,6 +46,45 @@ export function discountAllowed(base: string, percent: number, earlierPurchases:
 /** Google's answer for a one-time product (purchases.products.get): paid and not refunded. */
 export function googleSaysPaid(g: { purchaseState?: number; productId?: string } | null): boolean {
   return !!g && g.purchaseState === 0;
+}
+
+/** What Google says about a subscription (purchases.subscriptionsv2.get), the parts we use. */
+export type SubscriptionV2 = {
+  subscriptionState?: string;
+  latestOrderId?: string;
+  lineItems?: {
+    productId?: string;
+    expiryTime?: string;
+    latestSuccessfulOrderId?: string;
+    offerDetails?: { basePlanId?: string; offerId?: string };
+  }[];
+  externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
+};
+
+/** States in which the player has paid for the time up to expiryTime (a cancelled one still runs out its month). */
+const PAID_STATES = new Set(["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED"]);
+
+/**
+ * The paid month of [productId] in Google's answer, or null when nothing is paid for now:
+ * its latest order (a renewal is a new order, "GPA.…..1"), when it ends (ms) and what it cost.
+ */
+export function subscriptionPaid(
+  g: SubscriptionV2 | null,
+  productId: string,
+  nowMs: number,
+): { orderId: string; expiresAt: number; priceTwd: number } | null {
+  if (!g || !PAID_STATES.has(g.subscriptionState ?? "")) return null;
+  const line = (g.lineItems ?? []).find((l) => l.productId === productId);
+  if (!line) return null;
+  const expiresAt = Date.parse(line.expiryTime ?? "");
+  if (!Number.isFinite(expiresAt) || expiresAt <= nowMs) return null;
+  const orderId = line.latestSuccessfulOrderId ?? g.latestOrderId ?? "";
+  if (!/^[A-Za-z0-9.\-_]{4,80}$/.test(orderId)) return null;
+  const full = CATALOG[productId];
+  // The welcome price is only the first order; renewals ("..0", "..1", …) cost the full price.
+  const first = !orderId.includes("..");
+  const priceTwd = first && line.offerDetails?.offerId === WELCOME_OFFER ? priceOf(productId, 75) : full;
+  return { orderId, expiresAt, priceTwd };
 }
 
 export function base64Url(bytes: Uint8Array): string {

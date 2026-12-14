@@ -3,8 +3,12 @@ package com.islandsurvival.app.platform
 import java.util.UUID
 
 sealed interface PurchaseOutcome {
-    /** Paid; [token] is the store's purchase token, used to grant the product exactly once. */
-    data class Success(val token: String) : PurchaseOutcome
+    /**
+     * Paid; [token] is the store's purchase token, used to grant the product exactly once. For a
+     * subscription, [orderId] is its latest order (a renewal is a new order on the same token)
+     * and [expiresAtMs] when the paid month ends.
+     */
+    data class Success(val token: String, val orderId: String? = null, val expiresAtMs: Long? = null) : PurchaseOutcome
     data object Cancelled : PurchaseOutcome
     data class Unavailable(val reason: String) : PurchaseOutcome
 }
@@ -24,7 +28,31 @@ interface BillingGateway {
      * in NT$). A price lowered in Play Console shows in the shop as a sale.
      */
     suspend fun prices(productIds: List<String>): Map<String, Int> = emptyMap()
+
+    /** 1.0.0: the store's active subscriptions (checked with the server), to grant each renewal once. */
+    suspend fun subscriptions(): List<ActiveSubscription> = emptyList()
 }
+
+/** The server's answer about a store purchase. */
+data class Verified(val ok: Boolean, val orderId: String? = null, val expiresAtMs: Long? = null) {
+    companion object {
+        val NO = Verified(false)
+    }
+}
+
+/**
+ * A subscription Google Play still has for this player: its latest paid order, when that month
+ * ends, and whether it will renew (false once cancelled; it still lasts until [expiresAtMs]).
+ */
+data class ActiveSubscription(
+    val productId: String,
+    val token: String,
+    val orderId: String,
+    val expiresAtMs: Long,
+    val autoRenewing: Boolean,
+    /** Play was told it was delivered ([BillingGateway.finish]). */
+    val acknowledged: Boolean = true,
+)
 
 /**
  * Test build: the confirmation dialog stands in for the payment sheet, and confirming grants

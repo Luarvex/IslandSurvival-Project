@@ -233,7 +233,7 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 
 完整步驟見 [`docs/play/billing.md`](../play/billing.md)。伺服器這邊：
 
-- Edge Function [`functions/verify-purchase/`](functions/verify-purchase/)：用服務帳戶向 Google 確認付款、檢查折扣、寫進 `purchases`。價格表 `catalog.json` 由 App 的測試自動產生，兩邊不一致時測試會失敗。規則的測試：`node --experimental-strip-types docs/supabase/functions/verify-purchase/rules.test.ts`。
+- Edge Function [`functions/verify-purchase/`](functions/verify-purchase/)：用服務帳戶向 Google 確認付款、檢查折扣、寫進 `purchases`。1.0.0 起島主月卡是訂閱（`island_membership`）：它改問 Google 的 subscriptionsv2，每筆扣款（首月、每次續訂）記一筆，`purchase_token` 是「token#訂單編號」，回傳 `expiresAt` 讓 App 延長會員。**更新後要重新部署 verify-purchase（和 play-refunds）**，不需要新的 SQL。價格表 `catalog.json` 由 App 的測試自動產生，兩邊不一致時測試會失敗。規則的測試：`node --experimental-strip-types docs/supabase/functions/verify-purchase/rules.test.ts`。
 - `friends.sql` 新增 `app_settings`：`verify_purchases` 改成 `on` 之後，付費送禮必須是伺服器確認過的付款（`purchase_unverified`）。
 - App 的首購折扣在 Google Play 版改用伺服器的 `purchase_discount_percent()`，重裝 App 也不會再拿到首購價。
 - 退款同步（1.0.0）：Edge Function [`functions/play-refunds/`](functions/play-refunds/index.ts) 每天向 Google 查最近 30 天被退款、拒付或取消的購買，把 `purchases` 改成 `refunded`（記下 `refunded_at`，欄位由管理後台的 `admin_saves.sql` 加上）。**不會自動收回玩家的東西**，管理後台的存檔健檢會列出來，由管理員決定。設定：

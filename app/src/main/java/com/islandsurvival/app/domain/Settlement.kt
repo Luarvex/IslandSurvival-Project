@@ -222,6 +222,8 @@ object Settlement {
         prosperity: ProsperityBonus = ProsperityBonus(),
         /** 限時活動 (0.85.2) the admins have on now ([LiveOps.boost]). */
         live: LiveBoost = LiveBoost(),
+        /** 封印加成 (1.0.0) for the apps sealed when the session started ([SealBonus]). */
+        seal: SealBoost = SealBoost(),
     ): SettlementResult {
         require(session.status.isTerminal) { "Session ${session.id} is not finished" }
         val R = EconomyRules
@@ -402,6 +404,18 @@ object Settlement {
                     tr("金幣 +${bond.coinPercent}%", "coins +${bond.coinPercent}%").takeIf { bond.coinPercent > 0 && !mine },
                     tr("經驗 +${bond.xpPercent}%", "XP +${bond.xpPercent}%").takeIf { bond.xpPercent > 0 },
                 ).joinToString(tr("、", ", "))
+            }
+        }
+        // 封印加成 (1.0.0): a finished session with apps sealed, checked to have kept away from them.
+        if (completed && !seal.none && (xp > 0 || coins > 0)) {
+            when {
+                !windowReliable -> notes += tr("沒辦法確認有沒有用封印的 App，這場沒有封印加成", "Couldn’t check the sealed apps, so no seal bonus this time")
+                violations.any { it.confidence == Confidence.HIGH } -> notes += tr("用了封印的 App，這場沒有封印加成", "A sealed app was used, so no seal bonus this time")
+                else -> {
+                    if (!mine) coins = coins * (100 + seal.percent) / 100
+                    xp = xp * (100 + seal.percent) / 100
+                    notes += seal.label + tr("：經驗與金幣提升", ": more XP and coins")
+                }
             }
         }
         if (fed && subscribed && (xp > 0 || coins > 0)) {

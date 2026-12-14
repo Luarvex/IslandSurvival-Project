@@ -130,3 +130,22 @@ class HolidayFlowTest : FlowTestBase("holiday_") {
         assertEquals("christmas:2026", prefs.getString("holiday_dismissed", ""))
     }
 }
+
+/** 1.0.0: the focus tab says what the sealed apps add, and which most-used app is still missing. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class SealBonusFlowTest : FlowTestBase("seal_") {
+    @Test
+    fun theFocusTabShowsTheSealBonus() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.setHeavyAppsForTest(listOf("com.google.android.youtube" to "YouTube", "com.instagram.android" to "Instagram")) }
+        tab("focus")
+        waitText("封印 App 可以拿封印加成：經驗和金幣最多 +20%")
+        rule.runOnUiThread { vm.setBlocked(com.islandsurvival.app.platform.InstalledApp("com.instagram.android", "Instagram", null, false), true) }
+        waitText("封印加成 +2%。再封印 YouTube 就是 +20%")
+        rule.runOnUiThread { vm.setBlocked(com.islandsurvival.app.platform.InstalledApp("com.google.android.youtube", "YouTube", null, false), true) }
+        waitText("封印加成 +20%（常用 App 全部封印）！完成時經驗和金幣都提升")
+        shot("focus")
+    }
+}

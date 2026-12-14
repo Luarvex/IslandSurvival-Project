@@ -85,6 +85,22 @@ class UsageAccess(private val context: Context) {
         }
     }
 
+    /**
+     * 1.0.0: each app's time on screen in [startMs, endMs] (封印加成's most-used apps). Null when
+     * access is missing. Only package names and totals are read.
+     */
+    fun foregroundTotals(startMs: Long, endMs: Long): Map<String, Long>? {
+        if (!hasAccess()) return null
+        return try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            usm.queryAndAggregateUsageStats(startMs, endMs)
+                .mapValues { it.value.totalTimeInForeground }
+                .filterValues { it > 0 }
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
     /** Human-readable dump of what the OS reported for a window, for debugging on real devices. */
     fun diagnose(packages: Set<String>, startMs: Long, endMs: Long): List<String> {
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
@@ -321,6 +337,11 @@ class UiPrefs(context: Context) {
     var guestBackupSnoozedMs: Long
         get() = prefs.getLong("guest_backup_snoozed", 0L)
         set(v) = prefs.edit().putLong("guest_backup_snoozed", v).apply()
+
+    /** 1.0.0: 封印加成 fixed when a session started: "sessionId:percent|allHeavy|count". */
+    var sealBoost: String
+        get() = prefs.getString("seal_boost", "") ?: ""
+        set(v) = prefs.edit().putString("seal_boost", v).apply()
 
     /** 1.0.0: the holiday greeting put away on 今日 ([com.islandsurvival.app.domain.Holiday.key]). */
     var holidayDismissed: String

@@ -204,6 +204,7 @@ class GameRepository(private val db: GameDatabase) {
         zone: ZoneId = ZoneId.systemDefault(),
         bondLevel: Int = 0,
         live: com.islandsurvival.app.domain.LiveBoost = com.islandsurvival.app.domain.LiveBoost(),
+        seal: com.islandsurvival.app.domain.SealBoost = com.islandsurvival.app.domain.SealBoost(),
     ): FocusSessionEntity = db.withTransaction {
         val entity = dao.session(sessionId) ?: error("session $sessionId missing")
         if (entity.settled) return@withTransaction entity
@@ -237,6 +238,7 @@ class GameRepository(private val db: GameDatabase) {
             bond = com.islandsurvival.app.domain.BondRules.buff(bondLevel),
             mine = entity.tag == com.islandsurvival.app.domain.MineRules.TAG,
             live = live,
+            seal = seal,
         )
 
         val marker = dao.insertLedger(

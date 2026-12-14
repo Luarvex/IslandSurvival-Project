@@ -1338,6 +1338,64 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- 1.0.0: 封印加成 (SealBonus) ------------------------------------------------------------
+
+    /** The player's most-used apps over the last week (package to label), most used first. */
+    var heavyApps by mutableStateOf<List<Pair<String, String>>>(emptyList()); private set
+
+    /** The apps really used this week (only those count for 封印加成). */
+    private var usedApps by mutableStateOf<Set<String>>(emptySet())
+    private var heavyAppsAtMs = 0L
+
+    /** Reads the week's screen time again at most once an hour (needs usage access). */
+    private suspend fun loadHeavyApps(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - heavyAppsAtMs < 3_600_000L) return
+        heavyAppsAtMs = now
+        val app = getApplication<Application>()
+        val (heavy, used) = withContext(Dispatchers.IO) {
+            val totals = usage.foregroundTotals(now - com.islandsurvival.app.domain.SealBonus.WINDOW_DAYS * 86_400_000L, now)
+                ?: return@withContext emptyList<Pair<String, String>>() to emptySet<String>()
+            val homes = runCatching {
+                app.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)
+                    .map { it.activityInfo.packageName }.toSet()
+            }.getOrDefault(emptySet())
+            val candidates = totals.filterKeys {
+                it != app.packageName && it !in homes && !com.islandsurvival.app.platform.SystemApps.isSystem(app, it)
+            }
+            com.islandsurvival.app.domain.SealBonus.heavyApps(candidates).map { it to com.islandsurvival.app.platform.InstalledApps.labelOf(app, it) } to
+                com.islandsurvival.app.domain.SealBonus.usedApps(candidates)
+        }
+        heavyApps = heavy
+        usedApps = used
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setHeavyAppsForTest(apps: List<Pair<String, String>>, used: Set<String> = apps.map { it.first }.toSet()) {
+        heavyApps = apps
+        usedApps = used
+        heavyAppsAtMs = System.currentTimeMillis()
+    }
+
+    /** 封印加成 for the apps sealed now. */
+    fun sealBoost(sealed: Set<String>): com.islandsurvival.app.domain.SealBoost =
+        com.islandsurvival.app.domain.SealBonus.boost(sealed, heavyApps.map { it.first }, usedApps)
+
+    /** The most-used apps not sealed yet (labels), for the +25% hint. */
+    fun sealMissing(sealed: Set<String>): List<String> {
+        val missing = com.islandsurvival.app.domain.SealBonus.missing(sealed, heavyApps.map { it.first }).toSet()
+        return heavyApps.filter { it.first in missing }.map { it.second }
+    }
+
+    /** The boost a session started with, no more than the apps sealed at its end give. */
+    private fun sealBoostAtEnd(sessionId: Long, sealed: Set<String>): com.islandsurvival.app.domain.SealBoost {
+        val (id, enc) = uiPrefs.sealBoost.split(':', limit = 2).takeIf { it.size == 2 } ?: return com.islandsurvival.app.domain.SealBoost()
+        if (id.toLongOrNull() != sessionId) return com.islandsurvival.app.domain.SealBoost()
+        val start = com.islandsurvival.app.domain.SealBoost.decode(enc) ?: return com.islandsurvival.app.domain.SealBoost()
+        val end = sealBoost(sealed)
+        return if (end.percent < start.percent) end else start
+    }
+
     // ---- 1.0.0: holiday greeting on 今日 (Holidays) ----------------------------------------------
 
     /** Today's holiday while its greeting is shown (null: none, or put away). */
@@ -4866,6 +4924,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val now = time.now()
             val s = FocusEngine.start(minutes, now)
             val id = repo.insertSession(s, focusLabel)
+            loadHeavyApps()
+            uiPrefs.sealBoost = "$id:" + sealBoost(repo.blockedPackages()).encode()
             publish(s.copy(id = id))
             Reminders.cancelHunger(getApplication())
             Sounds.play(Sfx.FOCUS_START)
@@ -4950,7 +5010,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         val damagedBefore = repo.damagedTiles.first()
         val xpBefore = player.value?.xp
-        val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs, bondLevel = bestBondLevel, live = com.islandsurvival.app.domain.LiveOps.boost(liveEvents, now.wallMs))
+        val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs, bondLevel = bestBondLevel, live = com.islandsurvival.app.domain.LiveOps.boost(liveEvents, now.wallMs),
+            seal = if (s.id == mineSessionId) com.islandsurvival.app.domain.SealBoost() else sealBoostAtEnd(s.id, blocked))
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
         val levelGifts = repo.takeLevelUps()
         val lost = repo.takeGameOver()
@@ -5471,6 +5532,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadVillage(today)
         loadRecap(today)
         loadHoliday(today)
+        loadHeavyApps()
         repo.awardDailyOpen(System.currentTimeMillis())
         loadPass(today)
         IslandWidget.updateAll(getApplication())

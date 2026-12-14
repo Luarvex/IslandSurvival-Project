@@ -272,8 +272,7 @@ private fun itemGroupOrder(kind: ItemKind): Int = when (kind) {
 
 /**
  * The 背包 tab (0.22.0, in the bottom bar where 專注 used to be): items to use, buildings waiting
- * to be placed, animals and raids. 1.0.0: a search box and 全部／道具／建築／動物／副本 chips (with
- * how many of each) so a full bag stays easy to look through; items are grouped by what they do
+ * to be placed, animals and raids. 1.0.0: a search box and 全部／道具／建築／動物／副本 chips so a full bag stays easy to look through; items are grouped by what they do
  * and buildings by category.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -296,12 +295,6 @@ fun BagTab(vm: GameViewModel) {
     val allOwned = ShopItem.entries.filter { it.stored && (items[it] ?: 0) > 0 }
     val raidStock by vm.raidStock.collectAsStateWithLifecycle()
     val allRaids = com.islandsurvival.app.domain.RaidItems.sorted(raidStock)
-    val counts = mapOf(
-        BagFilter.ITEMS to allOwned.sumOf { items[it] ?: 0 } + if (p.streak.restTickets > 0) 1 else 0,
-        BagFilter.BUILDINGS to allBuildings.sumOf { inventory[it] ?: 0 },
-        BagFilter.ANIMALS to allAnimals.size,
-        BagFilter.RAIDS to allRaids.sumOf { it.second },
-    )
 
     val showRest = filter.shows(BagFilter.ITEMS) && hit(ShopItem.REST_TICKET.label, ShopItem.REST_TICKET.description)
     val owned = if (filter.shows(BagFilter.ITEMS)) allOwned.filter { hit(it.label, it.description) }.sortedBy { itemGroupOrder(it.kind) } else emptyList()
@@ -361,11 +354,10 @@ fun BagTab(vm: GameViewModel) {
         item(key = "filters") {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 BagFilter.entries.forEach { f ->
-                    val n = if (f == BagFilter.ALL) null else counts[f] ?: 0
                     FilterChip(
                         selected = filter == f,
                         onClick = { filter = f },
-                        label = { Text(if (n == null) f.label else "${f.label} $n") },
+                        label = { Text(f.label) },
                         modifier = Modifier.heightIn(min = TouchTarget).testTag("bag-filter-${f.name.lowercase()}"),
                     )
                 }

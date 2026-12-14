@@ -27,6 +27,8 @@
 
 都在 **Authentication → Sign In / Providers**（舊版介面叫 Providers）。
 
+> **1.0.0 起只能用 Google 登入。** 執行 [`google_only.sql`](google_only.sql)，資料庫會拒絕所有非 Google 的註冊（Email、電話、匿名），並可停用現有的非 Google 帳號。後台只開 Google，Email 和 Anonymous 都關掉；下面帳號密碼的段落是 0.49.0 以前的舊資料。
+
 ### Google
 
 1. 到 [Google Cloud Console](https://console.cloud.google.com) → **APIs & Services → Credentials**：

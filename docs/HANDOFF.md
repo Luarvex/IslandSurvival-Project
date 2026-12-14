@@ -287,7 +287,7 @@ Play 只收用**上傳金鑰**簽的 AAB，repo 裡的 `test.keystore` 不能用
 | --- | --- | --- |
 | 閃退紀錄和回報的每機上限靠呼叫者自己填的識別碼，等於沒有；全體上限每小時 2,000 筆 × 16 KB，一天就能把免費方案的資料庫塞滿，整個遊戲停擺 | 高 | 全體每小時 200／100 筆、各最多留 5,000 筆、閃退內容截到 8,000 字 |
 | 土地排行榜算存檔裡的格子數，上傳假的大島就能上榜 | 中 | 超過 5,000 格標記可疑（Lv100 示範島 961 格）；存檔上限 5 MB → 2 MB |
-| Supabase 的 Email 登入（或匿名登入）如果還開著，可以用公開金鑰無限註冊帳號：刷推薦碼鑽石、灌好友邀請、塞存檔 | 中，**要使用者到後台確認** | Authentication → Sign In / Providers：關掉 Email 和 Anonymous。這個容器連不到 supabase.co，沒辦法代查 |
+| Supabase 的 Email 登入（或匿名登入）如果還開著，可以用公開金鑰無限註冊帳號：刷推薦碼鑽石、每個帳號每天送主帳號 100 鑽、逃避停權 | 高 | 1.0.0：[`google_only.sql`](supabase/google_only.sql) 在資料庫擋掉所有非 Google 的註冊（`auth.identities` 和 `auth.users` 的觸發器），並停用現有的非 Google 帳號。後台的 Email 和 Anonymous 也建議關掉 |
 | `player_name`、`are_friends`、`is_blocked` 可以被任何人直接呼叫（Supabase 預設把函式開給 anon，`revoke … from public` 收不掉） | 低 | 對外收回，只給其他函式內部用 |
 | 帳號密碼和安全提問的函式還開著，App 0.49.0 起已不用 | 低 | 對外收回（重跑 `account.sql` 會再開放） |
 | 玩家 ID 只在修改時過濾不雅字，建立帳號時帶進來的不會 | 低 | 觸發器也管 insert |

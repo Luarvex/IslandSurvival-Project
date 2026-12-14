@@ -196,6 +196,9 @@ data class SettlementResult(
     val phase: DayPhase = DayPhase.DAY,
     /** HP fell to 0 in this settlement ([GameOverRules]): a level and its XP were lost. */
     val gameOver: GameOver? = null,
+    /** 1.0.0: the 封印加成 / 讀書室 bonus was given (counted for achievements). */
+    val sealApplied: Boolean = false,
+    val roomApplied: Boolean = false,
 )
 
 object Settlement {
@@ -408,12 +411,15 @@ object Settlement {
                 ).joinToString(tr("、", ", "))
             }
         }
+        var sealApplied = false
+        var roomApplied = false
         // 封印加成 (1.0.0): a finished session with apps sealed, checked to have kept away from them.
         if (completed && !seal.none && (xp > 0 || coins > 0)) {
             when {
                 !windowReliable -> notes += tr("沒辦法確認有沒有用封印的 App，這場沒有封印加成", "Couldn’t check the sealed apps, so no seal bonus this time")
                 violations.any { it.confidence == Confidence.HIGH } -> notes += tr("用了封印的 App，這場沒有封印加成", "A sealed app was used, so no seal bonus this time")
                 else -> {
+                    sealApplied = true
                     if (!mine) coins = coins * (100 + seal.percent) / 100
                     xp = xp * (100 + seal.percent) / 100
                     notes += seal.label + tr("：經驗與金幣提升", ": more XP and coins")
@@ -421,6 +427,7 @@ object Settlement {
             }
         }
         if (completed && studyRoom && xp > 0) {
+            roomApplied = true
             xp = xp * (100 + StudyRooms.XP_PERCENT) / 100
             notes += tr("讀書室一起專注：經驗 +${StudyRooms.XP_PERCENT}%", "Focused together in the study room: XP +${StudyRooms.XP_PERCENT}%")
         }
@@ -551,6 +558,8 @@ object Settlement {
             mineLayers = mineLayers,
             phase = phase,
             gameOver = gameOver?.second,
+            sealApplied = sealApplied,
+            roomApplied = roomApplied,
         )
     }
 }

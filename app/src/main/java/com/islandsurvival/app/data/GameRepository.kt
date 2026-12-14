@@ -255,6 +255,9 @@ class GameRepository(private val db: GameDatabase) {
                     idempotencyKey = "settle:$sessionId:${it.currency}", createdAtMs = nowMs),
             )
         }
+        // 1.0.0: sessions with the seal / study-room bonus, counted for achievements.
+        if (result.sealApplied) dao.insertLedger(LedgerEntity(currency = "STAT", delta = 0, reason = "SEALED", sessionId = sessionId, idempotencyKey = "stat:sealed:$sessionId", createdAtMs = nowMs))
+        if (result.roomApplied) dao.insertLedger(LedgerEntity(currency = "STAT", delta = 0, reason = "STUDY_ROOM", sessionId = sessionId, idempotencyKey = "stat:room:$sessionId", createdAtMs = nowMs))
         // Stalls fill their bars from completed sessions (read back in stalls(), nothing to store here).
         val np = result.newPlayer
         result.gameOver?.let { pendingGameOver = it }
@@ -418,6 +421,7 @@ class GameRepository(private val db: GameDatabase) {
         val owned = dao.obtainedTypes().toSet() + dao.buildings().map { it.type }
         val placed = dao.buildings().mapNotNull { it.toDomain()?.type }
         val collection = owned.mapNotNull { runCatching { BuildingType.valueOf(it) }.getOrNull() }.count { AchievementRules.collectible(it) }
+        val (focusDays, morning) = AchievementRules.fromStarts(dao.completedStarts(), ZoneId.systemDefault())
         return AchievementStats(
             minutes = dao.completedMinutes(),
             sessions = dao.countCompletedSessions(),
@@ -433,6 +437,10 @@ class GameRepository(private val db: GameDatabase) {
             // the test builds before progress bars wrote one key per customer.
             customers = dao.ledgerKeysWithPrefix("stall:").sumOf { if (it.count { c -> c == ':' } == 2) com.islandsurvival.app.domain.StallGame.ROUNDS else 1 },
             quests = dao.ledgerKeysWithPrefix("quest:").count { !it.endsWith(":all") },
+            focusDays = focusDays,
+            studyRoom = dao.ledgerKeysWithPrefix("stat:room:").size,
+            sealed = dao.ledgerKeysWithPrefix("stat:sealed:").size,
+            morning = morning,
         )
     }
 

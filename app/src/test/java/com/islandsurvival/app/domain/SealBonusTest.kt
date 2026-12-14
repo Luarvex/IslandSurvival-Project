@@ -51,5 +51,7 @@ class SealBonusTest {
         assertTrue(sealed.notes.any { "封印加成 +20%" in it })
         val cheat = run(SealBoost(20, true, 2), listOf(Violation("yt", start + 60_000L, start + 61_000L, Confidence.HIGH)))
         assertTrue(cheat.notes.any { "沒有封印加成" in it })
+        // Counted for the 1.0.0 seal achievements only when the bonus was given.
+        assertTrue(sealed.sealApplied && !cheat.sealApplied && !plain.sealApplied)
     }
 }

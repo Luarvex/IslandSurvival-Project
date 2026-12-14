@@ -536,6 +536,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadDaily()
     }
 
+    /** 1.0.0: every achievement reached and not yet claimed, at once. */
+    fun claimAllAchievements() = viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        val got = village.claimableAchievements.filter { repo.claimAchievement(it, now) }
+        if (got.isNotEmpty()) {
+            Sounds.play(Sfx.LEVEL_UP)
+            val coins = got.sumOf { it.coins }
+            val diamonds = got.sumOf { it.diamonds }
+            message = tr("領取 ${got.size} 個成就：金幣 +$coins", "${got.size} achievements: coins +$coins") + if (diamonds > 0) tr("、鑽石 +$diamonds", ", diamonds +$diamonds") else ""
+        }
+        loadDaily()
+    }
+
     fun openAchievements() {
         route = Route.Achievements
     }

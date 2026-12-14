@@ -46,7 +46,7 @@ class VillageTest {
             AchievementMetric.LONG_SESSIONS, AchievementMetric.BUILDINGS, AchievementMetric.ANIMALS,
             AchievementMetric.CUSTOMERS, AchievementMetric.QUESTS,
         )
-        assertEquals(50, Achievement.entries.size)
+        assertEquals(66, Achievement.entries.size)
         for (m in added) {
             val tier = Achievement.entries.filter { it.metric == m }
             assertEquals(4, tier.size)
@@ -58,5 +58,27 @@ class VillageTest {
             listOf(Achievement.LONG_1, Achievement.BUILDINGS_1, Achievement.ANIMALS_1, Achievement.ANIMALS_2, Achievement.CUSTOMERS_1, Achievement.QUESTS_1),
             got,
         )
+    }
+
+    @Test
+    fun `1_0_0 long-term goals - focus days, study rooms, seals, mornings`() {
+        for (m in listOf(AchievementMetric.FOCUS_DAYS, AchievementMetric.STUDY_ROOM, AchievementMetric.SEALED, AchievementMetric.MORNING)) {
+            val tier = Achievement.entries.filter { it.metric == m }
+            assertEquals(4, tier.size)
+            assertTrue(tier.zipWithNext().all { (a, b) -> a.target < b.target && a.coins < b.coins })
+        }
+        val zone = java.time.ZoneId.of("Asia/Taipei")
+        fun at(d: Int, h: Int) = java.time.LocalDateTime.of(2026, 12, d, h, 30).atZone(zone).toInstant().toEpochMilli()
+        // Three days; mornings are 5:00–8:59 (4:30 and 9:30 aren't).
+        assertEquals(3 to 2, AchievementRules.fromStarts(listOf(at(1, 4), at(1, 5), at(2, 8), at(2, 9), at(3, 22)), zone))
+        val s = AchievementStats(focusDays = 7, studyRoom = 1, sealed = 15, morning = 0, sessions = 9)
+        assertEquals(
+            listOf(Achievement.DAYS_1, Achievement.ROOM_1, Achievement.SEALED_1),
+            AchievementRules.claimable(s, emptySet()).filter { it.metric in setOf(AchievementMetric.FOCUS_DAYS, AchievementMetric.STUDY_ROOM, AchievementMetric.SEALED, AchievementMetric.MORNING) },
+        )
+        // Next goals: the first unreached of each count, closest first (9/10 sessions, 15/20 sealed, ...).
+        val next = AchievementRules.next(s)
+        assertEquals(listOf(Achievement.SESSIONS_2, Achievement.SEALED_2), next.take(2))
+        assertEquals(3, next.size)
     }
 }

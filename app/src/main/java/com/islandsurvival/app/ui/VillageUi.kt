@@ -161,6 +161,30 @@ fun AchievementsScreen(vm: GameViewModel) {
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         item { ScreenHeader(tr("成就", "Achievements"), onBack = { vm.route = Route.Tabs }, modifier = Modifier.bleed(Spacing.lg)) }
+        // 1.0.0: what to chase next, and claiming everything reached in one go.
+        item(key = "next") {
+            val next = AchievementRules.next(v.stats)
+            AppCard(Modifier.testTag("ach-next"), color = MaterialTheme.colorScheme.secondaryContainer) {
+                SectionTitle(tr("下一個目標", "Next goals"))
+                if (next.isEmpty()) HelpText(tr("所有成就都達成了，太厲害了！", "Every achievement reached. Amazing!"))
+                next.forEach { a ->
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.testTag("next-${a.name}")) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(a.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            Text("${v.stats.value(a.metric)} / ${a.target} ${a.metric.unit}", style = MaterialTheme.typography.labelLarge)
+                        }
+                        HelpText(a.metric.label)
+                        LinearMeter(AchievementRules.progress(a, v.stats), MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (v.claimableAchievements.size > 1) {
+                    Button(
+                        onClick = vm::claimAllAchievements,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("claim-all-achievements"),
+                    ) { Text(tr("全部領取（${v.claimableAchievements.size}）", "Claim all (${v.claimableAchievements.size})")) }
+                }
+            }
+        }
         AchievementMetric.entries.forEach { m ->
             item(key = m.name) {
                 AppCard {

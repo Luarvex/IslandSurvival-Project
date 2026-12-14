@@ -342,11 +342,16 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun houseCount(): Int = placedOf(BuildingCategory.HOUSE)
 
     /** One stall on the island and its bar ([com.islandsurvival.app.domain.StallRules]). */
-    data class StallState(val id: Long, val type: BuildingType, val x: Int, val y: Int, val open: Boolean, val minutes: Int) {
+    data class StallState(
+        val id: Long, val type: BuildingType, val x: Int, val y: Int, val open: Boolean, val minutes: Int,
+        /** Stalls of this kind on the island (1.0.0: 同款加成, more pays more). */
+        val sameKind: Int = 1,
+    ) {
         val fill: Int get() = com.islandsurvival.app.domain.StallRules.minutesToFill(type)
         val progress: Float get() = com.islandsurvival.app.domain.StallRules.progress(type, minutes)
         val ready: Boolean get() = open && com.islandsurvival.app.domain.StallRules.ready(type, minutes)
-        val reward: Int get() = com.islandsurvival.app.domain.StallRules.reward(type)
+        val bonusPercent: Int get() = com.islandsurvival.app.domain.StallRules.sameKindPercent(sameKind)
+        val reward: Int get() = com.islandsurvival.app.domain.StallRules.reward(type, sameKind)
     }
 
     /**
@@ -366,11 +371,12 @@ class GameRepository(private val db: GameDatabase) {
         val since = placed.minOf { maxOf(it.createdAtMs, lastRound[it.id] ?: 0L) }
         val sessions = dao.settledSessionsBetween(since, Long.MAX_VALUE)
             .filter { it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name }
+        val kinds = placed.groupingBy { it.type }.eachCount()
         return placed.mapIndexed { i, b ->
             val type = BuildingType.valueOf(b.type)
             val start = maxOf(b.createdAtMs, lastRound[b.id] ?: 0L)
             val minutes = sessions.filter { it.wallStartMs >= start }.sumOf { it.effectiveMinutes ?: 0 }
-            StallState(b.id, type, b.x, b.y, open = i < slots, minutes = minutes.coerceAtMost(com.islandsurvival.app.domain.StallRules.minutesToFill(type)))
+            StallState(b.id, type, b.x, b.y, open = i < slots, minutes = minutes.coerceAtMost(com.islandsurvival.app.domain.StallRules.minutesToFill(type)), sameKind = kinds[b.type] ?: 1)
         }
     }
 

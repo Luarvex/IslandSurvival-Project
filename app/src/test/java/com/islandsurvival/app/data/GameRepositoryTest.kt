@@ -903,6 +903,9 @@ class GameRepositoryTest {
         assertEquals(PlaceCheck.STALL_LIMIT, repo.placeCollected(tent, free.x, free.y, t0.wallMs).check)
         val id3 = dao.insertBuilding(BuildingEntity(type = tent.name, x = free.x, y = free.y, createdAtMs = t0.wallMs))
         assertFalse(repo.stalls().first { it.id == id3 }.open)
+        // 同款加成 (1.0.0): two tents now, so each tent's round pays 20% more; the seafood stall doesn't.
+        repo.stalls().first { it.id == id1 }.let { assertEquals(2, it.sameKind); assertEquals(com.islandsurvival.app.domain.StallRules.reward(tent) * 120 / 100, it.reward) }
+        assertEquals(0, repo.stalls().first { it.id == id2 }.bonusPercent)
         // The old till (before progress bars) is paid out once.
         dao.updatePlayer(dao.player()!!.copy(harvestCoins = 50))
         val before = repo.player.first().coins

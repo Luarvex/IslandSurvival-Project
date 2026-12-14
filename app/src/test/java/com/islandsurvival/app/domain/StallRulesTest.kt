@@ -24,6 +24,17 @@ class StallRulesTest {
     }
 
     @Test
+    fun `more stalls of a kind pay more, up to double`() {
+        assertEquals(0, StallRules.sameKindPercent(1))
+        assertEquals(20, StallRules.sameKindPercent(2))
+        assertEquals(100, StallRules.sameKindPercent(6))
+        assertEquals(100, StallRules.sameKindPercent(12))
+        val base = StallRules.reward(BuildingType.TENT)
+        assertEquals(base, StallRules.reward(BuildingType.TENT, 1))
+        assertEquals(base * 140 / 100, StallRules.reward(BuildingType.TENT, 3))
+    }
+
+    @Test
     fun `more land runs more stalls at once`() {
         assertEquals(2, StallRules.slots(25)) // the first island
         assertEquals(3, StallRules.slots(36))

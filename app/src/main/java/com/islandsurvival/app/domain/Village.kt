@@ -35,6 +35,16 @@ object StallRules {
         return Math.round(minutesToFill(type) * perMinute).toInt()
     }
 
+    /** 1.0.0: each more stall of the same kind on the island adds this much to every one of them. */
+    const val SAME_KIND_PERCENT = 20
+    const val SAME_KIND_MAX_PERCENT = 100
+
+    /** 同款加成: [sameKind] stalls of one kind on the island → +20% per extra one, up to +100% (6 of them). */
+    fun sameKindPercent(sameKind: Int): Int = ((sameKind - 1).coerceAtLeast(0) * SAME_KIND_PERCENT).coerceAtMost(SAME_KIND_MAX_PERCENT)
+
+    /** [type]'s round of business with [sameKind] stalls of its kind on the island. */
+    fun reward(type: BuildingType, sameKind: Int): Int = reward(type) * (100 + sameKindPercent(sameKind)) / 100
+
     /** Stalls in business at once for [land] tiles: 25 tiles (the first island) → 2, 144+ → 12. */
     fun slots(land: Int): Int = (land / TILES_PER_SLOT).coerceIn(1, MAX_SLOTS)
 

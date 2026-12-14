@@ -519,6 +519,43 @@ class CloudClient(private val store: CloudStore) {
     suspend fun kickStudyMember(userId: String): com.islandsurvival.app.domain.StudyRoom? =
         parseStudyRoom(rpc("kick_study_member", JSONObject().put("p_user", userId), auth = true))
 
+    // ---- 團隊與副本 (docs/supabase/teams.sql, 1.0.0) --------------------------------------------
+
+    /** The caller's team (null: not in one). */
+    suspend fun myTeam(): com.islandsurvival.app.domain.Team? = parseTeam(rpc("my_team", JSONObject(), auth = true))
+
+    suspend fun createTeam(name: String): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("create_team", JSONObject().put("p_name", name), auth = true))
+
+    suspend fun joinTeam(code: String): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("join_team", JSONObject().put("p_code", code), auth = true))
+
+    suspend fun leaveTeam() {
+        rpc("leave_team", JSONObject(), auth = true)
+    }
+
+    suspend fun kickTeamMember(userId: String): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("kick_team_member", JSONObject().put("p_user", userId), auth = true))
+
+    /** Joins the team's open 讀書室, or opens one. */
+    suspend fun openTeamStudyRoom(): com.islandsurvival.app.domain.StudyRoom? =
+        parseStudyRoom(rpc("open_team_study_room", JSONObject(), auth = true))
+
+    suspend fun startTeamRaid(kind: com.islandsurvival.app.domain.RaidKind): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("start_team_raid", JSONObject().put("p_kind", kind.wire), auth = true))
+
+    /** A finished session hits the team's raid; the minutes it counted for (null: no raid running). */
+    suspend fun reportRaidFocus(sessionKey: String, startedMs: Long, minutes: Int): RaidHit? {
+        val body = rpc("report_raid_focus", JSONObject().put("p_key", sessionKey).put("p_started_ms", startedMs).put("p_minutes", minutes), auth = true)
+        val o = runCatching { JSONObject(body.trim()) }.getOrNull() ?: return null
+        return RaidHit(o.optInt("credited"), o.optInt("hp"), o.optInt("done"), o.optBoolean("won"))
+    }
+
+    suspend fun claimRaidReward(raidId: Long): com.islandsurvival.app.domain.RaidClaim? =
+        rpc("claim_raid_reward", JSONObject().put("p_raid", raidId), auth = true).let { body -> parseRaidClaim(runCatching { JSONObject(body.trim()) }.getOrNull()) }
+
+    data class RaidHit(val credited: Int, val hp: Int, val done: Int, val won: Boolean)
+
     // ---- 幫忙蓋要先經過同意 (docs/supabase/build_requests.sql, 競賽版 0.81.9) ----------------
 
     /** Asks [owner] to let the caller help build; "pending" or "accepted". */
@@ -1310,6 +1347,45 @@ class CloudClient(private val store: CloudStore) {
                 )
             }
             return com.islandsurvival.app.domain.StudyRoom(code, r.str("name") ?: tr("讀書室", "Study room"), r.optBoolean("mine"), members)
+        }
+
+        /** A 團隊 out of the server's jsonb (null: "null", not in one). */
+        fun parseTeam(json: String): com.islandsurvival.app.domain.Team? {
+            val t = runCatching { JSONObject(json.trim()) }.getOrNull() ?: return null
+            val code = t.str("code") ?: return null
+            val rows = t.optJSONArray("members") ?: JSONArray()
+            val members = (0 until rows.length()).mapNotNull { i ->
+                val m = rows.optJSONObject(i) ?: return@mapNotNull null
+                com.islandsurvival.app.domain.TeamMember(
+                    id = m.str("id") ?: return@mapNotNull null,
+                    name = m.str("name") ?: tr("島民", "Islander"),
+                    username = m.str("username"),
+                    me = m.optBoolean("me"),
+                    leader = m.optBoolean("leader"),
+                    raidMinutes = m.optInt("raid"),
+                )
+            }
+            val room = t.optJSONObject("room")?.let { r ->
+                r.str("code")?.let { com.islandsurvival.app.domain.TeamRoom(it, r.str("name") ?: tr("讀書室", "Study room"), r.optInt("members"), r.optInt("focusing")) }
+            }
+            val raid = t.optJSONObject("raid")?.let { r ->
+                val kind = com.islandsurvival.app.domain.RaidKind.of(r.str("kind")) ?: return@let null
+                com.islandsurvival.app.domain.Raid(
+                    id = r.optLong("id"), kind = kind, hp = r.optInt("hp"), done = r.optInt("done"),
+                    startedMs = r.optLong("started"), endsMs = r.optLong("ends"), won = r.optBoolean("won"),
+                    over = r.optBoolean("over"), mine = r.optInt("mine"), by = r.str("by") ?: tr("島民", "Islander"),
+                    byMe = r.optBoolean("by_me"),
+                )
+            }
+            val open = t.optJSONArray("unclaimed") ?: JSONArray()
+            val unclaimed = (0 until open.length()).mapNotNull { parseRaidClaim(open.optJSONObject(it)) }
+            return com.islandsurvival.app.domain.Team(code, t.str("name") ?: tr("團隊", "Team"), t.optBoolean("mine"), members, room, raid, unclaimed, t.optInt("tickets"))
+        }
+
+        fun parseRaidClaim(o: JSONObject?): com.islandsurvival.app.domain.RaidClaim? {
+            if (o == null) return null
+            val kind = com.islandsurvival.app.domain.RaidKind.of(o.str("kind")) ?: return null
+            return com.islandsurvival.app.domain.RaidClaim(o.optLong("id"), kind, o.optBoolean("won"), o.optInt("minutes"))
         }
 
         fun parseCofocus(json: String): List<com.islandsurvival.app.domain.CoFocus> {

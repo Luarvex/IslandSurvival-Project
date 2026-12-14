@@ -353,6 +353,16 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean("in_study_room", false)
         set(v) = prefs.edit().putBoolean("in_study_room", v).apply()
 
+    /** 1.0.0: this player is in a 團隊 (finished sessions go to its 副本). */
+    var inTeam: Boolean
+        get() = prefs.getBoolean("in_team", false)
+        set(v) = prefs.edit().putBoolean("in_team", v).apply()
+
+    /** 1.0.0: finished sessions still to send to the team's 副本: "startMs:minutes;…". */
+    var raidQueue: String
+        get() = prefs.getString("raid_queue", "") ?: ""
+        set(v) = prefs.edit().putString("raid_queue", v).apply()
+
     /** 1.0.0: 封印加成 fixed when a session started: "sessionId:percent|allHeavy|count". */
     var sealBoost: String
         get() = prefs.getString("seal_boost", "") ?: ""

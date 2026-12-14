@@ -171,6 +171,16 @@ fun CheckoutScreen(vm: GameViewModel) {
             Badge.PASS,
             tr("通行證", "Pass"),
         )
+        Purchase.RaidTicket -> Product(
+            tr("副本券", "Raid ticket"),
+            listOf(
+                tr("開一場限定副本「${com.islandsurvival.app.domain.RaidKind.DRAGON.label}」", "Starts the limited raid “${com.islandsurvival.app.domain.RaidKind.DRAGON.label}”"),
+                tr("打倒牠：全隊幫忙的人都拿到${com.islandsurvival.app.domain.RaidKind.DRAGON.reward.building.label}", "Beat it: everyone who helped gets the ${com.islandsurvival.app.domain.RaidKind.DRAGON.reward.building.label}"),
+            ),
+            vm.priceNow(purchase),
+            Badge.TICKET,
+            tr("副本", "Raid"),
+        )
         is Purchase.SpecialPass -> Product(
             tr("${purchase.title}豪華版", "${purchase.title}: deluxe"),
             listOf(

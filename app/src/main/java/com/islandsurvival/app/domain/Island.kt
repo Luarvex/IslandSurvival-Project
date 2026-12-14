@@ -612,6 +612,12 @@ enum class BuildingType(
 
     // 新手 14 天通行證 (1.0.0, domain/StarterPass.kt): the day-14 gift, only from there
     STARTER_BOAT(Txt("啟航小船", "Maiden Voyage Boat"), 0, purchasable = false),
+
+    // 副本 (1.0.0, domain/Teams.kt): only from beating a raid with your team
+    RAID_PIRATE_WHEEL(Txt("海盜船舵", "Pirate Ship's Wheel"), 0, purchasable = false),
+    RAID_KRAKEN(Txt("巨魷觸手雕像", "Kraken Statue"), 0, purchasable = false),
+    RAID_GOLEM(Txt("石像守衛", "Golem Guardian"), 0, purchasable = false),
+    RAID_DRAGON_EGG(Txt("火龍蛋", "Dragon Egg"), 0, purchasable = false),
     ;
 
     val label: String get() = labelText.toString()

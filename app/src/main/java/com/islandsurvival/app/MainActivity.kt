@@ -304,6 +304,7 @@ private fun AppRoot(vm: GameViewModel) {
             route is Route.Stats -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { StatsScreen(vm) } }
             route is Route.Achievements -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { AchievementsScreen(vm) } }
             route is Route.StudyRoom -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.StudyRoomScreen(vm) } }
+            route is Route.Team -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.TeamScreen(vm) } }
             route is Route.Collection -> Box(Modifier.safeDrawingPadding()) { CollectionScreen(vm) }
             route is Route.Visit -> Box(Modifier.safeDrawingPadding()) { com.islandsurvival.app.ui.VisitScreen(vm) }
             route is Route.Leaderboard -> Box(Modifier.safeDrawingPadding()) { ReadableWidth { com.islandsurvival.app.ui.LeaderboardScreen(vm) } }

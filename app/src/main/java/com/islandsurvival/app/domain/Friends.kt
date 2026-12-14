@@ -123,7 +123,7 @@ object GiftRules {
 
 /** Server error codes, worded for the player. */
 object FriendErrors {
-    fun message(code: String): String = ModerationErrors.message(code) ?: StudyRooms.error(code) ?: when {
+    fun message(code: String): String = ModerationErrors.message(code) ?: StudyRooms.error(code) ?: Teams.error(code) ?: when {
         code.contains("user_not_found") -> tr("找不到這個帳號", "No account with that ID")
         code.contains("cannot_add_self") -> tr("不能加自己為好友", "You can’t add yourself")
         code.contains("too_many_friends") -> tr("好友數已達上限", "You’ve reached the friend limit")

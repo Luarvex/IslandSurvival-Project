@@ -955,6 +955,58 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
+    // ---- 1.0.0: 副本 (domain/Teams.kt) ----------------------------------------------------------
+
+    /**
+     * Pays for raid [raidId] this player started (coins or diamonds), once per raid. Takes what
+     * there is if the balance dropped since. True when paid now.
+     */
+    suspend fun payRaid(raidId: Long, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): Boolean = db.withTransaction {
+        if (kind.pay == com.islandsurvival.app.domain.RaidPay.TICKET) return@withTransaction false
+        val key = "raid:pay:$raidId"
+        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = "RAID_${kind.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        val p = player().toDomain()
+        if (kind.pay == com.islandsurvival.app.domain.RaidPay.COINS) {
+            val n = kind.price.coerceAtMost(p.coins)
+            note("COINS", -n, "RAID_${kind.name}", "$key:c", nowMs)
+            dao.updatePlayer(p.copy(coins = p.coins - n).toEntity())
+        } else {
+            val n = kind.price.coerceAtMost(p.diamonds)
+            note("DIAMONDS", -n, "RAID_${kind.name}", "$key:d", nowMs)
+            dao.updatePlayer(p.copy(diamonds = p.diamonds - n).toEntity())
+        }
+        true
+    }
+
+    /** A 副本券 bought on Google Play (the server counts the tickets; this records the purchase). */
+    suspend fun recordRaidTicket(purchaseToken: String, nowMs: Long): Boolean =
+        dao.insertLedger(
+            LedgerEntity(currency = "TICKET", delta = 1, reason = "RAID_TICKET", sessionId = null,
+                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
+        ) != -1L
+
+    /**
+     * A finished raid's reward, once per raid: a beaten raid pays its [com.islandsurvival.app.domain.RaidReward]
+     * (and its building), one that wasn't beaten a few coins for the minutes put in. True when paid now.
+     */
+    suspend fun grantRaidReward(claim: com.islandsurvival.app.domain.RaidClaim, nowMs: Long): Boolean = db.withTransaction {
+        val key = "raid:${claim.id}"
+        val first = dao.insertLedger(LedgerEntity(currency = "RAID", delta = 0, reason = "RAID_REWARD_${claim.kind.name}", sessionId = null, idempotencyKey = key, createdAtMs = nowMs))
+        if (first == -1L) return@withTransaction false
+        val reason = "RAID_REWARD_${claim.kind.name}"
+        if (claim.won) {
+            val r = claim.kind.reward
+            addCoins(r.coins, reason, "$key:c", nowMs)
+            addDiamonds(r.diamonds, reason, "$key:d", nowMs)
+            grantItem(r.building, reason, "$key:b", nowMs)
+        } else {
+            val c = com.islandsurvival.app.domain.Teams.consolation(claim.minutes)
+            if (c > 0) addCoins(c, reason, "$key:c", nowMs)
+        }
+        true
+    }
+
     /**
      * A friend's gift, paid once per gift (its server id is the ledger key). A gifted pass opens
      * 豪華版 for this month, or the first month after it that doesn't have it yet.

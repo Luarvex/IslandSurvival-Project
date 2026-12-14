@@ -2447,5 +2447,25 @@ object ExtraSprites {
             ".....KVVVV..", ".....KVVVVV.", ".....K......", "TTTTTTTTTTTT",
             ".TWWWWWWWWT.", "..TTTTTTTT..", "BBbBBBBbBBBB", "bBBBBbBBBBbB",
         ),
+        BuildingType.RAID_PIRATE_WHEEL to listOf(
+            ".....TT.....", "..T..tt..T..", "...TTTTTT...", "..TtT..TtT..",
+            ".TTt.YY.tTT.", "..T.YttY.T..", "..T.YttY.T..", ".TTt.YY.tTT.",
+            "..TtT..TtT..", "...TTTTTT...", "..T..tt..T..", ".....TT.....",
+        ),
+        BuildingType.RAID_KRAKEN to listOf(
+            "....MMMM....", "...MMMMMM...", "..MVkMMVkM..", "..MMMMMMMM..",
+            "...MmMMmM...", ".M.MmMMmM.M.", "M..M.MM.M..M", "MM.M.MM.M.MM",
+            ".MMm.MM.mMM.", "..SSSSSSSS..", ".SsSSSSSSsS.", "SSSSSSSSSSSS",
+        ),
+        BuildingType.RAID_GOLEM to listOf(
+            "...SSSSSS...", "..SSCSSCSS..", "..SSSSSSSS..", "...SsssSS...",
+            ".SSSSSSSSSS.", "SSzSSSSSSzSS", "SS.SSZSSS.SS", "Ss.SSSSSS.sS",
+            "...SSS.SSS..", "...SS...SS..", "..sSS...SSs.", "GgGgGgGgGgGg",
+        ),
+        BuildingType.RAID_DRAGON_EGG to listOf(
+            ".....aa.....", "....aAAa....", "...aAAFAa...", "...AFAAAA...",
+            "..aAAAFAAa..", "..AAFAAAFA..", "..aAAAAAAa..", "...aAFAAa...",
+            "..F.aaaa.F..", ".TtTtTtTtTt.", "TtfTtTftTtTt", ".TtTtTtTtTt.",
+        ),
     )
 }

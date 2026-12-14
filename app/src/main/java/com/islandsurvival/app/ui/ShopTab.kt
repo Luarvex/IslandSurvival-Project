@@ -117,6 +117,7 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         when (vm.shopSection) {
             ShopSection.BUILDINGS -> BuildingsSection(vm, p, level)
             ShopSection.ITEMS -> ItemsSection(vm, p, level)
+            ShopSection.RAIDS -> RaidsSection(vm)
             ShopSection.DIAMONDS -> DiamondsSection(vm)
             ShopSection.MEMBERSHIP -> MembershipSection(vm, p)
         }

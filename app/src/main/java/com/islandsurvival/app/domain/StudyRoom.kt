@@ -117,6 +117,8 @@ object StudyRooms {
 sealed interface JoinLink {
     data class Room(val code: String) : JoinLink
     data class Friend(val username: String) : JoinLink
+    /** 1.0.0: join a 團隊 (domain/Teams.kt). */
+    data class Team(val code: String) : JoinLink
 
     companion object {
         const val WEB = "https://luarvex.com/products/islandsurvival/join/"
@@ -125,6 +127,7 @@ sealed interface JoinLink {
 
         fun roomUrl(code: String) = "$WEB?room=${StudyRooms.normalize(code)}"
         fun friendUrl(username: String) = "$WEB?friend=${username.lowercase()}"
+        fun teamUrl(code: String) = "$WEB?team=${StudyRooms.normalize(code)}"
 
         private val USERNAME = Regex("^[a-z0-9_]+(\\.[a-z0-9_]+)*$")
 
@@ -141,6 +144,7 @@ sealed interface JoinLink {
                 if (k.isEmpty()) null else k to java.net.URLDecoder.decode(kv.substringAfter('='), "UTF-8")
             }.toMap()
             params["room"]?.let { if (StudyRooms.isCode(it)) return Room(StudyRooms.normalize(it)) }
+            params["team"]?.let { if (StudyRooms.isCode(it)) return Team(StudyRooms.normalize(it)) }
             params["friend"]?.trim()?.lowercase()?.let { if (it.length in 3..20 && USERNAME.matches(it)) return Friend(it) }
             return null
         }

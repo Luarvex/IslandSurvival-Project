@@ -157,6 +157,8 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
 
+            item(key = "team") { TeamCard(vm) }
+
             item(key = "rules") {
                 AppCard {
                     Row(

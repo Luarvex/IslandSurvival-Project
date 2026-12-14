@@ -24,5 +24,6 @@
   "pass_premium": 150,
   "pass_special": 150,
   "gift_membership": 250,
-  "gift_pass": 150
+  "gift_pass": 150,
+  "raid_dragon": 90
 }

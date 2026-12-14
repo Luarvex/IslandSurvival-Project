@@ -56,7 +56,17 @@ fun StudyRoomCard(vm: GameViewModel) {
     val room = vm.studyRoom
     AppCard(Modifier.testTag("study-room-card")) {
         SectionTitle(tr("讀書室", "Study room"))
-        if (room == null || !vm.inStudyRoom) {
+        val teamRoom = vm.team?.room
+        if ((room == null || !vm.inStudyRoom) && teamRoom != null) {
+            // 1.0.0: the team has a room open: one tap to join it.
+            Text(tr("團隊的「${teamRoom.name}」開著", "Your team's “${teamRoom.name}” is open"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            HelpText(tr("${teamRoom.members} 人・${teamRoom.focusing} 人專注中", "${teamRoom.members} in it · ${teamRoom.focusing} focusing"))
+            Button(
+                onClick = { vm.openTeamRoom() },
+                enabled = !vm.teamBusy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("study-room-team-join"),
+            ) { Text(tr("加入團隊讀書室", "Join the team room")) }
+        } else if (room == null || !vm.inStudyRoom) {
             HelpText(tr(
                 "和同學、朋友開一間讀書室，看得到彼此正在專注。一起專注超過一半的時間，經驗 +${StudyRooms.XP_PERCENT}%。",
                 "Open a study room with classmates or friends and see each other focus. Focus together for over half a session: XP +${StudyRooms.XP_PERCENT}%.",

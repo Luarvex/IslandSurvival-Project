@@ -221,6 +221,11 @@ private fun AppRoot(vm: GameViewModel) {
         androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
     ) { r -> vm.onPlayFlowResult(r.resultCode == android.app.Activity.RESULT_OK) }
     androidx.compose.runtime.LaunchedEffect(vm.playFlow) { if (vm.playFlow != null) vm.launchPlayFlow(updateLauncher) }
+    // 1.0.0: after a good focus session, Google Play's rating card (at most once a week), only
+    // once the player is back on the tabs with no result, level-up or story over them.
+    androidx.compose.runtime.LaunchedEffect(vm.route, vm.levelUp, vm.gameOver, vm.story) {
+        if (vm.route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null) vm.maybeAskReview()
+    }
     vm.requiredUpdate?.let { policy ->
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             ReadableWidth { com.islandsurvival.app.ui.ForceUpdateScreen(vm, policy) }

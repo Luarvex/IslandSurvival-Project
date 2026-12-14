@@ -317,6 +317,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("palette", "AMBER") ?: "AMBER"
         set(v) = prefs.edit().putString("palette", v).apply()
 
+    /** 1.0.0: when the Google Play rating card was last asked for (0 = never; [com.islandsurvival.app.domain.ReviewRules]). */
+    var reviewAskedMs: Long
+        get() = prefs.getLong("review_asked", 0L)
+        set(v) = prefs.edit().putLong("review_asked", v).apply()
+
     var sound: Boolean
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()

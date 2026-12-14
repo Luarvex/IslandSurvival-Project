@@ -1305,6 +1305,31 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The activity on screen, for Google Play's payment sheet (held weakly). */
     private var host: java.lang.ref.WeakReference<android.app.Activity>? = null
 
+    // ---- 1.0.0: Google Play rating card, at most once a week (ReviewRules) ----------------------
+
+    /** A focus session just finished well: ask for a rating once the player is back on the tabs. */
+    private var reviewPending = false
+
+    /** Shows Google's rating card; tests swap it to count the calls. */
+    internal var reviewLauncher: (android.app.Activity) -> Unit = { com.islandsurvival.app.platform.ReviewPrompt.launch(it) }
+
+    /** The card only works for Play installs; tests turn this on. */
+    internal var reviewAllowed: () -> Boolean = { com.islandsurvival.app.platform.InstallSource.fromPlay(getApplication()) }
+
+    /** Called when the tabs are on screen with nothing over them (MainActivity). */
+    fun maybeAskReview() {
+        if (!reviewPending) return
+        reviewPending = false
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            if (!reviewAllowed()) return@launch
+            if (!com.islandsurvival.app.domain.ReviewRules.due(now, uiPrefs.reviewAskedMs, repo.completedSessions())) return@launch
+            val a = host?.get() ?: return@launch
+            uiPrefs.reviewAskedMs = now
+            reviewLauncher(a)
+        }
+    }
+
     fun attachActivity(activity: android.app.Activity?) {
         host = activity?.let { java.lang.ref.WeakReference(it) }
     }
@@ -4893,6 +4918,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadDaily() // before showing the result, so "today's progress" is already up to date
         if (showResult) route = Route.Result(s.id)
         if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) {
+            if (lost == null) reviewPending = true
             tutorialDid(TutorialGoal.FOCUSED)
             syncCofocus() // a friend may have been focusing at the same time
             // 0.83.2: every finished session goes to the cloud at once, not only on leaving the

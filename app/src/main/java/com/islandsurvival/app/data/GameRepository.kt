@@ -544,6 +544,9 @@ class GameRepository(private val db: GameDatabase) {
         true
     }
 
+    /** Finished focus sessions (completed or unverified), for [com.islandsurvival.app.domain.ReviewRules]. */
+    suspend fun completedSessions(): Int = dao.countCompletedSessions()
+
     /** How many times this island has bought [bundle]. */
     suspend fun bundlesBought(bundle: Bundle): Int = dao.countLedgerReason(bundle.ledgerReason)
 

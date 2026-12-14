@@ -177,6 +177,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads:23.6.0")
     // Google Play in-app updates (platform/PlayUpdates.kt): forced and background updates for Play installs.
     implementation("com.google.android.play:app-update:2.1.0")
+    // 1.0.0: Google Play's in-app review card (platform/ReviewPrompt.kt), at most once a week.
+    implementation("com.google.android.play:review:2.0.2")
 
     // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
     implementation("androidx.credentials:credentials:1.3.0")

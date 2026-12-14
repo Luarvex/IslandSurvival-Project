@@ -120,7 +120,6 @@ fun StudyRoomScreen(vm: GameViewModel) {
 
 @Composable
 private fun JoinRoomCard(vm: GameViewModel) {
-    val context = LocalContext.current
     var code by rememberSaveable { mutableStateOf("") }
     AppCard(Modifier.testTag("room-join")) {
         SectionTitle(tr("加入讀書室", "Join a room"))
@@ -132,17 +131,11 @@ private fun JoinRoomCard(vm: GameViewModel) {
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
             modifier = Modifier.fillMaxWidth().testTag("room-code"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedButton(
-                onClick = { vm.scanJoinCode(context) },
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("room-scan"),
-            ) { Text(tr("掃 QR code", "Scan QR code")) }
-            Button(
-                onClick = { vm.joinStudyRoom(code) },
-                enabled = StudyRooms.isCode(code) && !vm.studyRoomBusy,
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("room-join-go"),
-            ) { Text(tr("加入", "Join")) }
-        }
+        Button(
+            onClick = { vm.joinStudyRoom(code) },
+            enabled = StudyRooms.isCode(code) && !vm.studyRoomBusy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("room-join-go"),
+        ) { Text(tr("加入", "Join")) }
     }
 }
 
@@ -151,7 +144,7 @@ private fun CreateRoomCard(vm: GameViewModel) {
     var name by rememberSaveable { mutableStateOf("") }
     AppCard(Modifier.testTag("room-create")) {
         SectionTitle(tr("開一間讀書室", "Open a room"))
-        HelpText(tr("最多 ${StudyRooms.MAX_MEMBERS} 人，不用是好友。開好後把代碼或 QR code 給大家。", "Up to ${StudyRooms.MAX_MEMBERS} people, no need to be friends. Then share the code or QR code."))
+        HelpText(tr("最多 ${StudyRooms.MAX_MEMBERS} 人，不用是好友。開好後把代碼或邀請連結給大家。", "Up to ${StudyRooms.MAX_MEMBERS} people, no need to be friends. Then share the code or invite link."))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(20) },
@@ -170,7 +163,6 @@ private fun CreateRoomCard(vm: GameViewModel) {
 @Composable
 private fun RoomHeadCard(vm: GameViewModel, room: StudyRoom, now: Long) {
     val context = LocalContext.current
-    var showQr by remember { mutableStateOf(false) }
     AppCard(Modifier.testTag("room-head"), color = MaterialTheme.colorScheme.secondaryContainer) {
         Text(room.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         HelpText(tr("${room.members.size} / ${StudyRooms.MAX_MEMBERS} 人・${room.focusingCount(now)} 人專注中", "${room.members.size} / ${StudyRooms.MAX_MEMBERS} · ${room.focusingCount(now)} focusing"))
@@ -180,32 +172,18 @@ private fun RoomHeadCard(vm: GameViewModel, room: StudyRoom, now: Long) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.testTag("room-code-shown"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedButton(
-                onClick = { showQr = true },
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("room-qr"),
-            ) { Text("QR code") }
-            OutlinedButton(
-                onClick = {
-                    val text = tr("來「孤島求生」讀書室一起專注！代碼 ${room.code}\n", "Focus with me in an Island Survival study room! Code ${room.code}\n") + JoinLink.roomUrl(room.code)
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    runCatching { context.startActivity(Intent.createChooser(send, tr("邀請朋友", "Invite friends"))) }
-                },
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("room-share"),
-            ) { Text(tr("邀請", "Invite")) }
-        }
+        OutlinedButton(
+            onClick = {
+                val text = tr("來「孤島求生」讀書室一起專注！代碼 ${room.code}\n", "Focus with me in an Island Survival study room! Code ${room.code}\n") + JoinLink.roomUrl(room.code)
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                runCatching { context.startActivity(Intent.createChooser(send, tr("邀請朋友", "Invite friends"))) }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("room-share"),
+        ) { Text(tr("分享邀請連結", "Share invite link")) }
         HelpText(tr(
             "同一時間有人專注，大家都看得到。完成時，其他人一起專注超過一半的時間：經驗 +${StudyRooms.XP_PERCENT}%。",
             "Everyone sees who's focusing. Finish a session with others focusing for over half of it: XP +${StudyRooms.XP_PERCENT}%.",
         ))
-    }
-    if (showQr) {
-        QrDialog(
-            title = room.name,
-            text = JoinLink.roomUrl(room.code),
-            caption = tr("用孤島求生的「掃 QR code」掃這個，就會加入讀書室（代碼 ${room.code}）", "Scan this in Island Survival to join the room (code ${room.code})"),
-            onDismiss = { showQr = false },
-        )
     }
 }
 
@@ -280,26 +258,4 @@ private fun RoomActions(vm: GameViewModel) {
             dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text(tr("取消", "Cancel")) } },
         )
     }
-}
-
-/** A QR code to scan, big and sharp, with a line under it. */
-@Composable
-fun QrDialog(title: String, text: String, caption: String, onDismiss: () -> Unit) {
-    val bitmap = remember(text) { com.islandsurvival.app.platform.QrCode.bitmap(text).asImageBitmap() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = tr("QR code", "QR code"),
-                    filterQuality = FilterQuality.None,
-                    modifier = Modifier.size(240.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(4.dp).testTag("qr-image"),
-                )
-                Text(caption, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("qr-close")) { Text(tr("關閉", "Close")) } },
-    )
 }

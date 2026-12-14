@@ -179,10 +179,6 @@ dependencies {
     implementation("com.google.android.play:app-update:2.1.0")
     // 1.0.0: Google Play's in-app review card (platform/ReviewPrompt.kt), at most once a week.
     implementation("com.google.android.play:review:2.0.2")
-    // 1.0.0: QR codes for 讀書室 and adding friends: drawn with ZXing, read with Google's code
-    // scanner (no camera permission: Google Play services shows the camera).
-    implementation("com.google.zxing:core:3.5.3")
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
     implementation("androidx.credentials:credentials:1.3.0")

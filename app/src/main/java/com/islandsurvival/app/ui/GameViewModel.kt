@@ -1488,16 +1488,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         selectTab(Tab.FOCUS)
     }
 
-    /** Opens the scanner; a 讀書室 code joins it, a friend's code sends them a request. */
-    fun scanJoinCode(context: android.content.Context) {
-        com.islandsurvival.app.platform.QrScanner.scan(context) { text -> if (text != null) handleJoinText(text) }
-    }
-
-    /** A scanned code or an opened link ([com.islandsurvival.app.domain.JoinLink]). */
+    /** An opened invite link ([com.islandsurvival.app.domain.JoinLink]). */
     fun handleJoinText(text: String) {
         val link = com.islandsurvival.app.domain.JoinLink.parse(text)
         if (link == null) {
-            message = tr("這不是孤島求生的 QR code", "That isn’t an Island Survival QR code")
+            message = tr("這不是孤島求生的邀請連結", "That isn’t an Island Survival invite link")
             return
         }
         if (!cloudConfigured || !cloudStore.signedIn) {
@@ -1511,7 +1506,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             is com.islandsurvival.app.domain.JoinLink.Friend -> {
                 if (link.username == myUsername) {
-                    message = tr("這是你自己的 QR code", "That’s your own QR code")
+                    message = tr("這是你自己的邀請連結", "That’s your own invite link")
                 } else {
                     addFriend(link.username)
                 }

@@ -53,19 +53,6 @@ class StudyRoomRulesTest {
     }
 
     @Test
-    fun theQrCodeReadsBackAsTheLink() {
-        val url = JoinLink.roomUrl("K7PX2M")
-        val small = com.islandsurvival.app.platform.QrCode.bitmap(url)
-        val b = android.graphics.Bitmap.createScaledBitmap(small, small.width * 8, small.height * 8, false)
-        val px = IntArray(b.width * b.height)
-        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-        val source = com.google.zxing.RGBLuminanceSource(b.width, b.height, px)
-        val read = com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source)))
-        assertEquals(url, read.text)
-        assertEquals(JoinLink.Room("K7PX2M"), JoinLink.parse(read.text))
-    }
-
-    @Test
     fun readsTheServersRoom() {
         val r = CloudClient.parseStudyRoom(
             """{"code":"K7PX2M","name":"期末衝刺","mine":true,"members":[
@@ -81,13 +68,13 @@ class StudyRoomRulesTest {
     }
 }
 
-/** 1.0.0: 讀書室 from the focus page: the room, who is focusing, the QR code, leaving. */
+/** 1.0.0: 讀書室 from the focus page: the room, who is focusing, leaving. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class StudyRoomFlowTest : FlowTestBase("room_") {
 
     @Test
-    fun theRoomShowsWhoIsFocusingAndItsQrCode() {
+    fun theRoomShowsWhoIsFocusing() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         val now = System.currentTimeMillis()
@@ -111,10 +98,6 @@ class StudyRoomFlowTest : FlowTestBase("room_") {
         waitText("專注中・剩 20 分")
         waitText("離開了")
         shot("room")
-        rule.onNodeWithTag("room-qr").performClick()
-        waitTag("qr-image")
-        shot("qr")
-        rule.onNodeWithTag("qr-close").performClick()
         rule.onNodeWithTag("room-focus").performScrollTo().performClick()
         waitTag("focus-list")
     }
@@ -137,6 +120,6 @@ class StudyRoomFlowTest : FlowTestBase("room_") {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         rule.runOnUiThread { vm.handleJoinText("https://example.com") }
-        waitText("這不是孤島求生的 QR code")
+        waitText("這不是孤島求生的邀請連結")
     }
 }

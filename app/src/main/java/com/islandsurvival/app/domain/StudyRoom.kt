@@ -109,9 +109,8 @@ object StudyRooms {
 }
 
 /**
- * 1.0.0: what a QR code (or a link) asks for: join a 讀書室, or add a friend. The code holds a
- * luarvex.com link, so a phone's own camera opens the website, which sends the player on to the
- * app ([APP_SCHEME]); the app's own scanner reads it straight away.
+ * 1.0.0: what an invite link asks for: join a 讀書室, or add a friend. The link is a
+ * luarvex.com page, which sends the player on to the app ([APP_SCHEME]).
  */
 sealed interface JoinLink {
     data class Room(val code: String) : JoinLink

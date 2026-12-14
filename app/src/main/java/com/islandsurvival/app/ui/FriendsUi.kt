@@ -82,29 +82,6 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("friend-add"),
             ) { Text(tr("邀請", "Invite")) }
         }
-        // 1.0.0: in person, a QR code is quicker than typing an ID.
-        val context = androidx.compose.ui.platform.LocalContext.current
-        var showQr by remember { mutableStateOf(false) }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedButton(
-                onClick = { vm.scanJoinCode(context) },
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-scan"),
-            ) { Text(tr("掃 QR code", "Scan QR code")) }
-            OutlinedButton(
-                onClick = { showQr = true },
-                enabled = vm.myUsername != null,
-                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("friend-my-qr"),
-            ) { Text(tr("我的 QR code", "My QR code")) }
-        }
-        val me = vm.myUsername
-        if (showQr && me != null) {
-            QrDialog(
-                title = "@$me",
-                text = com.islandsurvival.app.domain.JoinLink.friendUrl(me),
-                caption = tr("請朋友用孤島求生的「掃 QR code」掃這個，就會送出好友邀請", "Have your friend scan this in Island Survival to send you a friend request"),
-                onDismiss = { showQr = false },
-            )
-        }
         HelpText(if (vm.myUsername == null) tr("先到 設定 → 帳號 設定你的玩家 ID", "Set your player ID first in Settings → Account") else tr("你的玩家 ID：@${vm.myUsername}", "Your player ID: @${vm.myUsername}"))
         vm.friendsError?.let { HelpText(it, color = MaterialTheme.colorScheme.error) }
     }

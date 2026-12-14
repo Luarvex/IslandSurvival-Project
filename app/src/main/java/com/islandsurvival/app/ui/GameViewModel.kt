@@ -2710,6 +2710,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 設定 → 廣告隱私設定: only where Google's consent rules apply (EEA/UK). */
+    val adPrivacyOptions: Boolean
+        get() = host?.get()?.let { com.islandsurvival.app.platform.RewardedAds.privacyOptionsRequired(it) } ?: false
+
+    fun openAdPrivacyOptions() {
+        val a = host?.get() ?: return
+        com.islandsurvival.app.platform.RewardedAds.showPrivacyOptions(a) { error ->
+            if (error != null) message = tr("廣告隱私設定暫時打不開，晚點再試", "Ad privacy settings couldn’t open. Try again later")
+        }
+    }
+
     fun cancelAd() {
         showAd = false
     }

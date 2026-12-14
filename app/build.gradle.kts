@@ -175,6 +175,8 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:8.3.0")
     // AdMob rewarded ads for the 廣告禮包 (platform/RewardedAds.kt; release build only).
     implementation("com.google.android.gms:play-services-ads:23.6.0")
+    // Google's consent message for ads (EEA/UK), shown before the first ad where it is required.
+    implementation("com.google.android.ump:user-messaging-platform:3.1.0")
     // Google Play in-app updates (platform/PlayUpdates.kt): forced and background updates for Play installs.
     implementation("com.google.android.play:app-update:2.1.0")
     // 1.0.0: Google Play's in-app review card (platform/ReviewPrompt.kt), at most once a week.

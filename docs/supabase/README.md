@@ -239,7 +239,7 @@ select created_at, app_version, android, device, left(report, 300) from public.c
 - 退款同步（1.0.0）：Edge Function [`functions/play-refunds/`](functions/play-refunds/index.ts) 每天向 Google 查最近 30 天被退款、拒付或取消的購買，把 `purchases` 改成 `refunded`（記下 `refunded_at`，欄位由管理後台的 `admin_saves.sql` 加上）。**不會自動收回玩家的東西**，管理後台的存檔健檢會列出來，由管理員決定。設定：
   1. Play Console → 使用者和權限 → verify-purchase 用的服務帳戶：這個 App 要有「查看財務資料」和「管理訂單和訂閱」。
   2. Edge Functions → Secrets：`GOOGLE_SERVICE_ACCOUNT_JSON`（和 verify-purchase 同一個，已經有就不用再加）、`REFUNDS_CRON_SECRET`（自己產生一串長的亂碼）。
-  3. 部署（它用到 verify-purchase 的 `rules.ts`，要用 CLI 部署才會一起打包）：`supabase functions deploy play-refunds --no-verify-jwt`。沒有正確的 `x-cron-secret` 一律回 403。
+  3. 部署：只有一個檔案，可以直接在 Supabase 後台 Edge Functions → Deploy a new function → Via Editor 貼上 `index.ts`，名稱 `play-refunds`，部署後到函式的 Details 把「Enforce JWT verification」關掉；用 CLI 的話是 `supabase functions deploy play-refunds --no-verify-jwt`。沒有正確的 `x-cron-secret` 一律回 403。
   4. 排程：SQL Editor 先把同一串亂碼存進 Vault（`select vault.create_secret('<亂碼>', 'refunds_cron_secret');`），再開 `pg_cron`、`pg_net` 兩個擴充功能，執行：
      ```sql
      select cron.schedule('play-refunds', '17 19 * * *',  -- 每天台灣時間 03:17

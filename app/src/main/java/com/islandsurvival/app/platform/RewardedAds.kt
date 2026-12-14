@@ -8,6 +8,9 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.google.android.ump.ConsentInformation
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
 import com.islandsurvival.app.BuildConfig
 
 /**
@@ -25,6 +28,36 @@ object RewardedAds {
      * watched to the end; [onDone] runs once it closes, with an error text when it couldn't play.
      */
     fun show(activity: Activity, onReward: () -> Unit, onDone: (String?) -> Unit) {
+        // Google's consent message first (EEA/UK and wherever AdMob → 隱私權與訊息 asks for one;
+        // elsewhere it shows nothing). A failed check still plays the ad: AdMob then serves only
+        // what it may without consent.
+        val consent = runCatching { UserMessagingPlatform.getConsentInformation(activity) }.getOrNull()
+            ?: return load(activity, onReward, onDone)
+        consent.requestConsentInfoUpdate(
+            activity,
+            ConsentRequestParameters.Builder().build(),
+            {
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { _ ->
+                    if (consent.canRequestAds()) load(activity, onReward, onDone)
+                    else onDone("no consent")
+                }
+            },
+            { _ -> load(activity, onReward, onDone) },
+        )
+    }
+
+    /** Whether this player's region needs a way to change the ad consent (設定 → 廣告隱私設定). */
+    fun privacyOptionsRequired(activity: Activity): Boolean = real && runCatching {
+        UserMessagingPlatform.getConsentInformation(activity).privacyOptionsRequirementStatus ==
+            ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+    }.getOrDefault(false)
+
+    /** Shows Google's form to change the ad consent. */
+    fun showPrivacyOptions(activity: Activity, onDone: (String?) -> Unit) {
+        UserMessagingPlatform.showPrivacyOptionsForm(activity) { e -> onDone(e?.message) }
+    }
+
+    private fun load(activity: Activity, onReward: () -> Unit, onDone: (String?) -> Unit) {
         if (!started) {
             MobileAds.initialize(activity.applicationContext)
             started = true

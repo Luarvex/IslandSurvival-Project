@@ -407,6 +407,12 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         ) { Text(tr("隱私權政策", "Privacy policy")) }
                     }
                 }
+                if (vm.adPrivacyOptions) {
+                    OutlinedButton(
+                        onClick = vm::openAdPrivacyOptions,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("ad-privacy"),
+                    ) { Text(tr("廣告隱私設定", "Ad privacy settings")) }
+                }
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     OutlinedButton(
                         onClick = { vm.openFeedback(com.islandsurvival.app.domain.FeedbackKind.BUG) },

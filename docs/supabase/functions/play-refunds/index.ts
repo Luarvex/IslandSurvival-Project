@@ -14,7 +14,31 @@
 //   PLAY_PACKAGE_NAME            optional, defaults to com.islandsurvival.app
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase itself.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { serviceAccountJwt } from "../verify-purchase/rules.ts";
+
+// The same Google sign-in as verify-purchase/rules.ts, copied so this function is one file and
+// can be pasted into the Supabase dashboard (no CLI needed).
+function base64Url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+
+async function serviceAccountJwt(sa: { client_email: string; private_key: string }, nowSeconds: number): Promise<string> {
+  const enc = (o: unknown) => base64Url(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = `${enc({ alg: "RS256", typ: "JWT" })}.${enc({
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/androidpublisher",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: nowSeconds,
+    exp: nowSeconds + 3600,
+  })}`;
+  const pem = sa.private_key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)));
+  return `${unsigned}.${base64Url(sig)}`;
+}
 
 const PACKAGE = Deno.env.get("PLAY_PACKAGE_NAME") ?? "com.islandsurvival.app";
 const DAY_MS = 24 * 3600 * 1000;

@@ -153,7 +153,7 @@ private fun CreateRoomCard(vm: GameViewModel) {
     var name by rememberSaveable { mutableStateOf("") }
     AppCard(Modifier.testTag("room-create")) {
         SectionTitle(tr("開一間讀書室", "Open a room"))
-        HelpText(tr("最多 ${StudyRooms.MAX_MEMBERS} 人，不用是好友。開好後把代碼或邀請連結給大家。", "Up to ${StudyRooms.MAX_MEMBERS} people, no need to be friends. Then share the code or invite link."))
+        HelpText(tr("最多 ${StudyRooms.MAX_MEMBERS} 人，不用是好友。開好後把代碼給大家。", "Up to ${StudyRooms.MAX_MEMBERS} people, no need to be friends. Then share the code."))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(20) },

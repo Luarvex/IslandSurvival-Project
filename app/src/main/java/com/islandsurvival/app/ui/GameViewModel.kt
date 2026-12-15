@@ -1690,7 +1690,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         teamTask {
             setTeam(cloud.createTeam(n))
             teamAdding = false
-            message = tr("團隊「$n」建好了，把代碼或邀請連結給隊友吧", "Team “$n” is ready. Share the code or invite link")
+            message = tr("團隊「$n」建好了，把代碼給隊友吧", "Team “$n” is ready. Share the code with teammates")
         }
     }
 
@@ -1769,7 +1769,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newTeamCode() = teamTask {
         setTeam(cloud.newTeamCode())
-        message = tr("換好新代碼了，舊代碼和舊連結不能再用", "New code ready; the old code and link no longer work")
+        message = tr("換好新代碼了，舊代碼不能再用", "New code ready; the old code no longer works")
     }
 
     /** Buys a 群島月卡 for my team (Google Play). */

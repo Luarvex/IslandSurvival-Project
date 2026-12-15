@@ -259,7 +259,7 @@ private fun CreateTeamCard(vm: GameViewModel) {
     var name by rememberSaveable { mutableStateOf("") }
     AppCard(Modifier.testTag("team-create")) {
         SectionTitle(tr("建立團隊", "Make a team"))
-        HelpText(tr("最多 ${Teams.MAX_MEMBERS} 人。建好後把代碼或邀請連結給隊友，你就是隊長。", "Up to ${Teams.MAX_MEMBERS}. Share the code or invite link; you lead it."))
+        HelpText(tr("最多 ${Teams.MAX_MEMBERS} 人。建好後把代碼給隊友，你就是隊長。", "Up to ${Teams.MAX_MEMBERS}. Share the code; you lead it."))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(Teams.NAME_MAX) },
@@ -867,7 +867,7 @@ private fun TeamSettingsCard(vm: GameViewModel, t: Team) {
         AlertDialog(
             onDismissRequest = { newCode = false },
             title = { Text(tr("換新的團隊代碼？", "Make a new code?")) },
-            text = { Text(tr("舊代碼和舊邀請連結會失效，已經在團隊的人不受影響。", "The old code and invite link stop working; members stay.")) },
+            text = { Text(tr("舊代碼會失效，已經在團隊的人不受影響。", "The old code stops working; members stay.")) },
             confirmButton = { TextButton(onClick = { newCode = false; vm.newTeamCode() }, modifier = Modifier.testTag("team-new-code-ok")) { Text(tr("換新代碼", "New code")) } },
             dismissButton = { TextButton(onClick = { newCode = false }) { Text(tr("取消", "Cancel")) } },
         )

@@ -80,8 +80,9 @@ export function subscriptionPaid(
   if (!Number.isFinite(expiresAt) || expiresAt <= nowMs) return null;
   const orderId = line.latestSuccessfulOrderId ?? g.latestOrderId ?? "";
   if (!/^[A-Za-z0-9.\-_]{4,80}$/.test(orderId)) return null;
+  // 1.0.1: no first-month offer; every order (first month and renewals) is the full price,
+  // except a first order made with an old "welcome" offer if one was ever set up.
   const full = CATALOG[productId];
-  // The welcome price is only the first order; renewals ("..0", "..1", …) cost the full price.
   const first = !orderId.includes("..");
   const priceTwd = first && line.offerDetails?.offerId === WELCOME_OFFER ? priceOf(productId, 75) : full;
   return { orderId, expiresAt, priceTwd };

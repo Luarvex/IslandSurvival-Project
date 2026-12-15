@@ -37,13 +37,13 @@ class MembershipSubscriptionFlowTest : FlowTestBase("member_") {
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         rule.runOnUiThread { vm.openShop(ShopSection.MEMBERSHIP) }
         waitTag("shop-membership")
-        // Never a member: the welcome month.
-        waitText("首月 NT\$188，之後每月 NT\$250 自動續訂")
+        // 1.0.1: no first-month offer, the monthly price from the start.
+        waitText("每月 NT\$250 自動續訂")
         waitText("隨時可以在 Google Play 取消")
         shot("offer")
         rule.onNodeWithTag("buy-membership").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("confirm-purchase")
-        waitText("首月優惠，之後每月 NT\$250 自動續訂")
+        waitText("每月 NT\$250 自動續訂")
         rule.onNodeWithTag("confirm-purchase").performSemanticsAction(SemanticsActions.OnClick)
         waitTag("checkout-success")
         rule.onNodeWithTag("checkout-done").performSemanticsAction(SemanticsActions.OnClick)

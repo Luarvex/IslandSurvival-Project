@@ -57,7 +57,7 @@ class PlayProductsTest {
         PlayProducts.SUBSCRIPTIONS.forEach { id ->
             val price = PlayProducts.catalog.getValue(id)
             val name = if (id == PlayProducts.MEMBERSHIP) "島主月卡" else "群島月卡"
-            val offer = if (id == PlayProducts.MEMBERSHIP) "`${PlayProducts.WELCOME_OFFER}`：新訂閱者第一個月 NT$${PlayProducts.welcomePrice(price)}（資格：從未訂閱過）" else "不用建優惠"
+            val offer = "不用建優惠（沒有首購價，都是原價）"
             appendLine("| `$id`（$name） | `${PlayProducts.BASE_PLAN}`（每月自動續訂） | NT$$price / 月 | $offer |")
         }
         appendLine()

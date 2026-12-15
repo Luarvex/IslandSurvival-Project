@@ -14,7 +14,10 @@ object PlayProducts {
     /** The 島主月卡 subscription (1.0.0: auto-renewing; before, a one-time 30-day product). */
     const val MEMBERSHIP = "island_membership"
     const val BASE_PLAN = "monthly"
-    /** First month at [WELCOME_PERCENT] percent for anyone who never subscribed (Play decides who may have it). */
+    /**
+     * 1.0.0 planned a first month at 75 percent ("welcome" offer); 1.0.1 has none: both
+     * subscriptions are always full price. Kept so an old offer, if one was ever set up, is known.
+     */
     const val WELCOME_OFFER = "welcome"
     const val WELCOME_PERCENT = 75
     const val GIFT_MEMBERSHIP = "gift_membership"

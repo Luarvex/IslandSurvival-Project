@@ -2512,8 +2512,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun membershipPrice(): Int {
         val id = com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP
         playPrices[id]?.let { return it }
-        return if ((player.value?.subscriptionUntilMs ?: 0L) > 0L) Subscription.PRICE_TWD
-        else com.islandsurvival.app.domain.PlayProducts.welcomePrice(Subscription.PRICE_TWD)
+        // 1.0.1: no first-month offer; always the monthly price.
+        return Subscription.PRICE_TWD
     }
 
     /** 1.0.0: the 島主月卡 renews by itself every month (until cancelled in Google Play). */

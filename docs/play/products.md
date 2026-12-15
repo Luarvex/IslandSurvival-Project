@@ -6,8 +6,8 @@
 
 | 訂閱 ID | 基本方案 ID | 價格 | 優惠 |
 | --- | --- | --- | --- |
-| `island_membership`（島主月卡） | `monthly`（每月自動續訂） | NT$250 / 月 | `welcome`：新訂閱者第一個月 NT$188（資格：從未訂閱過） |
-| `archipelago_card`（群島月卡） | `monthly`（每月自動續訂） | NT$400 / 月 | 不用建優惠 |
+| `island_membership`（島主月卡） | `monthly`（每月自動續訂） | NT$250 / 月 | 不用建優惠（沒有首購價，都是原價） |
+| `archipelago_card`（群島月卡） | `monthly`（每月自動續訂） | NT$400 / 月 | 不用建優惠（沒有首購價，都是原價） |
 
 詳細設定步驟見 [billing.md](billing.md) 的「島主月卡訂閱」和「群島月卡訂閱」。
 

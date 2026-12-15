@@ -897,7 +897,7 @@ private fun BundleCard(bundle: Bundle, soldOut: Boolean, now: Int, contentRows: 
                 enabled = !soldOut,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${bundle.id}"),
-            ) { if (soldOut) Text(tr("已購買", "Bought")) else PriceText(bundle.priceTwd, now) }
+            ) { if (soldOut) Text(tr("已購買", "Bought")) else PriceText(bundle.priceTwd, now, stacked = true) }
         }
     }
 }
@@ -1004,7 +1004,7 @@ private fun CoinPackCard(pack: CoinPack, now: Int, onBuy: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                PriceText(pack.priceTwd, now)
+                PriceText(pack.priceTwd, now, stacked = true)
             }
         }
     }
@@ -1022,7 +1022,7 @@ private fun PackCard(pack: DiamondPack, now: Int, onBuy: () -> Unit) {
             Text(formatAmount(pack.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(if (pack.bonus > 0) tr("${pack.diamonds} + 加贈 ${pack.bonus}", "${pack.diamonds} + ${pack.bonus} bonus") else tr("鑽石", "Diamonds"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBuy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("buy-${pack.id}")) {
-                PriceText(pack.priceTwd, now)
+                PriceText(pack.priceTwd, now, stacked = true)
             }
         }
     }
@@ -1171,26 +1171,63 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
     }
 }
 
-/** A price after the first-purchase discount, with the full price struck through when discounted. */
+/**
+ * A price, with the list price struck through when it's on sale. Each price stays on one line:
+ * side by side when they fit, otherwise the list price sits small above the sale price.
+ * [stacked]: always above (the shop's two-column packs, so every button in the grid matches).
+ */
 @Composable
-fun PriceText(list: Int, now: Int, big: Boolean = false) {
-    // 1.0.0: on sale (a lower price in Play Console, or the first-purchase discount): the list
-    // price struck through, then what it costs now.
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        if (now < list) {
+fun PriceText(list: Int, now: Int, big: Boolean = false, stacked: Boolean = false) {
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { Spacing.xs.roundToPx() }
+    androidx.compose.ui.layout.Layout(
+        modifier = Modifier.testTag("price"),
+        content = {
+            if (now < list) {
+                Text(
+                    "NT\$$list",
+                    style = if (big) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                    color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag("price-list"),
+                )
+            }
             Text(
-                "NT\$$list",
-                style = if (big) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
-                color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f),
-                modifier = Modifier.testTag("price-list"),
+                "NT\$$now",
+                style = if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelLarge,
+                fontWeight = if (big) FontWeight.Bold else null,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.testTag("price-now"),
             )
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity)
+        val ps = measurables.map { it.measure(loose) }
+        if (ps.size == 1) {
+            val p = ps[0]
+            val w = p.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+            layout(w, p.height) { p.place((w - p.width) / 2, 0) }
+        } else {
+            val (old, cur) = ps
+            val rowW = old.width + gap + cur.width
+            if (!stacked && rowW <= constraints.maxWidth) {
+                val w = rowW.coerceAtLeast(constraints.minWidth)
+                val h = maxOf(old.height, cur.height)
+                val x0 = (w - rowW) / 2
+                layout(w, h) {
+                    old.place(x0, (h - old.height) / 2)
+                    cur.place(x0 + old.width + gap, (h - cur.height) / 2)
+                }
+            } else {
+                val w = maxOf(old.width, cur.width).coerceIn(constraints.minWidth, constraints.maxWidth)
+                layout(w, old.height + cur.height) {
+                    old.place((w - old.width) / 2, 0)
+                    cur.place((w - cur.width) / 2, old.height)
+                }
+            }
         }
-        Text(
-            "NT\$$now",
-            style = if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelLarge,
-            fontWeight = if (big) FontWeight.Bold else null,
-        )
     }
 }
 

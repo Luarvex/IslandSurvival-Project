@@ -216,11 +216,15 @@ private fun MemberRow(vm: GameViewModel, room: StudyRoom, m: RoomMember, now: Lo
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    m.name + (if (m.me) tr("（你）", " (you)") else "") + (if (m.owner) tr("・房主", " · host") else ""),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        m.name + (if (m.me) tr("（你）", " (you)") else "") + (if (m.owner) tr("・房主", " · host") else ""),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    GloryMark(vm, m.username)
+                }
                 Text(
                     m.status(now),
                     style = MaterialTheme.typography.bodyMedium,

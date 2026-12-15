@@ -93,7 +93,7 @@ fun LeaderboardScreen(vm: GameViewModel) {
                     Modifier.fillMaxSize().testTag("leader-list"),
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                 ) {
-                    items(top, key = { "${it.place}-${it.name}-${it.me}" }) { r -> LeaderRowView(r, vm.leaderBy, onClick = { acting = r }) }
+                    items(top, key = { "${it.place}-${it.name}-${it.me}" }) { r -> LeaderRowView(r, vm.leaderBy, glory = r.username in vm.gloryNames, onClick = { acting = r }) }
                 }
             }
         }
@@ -107,7 +107,7 @@ fun LeaderboardScreen(vm: GameViewModel) {
                             modifier = Modifier.padding(vertical = Spacing.sm).testTag("leader-month-none"),
                         )
                     } else if (mine != null) {
-                        LeaderRowView(mine, vm.leaderBy, highlight = false)
+                        LeaderRowView(mine, vm.leaderBy, highlight = false, glory = mine.username in vm.gloryNames)
                     } else {
                         HelpText(
                             if (vm.role.unranked) tr("管理員不列入排名", "Admins aren’t ranked") else tr("還沒有你的名次：把島備份到雲端後就會更新", "You’re not ranked yet: it updates after your island is backed up"),
@@ -124,8 +124,24 @@ private val Gold = Color(0xFFE8B230)
 private val Silver = Color(0xFFA8B2BD)
 private val Bronze = Color(0xFFC07A45)
 
+/** 1.0.0: the 榮譽 badge after a name, when that player shows it. */
 @Composable
-private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true, onClick: (() -> Unit)? = null) {
+internal fun GloryMark(vm: GameViewModel, username: String?) {
+    if (username != null && username in vm.gloryNames) GloryBadge(username)
+}
+
+@Composable
+internal fun GloryBadge(username: String) {
+    BadgeIcon(
+        Badge.GLORY,
+        contentDescription = tr("榮譽成員", "Glory member"),
+        size = IconSize.sm,
+        modifier = Modifier.padding(start = Spacing.xs).testTag("glory-$username"),
+    )
+}
+
+@Composable
+private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true, glory: Boolean = false, onClick: (() -> Unit)? = null) {
     val bg = if (r.me && highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     val tappable = onClick != null && !r.me && r.username != null
     Row(
@@ -158,12 +174,16 @@ private fun LeaderRowView(r: LeaderRow, by: LeaderBy, highlight: Boolean = true,
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(
-                r.name + if (r.me) tr("（你）", " (you)") else "",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    r.name + if (r.me) tr("（你）", " (you)") else "",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (glory && r.username != null) GloryBadge(r.username)
+            }
             Text(
                 listOfNotNull(r.islandName?.let { tr("「$it」", "“$it”") }, r.username?.let { "@$it" }).joinToString(" ").ifBlank { tr("　", " ") },
                 style = MaterialTheme.typography.labelSmall,

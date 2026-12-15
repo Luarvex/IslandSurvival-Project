@@ -3,7 +3,8 @@ package com.islandsurvival.app.domain
 /**
  * Account roles (身份組), set on the server in profiles.role; players can't change their own.
  * - [ADMIN]: posts announcements, unlimited resources, 豪華通行證 every month.
- * - [GLORY]: 豪華通行證 every month for free.
+ * - [GLORY]: 豪華通行證 every month for free, the 榮譽紀念碑 once, and a badge by their name that
+ *   other players see when they switch it on (設定 → 帳號; glory.sql).
  * - [DEFAULT]: everyone else (and anyone not signed in).
  */
 enum class Role(val key: String, private val labelText: Txt) {
@@ -23,6 +24,9 @@ enum class Role(val key: String, private val labelText: Txt) {
     val unranked: Boolean get() = this == ADMIN
 
     val canAnnounce: Boolean get() = this == ADMIN
+
+    /** 1.0.0: the badge by the name and the 榮譽紀念碑. */
+    val glory: Boolean get() = this == GLORY
 
 
     companion object {

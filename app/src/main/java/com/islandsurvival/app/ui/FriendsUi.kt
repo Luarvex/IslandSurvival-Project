@@ -188,6 +188,7 @@ private fun FriendRow(vm: GameViewModel, f: Friend, onGift: () -> Unit, onRemove
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    GloryMark(vm, f.username)
                 }
                 HelpText(
                     listOfNotNull(f.islandName?.let { tr("「$it」", "“$it”") }, "Lv ${f.level}").joinToString(tr("・", " · ")),

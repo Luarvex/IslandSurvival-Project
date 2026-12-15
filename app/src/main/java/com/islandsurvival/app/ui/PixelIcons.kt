@@ -106,6 +106,11 @@ enum class Badge(rows: List<String>) {
         "............", ".....yy.....", "....yYYy....", "...DDYYDD...", "..DffffffD..", ".DffffffffD.",
         ".DffffffffD.", "DDDDDDDDDDDD", "DSSSSSSSSSSD", "DDDDDDDDDDDD", "............", "............",
     )),
+    /** 1.0.0: 榮譽身份組, by the name (a gold star in a laurel). */
+    GLORY(listOf(
+        ".....yy.....", "....eYYe....", "eeeeYYYYeeee", ".eYYYyYYYYe.", "..eYYYYYYe..", "...eYYYYe...",
+        "..eYYeeYYe..", "..eYe..eYe..", ".ee......ee.", "G..........G", ".GG......GG.", "...GGGGGG...",
+    )),
     MEDAL(listOf(
         "..RR....RR..", "...RR..RR...", "....RRRR....", ".....RR.....", "....eeee....", "...eYYYYe...",
         "..eYYyYYYe..", "..eYyyyYYe..", "..eYYyYYYe..", "...eYYYYe...", "....eeee....", "............",

@@ -764,6 +764,14 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `the glory monument goes into the bag once`() = runBlocking {
+        assertTrue(repo.grantGloryMonument(t0.wallMs))
+        assertFalse(repo.grantGloryMonument(t0.wallMs))
+        assertEquals(1, repo.inventory.first()[BuildingType.GLORY_MONUMENT])
+        assertFalse(BuildingType.GLORY_MONUMENT.purchasable)
+    }
+
+    @Test
     fun `membership days and passes from the admin site, and a free trial, arrive once`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
         val flags = repo.player.first().flags

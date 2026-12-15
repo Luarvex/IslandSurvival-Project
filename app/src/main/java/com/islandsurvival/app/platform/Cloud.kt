@@ -225,6 +225,19 @@ class CloudClient(private val store: CloudStore) {
         return j.optString("username").takeIf { it.isNotBlank() && it != "null" } to j.optString("role", "default")
     }
 
+    /** 1.0.0 (glory.sql): whether your 榮譽 badge is shown to others. */
+    suspend fun myShowGlory(): Boolean = rpc("my_show_glory", JSONObject(), auth = true).trim() == "true"
+
+    suspend fun setShowGlory(on: Boolean): Boolean =
+        rpc("set_show_glory", JSONObject().put("p_on", on), auth = true).trim() == "true"
+
+    /** Of [usernames], the 榮譽 players who show their badge. */
+    suspend fun gloryBadges(usernames: List<String>): Set<String> {
+        val t = rpc("glory_badges", JSONObject().put("p_usernames", JSONArray(usernames.take(600))), auth = store.signedIn).trim()
+        val a = runCatching { JSONArray(t) }.getOrNull() ?: return emptySet()
+        return (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf { it.isNotBlank() } }.toSet()
+    }
+
     /** Sets your 玩家 ID once; it can't be changed afterwards. */
     suspend fun setUsername(name: String) {
         rpc("set_username", JSONObject().put("p_name", name), auth = true)

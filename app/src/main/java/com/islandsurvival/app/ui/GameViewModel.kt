@@ -88,6 +88,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -5217,6 +5218,54 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Your 玩家 ID (friends search for it); null until set or read. */
     var myUsername by mutableStateOf<String?>(null); private set
 
+    // ---- 榮譽身份組 (1.0.0, glory.sql) ---------------------------------------------------------
+
+    /** 榮譽 players (by 玩家 ID) who show their badge, among the names on screen. */
+    var gloryNames by mutableStateOf<Set<String>>(emptySet()); private set
+    /** My own badge is shown to others (榮譽 accounts only). */
+    var showGlory by mutableStateOf(false); private set
+    private val gloryAsked = mutableSetOf<String>()
+    // Started here, after friends, leaderRows, team and studyRoom exist.
+    @Suppress("unused") private val gloryWatch = watchGlory()
+
+    /** The names on screen (friends, leaderboard, team, study room): asks the server about new ones. */
+    private fun watchGlory() = viewModelScope.launch {
+        androidx.compose.runtime.snapshotFlow {
+            buildSet {
+                friends.forEach { f -> f.username?.let(::add) }
+                leaderRows?.forEach { r -> r.username?.let(::add) }
+                team?.members?.forEach { m -> m.username?.let(::add) }
+                studyRoom?.members?.forEach { m -> m.username?.let(::add) }
+            }
+        }.collectLatest { names ->
+            val fresh = names - gloryAsked
+            if (fresh.isEmpty()) return@collectLatest
+            kotlinx.coroutines.delay(400)
+            runCatching { cloud.gloryBadges(fresh.toList()) }.onSuccess {
+                gloryAsked += fresh
+                gloryNames = gloryNames - fresh + it
+            }
+        }
+    }
+
+    /** A 榮譽 account: the 紀念碑 once, and whether the badge is on. */
+    private suspend fun applyGlory() {
+        if (repo.grantGloryMonument(System.currentTimeMillis())) {
+            message = tr("感謝你的貢獻！「榮譽紀念碑」已放進背包", "Thank you! The Glory Monument is in your bag")
+        }
+        runCatching { cloud.myShowGlory() }.onSuccess { showGlory = it }
+    }
+
+    fun setGloryShown(on: Boolean) = viewModelScope.launch {
+        runCatching { cloud.setShowGlory(on) }
+            .onSuccess {
+                showGlory = it
+                myUsername?.let { me -> gloryNames = if (it) gloryNames + me else gloryNames - me }
+                message = if (it) tr("其他玩家會看到你的榮譽徽章", "Others now see your Glory badge") else tr("已隱藏榮譽徽章", "Glory badge hidden")
+            }
+            .onFailure { message = tr("連不到伺服器，等一下再試", "Couldn't reach the server. Try again later") }
+    }
+
     /** Just signed in to an account without a 玩家 ID: the page asking for one is up. */
     var askPlayerId by mutableStateOf(false); private set
 
@@ -5325,6 +5374,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 cloudStore.role = key
                 role = com.islandsurvival.app.domain.Role.from(key)
             }
+            if (role.glory) applyGlory()
             checkTutorialReissue()
             loadNeighbors()
         } else {

@@ -123,6 +123,21 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         if (section == SettingsSection.INBOX) item(key = "inbox") { InboxCard(vm) }
         if (section == SettingsSection.ACCOUNT) item(key = "account") { AccountCard(vm) }
+        if (section == SettingsSection.ACCOUNT && vm.role.glory) item(key = "glory") {
+            AppCard(Modifier.testTag("glory-settings")) {
+                SectionTitle(tr("榮譽成員", "Glory member")) { BadgeIcon(Badge.GLORY, contentDescription = null, size = IconSize.md) }
+                HelpText(tr("感謝你對孤島求生的貢獻！你每個月都有豪華通行證，背包裡還有限定的「榮譽紀念碑」。", "Thank you for helping Island Survival! You get the deluxe pass every month, and the exclusive Glory Monument is in your bag."))
+                ListRow(
+                    title = tr("顯示榮譽徽章", "Show my Glory badge"),
+                    supporting = if (vm.showGlory) tr("好友、排行榜、團隊和讀書室裡，你的名字旁邊會有徽章", "Others see a badge by your name in friends, the leaderboard, teams and study rooms") else tr("已隱藏，其他玩家看不到", "Hidden: other players don't see it"),
+                    glyph = Glyph.VERIFIED,
+                    modifier = Modifier
+                        .toggleable(value = vm.showGlory, onValueChange = { vm.setGloryShown(it) }, role = Role.Switch)
+                        .testTag("show-glory"),
+                    trailing = { Switch(checked = vm.showGlory, onCheckedChange = null) },
+                )
+            }
+        }
 
         if (section == SettingsSection.FRIENDS) item(key = "friends") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) { FriendsCard(vm, onSignIn = { vm.openSection(SettingsSection.ACCOUNT) }) }

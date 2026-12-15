@@ -584,11 +584,15 @@ private fun TeamMemberRow(vm: GameViewModel, t: Team, m: TeamMember, now: Long) 
                 contentAlignment = Alignment.Center,
             ) { Text(m.name.take(1), style = MaterialTheme.typography.titleMedium) }
             Column(Modifier.weight(1f)) {
-                Text(
-                    m.name + (if (m.me) tr("（你）", " (you)") else "") + (if (m.leader) tr("・隊長", " · leader") else "") + (if (m.vice) tr("・副隊長", " · vice") else ""),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        m.name + (if (m.me) tr("（你）", " (you)") else "") + (if (m.leader) tr("・隊長", " · leader") else "") + (if (m.vice) tr("・副隊長", " · vice") else ""),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    GloryMark(vm, m.username)
+                }
                 m.focus?.let { f -> HelpText(tr("今天 ${f.today} 分・本週 ${f.week} 分", "Today ${f.today} min · week ${f.week} min")) }
                 if (t.raid != null && t.raid.state != com.islandsurvival.app.domain.RaidState.READY) HelpText(tr("這場副本打了 ${m.raidMinutes} 分", "${m.raidMinutes} min in this raid"))
             }

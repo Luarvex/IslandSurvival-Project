@@ -2447,6 +2447,11 @@ object ExtraSprites {
             ".....KVVVV..", ".....KVVVVV.", ".....K......", "TTTTTTTTTTTT",
             ".TWWWWWWWWT.", "..TTTTTTTT..", "BBbBBBBbBBBB", "bBBBBbBBBBbB",
         ),
+        BuildingType.GLORY_MONUMENT to listOf(
+            ".....YY.....", "...YYyyYY...", "....YYYY....", "....Y..Y....",
+            ".....SS.....", "....SlSs....", "....SYSs....", "....SlSs....",
+            "...SSYSSs...", "..SYYYYYYs..", ".ssssssssss.", "GgGgGgGgGgGg",
+        ),
         BuildingType.RAID_PIRATE to listOf(
             ".....TT.....", "..T..tt..T..", "...TTTTTT...", "..TtT..TtT..",
             ".TTt.YY.tTT.", "..T.YttY.T..", "..T.YttY.T..", ".TTt.YY.tTT.",

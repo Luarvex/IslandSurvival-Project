@@ -1395,6 +1395,11 @@ class GameRepository(private val db: GameDatabase) {
         return true
     }
 
+    /** 榮譽身份組 (1.0.0): the 榮譽紀念碑 into the bag, once per island. True when given now. */
+    suspend fun grantGloryMonument(nowMs: Long): Boolean = db.withTransaction {
+        grantItem(BuildingType.GLORY_MONUMENT, "GLORY_MONUMENT", "glory-monument", nowMs)
+    }
+
     // ---- Daily: goal, streak, quests, chest ------------------------------------------------
 
     /** Resets today's counters and settles the streak for missed days. Idempotent. */

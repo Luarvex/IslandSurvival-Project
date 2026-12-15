@@ -111,8 +111,11 @@ object StudyRooms {
 }
 
 /**
- * 1.0.0: what an invite link asks for: join a 讀書室, or add a friend. The link is a
- * luarvex.com page, which sends the player on to the app ([APP_SCHEME]).
+ * 1.0.0: what an invite link asks for: join a 讀書室 or a 團隊, or add a friend. The link is
+ * https://islandsurvival.luarvex.com/join/… ([WEB]): an Android App Link that opens the app when
+ * it's installed (the site's /.well-known/assetlinks.json), and otherwise a page that sends the
+ * player on to it ([APP_SCHEME]) or to Google Play. Links shared before (luarvex.com/products/
+ * islandsurvival/join/) still work.
  */
 sealed interface JoinLink {
     data class Room(val code: String) : JoinLink
@@ -121,7 +124,9 @@ sealed interface JoinLink {
     data class Team(val code: String) : JoinLink
 
     companion object {
-        const val WEB = "https://luarvex.com/products/islandsurvival/join/"
+        const val HOST = "islandsurvival.luarvex.com"
+        const val WEB = "https://$HOST/join/"
+        private const val OLD_WEB = "https://luarvex.com/products/islandsurvival/join"
         const val APP_SCHEME = "islandsurvival"
         const val APP_HOST = "join"
 
@@ -135,7 +140,8 @@ sealed interface JoinLink {
         fun parse(text: String): JoinLink? {
             val t = text.trim()
             if (StudyRooms.isCode(t) && t.length <= 8) return Room(StudyRooms.normalize(t))
-            val ours = t.startsWith(WEB.removeSuffix("/")) || t.startsWith("http://luarvex.com/products/islandsurvival/join") ||
+            val ours = t.startsWith(WEB.removeSuffix("/")) || t.startsWith("http://$HOST/join") ||
+                t.startsWith(OLD_WEB) || t.startsWith("http://luarvex.com/products/islandsurvival/join") ||
                 t.startsWith("$APP_SCHEME://$APP_HOST")
             if (!ours) return null
             val query = t.substringAfter('?', "").substringBefore('#')

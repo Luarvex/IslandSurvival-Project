@@ -2086,7 +2086,7 @@ class GameRepository(private val db: GameDatabase) {
 
     suspend fun passPremium(month: YearMonth): Boolean = passPremium(month.toString())
 
-    /** 1.0.0: the team's 團隊月卡 gave [month]'s 豪華版 (the server counted the seat). True the first time. */
+    /** 1.0.0: the team's 群島月卡 gave [month]'s 豪華版 (the server counted the seat). True the first time. */
     suspend fun markTeamPass(month: String, nowMs: Long): Boolean =
         dao.insertLedger(
             LedgerEntity(currency = "PASS_PREMIUM", delta = 0, reason = "PASS_TEAM", sessionId = null,

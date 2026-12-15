@@ -231,7 +231,7 @@ sealed interface Purchase {
     data object PassPremium : Purchase
     /** 1.0.0: a 副本券 (one limited raid, domain/Teams.kt). */
     data object RaidTicket : Purchase
-    /** 1.0.0: a 團隊月卡 (30 days for the buyer's team, domain/Teams.kt). */
+    /** 1.0.0: a 群島月卡 (30 days for the buyer's team, domain/Teams.kt). */
     data object TeamCard : Purchase
     /** 1.0.0: 豪華版 of a special pass (一週年慶…), one product for every special pass. */
     data class SpecialPass(val key: String, val title: String) : Purchase
@@ -1780,12 +1780,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         message = tr("換好新代碼了，舊代碼和舊連結不能再用", "New code ready; the old code and link no longer work")
     }
 
-    /** Buys a 團隊月卡 for my team (Google Play). */
+    /** Buys a 群島月卡 for my team (Google Play). */
     fun buyTeamCard() {
         val t = team
         when {
             t == null -> message = tr("先建立或加入一個團隊", "Make or join a team first")
-            t.suspended != null -> message = tr("這個團隊被停權了，暫時不能買團隊月卡", "This team is suspended")
+            t.suspended != null -> message = tr("這個團隊被停權了，暫時不能買群島月卡", "This team is suspended")
             else -> requestPurchase(Purchase.TeamCard)
         }
     }
@@ -1824,11 +1824,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             } ?: continue
             uiPrefs.teamCardQueue = uiPrefs.teamCardQueue.split(';').filter { it.isNotBlank() && it != token }.joinToString(";")
             team = t
-            message = tr("團隊月卡啟用了！", "The team card is on!")
+            message = tr("群島月卡啟用了！", "The archipelago card is on!")
         }
     }
 
-    /** With a 團隊月卡 on, this month's 豪華通行證 (once a month; the server counts the seats). */
+    /** With a 群島月卡 on, this month's 豪華通行證 (once a month; the server counts the seats). */
     private suspend fun takeTeamPass(t: com.islandsurvival.app.domain.Team) {
         if (t.card == null || t.suspended != null) return
         val month = java.time.YearMonth.from(com.islandsurvival.app.domain.PassThemes.today()).toString()
@@ -1844,7 +1844,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (got.matches(Regex("\\d{4}-\\d{2}")) && repo.markTeamPass(got, System.currentTimeMillis())) {
-            message = tr("團隊月卡：你拿到 ${got.substringAfter('-').toInt()} 月豪華通行證了！", "Team card: you've got the deluxe pass for $got!")
+            message = tr("群島月卡：你拿到 ${got.substringAfter('-').toInt()} 月豪華通行證了！", "Archipelago card: you've got the deluxe pass for $got!")
             uploadSoon()
             loadDaily()
         }
@@ -1974,6 +1974,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             setTeam(cloud.prepareTeamRaid(kind, subscribed()))
             Sounds.play(Sfx.PURCHASE)
             message = tr("「${kind.label}」準備好了！等隊友都到齊，再到團隊頁按「開始」", "“${kind.label}” is ready! Press Start on the team page when your team is set")
+            teamSection = TeamSection.RAID
             route = Route.Team
         }
     }
@@ -2017,8 +2018,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun raidRewardText(c: com.islandsurvival.app.domain.RaidClaim): String = if (c.won) {
         val r = c.kind.reward
         val coins = com.islandsurvival.app.domain.Teams.raidCoins(r.coins, c.bonus)
-        tr("打倒了「${c.kind.label}」！金幣 +$coins${if (c.bonus) "（團隊月卡加成）" else ""}、鑽石 +${r.diamonds}、${r.building.label}（在圖鑑和背包裡）",
-            "Beat “${c.kind.label}”! Coins +$coins${if (c.bonus) " (team card bonus)" else ""}, diamonds +${r.diamonds}, ${r.building.label} (in your bag)")
+        tr("打倒了「${c.kind.label}」！金幣 +$coins${if (c.bonus) "（群島月卡加成）" else ""}、鑽石 +${r.diamonds}、${r.building.label}（在圖鑑和背包裡）",
+            "Beat “${c.kind.label}”! Coins +$coins${if (c.bonus) " (archipelago card bonus)" else ""}, diamonds +${r.diamonds}, ${r.building.label} (in your bag)")
     } else {
         val coins = com.islandsurvival.app.domain.Teams.raidCoins(com.islandsurvival.app.domain.Teams.consolation(c.minutes), c.bonus)
         tr("「${c.kind.label}」沒打完，你專注了 ${c.minutes} 分：金幣 +$coins", "“${c.kind.label}” got away. Your ${c.minutes} min: coins +$coins")
@@ -2231,6 +2232,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openDiamondShop() = openShop(if (payments) ShopSection.DIAMONDS else ShopSection.BUILDINGS)
+
+    /** The team page's open tab (kept while visiting other pages). */
+    var teamSection by mutableStateOf(TeamSection.RAID)
 
     /** The bag opened on its 副本 (from the team page's 提供副本); the bag takes it once. */
     var bagRaidsRequest by mutableStateOf(false)
@@ -2629,7 +2633,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         Purchase.TeamCard -> {
             // Started on the server (it checks the purchase); kept to try again if that fails now.
             val t = activateTeamCard(token)
-            listOf(tr("團隊月卡 ${com.islandsurvival.app.domain.Teams.CARD_DAYS} 天", "Team card, ${com.islandsurvival.app.domain.Teams.CARD_DAYS} days")) +
+            listOf(tr("群島月卡 ${com.islandsurvival.app.domain.Teams.CARD_DAYS} 天", "Archipelago card, ${com.islandsurvival.app.domain.Teams.CARD_DAYS} days")) +
                 if (t != null) tr("「${t.name}」的月卡到 ${java.time.Instant.ofEpochMilli(t.card?.untilMs ?: now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}，全隊都有本月豪華通行證", "“${t.name}” has it until ${java.time.Instant.ofEpochMilli(t.card?.untilMs ?: now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}; everyone gets this month's deluxe pass")
                 else tr("還沒啟用（網路不穩或還不在團隊裡）；連上後會自動再試", "Not on yet (no connection, or not in a team); it will try again")
         }

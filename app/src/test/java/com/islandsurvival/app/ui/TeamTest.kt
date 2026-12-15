@@ -91,9 +91,12 @@ class TeamRulesTest {
         assertEquals(Teams.TICKET_PRICE_TWD, PlayProducts.catalog[Teams.TICKET_PRODUCT])
         assertTrue(PlayProducts.all().any { it.first == "raid_ticket_off75" })
         assertEquals(JoinLink.Team("K7PX2M"), JoinLink.parse(JoinLink.teamUrl("k7px2m")))
-        assertEquals("https://luarvex.com/products/islandsurvival/join/?team=K7PX2M", JoinLink.teamUrl("K7PX2M"))
-        assertEquals("團隊滿了（免費團隊最多 10 人，有團隊月卡最多 20 人）", Teams.error("team_full"))
-        // 團隊月卡: NT$400, a one-time product like the rest.
+        assertEquals("https://islandsurvival.luarvex.com/join/?team=K7PX2M", JoinLink.teamUrl("K7PX2M"))
+        // Links shared before 1.0.1 still work.
+        assertEquals(JoinLink.Team("K7PX2M"), JoinLink.parse("https://luarvex.com/products/islandsurvival/join/?team=K7PX2M"))
+        assertEquals(JoinLink.Room("K7PX2M"), JoinLink.parse("https://islandsurvival.luarvex.com/join?room=k7px2m"))
+        assertEquals("團隊滿了（免費團隊最多 10 人，有群島月卡最多 20 人）", Teams.error("team_full"))
+        // 群島月卡: NT$400, a one-time product like the rest.
         assertEquals(400, PlayProducts.catalog[Teams.CARD_PRODUCT])
         assertTrue(PlayProducts.all().any { it.first == "team_card_off80" })
         assertEquals(120, Teams.raidCoins(100, bonus = true))
@@ -276,7 +279,7 @@ class RaidRewardTest {
             assertFalse(repo.grantRaidReward(won, now))
             assertEquals(coins + RaidKind.PIRATE.reward.coins, repo.player.first().coins)
             assertEquals(1, repo.inventory.first()[BuildingType.RAID_PIRATE])
-            // 團隊月卡: +20% coins.
+            // 群島月卡: +20% coins.
             assertTrue(repo.grantRaidReward(RaidClaim(8, RaidKind.KRAKEN, won = false, minutes = 12, bonus = true), now))
             assertEquals(coins + RaidKind.PIRATE.reward.coins + 144, repo.player.first().coins)
 
@@ -315,7 +318,7 @@ class RaidRewardTest {
             val repo = GameRepository(db)
             val now = System.currentTimeMillis()
             repo.ensureInitialized(now)
-            // The team card: that month's deluxe pass, once (not a special pass).
+            // The archipelago card: that month's deluxe pass, once (not a special pass).
             assertFalse(repo.passPremium("2026-12"))
             assertTrue(repo.markTeamPass("2026-12", now))
             assertFalse(repo.markTeamPass("2026-12", now))
@@ -332,6 +335,12 @@ class RaidRewardTest {
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class TeamFlowTest : FlowTestBase("team_") {
     @org.junit.After fun unpin() { com.islandsurvival.app.domain.PassThemes.testToday = null }
+
+    /** 1.0.1: the team page's tabs (副本, 讀書室, 隊員, 群島月卡, 設定). */
+    private fun teamTab(name: String) {
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-sections"))
+        rule.onNodeWithTag("team-tab-$name").performClick()
+    }
 
     private fun team(now: Long, raid: Raid?, claims: List<RaidClaim> = emptyList(), room: TeamRoom? = null) = Team(
         "K7PX2M", "讀書會", true,
@@ -362,13 +371,22 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("team-open"))
         rule.onNodeWithTag("team-open").performClick()
         waitTag("team")
-        waitText("K7P X2M")
+        waitTag("team-sections")
         waitText("魔王 HP 5/140・你造成 30 傷害")
         waitText("怒氣滿了就會放大招「深海漩渦」")
         waitTag("raid-next-attack")
         waitText("30 分前・「觸手拍擊」")
-        waitText("加入團隊讀書室")
         shot("team")
+        teamTab("room")
+        waitText("加入團隊讀書室")
+        shot("team_room")
+        teamTab("members")
+        waitText("K7P X2M")
+        waitTag("team-qr")
+        rule.onNodeWithTag("team-qr").performClick()
+        waitTag("team-qr-code")
+        shotDialog("team_qr")
+        rule.onNodeWithTag("team-qr-close").performClick()
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-member-bob"))
         waitText("這場副本打了 45 分")
     }
@@ -551,14 +569,18 @@ class TeamFlowTest : FlowTestBase("team_") {
         val free = Team("K7PX2M", "讀書會", true, members, null, null, emptyList(), 0)
         rule.runOnUiThread { vm.setTeamForTest(free); vm.route = Route.Team }
         waitTag("team")
+        teamTab("card")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
         waitText("一次 30 天，一個人買，全隊都享有：")
         shot("card_offer")
+        teamTab("members")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-focus"))
         waitText("本週專注排行")
+        teamTab("settings")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-settings"))
-        waitText("團隊公告、徽章顏色和副隊長要有團隊月卡才能用。")
+        waitText("團隊公告、徽章顏色和副隊長要有群島月卡才能用。")
         shot("settings_free")
+        teamTab("members")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-member-bob"))
         rule.onNodeWithTag("team-member-menu-bob").performClick()
         waitText("轉讓隊長")
@@ -580,8 +602,10 @@ class TeamFlowTest : FlowTestBase("team_") {
         shot("card_head")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-focus"))
         waitText("本月專注排行")
+        teamTab("card")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
         waitText("Amy 買的月卡：剩 19 天")
+        teamTab("members")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-member-bob"))
         rule.onNodeWithTag("team-member-menu-bob").performClick()
         waitText("設為副隊長")

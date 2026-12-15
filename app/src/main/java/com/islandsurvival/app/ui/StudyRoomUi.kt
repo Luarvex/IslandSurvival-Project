@@ -182,14 +182,14 @@ private fun RoomHeadCard(vm: GameViewModel, room: StudyRoom, now: Long) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.testTag("room-code-shown"),
         )
-        OutlinedButton(
-            onClick = {
-                val text = tr("來「孤島求生」讀書室一起專注！代碼 ${room.code}\n", "Focus with me in an Island Survival study room! Code ${room.code}\n") + JoinLink.roomUrl(room.code)
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                runCatching { context.startActivity(Intent.createChooser(send, tr("邀請朋友", "Invite friends"))) }
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("room-share"),
-        ) { Text(tr("分享邀請連結", "Share invite link")) }
+        InviteButtons(
+            text = tr("來「孤島求生」讀書室一起專注！代碼 ${room.code}\n", "Focus with me in an Island Survival study room! Code ${room.code}\n"),
+            url = JoinLink.roomUrl(room.code),
+            chooserTitle = tr("邀請朋友", "Invite friends"),
+            qrTitle = tr("加入「${room.name}」", "Join “${room.name}”"),
+            qrHint = tr("用手機相機掃描就能進讀書室", "Scan with a phone camera to join the room"),
+            tag = "room",
+        )
         HelpText(tr(
             "大家都看得到誰在專注，一起專注有經驗加成。",
             "Everyone sees who's focusing; focusing together gives bonus XP.",

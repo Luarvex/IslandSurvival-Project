@@ -13,13 +13,13 @@ data class TeamMember(
     val leader: Boolean,
     /** Minutes this member put into the current raid. */
     val raidMinutes: Int,
-    /** 副隊長 (a 團隊月卡 team). */
+    /** 副隊長 (a 群島月卡 team). */
     val vice: Boolean = false,
     /** Their 專注紀錄 (null: the leader keeps it to each player). */
     val focus: MemberFocus? = null,
 )
 
-/** A member's finished sessions, as the team sees them ([MemberFocus.month]: 團隊月卡 only). */
+/** A member's finished sessions, as the team sees them ([MemberFocus.month]: 群島月卡 only). */
 data class MemberFocus(val today: Int, val week: Int, val month: Int?, val sessions: List<FocusMark>)
 
 data class FocusMark(val atMs: Long, val minutes: Int)
@@ -33,7 +33,7 @@ enum class RaidRule(val wire: String) {
     }
 }
 
-/** The 團隊月卡 on the team: until when, and who bought the last one. */
+/** The 群島月卡 on the team: until when, and who bought the last one. */
 data class TeamCardState(val untilMs: Long, val by: String)
 
 /** An admin stopped the team (停權). */
@@ -94,7 +94,7 @@ data class Raid(
 
 /** A finished raid I helped in and haven't taken the reward of. */
 data class RaidClaim(val id: Long, val kind: RaidKind, val won: Boolean, val minutes: Int,
-    /** The team had a 團隊月卡: [Teams.CARD_COIN_BONUS]% more coins. */
+    /** The team had a 群島月卡: [Teams.CARD_COIN_BONUS]% more coins. */
     val bonus: Boolean = false)
 
 data class Team(
@@ -111,7 +111,7 @@ data class Team(
     val notice: String = "",
     /** 徽章 colour, 0 to 11 ([Teams.EMBLEMS]). */
     val emblem: Int = 0,
-    /** 人數上限: 10, or 20 with a 團隊月卡. */
+    /** 人數上限: 10, or 20 with a 群島月卡. */
     val max: Int = Teams.MAX_MEMBERS,
     /** Members see each other's 專注紀錄. */
     val showFocus: Boolean = true,
@@ -315,10 +315,10 @@ object RaidDamage {
 
 object Teams {
     const val MAX_MEMBERS = 10
-    /** With a 團隊月卡. */
+    /** With a 群島月卡. */
     const val CARD_MAX_MEMBERS = 20
 
-    /** 團隊月卡: 30 days for the whole team, a one-time Google Play product. */
+    /** 群島月卡: 30 days for the whole team, a one-time Google Play product. */
     const val CARD_PRODUCT = "team_card"
     const val CARD_PRICE_TWD = 400
     const val CARD_DAYS = 30
@@ -333,7 +333,7 @@ object Teams {
         0xFF5B8C2AL, 0xFF1C9BB0L, 0xFF6D4C41L, 0xFF455A64L, 0xFFE05FA6L, 0xFF222222L,
     )
 
-    /** What a 團隊月卡 adds, as the team page lists it. */
+    /** What a 群島月卡 adds, as the team page lists it. */
     fun cardPerks(): List<String> = listOf(
         tr("人數上限 $MAX_MEMBERS → $CARD_MAX_MEMBERS 人", "Up to $CARD_MAX_MEMBERS members (instead of $MAX_MEMBERS)"),
         tr("全員都有當月的豪華通行證（不含特殊通行證）", "This month's deluxe pass for everyone (not special passes)"),
@@ -403,15 +403,15 @@ object Teams {
     /** The server's error codes in words. */
     fun error(code: String): String? = when {
         "team_not_found" in code -> tr("找不到這個團隊，確認一下代碼", "No team with that code. Check it and try again")
-        "team_full" in code -> tr("團隊滿了（免費團隊最多 $MAX_MEMBERS 人，有團隊月卡最多 $CARD_MAX_MEMBERS 人）", "The team is full ($MAX_MEMBERS, or $CARD_MAX_MEMBERS with a team card)")
+        "team_full" in code -> tr("團隊滿了（免費團隊最多 $MAX_MEMBERS 人，有群島月卡最多 $CARD_MAX_MEMBERS 人）", "The team is full ($MAX_MEMBERS, or $CARD_MAX_MEMBERS with an archipelago card)")
         "team_suspended" in code -> tr("這個團隊被停權了，暫時不能使用", "This team is suspended")
         "team_not_open" in code -> tr("這個團隊目前不開放加入", "This team isn't taking new members")
         "leader_only_raid" in code -> tr("隊長設定只有隊長（和副隊長）能提供副本", "The leader set raids to be provided by the leader (and vice leaders) only")
-        "needs_team_card" in code -> tr("這是團隊月卡的功能", "That needs a team card")
+        "needs_team_card" in code -> tr("這是群島月卡的功能", "That needs an archipelago card")
         "too_many_vice" in code -> tr("最多 $MAX_VICE 位副隊長", "At most $MAX_VICE vice leaders")
         "bad_team_notice" in code -> tr("公告裡有不能用的字，改一下吧", "The notice has words that can't be used")
-        "no_team_card" in code -> tr("團隊現在沒有團隊月卡", "Your team has no team card on")
-        "team_card_full" in code -> tr("這張團隊月卡的通行證名額（$CARD_MAX_MEMBERS 人）用完了", "This team card's $CARD_MAX_MEMBERS passes are used up")
+        "no_team_card" in code -> tr("團隊現在沒有群島月卡", "Your team has no archipelago card on")
+        "team_card_full" in code -> tr("這張群島月卡的通行證名額（$CARD_MAX_MEMBERS 人）用完了", "This archipelago card's $CARD_MAX_MEMBERS passes are used up")
         "already_in_team" in code -> tr("你已經在一個團隊裡了，先離開才能加入別的", "You're already in a team; leave it first")
         "too_many_teams" in code -> tr("今天建立太多團隊了，明天再來", "You've made too many teams today. Try again tomorrow")
         "bad_team_name" in code -> tr("這個名稱不能用，換一個吧", "That name can’t be used, try another")

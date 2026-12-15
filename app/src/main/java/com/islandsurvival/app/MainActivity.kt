@@ -182,7 +182,11 @@ class MainActivity : ComponentActivity() {
             vm.finishBrowserSignIn(data.toString())
         }
         // 1.0.0: a 讀書室 or friend link opened from the website (domain/StudyRoom.kt's JoinLink).
-        if (data != null && data.scheme == com.islandsurvival.app.domain.JoinLink.APP_SCHEME && data.host == com.islandsurvival.app.domain.JoinLink.APP_HOST) {
+        val joinLink = data != null && (
+            (data.scheme == com.islandsurvival.app.domain.JoinLink.APP_SCHEME && data.host == com.islandsurvival.app.domain.JoinLink.APP_HOST) ||
+                (data.scheme == "https" && data.host == com.islandsurvival.app.domain.JoinLink.HOST)
+            )
+        if (data != null && joinLink) {
             intent.data = null
             vm.handleJoinText(data.toString())
         }

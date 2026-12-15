@@ -623,7 +623,7 @@ class CloudClient(private val store: CloudStore) {
 
     suspend fun newTeamCode(): com.islandsurvival.app.domain.Team? = parseTeam(rpc("new_team_code", JSONObject(), auth = true))
 
-    /** A 團隊月卡 purchase starts (or extends) the team's card. */
+    /** A 群島月卡 purchase starts (or extends) the team's card. */
     suspend fun activateTeamCard(token: String): com.islandsurvival.app.domain.Team? =
         parseTeam(rpc("activate_team_card", JSONObject().put("p_token", token), auth = true))
 

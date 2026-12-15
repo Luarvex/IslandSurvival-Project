@@ -156,19 +156,28 @@ fun TeamScreen(vm: GameViewModel) {
                 item(key = "about") { RaidAboutCard() }
             }
             else -> {
+                // 1.0.1: the team's name on top, then tabs: 副本, 讀書室, 隊員, 群島月卡, 設定.
                 item(key = "head") { TeamHeadCard(t) }
                 t.suspended?.let { s -> item(key = "suspended") { TeamSuspendedCard(s) } }
-                items(t.unclaimed, key = { "claim-${it.id}" }) { c -> RaidClaimCard(vm, c) }
-                if (t.suspended == null) {
-                    item(key = "raid") { TeamRaidCard(vm, t, now) }
-                    item(key = "room") { TeamRoomCard(vm, t) }
+                item(key = "sections") { TeamTabs(vm, t) }
+                when (vm.teamSection) {
+                    TeamSection.RAID -> {
+                        items(t.unclaimed, key = { "claim-${it.id}" }) { c -> RaidClaimCard(vm, c) }
+                        if (t.suspended == null) item(key = "raid") { TeamRaidCard(vm, t, now) }
+                    }
+                    TeamSection.ROOM -> if (t.suspended == null) item(key = "room") { TeamRoomCard(vm, t) }
+                    TeamSection.MEMBERS -> {
+                        item(key = "invite") { TeamInviteCard(t) }
+                        if (t.members.any { it.focus != null }) item(key = "focus") { TeamFocusCard(t) }
+                        item(key = "members-title") { SectionTitle(tr("隊員（${t.members.size} / ${t.max}）", "Members (${t.members.size} / ${t.max})")) }
+                        items(t.members, key = { it.id }) { m -> TeamMemberRow(vm, t, m, now) }
+                    }
+                    TeamSection.CARD -> item(key = "card") { TeamCardOffer(vm, t, now) }
+                    TeamSection.SETTINGS -> {
+                        if (t.canManage && t.suspended == null) item(key = "settings") { TeamSettingsCard(vm, t) }
+                        item(key = "leave") { LeaveTeam(vm) }
+                    }
                 }
-                item(key = "card") { TeamCardOffer(vm, t, now) }
-                if (t.members.any { it.focus != null }) item(key = "focus") { TeamFocusCard(t) }
-                item(key = "members-title") { SectionTitle(tr("隊員（${t.members.size} / ${t.max}）", "Members (${t.members.size} / ${t.max})")) }
-                items(t.members, key = { it.id }) { m -> TeamMemberRow(vm, t, m, now) }
-                if (t.canManage && t.suspended == null) item(key = "settings") { TeamSettingsCard(vm, t) }
-                item(key = "leave") { LeaveTeam(vm) }
             }
         }
     }
@@ -227,16 +236,45 @@ private fun RaidAboutCard() {
     }
 }
 
+/** The team page's tabs (1.0.1). */
+enum class TeamSection(private val zh: String, private val en: String) {
+    RAID("副本", "Raid"), ROOM("讀書室", "Room"), MEMBERS("隊員", "Members"), CARD("月卡", "Card"), SETTINGS("設定", "Settings");
+
+    val label: String get() = tr(zh, en)
+}
+
+@Composable
+private fun TeamTabs(vm: GameViewModel, t: Team) {
+    val shown = TeamSection.entries.filter { t.suspended == null || (it != TeamSection.RAID && it != TeamSection.ROOM) || (it == TeamSection.RAID && t.unclaimed.isNotEmpty()) }
+    val selected = vm.teamSection.takeIf { it in shown } ?: shown.first()
+    androidx.compose.material3.PrimaryTabRow(
+        selectedTabIndex = shown.indexOf(selected),
+        modifier = Modifier.bleed(Spacing.lg).testTag("team-sections"),
+    ) {
+        shown.forEach { sec ->
+            androidx.compose.material3.Tab(
+                selected = selected == sec,
+                onClick = { vm.teamSection = sec },
+                text = {
+                    // A dot on 副本 when a reward waits.
+                    Text(sec.label + if (sec == TeamSection.RAID && t.unclaimed.isNotEmpty()) " •" else "", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge)
+                },
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("team-tab-${sec.name.lowercase()}"),
+            )
+        }
+    }
+    if (selected != vm.teamSection) androidx.compose.runtime.SideEffect { vm.teamSection = selected }
+}
+
 @Composable
 private fun TeamHeadCard(t: Team) {
-    val context = LocalContext.current
     AppCard(Modifier.testTag("team-head"), color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             TeamEmblem(t, 44.dp)
             Column(Modifier.weight(1f)) {
                 Text(t.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (t.hasCard) {
-                    Text(tr("★ 團隊月卡", "★ Team card"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("team-card-badge"))
+                    Text(tr("★ 群島月卡", "★ Archipelago card"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("team-card-badge"))
                 }
             }
         }
@@ -245,6 +283,13 @@ private fun TeamHeadCard(t: Team) {
                 Text(tr("📢 ", "📢 ") + t.notice, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(Spacing.md))
             }
         }
+    }
+}
+
+/** The 隊員 tab's top: the code, and the invite link and QR code. */
+@Composable
+private fun TeamInviteCard(t: Team) {
+    AppCard(Modifier.testTag("team-invite")) {
         HelpText(tr("團隊代碼", "Team code"))
         Text(
             t.code.chunked(3).joinToString(" "),
@@ -254,19 +299,19 @@ private fun TeamHeadCard(t: Team) {
         )
         if (!t.open) HelpText(tr("隊長設定目前不開放加入", "Not taking new members right now"))
         if (!t.full && t.open && t.suspended == null) {
-            OutlinedButton(
-                onClick = {
-                    val text = tr("加入我的「孤島求生」團隊「${t.name}」！代碼 ${t.code}\n", "Join my Island Survival team “${t.name}”! Code ${t.code}\n") + JoinLink.teamUrl(t.code)
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    runCatching { context.startActivity(Intent.createChooser(send, tr("邀請隊友", "Invite teammates"))) }
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-share"),
-            ) { Text(tr("分享邀請連結", "Share invite link")) }
+            InviteButtons(
+                text = tr("加入我的「孤島求生」團隊「${t.name}」！代碼 ${t.code}\n", "Join my Island Survival team “${t.name}”! Code ${t.code}\n"),
+                url = JoinLink.teamUrl(t.code),
+                chooserTitle = tr("邀請隊友", "Invite teammates"),
+                qrTitle = tr("加入「${t.name}」", "Join “${t.name}”"),
+                qrHint = tr("用手機相機掃描就能加入團隊", "Scan with a phone camera to join the team"),
+                tag = "team",
+            )
         }
     }
 }
 
-/** The team's 徽章: its colour (團隊月卡) and first letter. */
+/** The team's 徽章: its colour (群島月卡) and first letter. */
 @Composable
 private fun TeamEmblem(t: Team, size: androidx.compose.ui.unit.Dp) {
     val c = Color(Teams.EMBLEMS[t.emblem.coerceIn(0, Teams.EMBLEMS.lastIndex)])
@@ -285,12 +330,12 @@ private fun TeamSuspendedCard(s: com.islandsurvival.app.domain.TeamSuspension) {
     }
 }
 
-/** 團隊月卡: what it adds, and buying (or extending) it. */
+/** 群島月卡: what it adds, and buying (or extending) it. */
 @Composable
 private fun TeamCardOffer(vm: GameViewModel, t: Team, now: Long) {
     val card = t.card
     AppCard(Modifier.testTag("team-card-offer"), color = if (card != null) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
-        SectionTitle(tr("團隊月卡", "Team card"))
+        SectionTitle(tr("群島月卡", "Archipelago card"))
         if (card != null) {
             Text(
                 tr("${card.by} 買的月卡：${Teams.timeLeft(card.untilMs, now)}", "Bought by ${card.by}: ${Teams.timeLeft(card.untilMs, now)}"),
@@ -308,7 +353,7 @@ private fun TeamCardOffer(vm: GameViewModel, t: Team, now: Long) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-buy"),
             ) {
                 // On sale: the list price struck through, then what it costs now.
-                Text(if (card != null) tr("續 ${Teams.CARD_DAYS} 天", "Add ${Teams.CARD_DAYS} days") else tr("買團隊月卡", "Buy a team card"))
+                Text(if (card != null) tr("續 ${Teams.CARD_DAYS} 天", "Add ${Teams.CARD_DAYS} days") else tr("買群島月卡", "Buy an archipelago card"))
                 Spacer(Modifier.width(Spacing.sm))
                 PriceText(Teams.CARD_PRICE_TWD, vm.priceNow(Purchase.TeamCard))
             }
@@ -337,7 +382,7 @@ private fun TeamFocusCard(t: Team) {
                 )
             }
         }
-        if (!byMonth) HelpText(tr("點隊員看最近 7 天的每一次專注；團隊月卡可以看 30 天。", "Tap a member for their sessions in the last 7 days (30 with a team card)."))
+        if (!byMonth) HelpText(tr("點隊員看最近 7 天的每一次專注；群島月卡可以看 30 天。", "Tap a member for their sessions in the last 7 days (30 with an archipelago card)."))
     }
 }
 
@@ -664,9 +709,9 @@ private fun TeamSettingsCard(vm: GameViewModel, t: Team) {
                 vm.updateTeam(raidRule = if (it) com.islandsurvival.app.domain.RaidRule.LEADER else com.islandsurvival.app.domain.RaidRule.ALL)
             }
         }
-        // 團隊月卡 settings.
-        Text(tr("月卡功能", "Team card features"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Spacing.sm))
-        if (!t.hasCard) HelpText(tr("團隊公告、徽章顏色和副隊長要有團隊月卡才能用。", "The notice, emblem colour and vice leaders need a team card."))
+        // 群島月卡 settings.
+        Text(tr("月卡功能", "Archipelago card features"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Spacing.sm))
+        if (!t.hasCard) HelpText(tr("團隊公告、徽章顏色和副隊長要有群島月卡才能用。", "The notice, emblem colour and vice leaders need an archipelago card."))
         OutlinedTextField(
             value = notice,
             onValueChange = { notice = it.take(Teams.NOTICE_MAX) },

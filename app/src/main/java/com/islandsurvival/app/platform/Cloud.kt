@@ -572,6 +572,10 @@ class CloudClient(private val store: CloudStore) {
     suspend fun kickTeamMember(userId: String): com.islandsurvival.app.domain.Team? =
         parseTeam(rpc("kick_team_member", JSONObject().put("p_user", userId), auth = true))
 
+    /** 1.0.5: opens one more team 讀書室 ([name] blank: the team's name) and goes in. */
+    suspend fun newTeamStudyRoom(name: String): com.islandsurvival.app.domain.StudyRoom? =
+        parseStudyRoom(rpc("new_team_study_room", JSONObject().put("p_name", name), auth = true))
+
     /** Joins the team's open 讀書室, or opens one. */
     suspend fun openTeamStudyRoom(): com.islandsurvival.app.domain.StudyRoom? =
         parseStudyRoom(rpc("open_team_study_room", JSONObject(), auth = true))
@@ -1498,14 +1502,17 @@ class CloudClient(private val store: CloudStore) {
                     },
                 )
             }
-            val room = t.optJSONObject("room")?.let { r ->
-                r.str("code")?.let { com.islandsurvival.app.domain.TeamRoom(it, r.str("name") ?: tr("讀書室", "Study room"), r.optInt("members"), r.optInt("focusing")) }
-            }
+            fun teamRoom(r: JSONObject?) = r?.str("code")?.let { com.islandsurvival.app.domain.TeamRoom(it, r.str("name") ?: tr("讀書室", "Study room"), r.optInt("members"), r.optInt("focusing")) }
+            val room = teamRoom(t.optJSONObject("room"))
+            // 1.0.5: several rooms at once (an older server sends only "room").
+            val rooms = t.optJSONArray("rooms")?.let { a -> (0 until a.length()).mapNotNull { teamRoom(a.optJSONObject(it)) } } ?: listOfNotNull(room)
             val raid = parseRaid(t.optJSONObject("raid"))
             val open = t.optJSONArray("unclaimed") ?: JSONArray()
             val unclaimed = (0 until open.length()).mapNotNull { parseRaidClaim(open.optJSONObject(it)) }
             return com.islandsurvival.app.domain.Team(
                 code, t.str("name") ?: tr("團隊", "Team"), t.optBoolean("mine"), members, room, raid, unclaimed, t.optInt("tickets"),
+                rooms = rooms,
+                roomLimit = t.optInt("room_limit", com.islandsurvival.app.domain.Teams.ROOM_LIMIT).takeIf { it > 0 } ?: com.islandsurvival.app.domain.Teams.ROOM_LIMIT,
                 notice = t.str("notice").orEmpty(),
                 emblem = t.optInt("emblem").coerceIn(0, com.islandsurvival.app.domain.Teams.EMBLEMS.lastIndex),
                 max = t.optInt("max", com.islandsurvival.app.domain.Teams.MAX_MEMBERS).takeIf { it > 0 } ?: com.islandsurvival.app.domain.Teams.MAX_MEMBERS,

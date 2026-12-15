@@ -291,6 +291,35 @@ begin
 end;
 $$;
 
+-- 1.0.5：再開一間團隊讀書室（自己取名，空白就用團隊名稱）。同時開著的有上限（team_room_limit）。
+-- 開好就進去；要進隊友開的那間，用 join_study_room(代碼)。
+create or replace function public.new_team_study_room(p_name text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  t public.teams;
+  rid bigint;
+  room jsonb;
+begin
+  perform public.study_room_guard(me);
+  select * into t from public.teams where id = public.current_team(me);
+  if t.id is null then raise exception 'not_in_team'; end if;
+  perform public.team_guard(t.id);
+  perform 1 from public.teams where id = t.id for update;
+  perform public.study_rooms_tidy();
+  if (select count(*) from public.study_rooms s
+       where s.team_id = t.id and s.closed_at is null
+         and exists (select 1 from public.study_room_members m where m.room_id = s.id)) >= public.team_room_limit(t.id) then
+    raise exception 'team_rooms_full';
+  end if;
+  room := public.create_study_room(coalesce(nullif(trim(coalesce(p_name, '')), ''), t.name));
+  update public.study_rooms set team_id = t.id where code = room->>'code' returning id into rid;
+  return public.study_room_view(rid, me);
+end;
+$$;
+revoke all on function public.new_team_study_room(text) from public, anon;
+grant execute on function public.new_team_study_room(text) to authenticated;
+
 -- A room by its code. A team's room is for its members only (they come in from the team page).
 create or replace function public.join_study_room(p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$

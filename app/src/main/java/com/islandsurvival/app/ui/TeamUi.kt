@@ -516,28 +516,72 @@ private fun TeamFocusCard(t: Team) {
 
 @Composable
 private fun TeamRoomCard(vm: GameViewModel, t: Team) {
-    val inRoom = vm.inStudyRoom && vm.studyRoom != null
+    // 1.0.5: several rooms at once (3, or 5 with a 群島月卡). I'm in one room at a time.
+    val mine = vm.studyRoom?.code?.takeIf { vm.inStudyRoom }
     AppCard(Modifier.testTag("team-room")) {
-        SectionTitle(tr("團隊讀書室", "Team study room"))
-        val room = t.room
-        HelpText(
-            when {
-                room != null -> tr("「${room.name}」開著：${room.members} 人・${room.focusing} 人專注中", "“${room.name}” is open: ${room.members} in it · ${room.focusing} focusing")
-                else -> tr("現在沒有開著的團隊讀書室。開一間，隊友都會看到。", "No team study room is open. Open one and the team will see it.")
-            },
-        )
-        Button(
-            onClick = { if (inRoom && vm.studyRoom?.code == room?.code) vm.route = Route.StudyRoom else vm.openTeamRoom() },
-            enabled = !vm.teamBusy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-room-go"),
-        ) {
+        SectionTitle(tr("團隊讀書室", "Team study rooms")) {
             Text(
-                when {
-                    room != null && inRoom && vm.studyRoom?.code == room.code -> tr("進入讀書室", "Go to the room")
-                    room != null -> tr("加入團隊讀書室", "Join the team room")
-                    else -> tr("開團隊讀書室", "Open a team room")
-                },
+                "${t.rooms.size}/${t.roomLimit}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("team-room-count"),
             )
+        }
+        if (t.rooms.isEmpty()) {
+            HelpText(tr("現在沒有開著的團隊讀書室。開一間，隊友都會看到。", "No team study room is open. Open one and the team will see it."))
+        }
+        t.rooms.forEach { room ->
+            val here = room.code == mine
+            Surface(
+                color = if (here) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().testTag("team-room-${room.code}"),
+            ) {
+                Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(room.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        HelpText(
+                            tr("${room.members} 人・${room.focusing} 人專注中", "${room.members} in it · ${room.focusing} focusing") +
+                                if (here) tr("・你在這間", " · you're here") else "",
+                        )
+                    }
+                    Spacer(Modifier.width(Spacing.sm))
+                    if (here) {
+                        Button(onClick = { vm.joinTeamRoom(room.code) }, modifier = Modifier.heightIn(min = TouchTarget).testTag("team-room-go-${room.code}")) { Text(tr("進入", "Go in")) }
+                    } else {
+                        OutlinedButton(
+                            onClick = { vm.joinTeamRoom(room.code) },
+                            enabled = !vm.teamBusy && room.members < t.max,
+                            modifier = Modifier.heightIn(min = TouchTarget).testTag("team-room-go-${room.code}"),
+                        ) { Text(if (room.members >= t.max) tr("滿了", "Full") else tr("加入", "Join")) }
+                    }
+                }
+            }
+        }
+        if (t.canOpenRoom) {
+            var name by rememberSaveable { mutableStateOf("") }
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(20) },
+                label = { Text(tr("新讀書室的名稱（可以不填）", "New room's name (optional)")) },
+                placeholder = { Text(t.name) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("team-room-name"),
+            )
+            Button(
+                onClick = { vm.newTeamRoom(name); name = "" },
+                enabled = !vm.teamBusy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-room-new"),
+            ) { Text(tr("開新的讀書室", "Open a new room")) }
+        } else {
+            HelpText(
+                if (t.hasCard) tr("團隊最多同時開 ${t.roomLimit} 間，加入其中一間吧。", "Up to ${t.roomLimit} rooms at once; join one of them.")
+                else tr("免費團隊最多同時開 ${t.roomLimit} 間（有群島月卡 ${Teams.CARD_ROOM_LIMIT} 間），加入其中一間吧。", "Up to ${t.roomLimit} rooms at once (${Teams.CARD_ROOM_LIMIT} with an archipelago card); join one of them."),
+                modifier = Modifier.testTag("team-room-full"),
+            )
+        }
+        if (t.rooms.isNotEmpty() || t.canOpenRoom) {
+            HelpText(tr("一個人同時只能在一間讀書室，加入別間會自動離開原本那間。", "You're in one room at a time; joining another leaves the one you're in."))
         }
     }
 }

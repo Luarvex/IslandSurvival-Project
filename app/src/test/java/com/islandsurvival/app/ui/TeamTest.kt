@@ -355,6 +355,38 @@ class TeamFlowTest : FlowTestBase("team_") {
     )
 
     @Test
+    fun aTeamHasSeveralRoomsUpToItsLimit() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val now = System.currentTimeMillis()
+        val rooms = listOf(TeamRoom("AAAAAA", "數學", 3, 2), TeamRoom("BBBBBB", "英文", 2, 0), TeamRoom("CCCCCC", "讀書會", 1, 1))
+        rule.runOnUiThread {
+            vm.setTeamForTest(team(now, null, room = rooms.last()).copy(rooms = rooms, roomLimit = 3))
+            vm.route = Route.Team
+        }
+        waitTag("team")
+        teamTab("room")
+        waitText("3/3")
+        for (r in rooms) waitTag("team-room-go-${r.code}")
+        waitText("數學")
+        waitTag("team-room-full")
+        waitText("免費團隊最多同時開 3 間（有群島月卡 5 間）")
+        assertTrue(rule.onAllNodesWithTag("team-room-new").fetchSemanticsNodes().isEmpty())
+        shot("team_rooms_full")
+        // Two open, room for more: the new-room form is there.
+        rule.runOnUiThread { vm.setTeamForTest(team(now, null, room = rooms[1]).copy(rooms = rooms.take(2), roomLimit = 5)) }
+        waitText("2/5")
+        waitTag("team-room-new")
+        waitTag("team-room-name")
+        // The social card counts them and sends you to pick one.
+        rule.runOnUiThread { vm.route = Route.Tabs; vm.openFriends() }
+        waitTag("settings-list")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("study-room-card"))
+        waitText("團隊有 2 間讀書室開著")
+        waitText("選一間加入")
+    }
+
+    @Test
     fun theTeamShowsItsRaidAndRoom() {
         waitTag("island-map")
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
@@ -381,7 +413,9 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitText("30 分前・「觸手拍擊」")
         shot("team")
         teamTab("room")
-        waitText("加入團隊讀書室")
+        waitTag("team-room-go-ABCDEF")
+        waitText("1/3")
+        waitTag("team-room-new")
         shot("team_room")
         teamTab("members")
         waitText("K7P X2M")

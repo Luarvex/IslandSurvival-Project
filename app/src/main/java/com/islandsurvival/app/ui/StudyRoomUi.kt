@@ -55,16 +55,22 @@ fun StudyRoomCard(vm: GameViewModel) {
     val room = vm.studyRoom
     AppCard(Modifier.testTag("study-room-card")) {
         SectionTitle(tr("讀書室", "Study room"))
-        val teamRoom = vm.team?.room
-        if ((room == null || !vm.inStudyRoom) && teamRoom != null) {
-            // 1.0.0: the team has a room open: one tap to join it.
-            Text(tr("團隊的「${teamRoom.name}」開著", "Your team's “${teamRoom.name}” is open"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            HelpText(tr("${teamRoom.members} 人・${teamRoom.focusing} 人專注中", "${teamRoom.members} in it · ${teamRoom.focusing} focusing"))
+        val teamRooms = vm.team?.rooms.orEmpty()
+        if ((room == null || !vm.inStudyRoom) && teamRooms.isNotEmpty()) {
+            // 1.0.0: the team has a room open: one tap to join it. 1.0.5: several: pick one on the team page.
+            val one = teamRooms.singleOrNull()
+            if (one != null) {
+                Text(tr("團隊的「${one.name}」開著", "Your team's “${one.name}” is open"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                HelpText(tr("${one.members} 人・${one.focusing} 人專注中", "${one.members} in it · ${one.focusing} focusing"))
+            } else {
+                Text(tr("團隊有 ${teamRooms.size} 間讀書室開著", "Your team has ${teamRooms.size} rooms open"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                HelpText(tr("共 ${teamRooms.sumOf { it.members }} 人・${teamRooms.sumOf { it.focusing }} 人專注中", "${teamRooms.sumOf { it.members }} in them · ${teamRooms.sumOf { it.focusing }} focusing"))
+            }
             Button(
-                onClick = { vm.openTeamRoom() },
+                onClick = { if (one != null) vm.joinTeamRoom(one.code) else { vm.teamSection = TeamSection.ROOM; vm.route = Route.Team } },
                 enabled = !vm.teamBusy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("study-room-team-join"),
-            ) { Text(tr("加入團隊讀書室", "Join the team room")) }
+            ) { Text(if (one != null) tr("加入團隊讀書室", "Join the team room") else tr("選一間加入", "Pick one to join")) }
         } else if (room == null || !vm.inStudyRoom) {
             HelpText(tr(
                 "和朋友開一間讀書室，看得到彼此在專注，一起專注還有經驗加成。",

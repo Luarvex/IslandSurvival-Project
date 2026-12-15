@@ -221,6 +221,12 @@ grant execute on function public.team_card_cancels_due() to service_role;
 grant execute on function public.team_card_cancel_result(text, boolean, text) to service_role;
 
 -- The team as the app sees it: the card now says whether it renews and who pays.
+-- 1.0.5：一個團隊同時最多開幾間讀書室：免費 3 間，有群島月卡 5 間。
+create or replace function public.team_room_limit(p_team bigint)
+returns int language sql stable security definer set search_path = public as $$
+  select case when public.team_has_card(p_team) then 5 else 3 end;
+$$;
+
 create or replace function public.team_view(p_team bigint, p_me uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
@@ -278,6 +284,17 @@ begin
       'members', (select count(*) from public.study_room_members m where m.room_id = rm.id),
       'focusing', (select count(*) from public.study_room_members m where m.room_id = rm.id and m.state = 'focus' and m.focus_until > now())
     ) end,
+    -- 1.0.5：團隊可以同時開好幾間讀書室（免費 3 間、有群島月卡 5 間）；'room' 留給舊版 App。
+    'rooms', coalesce((select jsonb_agg(jsonb_build_object(
+        'code', s.code,
+        'name', s.name,
+        'members', (select count(*) from public.study_room_members m where m.room_id = s.id),
+        'focusing', (select count(*) from public.study_room_members m where m.room_id = s.id and m.state = 'focus' and m.focus_until > now())
+      ) order by s.created_at)
+       from public.study_rooms s
+      where s.team_id = t.id and s.closed_at is null
+        and exists (select 1 from public.study_room_members m where m.room_id = s.id)), '[]'::jsonb),
+    'room_limit', public.team_room_limit(t.id),
     'raid', case when r.id is null then null else public.raid_json(r, p_me) end,
     'unclaimed', coalesce((
       select jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'won', x.won_at is not null, 'minutes', x.mins) order by x.id)

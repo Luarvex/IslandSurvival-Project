@@ -1844,6 +1844,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 1.0.5: opens one more team 讀書室 and goes in (one room at a time: I leave the one I'm in). */
+    fun newTeamRoom(name: String) = teamTask {
+        val room = cloud.newTeamStudyRoom(name.trim())
+        enterRoom(room)
+        beatRoom()
+        if (room != null) route = Route.StudyRoom
+        teamReadMs = 0L
+    }
+
+    /** 1.0.5: goes into the team room [code] (or back to it, if I'm already there). */
+    fun joinTeamRoom(code: String) {
+        if (inStudyRoom && studyRoom?.code == code) {
+            route = Route.StudyRoom
+            return
+        }
+        teamTask {
+            val room = cloud.joinStudyRoom(code)
+            enterRoom(room)
+            beatRoom()
+            if (room != null) route = Route.StudyRoom
+            teamReadMs = 0L
+        }
+    }
+
     /** The team's 讀書室: joins the open one, or opens one; then shows it. */
     fun openTeamRoom() = teamTask {
         val room = cloud.openTeamStudyRoom()

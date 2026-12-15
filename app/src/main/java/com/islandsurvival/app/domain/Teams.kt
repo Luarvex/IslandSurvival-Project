@@ -148,7 +148,13 @@ data class Team(
     val teams: List<TeamBrief> = emptyList(),
     /** How many teams one may be in. */
     val limit: Int = Teams.TEAM_LIMIT,
+    /** 1.0.5: every team study room open now (oldest first); [room] is the newest, for older code. */
+    val rooms: List<TeamRoom> = listOfNotNull(room),
+    /** 1.0.5: how many rooms the team may have open at once (3, or 5 with a 群島月卡). */
+    val roomLimit: Int = Teams.ROOM_LIMIT,
 ) {
+    /** One more team room may be opened. */
+    val canOpenRoom: Boolean get() = rooms.size < roomLimit
     /** I may join or make one more team. */
     val canAddTeam: Boolean get() = teams.size < limit
     val me: TeamMember? get() = members.firstOrNull { it.me }
@@ -350,6 +356,9 @@ object Teams {
 
     /** 1.0.1: teams one player may be in at once (team_limit on the server). */
     const val TEAM_LIMIT = 3
+    /** 1.0.5: team study rooms open at once: free, and with a 群島月卡 (the server's team_room_limit). */
+    const val ROOM_LIMIT = 3
+    const val CARD_ROOM_LIMIT = 5
 
     /**
      * 群島月卡 (1.0.1): an auto-renewing monthly Google Play subscription (base plan "monthly") for
@@ -372,7 +381,7 @@ object Teams {
 
     /** What a 群島月卡 adds, as the team page lists it. */
     fun cardPerks(): List<String> = listOf(
-        tr("人數上限 $MAX_MEMBERS → $CARD_MAX_MEMBERS 人", "Up to $CARD_MAX_MEMBERS members (instead of $MAX_MEMBERS)"),
+        tr("人數上限 $MAX_MEMBERS → $CARD_MAX_MEMBERS 人，讀書室同時 $ROOM_LIMIT → $CARD_ROOM_LIMIT 間", "Up to $CARD_MAX_MEMBERS members (instead of $MAX_MEMBERS) and $CARD_ROOM_LIMIT rooms at once (instead of $ROOM_LIMIT)"),
         tr("全員都有當月的豪華通行證（不含特殊通行證）", "This month's deluxe pass for everyone (not special passes)"),
         tr("副本時間多 $CARD_EXTRA_HOURS 小時、金幣獎勵 +$CARD_COIN_BONUS%", "Raids last $CARD_EXTRA_HOURS h longer and pay +$CARD_COIN_BONUS% coins"),
         tr("最多 $MAX_VICE 位副隊長（可以請人離開、改公告、提供副本）", "Up to $MAX_VICE vice leaders (remove members, edit the notice, provide raids)"),
@@ -449,6 +458,7 @@ object Teams {
         "bad_team_notice" in code -> tr("公告裡有不能用的字，改一下吧", "The notice has words that can't be used")
         "no_team_card" in code -> tr("團隊現在沒有群島月卡", "Your team has no archipelago card on")
         "team_card_full" in code -> tr("這張群島月卡的通行證名額（$CARD_MAX_MEMBERS 人）用完了", "This archipelago card's $CARD_MAX_MEMBERS passes are used up")
+        "team_rooms_full" in code -> tr("團隊的讀書室開滿了（免費最多 $ROOM_LIMIT 間，有群島月卡最多 $CARD_ROOM_LIMIT 間），先加入其中一間吧", "The team has as many rooms open as it can ($ROOM_LIMIT, or $CARD_ROOM_LIMIT with an archipelago card); join one of them")
         "team_limit" in code -> tr("最多同時參加 $TEAM_LIMIT 個團隊，先離開一個才能再加入", "You can be in $TEAM_LIMIT teams at most; leave one first")
         "already_in_team" in code -> tr("你已經在一個團隊裡了，先離開才能加入別的", "You're already in a team; leave it first")
         "too_many_teams" in code -> tr("今天建立太多團隊了，明天再來", "You've made too many teams today. Try again tomorrow")

@@ -303,7 +303,9 @@ begin
       'at', (extract(epoch from t.suspended_at) * 1000)::bigint, 'reason', coalesce(t.suspend_reason, '')) end,
     'card', (select case when u is null then null else jsonb_build_object(
                'until', (extract(epoch from u) * 1000)::bigint,
-               'by', coalesce((select public.player_name(c.bought_by) from public.team_cards c where c.team_id = t.id and c.ends_at > now()
+               -- 後台送的（bought_by 是 null）顯示「官方」。
+               'by', coalesce((select case when c.bought_by is null then '官方' else public.player_name(c.bought_by) end
+                                 from public.team_cards c where c.team_id = t.id and c.ends_at > now()
                                 order by c.auto_renew desc, c.created_at desc limit 1), '島民'),
                -- 1.0.1: renewing by itself (a subscription), when it renews next, and whether I pay for it.
                'auto', exists (select 1 from public.team_cards c where c.team_id = t.id and c.auto_renew and c.ends_at > now()),

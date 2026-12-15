@@ -580,7 +580,9 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitTag("team")
         teamTab("card")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
-        waitText("每月自動續訂，一個人訂閱，全隊都享有：")
+        waitTag("team-card-hero")
+        waitText("一個人訂閱，全隊一起升級")
+        waitTag("team-card-perk-5")
         waitTag("team-card-buy")
         shot("card_offer")
         teamTab("members")
@@ -636,5 +638,48 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitText("原因：名稱不當")
         assertTrue(rule.onAllNodesWithTag("team-raid").fetchSemanticsNodes().isEmpty())
         shot("suspended")
+    }
+
+    /** 1.0.1: up to 3 teams: chips to switch, 加入或建立 for one more, and the team room has no code. */
+    @Test
+    fun severalTeamsSwitchAndAddMore() {
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        val members = listOf(TeamMember("u1", "Amy", "amy", me = true, leader = true, raidMinutes = 0))
+        val briefs = listOf(
+            com.islandsurvival.app.domain.TeamBrief("K7PX2M", "讀書會", true, 1, false, 0, null, false),
+            com.islandsurvival.app.domain.TeamBrief("Q2W3E4", "早起隊", false, 6, true, 3, null, true),
+        )
+        val t = Team("K7PX2M", "讀書會", true, members, null, null, emptyList(), 0, teams = briefs)
+        rule.runOnUiThread { vm.setTeamForTest(t); vm.route = Route.Team }
+        waitTag("team-switcher")
+        waitTag("team-switch-Q2W3E4")
+        waitText("早起隊 •")
+        shot("switcher")
+        rule.onNodeWithTag("team-add").performClick()
+        waitTag("team-join")
+        waitTag("team-create")
+        waitText("最多可以同時參加 3 個團隊（現在 2 個）。每個團隊的副本都會被你的專注攻擊。")
+        shot("add_team")
+        rule.onNodeWithTag("team-add").performClick()
+        waitTag("team-head")
+        // Three teams: no more to add.
+        val full = t.copy(teams = briefs + com.islandsurvival.app.domain.TeamBrief("Z9Z9Z9", "第三隊", false, 2, false, 0, null, false))
+        rule.runOnUiThread { vm.setTeamForTest(full) }
+        waitTag("team-limit")
+        assertTrue(rule.onAllNodesWithTag("team-add").fetchSemanticsNodes().isEmpty())
+        // A team's study room: no code or invite, members come in from the team page.
+        val room = com.islandsurvival.app.domain.StudyRoom(
+            "LP52RL", "讀書會", true,
+            listOf(com.islandsurvival.app.domain.RoomMember("u1", "Amy", "amy", me = true, owner = true, state = com.islandsurvival.app.domain.RoomState.IDLE, startedMs = null, untilMs = null, todayMinutes = 0, seenSec = 0)),
+            team = "讀書會", max = 10,
+        )
+        rule.runOnUiThread { vm.setStudyRoomForTest(room); vm.route = Route.StudyRoom }
+        waitTag("room-team")
+        waitText("1 / 10 人・0 人專注中")
+        assertTrue(rule.onAllNodesWithTag("room-code-shown").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("room-share").fetchSemanticsNodes().isEmpty())
+        shot("team_room")
+        rule.runOnUiThread { vm.setStudyRoomForTest(null); vm.setTeamForTest(null); vm.route = Route.Tabs }
     }
 }

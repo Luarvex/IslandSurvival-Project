@@ -565,6 +565,10 @@ class CloudClient(private val store: CloudStore) {
         rpc("leave_team", JSONObject(), auth = true)
     }
 
+    /** 1.0.1: opens another of my teams. */
+    suspend fun switchTeam(code: String): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("switch_team", JSONObject().put("p_code", code), auth = true))
+
     suspend fun kickTeamMember(userId: String): com.islandsurvival.app.domain.Team? =
         parseTeam(rpc("kick_team_member", JSONObject().put("p_user", userId), auth = true))
 
@@ -1460,7 +1464,11 @@ class CloudClient(private val store: CloudStore) {
                     seenSec = m.optInt("seen"),
                 )
             }
-            return com.islandsurvival.app.domain.StudyRoom(code, r.str("name") ?: tr("讀書室", "Study room"), r.optBoolean("mine"), members)
+            return com.islandsurvival.app.domain.StudyRoom(
+                code, r.str("name") ?: tr("讀書室", "Study room"), r.optBoolean("mine"), members,
+                team = r.str("team"),
+                max = r.optInt("max", com.islandsurvival.app.domain.StudyRooms.MAX_MEMBERS).takeIf { it > 0 } ?: com.islandsurvival.app.domain.StudyRooms.MAX_MEMBERS,
+            )
         }
 
         /** A 團隊 out of the server's jsonb (null: "null", not in one). */
@@ -1493,27 +1501,7 @@ class CloudClient(private val store: CloudStore) {
             val room = t.optJSONObject("room")?.let { r ->
                 r.str("code")?.let { com.islandsurvival.app.domain.TeamRoom(it, r.str("name") ?: tr("讀書室", "Study room"), r.optInt("members"), r.optInt("focusing")) }
             }
-            val raid = t.optJSONObject("raid")?.let { r ->
-                val kind = com.islandsurvival.app.domain.RaidKind.of(r.str("kind")) ?: return@let null
-                val ev = r.optJSONArray("events") ?: JSONArray()
-                val events = (0 until ev.length()).mapNotNull { i ->
-                    val e = ev.optJSONObject(i) ?: return@mapNotNull null
-                    com.islandsurvival.app.domain.RaidEvent(e.optLong("id"), e.str("kind") == "ult", e.optLong("at"))
-                }
-                val started = if (r.isNull("started")) null else r.optLong("started")
-                com.islandsurvival.app.domain.Raid(
-                    id = r.optLong("id"), kind = kind, hp = r.optInt("hp"), done = r.optInt("done"),
-                    startedMs = started, endsMs = if (r.isNull("ends")) null else r.optLong("ends"), won = r.optBoolean("won"),
-                    over = started != null && r.optBoolean("over"), mine = r.optInt("mine"), by = r.str("by") ?: tr("島民", "Islander"),
-                    byMe = r.optBoolean("by_me"),
-                    state = if (r.has("state")) com.islandsurvival.app.domain.RaidState.of(r.str("state"))
-                        else if (started == null) com.islandsurvival.app.domain.RaidState.READY
-                        else if (r.optBoolean("won")) com.islandsurvival.app.domain.RaidState.WON
-                        else if (r.optBoolean("over")) com.islandsurvival.app.domain.RaidState.LOST else com.islandsurvival.app.domain.RaidState.RUNNING,
-                    rage = r.optInt("rage"), rageMax = r.optInt("rage_max"), events = events,
-                    paid = com.islandsurvival.app.domain.RaidPay.of(r.str("paid")) ?: kind.pay,
-                )
-            }
+            val raid = parseRaid(t.optJSONObject("raid"))
             val open = t.optJSONArray("unclaimed") ?: JSONArray()
             val unclaimed = (0 until open.length()).mapNotNull { parseRaidClaim(open.optJSONObject(it)) }
             return com.islandsurvival.app.domain.Team(
@@ -1534,8 +1522,47 @@ class CloudClient(private val store: CloudStore) {
                     )
                 },
                 passMonth = t.str("pass_month"),
+                teams = (t.optJSONArray("teams") ?: JSONArray()).let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        val x = arr.optJSONObject(i) ?: return@mapNotNull null
+                        com.islandsurvival.app.domain.TeamBrief(
+                            code = x.str("code") ?: return@mapNotNull null,
+                            name = x.str("name") ?: tr("團隊", "Team"),
+                            current = x.optBoolean("current"),
+                            members = x.optInt("members"),
+                            card = x.optBoolean("card"),
+                            emblem = x.optInt("emblem").coerceIn(0, com.islandsurvival.app.domain.Teams.EMBLEMS.lastIndex),
+                            raid = parseRaid(x.optJSONObject("raid")),
+                            unclaimed = x.optBoolean("unclaimed"),
+                        )
+                    }
+                },
+                limit = t.optInt("limit", com.islandsurvival.app.domain.Teams.TEAM_LIMIT).takeIf { it > 0 } ?: com.islandsurvival.app.domain.Teams.TEAM_LIMIT,
             )
         }
+
+        /** A raid out of the server's raid_json (null: none). */
+        fun parseRaid(o: JSONObject?): com.islandsurvival.app.domain.Raid? = o?.let { r ->
+                val kind = com.islandsurvival.app.domain.RaidKind.of(r.str("kind")) ?: return@let null
+                val ev = r.optJSONArray("events") ?: JSONArray()
+                val events = (0 until ev.length()).mapNotNull { i ->
+                    val e = ev.optJSONObject(i) ?: return@mapNotNull null
+                    com.islandsurvival.app.domain.RaidEvent(e.optLong("id"), e.str("kind") == "ult", e.optLong("at"))
+                }
+                val started = if (r.isNull("started")) null else r.optLong("started")
+                com.islandsurvival.app.domain.Raid(
+                    id = r.optLong("id"), kind = kind, hp = r.optInt("hp"), done = r.optInt("done"),
+                    startedMs = started, endsMs = if (r.isNull("ends")) null else r.optLong("ends"), won = r.optBoolean("won"),
+                    over = started != null && r.optBoolean("over"), mine = r.optInt("mine"), by = r.str("by") ?: tr("島民", "Islander"),
+                    byMe = r.optBoolean("by_me"),
+                    state = if (r.has("state")) com.islandsurvival.app.domain.RaidState.of(r.str("state"))
+                        else if (started == null) com.islandsurvival.app.domain.RaidState.READY
+                        else if (r.optBoolean("won")) com.islandsurvival.app.domain.RaidState.WON
+                        else if (r.optBoolean("over")) com.islandsurvival.app.domain.RaidState.LOST else com.islandsurvival.app.domain.RaidState.RUNNING,
+                    rage = r.optInt("rage"), rageMax = r.optInt("rage_max"), events = events,
+                    paid = com.islandsurvival.app.domain.RaidPay.of(r.str("paid")) ?: kind.pay,
+                )
+            }
 
         fun parseRaidClaim(o: JSONObject?): com.islandsurvival.app.domain.RaidClaim? {
             if (o == null) return null

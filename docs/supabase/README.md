@@ -263,6 +263,8 @@ select created_at, app_version, android, device, left(report, 300) from public.c
             body := '{}'::jsonb) $$);
      ```
 
+- 多個團隊（1.0.1）：SQL Editor 執行 [`multi_team.sql`](multi_team.sql)（要先跑過 `teams.sql` 和 `team_card_sub.sql`；可重複執行，已在 PostgreSQL 16 實測）。一個人最多 3 個團隊，App 一次顯示一個（`team_current`，`switch_team(code)` 切換）；專注對每個團隊都算（各自的專注紀錄和副本，每日 600 分上限改成每個副本各自算）。團隊讀書室只有隊員能進（`team_room_only`），不用代碼，人數上限跟團隊一樣。
+
 ## 10a. 公告用 Markdown（競賽版）
 
 SQL Editor 執行 [`announcements_md.sql`](announcements_md.sql)，把 `announcements.body` 的上限從 1000 字放寬到 10000 字。管理員在 App 裡上傳 .md 檔或直接寫 Markdown 發布，玩家端照格式顯示。

@@ -175,7 +175,18 @@ private fun RoomHeadCard(vm: GameViewModel, room: StudyRoom, now: Long) {
     val context = LocalContext.current
     AppCard(Modifier.testTag("room-head"), color = MaterialTheme.colorScheme.secondaryContainer) {
         Text(room.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        HelpText(tr("${room.members.size} / ${StudyRooms.MAX_MEMBERS} 人・${room.focusingCount(now)} 人專注中", "${room.members.size} / ${StudyRooms.MAX_MEMBERS} · ${room.focusingCount(now)} focusing"))
+        HelpText(tr("${room.members.size} / ${room.max} 人・${room.focusingCount(now)} 人專注中", "${room.members.size} / ${room.max} · ${room.focusingCount(now)} focusing"))
+        // 1.0.1: a team's room has no code to share: teammates come in from the team page.
+        if (room.team != null) {
+            Text(
+                tr("團隊「${room.team}」的讀書室", "Team “${room.team}” study room"),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.testTag("room-team"),
+            )
+            HelpText(tr("隊員到團隊頁的「讀書室」按一下就能進來，不用代碼。", "Teammates come in from the team page's Room tab, no code needed."))
+            HelpText(tr("大家都看得到誰在專注，一起專注有經驗加成。", "Everyone sees who's focusing; focusing together gives bonus XP."))
+            return@AppCard
+        }
         Text(
             room.code.chunked(3).joinToString(" "),
             style = MaterialTheme.typography.displaySmall,

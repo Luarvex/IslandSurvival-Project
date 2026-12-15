@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -89,6 +90,7 @@ fun TeamCard(vm: GameViewModel) {
             ))
         } else {
             Text(t.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (t.teams.size > 1) HelpText(tr("你在 ${t.teams.size} 個團隊：${t.teams.joinToString("、") { it.name }}", "In ${t.teams.size} teams: ${t.teams.joinToString(", ") { it.name }}"), modifier = Modifier.testTag("team-card-count"))
             val raid = t.raid?.takeIf { it.ready || it.running(now) }
             if (raid == null) {
                 HelpText(tr("${t.members.size} 人・現在沒有副本", "${t.members.size} members · no raid right now"))
@@ -155,8 +157,18 @@ fun TeamScreen(vm: GameViewModel) {
                 item(key = "create") { CreateTeamCard(vm) }
                 item(key = "about") { RaidAboutCard() }
             }
+            vm.teamAdding -> {
+                // 1.0.1: one more team (up to Teams.TEAM_LIMIT).
+                item(key = "switcher") { TeamSwitcher(vm, t) }
+                item(key = "adding") {
+                    HelpText(tr("最多可以同時參加 ${t.limit} 個團隊（現在 ${t.teams.size} 個）。每個團隊的副本都會被你的專注攻擊。", "You can be in up to ${t.limit} teams (now ${t.teams.size}). Your focus hits every team's raid."))
+                }
+                item(key = "join") { JoinTeamCard(vm) }
+                item(key = "create") { CreateTeamCard(vm) }
+            }
             else -> {
-                // 1.0.1: the team's name on top, then tabs: 副本, 讀書室, 隊員, 群島月卡, 設定.
+                // 1.0.1: my teams, the team's name, then tabs: 副本, 讀書室, 隊員, 群島月卡, 設定.
+                item(key = "switcher") { TeamSwitcher(vm, t) }
                 item(key = "head") { TeamHeadCard(t) }
                 t.suspended?.let { s -> item(key = "suspended") { TeamSuspendedCard(s) } }
                 item(key = "sections") { TeamTabs(vm, t) }
@@ -179,6 +191,45 @@ fun TeamScreen(vm: GameViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** 1.0.1: my teams as chips (a dot: a reward waits there), and 加入或建立 for one more. */
+@Composable
+private fun TeamSwitcher(vm: GameViewModel, t: Team) {
+    val teams = t.teams.ifEmpty { listOf(com.islandsurvival.app.domain.TeamBrief(t.code, t.name, true, t.members.size, t.hasCard, t.emblem, t.raid, t.unclaimed.isNotEmpty())) }
+    Row(
+        Modifier.bleed(Spacing.lg).horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.lg).testTag("team-switcher"),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        teams.forEach { b ->
+            val on = b.current && !vm.teamAdding
+            FilterChip(
+                selected = on,
+                onClick = { vm.switchTeam(b.code) },
+                enabled = !vm.teamBusy,
+                leadingIcon = {
+                    Box(
+                        Modifier.size(18.dp).clip(CircleShape)
+                            .background(if (b.card) Color(Teams.EMBLEMS[b.emblem]) else MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(b.name.take(1), style = MaterialTheme.typography.labelSmall, color = if (b.card) Color.White else MaterialTheme.colorScheme.onSurface) }
+                },
+                label = { Text(b.name + if (b.unclaimed) " •" else "", maxLines = 1) },
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("team-switch-${b.code}"),
+            )
+        }
+        if (t.canAddTeam) {
+            FilterChip(
+                selected = vm.teamAdding,
+                onClick = { vm.teamAdding = !vm.teamAdding },
+                label = { Text(tr("＋ 加入或建立", "+ Join or make"), maxLines = 1) },
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("team-add"),
+            )
+        } else {
+            HelpText(tr("最多 ${t.limit} 個團隊", "Up to ${t.limit} teams"), modifier = Modifier.testTag("team-limit"))
         }
     }
 }
@@ -330,47 +381,111 @@ private fun TeamSuspendedCard(s: com.islandsurvival.app.domain.TeamSuspension) {
     }
 }
 
-/** 群島月卡: what it adds, and buying (or extending) it. */
+/** 群島月卡 (1.0.1 look): a sea-coloured banner with the status or price, the perks as tiles, then subscribe / manage. */
 @Composable
 private fun TeamCardOffer(vm: GameViewModel, t: Team, now: Long) {
     val card = t.card
-    AppCard(Modifier.testTag("team-card-offer"), color = if (card != null) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
-        SectionTitle(tr("群島月卡", "Archipelago card"))
-        if (card != null) {
-            val renews = card.renewsMs?.let { java.text.SimpleDateFormat("M/d", java.util.Locale.US).format(java.util.Date(it)) }
-            Text(
-                when {
-                    card.auto && card.payer -> tr("你訂閱中・每月自動續訂（下次 $renews）", "You subscribe · renews monthly (next $renews)")
-                    card.auto -> tr("${card.by} 訂閱中・每月自動續訂", "${card.by} subscribes · renews monthly")
-                    else -> tr("${card.by} 的月卡：${Teams.timeLeft(card.untilMs, now)}（不再續訂）", "From ${card.by}: ${Teams.timeLeft(card.untilMs, now)} (not renewing)")
-                },
-                fontWeight = FontWeight.Bold, modifier = Modifier.testTag("team-card-left"),
-            )
-            if (t.passMonth != null) HelpText(tr("你已經拿到 ${t.passMonth.substringAfter('-').toIntOrNull() ?: ""} 月豪華通行證", "You've got this month's deluxe pass"))
-        } else {
-            HelpText(tr("每月自動續訂，一個人訂閱，全隊都享有：", "Renews monthly; one subscribes, the whole team gets:"))
-        }
-        Teams.cardPerks().forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
-        HelpText(tr("付款的人離開團隊（或團隊解散）會自動停止續訂，月卡用到他最後付費的那一期結束。", "If the payer leaves the team (or it's disbanded), renewals stop and the card lasts to the end of the last paid month."))
-        if (vm.payments && t.suspended == null) {
-            if (card?.auto == true) {
-                if (card.payer) {
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    OutlinedButton(
-                        onClick = { vm.manageSubscription(context, Teams.CARD_PRODUCT) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-manage"),
-                    ) { Text(tr("管理訂閱（Google Play）", "Manage subscription (Google Play)")) }
+    val sea = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0F4C75), Color(0xFF1B8A8F), Color(0xFF3FB68B)))
+    val onSea = Color.White
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().testTag("team-card-offer"),
+    ) {
+        Column {
+            // The banner.
+            Column(
+                Modifier.fillMaxWidth().background(sea).padding(Spacing.lg).testTag("team-card-hero"),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) { BadgeIcon(Badge.STAR, null, size = 34.dp) }
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("群島月卡", "Archipelago card"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = onSea)
+                        Text(tr("一個人訂閱，全隊一起升級", "One subscribes, the whole team levels up"), style = MaterialTheme.typography.bodyMedium, color = onSea.copy(alpha = 0.85f))
+                    }
                 }
-            } else {
-                Button(
-                    onClick = vm::buyTeamCard,
-                    enabled = !vm.teamBusy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-buy"),
-                ) {
-                    Text(tr("訂閱群島月卡", "Subscribe"))
-                    Spacer(Modifier.width(Spacing.sm))
-                    PriceText(Teams.CARD_PRICE_TWD, vm.priceNow(Purchase.TeamCard))
-                    Text(tr(" / 月", " / month"))
+                if (card != null) {
+                    val renews = card.renewsMs?.let { java.text.SimpleDateFormat("M/d", java.util.Locale.US).format(java.util.Date(it)) }
+                    Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.2f)) {
+                        Text(
+                            when {
+                                card.auto && card.payer -> tr("你訂閱中・每月自動續訂（下次 $renews）", "You subscribe · renews monthly (next $renews)")
+                                card.auto -> tr("${card.by} 訂閱中・每月自動續訂", "${card.by} subscribes · renews monthly")
+                                else -> tr("${card.by} 的月卡：${Teams.timeLeft(card.untilMs, now)}（不再續訂）", "From ${card.by}: ${Teams.timeLeft(card.untilMs, now)} (not renewing)")
+                            },
+                            color = onSea, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs).testTag("team-card-left"),
+                        )
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("NT$${vm.priceNow(Purchase.TeamCard)}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = onSea)
+                        Text(tr(" / 月", " / month"), style = MaterialTheme.typography.titleMedium, color = onSea.copy(alpha = 0.85f), modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    Text(
+                        tr("每月自動續訂・全隊 ${Teams.CARD_MAX_MEMBERS} 人都享有", "Renews monthly · for all ${Teams.CARD_MAX_MEMBERS} teammates"),
+                        style = MaterialTheme.typography.labelLarge, color = onSea.copy(alpha = 0.9f),
+                    )
+                }
+            }
+            Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (t.passMonth != null) {
+                    Text(
+                        tr("✓ 你已經拿到 ${t.passMonth.substringAfter('-').toIntOrNull() ?: ""} 月豪華通行證", "✓ You've got this month's deluxe pass"),
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(tr("全隊享有", "For the whole team"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                // The perks as tiles, two to a row.
+                val icons = listOf(Badge.FLAG, Badge.PASS, Badge.SHIELD, Badge.CROWN, Badge.MEDAL, Badge.BOOK)
+                Teams.cardPerks().mapIndexed { i, text -> icons.getOrElse(i) { Badge.STAR } to text }.chunked(2).forEachIndexed { row, pair ->
+                    Row(
+                        Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        pair.forEachIndexed { j, (icon, text) ->
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f).fillMaxHeight().testTag("team-card-perk-${row * 2 + j}"),
+                            ) {
+                                Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    BadgeIcon(icon, null, size = 28.dp)
+                                    Text(text, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                HelpText(tr("付款的人離開團隊（或團隊解散）會自動停止續訂，月卡用到他最後付費的那一期結束。", "If the payer leaves the team (or it's disbanded), renewals stop and the card lasts to the end of the last paid month."))
+                if (vm.payments && t.suspended == null) {
+                    if (card?.auto == true) {
+                        if (card.payer) {
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            OutlinedButton(
+                                onClick = { vm.manageSubscription(context, Teams.CARD_PRODUCT) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-manage"),
+                            ) { Text(tr("管理訂閱（Google Play）", "Manage subscription (Google Play)")) }
+                        }
+                    } else {
+                        Button(
+                            onClick = vm::buyTeamCard,
+                            enabled = !vm.teamBusy,
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF1B8A8F), contentColor = Color.White),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("team-card-buy"),
+                        ) {
+                            Text(tr("訂閱群島月卡", "Subscribe"), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(Spacing.sm))
+                            PriceText(Teams.CARD_PRICE_TWD, vm.priceNow(Purchase.TeamCard))
+                            Text(tr(" / 月", " / month"))
+                        }
+                        HelpText(tr("隨時可以在 Google Play 取消", "Cancel any time in Google Play"), modifier = Modifier.align(Alignment.CenterHorizontally))
+                    }
                 }
             }
         }

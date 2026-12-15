@@ -46,6 +46,10 @@ data class StudyRoom(
     /** I opened it (I can remove members). */
     val mine: Boolean,
     val members: List<RoomMember>,
+    /** 1.0.1: a team's room (its name): members come in from the team page, no code. */
+    val team: String? = null,
+    /** How many fit: 8, a team's room as many as the team. */
+    val max: Int = StudyRooms.MAX_MEMBERS,
 ) {
     fun focusingCount(nowMs: Long): Int = members.count { it.focusing(nowMs) }
 
@@ -101,7 +105,8 @@ object StudyRooms {
     /** The server's error codes in words. */
     fun error(code: String): String? = when {
         "room_not_found" in code -> tr("找不到這個讀書室，確認一下代碼", "No study room with that code. Check it and try again")
-        "room_full" in code -> tr("讀書室滿了（最多 $MAX_MEMBERS 人）", "The study room is full (at most $MAX_MEMBERS)")
+        "room_full" in code -> tr("讀書室滿了", "The study room is full")
+        "team_room_only" in code -> tr("這是團隊讀書室，只有隊員能進（從團隊頁進去）", "This is a team's study room: members come in from the team page")
         "too_many_rooms" in code -> tr("今天開太多讀書室了，明天再來", "You’ve opened too many study rooms today. Try again tomorrow")
         "bad_room_name" in code -> tr("這個名稱不能用，換一個吧", "That name can’t be used, try another")
         "room_closed" in code -> tr("這間讀書室已經被關閉了", "This study room was closed")

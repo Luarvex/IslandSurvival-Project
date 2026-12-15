@@ -1649,6 +1649,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         teamLoaded = true
         uiPrefs.inTeam = t != null
         if (t != null) takeTeamPass(t)
+        // 1.0.1: my other teams' raids too: a raid I provided leaves the bag, and their bosses strike.
+        t?.teams?.filter { !it.current }?.mapNotNull { it.raid }?.forEach { o ->
+            if (o.byMe && repo.payRaid(o.id, o.kind, System.currentTimeMillis())) uploadSoon()
+            if (o.state != com.islandsurvival.app.domain.RaidState.READY) applyRaidStrikes(o)
+        }
         // A raid this player provided comes out of the bag here (once per raid), also if the app closed right after.
         val r = t?.raid ?: return
         if (r.byMe && repo.payRaid(r.id, r.kind, System.currentTimeMillis())) uploadSoon()
@@ -1714,6 +1719,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         teamTask {
             setTeam(cloud.createTeam(n))
+            teamAdding = false
             message = tr("團隊「$n」建好了，把代碼或邀請連結給隊友吧", "Team “$n” is ready. Share the code or invite link")
         }
     }
@@ -1727,14 +1733,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         teamTask {
             val t = cloud.joinTeam(c)
             setTeam(t)
+            teamAdding = false
             if (t != null) message = tr("加入了團隊「${t.name}」", "Joined team “${t.name}”")
         }
     }
 
+    /** Leaves the team on screen; another of my teams (if any) shows next. */
     fun leaveTeam() = teamTask {
+        val left = team?.name
         cloud.leaveTeam()
-        setTeam(null)
+        val next = runCatching { cloud.myTeam() }.getOrNull()
+        setTeam(next)
+        teamAdding = false
+        if (left != null) message = if (next != null) tr("已離開「$left」，現在顯示「${next.name}」", "Left “$left”; now showing “${next.name}”")
+            else tr("已離開「$left」", "Left “$left”")
     }
+
+    /** 1.0.1: shows another of my teams. */
+    fun switchTeam(code: String) {
+        if (code == team?.code) { teamAdding = false; return }
+        teamTask {
+            setTeam(cloud.switchTeam(code))
+            teamAdding = false
+        }
+    }
+
+    /** 1.0.1: the team page shows join / make (for one more team) instead of the team. */
+    var teamAdding by mutableStateOf(false)
 
     fun kickTeamMember(m: com.islandsurvival.app.domain.TeamMember) = teamTask {
         setTeam(cloud.kickTeamMember(m.id))

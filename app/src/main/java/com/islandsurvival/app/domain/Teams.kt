@@ -45,6 +45,19 @@ data class TeamCardState(
     val payer: Boolean = false,
 )
 
+/** 1.0.1: one of my teams, for the switcher (and its raid, to settle the boss's strikes). */
+data class TeamBrief(
+    val code: String,
+    val name: String,
+    val current: Boolean,
+    val members: Int,
+    val card: Boolean,
+    val emblem: Int,
+    val raid: Raid?,
+    /** A raid reward waits there. */
+    val unclaimed: Boolean,
+)
+
 /** An admin stopped the team (停權). */
 data class TeamSuspension(val atMs: Long, val reason: String)
 
@@ -131,7 +144,13 @@ data class Team(
     val card: TeamCardState? = null,
     /** This month's 豪華通行證 was taken from the card ("2026-12"). */
     val passMonth: String? = null,
+    /** 1.0.1: every team I'm in (this one too), for the switcher. */
+    val teams: List<TeamBrief> = emptyList(),
+    /** How many teams one may be in. */
+    val limit: Int = Teams.TEAM_LIMIT,
 ) {
+    /** I may join or make one more team. */
+    val canAddTeam: Boolean get() = teams.size < limit
     val me: TeamMember? get() = members.firstOrNull { it.me }
     val hasCard: Boolean get() = card != null
     /** I can change the notice and remove members: the leader, or a 副隊長. */
@@ -329,6 +348,9 @@ object Teams {
     /** With a 群島月卡. */
     const val CARD_MAX_MEMBERS = 20
 
+    /** 1.0.1: teams one player may be in at once (team_limit on the server). */
+    const val TEAM_LIMIT = 3
+
     /**
      * 群島月卡 (1.0.1): an auto-renewing monthly Google Play subscription (base plan "monthly") for
      * the whole team. It stops renewing when the payer leaves the team (the server cancels it) and
@@ -427,6 +449,7 @@ object Teams {
         "bad_team_notice" in code -> tr("公告裡有不能用的字，改一下吧", "The notice has words that can't be used")
         "no_team_card" in code -> tr("團隊現在沒有群島月卡", "Your team has no archipelago card on")
         "team_card_full" in code -> tr("這張群島月卡的通行證名額（$CARD_MAX_MEMBERS 人）用完了", "This archipelago card's $CARD_MAX_MEMBERS passes are used up")
+        "team_limit" in code -> tr("最多同時參加 $TEAM_LIMIT 個團隊，先離開一個才能再加入", "You can be in $TEAM_LIMIT teams at most; leave one first")
         "already_in_team" in code -> tr("你已經在一個團隊裡了，先離開才能加入別的", "You're already in a team; leave it first")
         "too_many_teams" in code -> tr("今天建立太多團隊了，明天再來", "You've made too many teams today. Try again tomorrow")
         "bad_team_name" in code -> tr("這個名稱不能用，換一個吧", "That name can’t be used, try another")

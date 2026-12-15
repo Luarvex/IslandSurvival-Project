@@ -20,6 +20,7 @@
 --   sql/admin_by_id.sql
 --   sql/study_rooms_admin.sql
 --   sql/teams_admin.sql
+--   sql/member_trial.sql
 --   supabase/google_only.sql
 -- =====================================================================================
 
@@ -5319,6 +5320,167 @@ grant execute on function public.admin_teams() to authenticated;
 grant execute on function public.admin_rename_team(bigint, text, text) to authenticated;
 grant execute on function public.admin_close_team(bigint, text) to authenticated;
 grant execute on function public.admin_raids() to authenticated;
+
+
+-- #####################################################################################
+-- ##### sql/member_trial.sql
+-- #####################################################################################
+
+-- 孤島求生：島主月卡免費試用（1.0.0）
+-- 在 Supabase SQL Editor 執行；可重複執行。要先執行過這個 repo 的 admin_web.sql。
+--
+-- 後台開一檔「免費試用」活動（幾天、從什麼時候到什麼時候），活動期間內：
+--   · 沒買過島主月卡、也沒領過試用的帳號，在 App 的會員頁會看到「免費試用 N 天」，按一下就開通。
+--   · 每個帳號一輩子只能試用一次（不管是哪一檔活動）。
+--   · 試用不送開通禮包（旗子、道具、休息券），只有會員期間和福利；每天的會員禮包照常可以領。
+--
+--   my_member_trial()                 App：目前可以領的試用（沒有就是空的）
+--   claim_member_trial(id)            App：領試用，回傳天數（重試會回傳同樣的天數，App 每檔只給一次）
+--   admin_member_trials()             後台：所有試用活動和領取人數
+--   admin_save_member_trial(id, days, starts, ends, note)  後台：新增（id 給 null）或修改
+--   admin_stop_member_trial(id)       後台：提早結束
+
+do $$ begin
+  if to_regprocedure('public.is_admin()') is null then raise exception '請先執行 admin_web.sql'; end if;
+end $$;
+
+create table if not exists public.member_trials (
+  id         bigint generated always as identity primary key,
+  days       int not null check (days between 1 and 30),
+  starts_at  timestamptz not null default now(),
+  ends_at    timestamptz not null,
+  note       text,
+  created_at timestamptz not null default now(),
+  stopped_at timestamptz,
+  check (ends_at > starts_at)
+);
+create table if not exists public.member_trial_claims (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  trial_id   bigint not null references public.member_trials (id) on delete cascade,
+  days       int not null,
+  claimed_at timestamptz not null default now()
+);
+create index if not exists member_trial_claims_trial on public.member_trial_claims (trial_id);
+alter table public.member_trials enable row level security;
+alter table public.member_trial_claims enable row level security;
+
+-- 這個帳號買過島主月卡（Play 訂閱）嗎？
+create or replace function public.member_trial_bought(u uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.purchases p where p.user_id = u and p.product_id like 'island_membership%');
+$$;
+revoke all on function public.member_trial_bought(uuid) from public, anon, authenticated;
+
+-- 目前開放、而且這個帳號可以領的試用。已經領過這一檔的也會回傳（claimed = true），讓 App 補發。
+create or replace function public.my_member_trial()
+returns table (id bigint, days int, ends_at timestamptz, claimed boolean)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  c public.member_trial_claims;
+begin
+  if me is null then return; end if;
+  select * into c from public.member_trial_claims x where x.user_id = me;
+  if c.user_id is not null then
+    return query select t.id, c.days, t.ends_at, true from public.member_trials t
+      where t.id = c.trial_id and c.claimed_at > now() - interval '30 days';
+    return;
+  end if;
+  if public.member_trial_bought(me) then return; end if;
+  return query
+    select t.id, t.days, t.ends_at, false from public.member_trials t
+     where t.stopped_at is null and t.starts_at <= now() and t.ends_at > now()
+     order by t.created_at desc limit 1;
+end;
+$$;
+
+create or replace function public.claim_member_trial(p_id bigint)
+returns int language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  t public.member_trials;
+  c public.member_trial_claims;
+begin
+  if me is null then raise exception 'not_signed_in'; end if;
+  select * into c from public.member_trial_claims x where x.user_id = me;
+  if c.user_id is not null then
+    if c.trial_id = p_id then return c.days; end if;
+    raise exception 'trial_already_used';
+  end if;
+  if public.member_trial_bought(me) then raise exception 'trial_already_member'; end if;
+  select * into t from public.member_trials x where x.id = p_id;
+  if t.id is null or t.stopped_at is not null or t.starts_at > now() or t.ends_at <= now() then
+    raise exception 'trial_closed';
+  end if;
+  insert into public.member_trial_claims (user_id, trial_id, days) values (me, t.id, t.days)
+    on conflict (user_id) do nothing;
+  select * into c from public.member_trial_claims x where x.user_id = me;
+  if c.trial_id <> t.id then raise exception 'trial_already_used'; end if;
+  return c.days;
+end;
+$$;
+
+revoke all on function public.my_member_trial() from public, anon;
+revoke all on function public.claim_member_trial(bigint) from public, anon;
+grant execute on function public.my_member_trial() to authenticated;
+grant execute on function public.claim_member_trial(bigint) to authenticated;
+
+-- ---- 後台 -----------------------------------------------------------------------------
+
+create or replace function public.admin_member_trials()
+returns table (id bigint, days int, starts_at timestamptz, ends_at timestamptz, note text,
+               created_at timestamptz, stopped_at timestamptz, claims int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  return query
+    select t.id, t.days, t.starts_at, t.ends_at, t.note, t.created_at, t.stopped_at,
+           (select count(*)::int from public.member_trial_claims c where c.trial_id = t.id)
+      from public.member_trials t
+     order by t.created_at desc limit 50;
+end;
+$$;
+
+create or replace function public.admin_save_member_trial(p_id bigint, p_days int, p_starts timestamptz, p_ends timestamptz, p_note text default null)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare
+  d int := least(greatest(coalesce(p_days, 7), 1), 30);
+  st timestamptz := coalesce(p_starts, now());
+  why text := left(nullif(trim(coalesce(p_note, '')), ''), 200);
+  out_id bigint;
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  if p_ends is null or p_ends <= st then raise exception 'bad_time'; end if;
+  if p_id is null then
+    insert into public.member_trials (days, starts_at, ends_at, note) values (d, st, p_ends, why) returning id into out_id;
+  else
+    update public.member_trials set days = d, starts_at = st, ends_at = p_ends, note = why, stopped_at = null
+     where id = p_id returning id into out_id;
+    if out_id is null then raise exception 'trial_not_found'; end if;
+  end if;
+  insert into public.admin_log (admin, action, target, detail)
+  values (auth.uid(), case when p_id is null then '開放免費試用' else '修改免費試用' end, out_id::text,
+          jsonb_build_object('days', d, 'starts', st, 'ends', p_ends, 'note', why));
+  return out_id;
+end;
+$$;
+
+create or replace function public.admin_stop_member_trial(p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  update public.member_trials set stopped_at = now() where id = p_id and stopped_at is null;
+  insert into public.admin_log (admin, action, target, detail)
+  values (auth.uid(), '結束免費試用', p_id::text, '{}'::jsonb);
+end;
+$$;
+
+revoke all on function public.admin_member_trials() from public, anon;
+revoke all on function public.admin_save_member_trial(bigint, int, timestamptz, timestamptz, text) from public, anon;
+revoke all on function public.admin_stop_member_trial(bigint) from public, anon;
+grant execute on function public.admin_member_trials() to authenticated;
+grant execute on function public.admin_save_member_trial(bigint, int, timestamptz, timestamptz, text) to authenticated;
+grant execute on function public.admin_stop_member_trial(bigint) to authenticated;
 
 
 -- #####################################################################################

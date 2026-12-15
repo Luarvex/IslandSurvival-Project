@@ -191,6 +191,27 @@ class FriendsParsingTest {
     }
 
     @Test
+    fun `rewards read membership days and deluxe passes, capped`() {
+        val r = CloudClient.parseCodeReward("M", org.json.JSONObject("""{"memberDays":30,"passes":2}"""))
+        assertEquals(30, r.memberDays)
+        assertEquals(2, r.passes)
+        assertEquals(listOf("島主月卡 30 天", "豪華通行證 ×2"), r.lines())
+        val wild = CloudClient.parseCodeReward("M", org.json.JSONObject("""{"memberDays":9999,"passes":99}"""))
+        assertEquals(365, wild.memberDays)
+        assertEquals(12, wild.passes)
+    }
+
+    @Test
+    fun `a free trial reads its id and days`() {
+        val t = CloudClient.parseMemberTrial("""[{"id":3,"days":7,"ends_at":"2026-12-31T00:00:00+00:00","claimed":false}]""")!!
+        assertEquals(3L, t.id)
+        assertEquals(7, t.days)
+        assertFalse(t.claimed)
+        assertNull(CloudClient.parseMemberTrial("[]"))
+        assertNull(CloudClient.parseMemberTrial("""{"code":"PGRST202"}"""))
+    }
+
+    @Test
     fun `the update policy reads the minimum version and the message`() {
         val p = CloudClient.parseUpdatePolicy("""{"min_version_code": 95, "message": "請更新"}""")
         assertEquals(95, p.minVersionCode)

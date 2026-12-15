@@ -14,6 +14,10 @@ data class CodeReward(
     val shopSaleHours: Int = 0,
     /** 副本 into the bag (1.0.0). */
     val raids: List<Pair<RaidKind, Int>> = emptyList(),
+    /** 島主月卡 days (1.0.0 後台贈送): added after the current membership. 0 = none. */
+    val memberDays: Int = 0,
+    /** 豪華通行證 months (1.0.0): this month's, or the next months without 豪華版. 0 = none. */
+    val passes: Int = 0,
 ) {
     fun lines(): List<String> = buildList {
         if (coinMultiplier > 1.0) add(tr("現有金幣 ×${GiftCodeRules.formatMultiplier(coinMultiplier)}", "Current coins ×${GiftCodeRules.formatMultiplier(coinMultiplier)}"))
@@ -24,6 +28,8 @@ data class CodeReward(
         items.forEach { (item, n) -> add("${item.label} ×$n") }
         buildings.forEach { (type, n) -> add("${type.label} ×$n") }
         raids.forEach { (k, n) -> add(tr("副本「${k.label}」×$n", "Raid: ${k.label} ×$n")) }
+        if (memberDays > 0) add(tr("島主月卡 $memberDays 天", "Island Owner pass, $memberDays days"))
+        if (passes > 0) add(tr("豪華通行證 ×$passes", "Deluxe pass ×$passes"))
     }
 
     val isEmpty: Boolean get() = lines().isEmpty()
@@ -32,6 +38,8 @@ data class CodeReward(
 object GiftCodeRules {
     const val MAX_MULTIPLIER = 10.0
     const val MAX_SALE_HOURS = 24 * 30
+    const val MAX_MEMBER_DAYS = 365
+    const val MAX_PASSES = 12
 
     /** Coins added by [CodeReward.coinMultiplier] to [coins] the player has now. */
     fun multiplierBonus(coins: Int, multiplier: Double): Int =

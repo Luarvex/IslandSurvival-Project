@@ -1066,6 +1066,18 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
                         )
                     }
                     val context = androidx.compose.ui.platform.LocalContext.current
+                    vm.memberTrial?.let { trial ->
+                        Button(
+                            onClick = vm::claimMemberTrial,
+                            enabled = !vm.trialClaiming,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("member-trial"),
+                        ) { Text(tr("免費試用 ${trial.days} 天", "Try it free for ${trial.days} days")) }
+                        Text(
+                            tr("不用付款、不會自動續訂；每個帳號一次。試用不含開通禮包。", "No payment and no renewal; once per account. The welcome gift isn't included."),
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                     if (active && vm.memberAutoRenew) {
                         OutlinedButton(
                             onClick = { vm.manageSubscription(context) },

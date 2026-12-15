@@ -910,7 +910,7 @@ class GameRepository(private val db: GameDatabase) {
      */
     suspend fun grantLiveGift(id: Long, day: LocalDate, r: com.islandsurvival.app.domain.CodeReward, nowMs: Long): Boolean = db.withTransaction {
         val key = com.islandsurvival.app.domain.LiveOps.giftKey(id, day)
-        val gift = r.copy(coinMultiplier = 1.0, shopSaleHours = 0)
+        val gift = r.copy(coinMultiplier = 1.0, shopSaleHours = 0, memberDays = 0, passes = 0)
         if (!grantReward(gift, key, "LIVE_GIFT", nowMs)) return@withTransaction false
         listOf(Triple("COINS", gift.coins, "c"), Triple("DIAMONDS", gift.diamonds, "d"), Triple("FLAG", gift.flags, "f")).forEach { (cur, n, k) ->
             if (n > 0) dao.insertLedger(LedgerEntity(currency = cur, delta = n, reason = "LIVE_GIFT", sessionId = null, idempotencyKey = "$key:$k", createdAtMs = nowMs))
@@ -940,8 +940,35 @@ class GameRepository(private val db: GameDatabase) {
         r.items.forEach { (item, n) -> giveItem(item, n) }
         r.buildings.forEach { (type, n) -> addInventory(type, n, countAsObtained = true) }
         r.raids.forEach { (k, n) -> addRaidItem(k, n, "$key:raid:${k.wire}", nowMs) }
+        if (r.memberDays > 0) grantMemberDays("$key:member", r.memberDays, nowMs)
+        repeat(r.passes) { i ->
+            val month = giftedPassMonth(nowMs)
+            dao.insertLedger(LedgerEntity(currency = "PASS_PREMIUM", delta = 1, reason = "PASS_PREMIUM_$month", sessionId = null,
+                idempotencyKey = "$key:pass:$i", createdAtMs = nowMs))
+        }
         true
     }
+
+    /**
+     * 島主月卡 [days] given by the team (後台贈送, 免費試用), once per [key]: added after the
+     * current membership, with this month's 豪華版. No welcome gift (that's for purchases). The
+     * ledger row's reason "MEMBER_DAYS_<n>" tells the admin site's save check how long it was.
+     */
+    suspend fun grantMemberDays(key: String, days: Int, nowMs: Long): Boolean = db.withTransaction {
+        val d = days.coerceIn(1, com.islandsurvival.app.domain.GiftCodeRules.MAX_MEMBER_DAYS)
+        val id = dao.insertLedger(LedgerEntity(currency = "MEMBER", delta = 1, reason = "MEMBER_DAYS_$d", sessionId = null,
+            idempotencyKey = key, createdAtMs = nowMs))
+        if (id == -1L) return@withTransaction false
+        val p = player().toDomain()
+        dao.updatePlayer(p.copy(subscriptionUntilMs = maxOf(p.subscriptionUntilMs, nowMs) + d * 86_400_000L).toEntity())
+        markMemberPass(MonthlyPass.season(java.time.Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()), nowMs)
+        true
+    }
+
+    /** 免費試用 [trialId] (member_trial.sql), once per island. */
+    suspend fun grantMemberTrial(trialId: Long, days: Int, nowMs: Long): Boolean = grantMemberDays("trial:$trialId", days, nowMs)
+
+    suspend fun trialGranted(trialId: Long): Boolean = dao.countLedgerKey("trial:$trialId") > 0
 
     /** A paid gift was bought: counted like any other purchase (first-purchase discounts). */
     suspend fun recordGiftPurchase(kind: GiftKind, purchaseToken: String, nowMs: Long): Boolean =

@@ -21,6 +21,7 @@ FILES=(
   "$ADMIN/sql/admin_by_id.sql"
   "$ADMIN/sql/study_rooms_admin.sql"
   "$ADMIN/sql/teams_admin.sql"
+  "$ADMIN/sql/member_trial.sql"
   docs/supabase/google_only.sql
 )
 {

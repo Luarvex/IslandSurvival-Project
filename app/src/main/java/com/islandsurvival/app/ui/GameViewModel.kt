@@ -4829,12 +4829,48 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         runCatching { cloud.mySurveys() }.onSuccess { surveys = it }
+        runCatching { cloud.myMemberTrial() }.onSuccess { applyMemberTrial(it) }
         // 回歸獎勵 by the server's days (a new phone, a reinstall); a later local open wins.
         runCatching { cloud.myLastActive() }.getOrNull()?.let { server ->
             checkComeback(lastOpenBefore?.let { maxOf(it, server) } ?: server)
         }
         val mail = runCatching { cloud.myAdminMail() }.getOrNull() ?: return
         applyAdminMail(mail) { id -> runCatching { cloud.claimAdminMail(id) }.getOrNull() }
+    }
+
+    // ---- 島主月卡免費試用 (1.0.0) -----------------------------------------------------------
+
+    /** The free trial this player can take now (shop → 島主月卡); null when none. */
+    var memberTrial by mutableStateOf<com.islandsurvival.app.domain.MemberTrial?>(null); private set
+    var trialClaiming by mutableStateOf(false); private set
+
+    /** A trial taken on another island (or before a reinstall) is paid here too, once. */
+    private suspend fun applyMemberTrial(t: com.islandsurvival.app.domain.MemberTrial?) {
+        if (t?.claimed == true && !repo.trialGranted(t.id)) repo.grantMemberTrial(t.id, t.days, System.currentTimeMillis())
+        memberTrial = t?.takeIf { !it.claimed }
+    }
+
+    fun claimMemberTrial() {
+        val t = memberTrial ?: return
+        if (trialClaiming) return
+        trialClaiming = true
+        viewModelScope.launch {
+            try {
+                val days = cloud.claimMemberTrial(t.id)
+                if (repo.grantMemberTrial(t.id, days, System.currentTimeMillis())) {
+                    Sounds.play(Sfx.CHEST)
+                    message = tr("已開通島主月卡免費試用 $days 天！", "Your $days-day free trial has started!")
+                }
+                memberTrial = null
+                loadDaily()
+            } catch (e: Exception) {
+                val known = com.islandsurvival.app.domain.MemberTrial.message(e.message)
+                if (known != null) memberTrial = null
+                message = known ?: tr("連不到伺服器，等一下再試", "Couldn't reach the server. Try again later")
+            } finally {
+                trialClaiming = false
+            }
+        }
     }
 
     // ---- 滿意度問卷 (1.0.0) ---------------------------------------------------------------

@@ -764,6 +764,31 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `membership days and passes from the admin site, and a free trial, arrive once`() = runBlocking {
+        val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+        val flags = repo.player.first().flags
+        val r = com.islandsurvival.app.domain.CodeReward("mail:9", memberDays = 10, passes = 2)
+        assertTrue(repo.grantMailReward(9, r, t0.wallMs))
+        assertFalse(repo.grantMailReward(9, r, t0.wallMs))
+        val p = repo.player.first()
+        assertEquals(t0.wallMs + 10 * 86_400_000L, p.subscriptionUntilMs)
+        // No welcome gift: that's for purchases.
+        assertEquals(flags, p.flags)
+        assertEquals(0, repo.paidPurchases())
+        // The membership gave this month's 豪華版, so the two passes are the next two months.
+        assertTrue(repo.passPremium(month))
+        assertTrue(repo.passPremium(month.plusMonths(1)))
+        assertTrue(repo.passPremium(month.plusMonths(2)))
+        assertFalse(repo.passPremium(month.plusMonths(3)))
+        // A trial goes after the current membership, once.
+        assertFalse(repo.trialGranted(4))
+        assertTrue(repo.grantMemberTrial(4, 7, t0.wallMs))
+        assertFalse(repo.grantMemberTrial(4, 7, t0.wallMs))
+        assertTrue(repo.trialGranted(4))
+        assertEquals(t0.wallMs + 17 * 86_400_000L, repo.player.first().subscriptionUntilMs)
+    }
+
+    @Test
     fun `a gifted membership and pass arrive once, and the pass moves to a month without one`() = runBlocking {
         val month = com.islandsurvival.app.domain.MonthlyPass.season(java.time.Instant.ofEpochMilli(t0.wallMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
         val member = com.islandsurvival.app.domain.FriendGift(21, "愛麗絲", GiftKind.MEMBERSHIP, 1)

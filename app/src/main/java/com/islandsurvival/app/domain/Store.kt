@@ -237,6 +237,24 @@ object NewbieRewards {
 // ---- Subscription ------------------------------------------------------------------------
 
 /** Monthly membership (月卡). The test build grants it after a confirmation dialog, no payment. */
+/**
+ * 島主月卡免費試用 (1.0.0, member_trial.sql): an open one this account may take ([claimed] false),
+ * or the one it took in the last 30 days (paid again on a new island if missing).
+ */
+data class MemberTrial(val id: Long, val days: Int, val endsAt: String, val claimed: Boolean) {
+    companion object {
+        fun message(code: String?): String? {
+            val e = code.orEmpty()
+            return when {
+                "trial_already_used" in e -> tr("你已經試用過島主月卡了", "You've already had a free trial")
+                "trial_already_member" in e -> tr("買過島主月卡的帳號不能再試用", "Free trials are for players who haven't subscribed before")
+                "trial_closed" in e -> tr("這次的免費試用已經結束了", "This free trial has ended")
+                else -> null
+            }
+        }
+    }
+}
+
 object Subscription {
     /** 0.39.0: NT$250 → 300, now including 豪華通行證; 1.0.0: NT$250. */
     const val PRICE_TWD = 250

@@ -744,6 +744,14 @@ class CloudClient(private val store: CloudStore) {
         return parseCodeReward("mail:$id", o).takeIf { !it.isEmpty }
     }
 
+    /** 1.0.0: the 免費試用 this account can take, or took lately; null when none (or no member_trial.sql). */
+    suspend fun myMemberTrial(): com.islandsurvival.app.domain.MemberTrial? =
+        parseMemberTrial(rpc("my_member_trial", JSONObject(), auth = true))
+
+    /** Takes 免費試用 [id]: its days (the same again on a retry). */
+    suspend fun claimMemberTrial(id: Long): Int =
+        rpc("claim_member_trial", JSONObject().put("p_id", id), auth = true).trim().toInt()
+
     /** The events on now or this week, as the server's text (kept on the phone for offline). */
     suspend fun liveEventsJson(): String = rpc("live_events_now", JSONObject(), auth = store.signedIn).trim()
 
@@ -1150,7 +1158,7 @@ class CloudClient(private val store: CloudStore) {
                     startsMs = millis(r.str("starts_at")) ?: return@mapNotNull null,
                     endsMs = millis(r.str("ends_at")) ?: return@mapNotNull null,
                     // 1.0.0: the daily login gift (no coin multiplier or shop sale) and a note.
-                    reward = r.optJSONObject("reward")?.let { parseCodeReward("live:${r.optLong("id")}", it).copy(coinMultiplier = 1.0, shopSaleHours = 0) }
+                    reward = r.optJSONObject("reward")?.let { parseCodeReward("live:${r.optLong("id")}", it).copy(coinMultiplier = 1.0, shopSaleHours = 0, memberDays = 0, passes = 0) }
                         ?.takeIf { !it.isEmpty },
                     note = r.str("note").orEmpty().take(100),
                 )
@@ -1173,6 +1181,13 @@ class CloudClient(private val store: CloudStore) {
             }
         }
 
+        fun parseMemberTrial(json: String): com.islandsurvival.app.domain.MemberTrial? {
+            val r = runCatching { JSONArray(json.trim()) }.getOrNull()?.optJSONObject(0) ?: return null
+            val id = r.optLong("id").takeIf { it > 0 } ?: return null
+            val days = r.optInt("days").takeIf { it in 1..30 } ?: return null
+            return com.islandsurvival.app.domain.MemberTrial(id, days, r.optString("ends_at"), r.optBoolean("claimed"))
+        }
+
         fun parseCodeReward(code: String, o: JSONObject): com.islandsurvival.app.domain.CodeReward {
             fun <T> pairs(key: String, of: (String) -> T?): List<Pair<T, Int>> {
                 val m = o.optJSONObject(key) ?: return emptyList()
@@ -1188,6 +1203,8 @@ class CloudClient(private val store: CloudStore) {
                 coinMultiplier = o.optDouble("coinMultiplier", 1.0).takeIf { !it.isNaN() }?.coerceIn(1.0, com.islandsurvival.app.domain.GiftCodeRules.MAX_MULTIPLIER) ?: 1.0,
                 shopSaleHours = o.optInt("shopSaleHours").coerceIn(0, com.islandsurvival.app.domain.GiftCodeRules.MAX_SALE_HOURS),
                 raids = pairs("raids") { com.islandsurvival.app.domain.RaidKind.of(it) }.map { (k, n) -> k to n.coerceAtMost(10) },
+                memberDays = o.optInt("memberDays").coerceIn(0, com.islandsurvival.app.domain.GiftCodeRules.MAX_MEMBER_DAYS),
+                passes = o.optInt("passes").coerceIn(0, com.islandsurvival.app.domain.GiftCodeRules.MAX_PASSES),
             )
         }
 

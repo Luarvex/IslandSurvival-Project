@@ -200,7 +200,7 @@ data class RaidKind(
             RaidPay.COINS -> tr("$price 金幣", "$price coins")
             RaidPay.DIAMONDS -> tr("$price 鑽石", "$price diamonds")
             RaidPay.TICKET -> tr("副本券 ×1", "Raid ticket ×1")
-            RaidPay.PASS -> tr("$month 月豪華通行證", "Deluxe pass, month $month")
+            RaidPay.PASS -> tr("豪華通行證", "Deluxe pass")
         }
 
     /** "2 天", "7 天". */
@@ -215,6 +215,20 @@ data class RaidKind(
         if (hasRage) tr("牠被打得越痛越生氣：全隊每打 ${ragePerMember * maxOf(members, 2)} 分，牠就會放出大招「$ultName」（最大 HP 的 $ultPercent%）！",
             "The more it hurts, the angrier it gets: every ${ragePerMember * maxOf(members, 2)} minutes the team hits it, it unleashes $ultName ($ultPercent% of max HP)!") else null,
         tr("$timeText 內全隊一起專注 ${hp(members)} 分鐘打倒牠！", "Focus ${hp(members)} minutes together within $timeText to beat it!"),
+    )
+
+    /**
+     * The short ending told once its reward is taken: [won] or it got away. (1.0.0: the shop
+     * doesn't tell the story; it starts when the raid does, and ends here.)
+     */
+    fun endingPages(won: Boolean): List<String> = if (won) listOf(
+        tr("全隊的專注化成一道光，「$label」終於倒下了！", "The team's focus turned into a beam of light, and $label finally fell!"),
+        tr("島上恢復了平靜，島民們一個個走出家門，一起收拾這場混亂。", "Peace returned to the island. One by one the islanders came out to tidy up the mess."),
+        tr("你們在牠倒下的地方找到了「${reward.building.label}」，帶回島上當作勝利的紀念。", "Where it fell you found the ${reward.building.label}, and took it home to remember the win."),
+    ) else listOf(
+        tr("時間到了，「$label」趁亂逃回了牠來的地方。", "Time ran out, and $label slipped away to wherever it came from."),
+        tr("雖然沒能打倒牠，大家一起專注的每一分鐘都沒有白費。", "It got away, but not one minute the team focused together was wasted."),
+        tr("下次準備好了，再一起把牠趕走吧！", "Next time, get ready and drive it off together!"),
     )
 
     companion object {
@@ -412,5 +426,23 @@ object Teams {
         "not_claimable" in code -> tr("這個副本還不能領獎勵", "This raid's reward can't be claimed yet")
         "raid_gift_limit" in code -> tr("今天送的副本已經 ${RaidItems.GIFTS_PER_DAY} 個了，明天再送", "You've given ${RaidItems.GIFTS_PER_DAY} raids today; try again tomorrow")
         else -> null
+    }
+}
+
+/**
+ * 1.0.0: what isn't out yet stays out of sight: a later month's pass raid or pass building is not
+ * shown anywhere (shop, 圖鑑) until its month comes, so the app gives nothing away ahead of time.
+ */
+object Reveal {
+    /** [k] is out: not a pass raid, or its month has come. */
+    fun raid(k: RaidKind, today: java.time.LocalDate = PassThemes.today()): Boolean =
+        !k.pass || RaidItems.firstShown(k, java.time.YearMonth.from(today).plusMonths(1)) != null
+
+    /** [b] is out: not from a later month's pass (as a pass building or a pass raid's prize). */
+    fun building(b: BuildingType, today: java.time.LocalDate = PassThemes.today()): Boolean {
+        val next = java.time.YearMonth.from(today).plusMonths(1)
+        if (b in PassThemes.ALL && PassThemes.firstShown(b, next) == null) return false
+        val k = RaidItems.PASS_KINDS.firstOrNull { it.reward.building == b } ?: return true
+        return raid(k, today)
     }
 }

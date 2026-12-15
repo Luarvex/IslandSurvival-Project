@@ -133,7 +133,7 @@ fun ProgressCard(vm: GameViewModel) {
     val v = vm.village
     val claimable = v.claimableAchievements.size
     val done = v.claimedAchievements.count { k -> Achievement.entries.any { it.key == k } }
-    val total = BuildingType.entries.count { AchievementRules.collectible(it) }
+    val total = BuildingType.entries.count { AchievementRules.collectible(it) && (it in v.collected || com.islandsurvival.app.domain.Reveal.building(it)) }
     val have = v.collected.count { AchievementRules.collectible(it) }
     AppCard(Modifier.testTag("progress-card")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +225,8 @@ fun AchievementsScreen(vm: GameViewModel) {
 @Composable
 fun CollectionScreen(vm: GameViewModel) {
     val collected = vm.village.collected
-    val all = BuildingType.entries.filter { AchievementRules.collectible(it) }
+    // A later month's pass buildings stay out until their month (1.0.0).
+    val all = BuildingType.entries.filter { AchievementRules.collectible(it) && (it in collected || com.islandsurvival.app.domain.Reveal.building(it)) }
     val have = all.count { it in collected }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(76.dp),

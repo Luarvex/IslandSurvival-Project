@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
@@ -789,8 +790,9 @@ fun RaidsSection(vm: GameViewModel) {
                 }
             }
         }
+        val today = com.islandsurvival.app.domain.PassThemes.today()
         val kinds = RaidKind.entries.filter {
-            (it.pay != RaidPay.TICKET || vm.payments) && when (filter) {
+            (it.pay != RaidPay.TICKET || vm.payments) && (com.islandsurvival.app.domain.Reveal.raid(it, today) || (stock[it] ?: 0) > 0) && when (filter) {
                 RaidFilter.ALL -> true
                 RaidFilter.MINE -> (stock[it] ?: 0) > 0
                 RaidFilter.NORMAL -> !it.member && !it.pass
@@ -832,7 +834,7 @@ private fun RaidOffer(vm: GameViewModel, k: RaidKind, t: Team?, busy: Boolean, h
                 Text(k.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     stars(k.tier) + (if (k.member) tr("・會員限定", " · members") else "") + (if (k.limited) tr("・限定", " · limited") else "") +
-                        (if (k.pass) tr("・${k.month} 月通行證", " · month ${k.month} pass") else "") + (if (k.hasRage) tr("・有怒氣", " · rage") else ""),
+                        (if (k.pass) tr("・通行證", " · pass") else "") + (if (k.hasRage) tr("・有怒氣", " · rage") else ""),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (k.member) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("raid-tags-${k.wire}"),
@@ -859,7 +861,7 @@ private fun RaidBuyButton(vm: GameViewModel, k: RaidKind) {
         ) { Text(if (vm.subscribed()) tr("會員專區：${k.price} 鑽石買進背包", "Member zone: ${k.price} diamonds") else tr("過季了：會員可以用 ${k.price} 鑽石買", "Past season: members buy it for ${k.price} diamonds")) }
         k.pass -> HelpText(
             if (com.islandsurvival.app.domain.RaidItems.forMonth(java.time.YearMonth.from(today)) == k) tr("這個月豪華通行證第 ${com.islandsurvival.app.domain.RaidItems.PASS_TIER} 階就送", "This month's deluxe pass gives it at tier ${com.islandsurvival.app.domain.RaidItems.PASS_TIER}")
-            else tr("${k.month} 月豪華通行證第 ${com.islandsurvival.app.domain.RaidItems.PASS_TIER} 階取得；過季後會員可在會員專區買", "From month ${k.month}'s deluxe pass (tier ${com.islandsurvival.app.domain.RaidItems.PASS_TIER}); members can buy it after that month"),
+            else tr("豪華通行證第 ${com.islandsurvival.app.domain.RaidItems.PASS_TIER} 階取得", "From the deluxe pass (tier ${com.islandsurvival.app.domain.RaidItems.PASS_TIER})"),
             modifier = Modifier.testTag("raid-how-${k.wire}"),
         )
         k.pay == RaidPay.TICKET && !vm.payments -> Unit
@@ -915,7 +917,7 @@ fun RaidStartDialog(vm: GameViewModel) {
     )
 }
 
-/** A raid's details and story, opened from anywhere a raid shows (shop, team page, focus page). */
+/** A raid's details, opened from anywhere a raid shows (shop, team page, focus page); its story plays only once it begins. */
 @Composable
 fun RaidDetailDialog(vm: GameViewModel) {
     val k = vm.raidDetail ?: return
@@ -943,8 +945,6 @@ fun RaidDetailDialog(vm: GameViewModel) {
                         Text(stars(k.tier) + (if (k.member) tr("・會員限定", " · members-only") else "") + (if (k.limited) tr("・限定", " · limited") else ""), style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                Text(k.story, style = MaterialTheme.typography.bodyLarge)
-                HelpText(k.threat)
                 RaidFact("HP", tr("${k.hp(members)}（每人 ${k.perMember} × ${maxOf(members, 2)}）", "${k.hp(members)} (${k.perMember} × ${maxOf(members, 2)})"))
                 RaidFact(tr("攻擊", "Attack"), tr("當天在任何地方完成的專注都會自動打牠：1 分鐘 = 1 傷害", "Any focus you finish that day hits it, wherever you start it: 1 minute = 1 damage"))
                 RaidFact(tr("連續天數", "Streak"), tr("連續 3 天 +5%、7 天 +10%、14 天 +15%、30 天 +20%；斷掉 −10%", "3 days +5%, 7 +10%, 14 +15%, 30 +20%; broken −10%"))
@@ -966,11 +966,12 @@ fun RaidDetailDialog(vm: GameViewModel) {
                         "Your defense ${vm.defense} (land that isn't burnt): strikes −$off%. 1% per ${com.islandsurvival.app.domain.Defense.PER_PERCENT} tiles, up to ${com.islandsurvival.app.domain.Defense.MAX_PERCENT}%"),
                 )
                 HelpText(tr("Boss 的反擊每天結算一次：今天被打的，隔天一起扣 HP。HP 扣到 0 會 Game Over，記得常專注。沒打倒也有安慰獎。", "The boss's strikes are settled once a day: today's come off your HP tomorrow. At 0 HP it's Game Over, so keep focusing. A raid that gets away still pays a little."))
-                Button(
-                    onClick = { vm.showRaidStory(k) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-story"),
-                ) { Text(tr("看故事", "Watch the story")) }
                 if (current?.kind == k) {
+                    // The story only once the fight has begun (1.0.0): watched again from here while it runs.
+                    if (current.running(now)) Button(
+                        onClick = { vm.showRaidStory(k) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-story"),
+                    ) { Text(tr("再看一次故事", "Watch the story again")) }
                     OutlinedButton(
                         onClick = { vm.closeRaidDetail(); vm.route = Route.Team },
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-team"),
@@ -1026,9 +1027,9 @@ private val StoryGold = Color(0xFFFFCF4D)
 
 /** 1.0.0: the raid's story, page by page, with its boss animated over a stormy sky. */
 @Composable
-fun RaidStoryOverlay(vm: GameViewModel, story: Pair<RaidKind, Int>) {
-    val (k, members) = story
-    val pages = remember(story) { k.storyPages(members) }
+fun RaidStoryOverlay(vm: GameViewModel, story: GameViewModel.RaidStoryPlay) {
+    val k = story.kind
+    val pages = story.pages
     var page by remember(story) { mutableIntStateOf(0) }
     val text = pages[page]
     val reduced = LocalReducedMotion.current
@@ -1049,8 +1050,8 @@ fun RaidStoryOverlay(vm: GameViewModel, story: Pair<RaidKind, Int>) {
         }
     }
     androidx.activity.compose.BackHandler { vm.dismissRaidStory() }
-    // The attack pages (2: strikes, 3: rage) make the boss angry.
-    val angry = page in 2..3
+    // The attack pages (2: strikes, 3: rage) make the boss angry; it's calm in the ending.
+    val angry = !story.ending && page in 2..3
     val sky = rememberInfiniteTransition(label = "sky")
     val flash by sky.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "flash")
     Box(
@@ -1080,7 +1081,7 @@ fun RaidStoryOverlay(vm: GameViewModel, story: Pair<RaidKind, Int>) {
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    tr("副本「${k.label}」", "Raid: ${k.label}"),
+                    if (story.ending) tr("副本「${k.label}」・結局", "Raid: ${k.label} · ending") else tr("副本「${k.label}」", "Raid: ${k.label}"),
                     color = StoryPaper.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
@@ -1090,7 +1091,12 @@ fun RaidStoryOverlay(vm: GameViewModel, story: Pair<RaidKind, Int>) {
                 }
             }
             Spacer(Modifier.weight(0.5f))
-            BossSprite(k, Modifier.size(180.dp).testTag("raid-story-boss"), animate = !reduced, angry = angry)
+            when {
+                // The prize on the last page of a win; the beaten boss fades before that.
+                story.ending && story.won && last -> SpriteIcon(k.reward.building, Modifier.size(180.dp).testTag("raid-story-prize"))
+                story.ending && story.won -> BossSprite(k, Modifier.size(180.dp).alpha(0.4f).testTag("raid-story-boss"), animate = false)
+                else -> BossSprite(k, Modifier.size(180.dp).testTag("raid-story-boss"), animate = !reduced && !story.ending, angry = angry)
+            }
             Spacer(Modifier.height(24.dp))
             Text(
                 text.take(shown),
@@ -1114,7 +1120,7 @@ fun RaidStoryOverlay(vm: GameViewModel, story: Pair<RaidKind, Int>) {
                 onClick = { next() },
                 colors = ButtonDefaults.buttonColors(containerColor = StoryGold, contentColor = Color(0xFF3B2A12)),
                 modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 56.dp).testTag("raid-story-next"),
-            ) { Text(if (last && !typing) tr("出發！", "Let's go!") else tr("繼續", "Next"), fontWeight = FontWeight.Bold) }
+            ) { Text(if (last && !typing) (if (story.ending) tr("完成", "Done") else tr("出發！", "Let's go!")) else tr("繼續", "Next"), fontWeight = FontWeight.Bold) }
         }
     }
 }

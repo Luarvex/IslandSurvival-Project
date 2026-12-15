@@ -203,6 +203,8 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     val list = remember(filter, vm.onlyAffordable, vm.onlyNotOwned, level, p.coins, p.diamonds, inventory, placed) {
         BuildingType.entries
             .filter { it != BuildingType.HUT && filter.matches(it) }
+            // A later month's pass building stays hidden until its month (unless it's owned).
+            .filter { owned(it) > 0 || com.islandsurvival.app.domain.Reveal.building(it) }
             .filter { !vm.onlyAffordable || (it.purchasable && level >= it.unlockLevel && canAfford(it, p) && IslandRules.inSeason(it, java.time.LocalDate.now(), level)) }
             .filter { !vm.onlyNotOwned || owned(it) == 0 }
             .sortedBy { sortKey(it, level) }
@@ -1151,7 +1153,7 @@ private fun MembershipSection(vm: GameViewModel, p: PlayerState) {
             ShopRow(
                 icon = { SpriteIcon(k.reward.building, Modifier.size(40.dp)) },
                 title = k.label,
-                lines = listOf(tr("${k.month} 月通行證副本・${k.price} 鑽石", "Month ${k.month} pass raid · ${k.price} diamonds")),
+                lines = listOf(tr("過季通行證副本・${k.price} 鑽石", "Past pass raid · ${k.price} diamonds")),
                 action = if (active) tr("${k.price} 鑽石", "${k.price} diamonds") else tr("會員限定", "Members"),
                 enabled = active && !vm.buyingBuilding,
                 tag = "past-raid-${k.wire}",
@@ -1219,7 +1221,7 @@ private fun CategoryPicker(vm: GameViewModel, onDismiss: () -> Unit) {
                 modifier = Modifier.heightIn(max = 480.dp),
             ) {
                 items(vm.buildingFilters, key = { it.label }) { f ->
-                    val count = BuildingType.entries.count { it != BuildingType.HUT && f.matches(it) }
+                    val count = BuildingType.entries.count { it != BuildingType.HUT && f.matches(it) && com.islandsurvival.app.domain.Reveal.building(it) }
                     val selected = vm.buildingFilter == f
                     Surface(
                         shape = MaterialTheme.shapes.large,

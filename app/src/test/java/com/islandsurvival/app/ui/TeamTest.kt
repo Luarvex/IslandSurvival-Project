@@ -66,6 +66,9 @@ class TeamRulesTest {
             assertEquals(k.wire, k.hasRage, k.ultPercent > 0)
             // A whole raid's strikes (unguarded) stay under max HP.
             assertTrue(k.wire, k.hours / k.attackHours * k.attackPercent + (if (k.hasRage) k.perMember / k.ragePerMember * k.ultPercent else 0) < 100)
+            assertEquals(3, k.endingPages(true).size)
+            assertTrue(k.endingPages(true).last().contains(k.reward.building.label))
+            assertTrue(k.endingPages(false).first().contains(k.label))
             val pages = k.storyPages(4)
             assertEquals(if (k.hasRage) 5 else 4, pages.size)
             assertTrue(pages.any { k.attackName in it })
@@ -491,6 +494,8 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("raid-filter-pass").performScrollTo().performClick()
         rule.onNodeWithTag("shop-raids").performScrollToNode(hasTestTag("raid-blizzard"))
         rule.onNodeWithTag("raid-how-blizzard", useUnmergedTree = true).assertExists()
+        // Later months' pass raids aren't shown ahead of time (January's is the Nian beast).
+        assertTrue(rule.onAllNodesWithTag("raid-nian").fetchSemanticsNodes().isEmpty())
         shot("shop_pass")
         // Tapping a raid opens its details and story.
         rule.onNodeWithTag("shop-raids").performScrollToNode(hasTestTag("raid-filter-all"))
@@ -502,10 +507,9 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitText("放大招「")
         waitText("每天結算一次")
         shot("detail")
-        rule.onNodeWithTag("raid-detail-story").performScrollTo().performClick()
-        waitTag("raid-story")
-        repeat(10) { if (vm.raidStory != null) rule.onNodeWithTag("raid-story-next").performClick() }
-        rule.waitUntil(3_000) { vm.raidStory == null }
+        // The shop doesn't tell the story: it starts with the fight.
+        assertTrue(rule.onAllNodesWithTag("raid-detail-story").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText(RaidKind.of("moon_jelly")!!.story).fetchSemanticsNodes().isEmpty())
         rule.runOnUiThread { vm.closeRaidDetail() }
         // In a team: the bag's raids are picked on the team page.
         val now = System.currentTimeMillis()

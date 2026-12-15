@@ -1583,8 +1583,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The raid whose details are open (from the shop, the team page or the focus tab). */
     var raidDetail by mutableStateOf<com.islandsurvival.app.domain.RaidKind?>(null); private set
 
-    /** The raid story playing (with the team size it is told for). */
-    var raidStory by mutableStateOf<Pair<com.islandsurvival.app.domain.RaidKind, Int>?>(null); private set
+    /** A raid story playing: its opening (when it begins) or its ending (once the reward is taken). */
+    data class RaidStoryPlay(val kind: com.islandsurvival.app.domain.RaidKind, val pages: List<String>, val ending: Boolean = false, val won: Boolean = false)
+
+    var raidStory by mutableStateOf<RaidStoryPlay?>(null); private set
 
     /** The limited raid a 副本券 is being bought for (the checkout names it). */
     val raidIntent: com.islandsurvival.app.domain.RaidKind?
@@ -1599,9 +1601,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         raidDetail = null
     }
 
-    /** Plays [kind]'s story (from its details, or when the team's raid begins). */
+    /** Plays [kind]'s opening (when the team's raid begins, or again from its details while it runs). */
     fun showRaidStory(kind: com.islandsurvival.app.domain.RaidKind) {
-        raidStory = kind to (team?.members?.size ?: 2)
+        raidStory = RaidStoryPlay(kind, kind.storyPages(team?.members?.size ?: 2))
     }
 
     fun dismissRaidStory() {
@@ -1654,7 +1656,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val seen = uiPrefs.raidStorySeen.split(';').filter { it.isNotBlank() }
             if ("${r.id}" !in seen) {
                 uiPrefs.raidStorySeen = (seen + "${r.id}").takeLast(30).joinToString(";")
-                if (r.state == com.islandsurvival.app.domain.RaidState.RUNNING) raidStory = r.kind to (t.members.size)
+                if (r.state == com.islandsurvival.app.domain.RaidState.RUNNING) raidStory = RaidStoryPlay(r.kind, r.kind.storyPages(t.members.size))
             }
             applyRaidStrikes(r)
         }
@@ -1986,6 +1988,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (repo.grantRaidReward(got, System.currentTimeMillis())) {
             Sounds.play(Sfx.CHEST)
             message = raidRewardText(got)
+            // Then its ending plays by itself.
+            raidStory = RaidStoryPlay(got.kind, got.kind.endingPages(got.won), ending = true, won = got.won)
             loadDaily()
             saveAndUpload()
         } else {

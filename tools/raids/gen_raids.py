@@ -17,20 +17,20 @@ SRC = ROOT / "app/src/main/java/com/islandsurvival/app"
 # hours to beat it, a counterattack every N hours for P% of max HP, rage per member (0: no rage),
 # the 大招's % of max HP, and the reward (coins, diamonds).
 TIERS = {
-    # 1.0.6 平衡：血量（每人分鐘）約為 1.0.0 的 1.75 倍、反擊 +1%；獎勵以副本券（NT$90 ≈ 1000 金幣）為準，★5 約等於一張券的價值，
+    # 1.0.6 平衡：血量（每人分鐘）約為 1.0.0 的 1.75 倍、反擊 +1%、限時縮短（★1 36 小時～★5 5 天）；獎勵以副本券（NT$90 ≈ 1000 金幣）為準，★5 約等於一張券的價值，
     # 其他依星級往下；金幣／鑽石價格跟著降（副本券不變）。專注本身照常有金幣，副本獎勵是額外的。
-    "N1": dict(pay=["COINS"], price={"COINS": 200}, per=70, hours=48, ah=12, ap=6, rage=0, ult=0, coins=160, dia=2),
-    "N2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 400, "DIAMONDS": 7}, per=130, hours=72, ah=12, ap=6, rage=45, ult=10, coins=320, dia=5),
-    "N3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 650, "DIAMONDS": 12}, per=200, hours=96, ah=16, ap=6, rage=70, ult=12, coins=500, dia=8),
-    "N4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 900, "DIAMONDS": 16}, per=270, hours=120, ah=20, ap=7, rage=80, ult=12, coins=700, dia=12),
-    "N5": dict(pay=["TICKET"], price={"TICKET": 1}, per=360, hours=168, ah=24, ap=7, rage=95, ult=12, coins=900, dia=20),
-    "M1": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 280, "DIAMONDS": 5}, per=90, hours=48, ah=12, ap=6, rage=30, ult=8, coins=220, dia=3),
-    "M2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 520, "DIAMONDS": 9}, per=160, hours=72, ah=12, ap=6, rage=55, ult=10, coins=400, dia=6),
-    "M3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 750, "DIAMONDS": 14}, per=230, hours=96, ah=16, ap=6, rage=80, ult=12, coins=580, dia=9),
-    "M4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 1000, "DIAMONDS": 18}, per=300, hours=120, ah=20, ap=7, rage=95, ult=12, coins=800, dia=14),
-    "M5": dict(pay=["TICKET"], price={"TICKET": 1}, per=400, hours=168, ah=24, ap=7, rage=110, ult=14, coins=1100, dia=25),
+    "N1": dict(pay=["COINS"], price={"COINS": 200}, per=70, hours=36, ah=12, ap=6, rage=0, ult=0, coins=160, dia=2),
+    "N2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 400, "DIAMONDS": 7}, per=130, hours=48, ah=12, ap=6, rage=45, ult=10, coins=320, dia=5),
+    "N3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 650, "DIAMONDS": 12}, per=200, hours=72, ah=16, ap=6, rage=70, ult=12, coins=500, dia=8),
+    "N4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 900, "DIAMONDS": 16}, per=270, hours=96, ah=20, ap=7, rage=80, ult=12, coins=700, dia=12),
+    "N5": dict(pay=["TICKET"], price={"TICKET": 1}, per=360, hours=120, ah=24, ap=7, rage=95, ult=12, coins=900, dia=20),
+    "M1": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 280, "DIAMONDS": 5}, per=90, hours=36, ah=12, ap=6, rage=30, ult=8, coins=220, dia=3),
+    "M2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 520, "DIAMONDS": 9}, per=160, hours=48, ah=12, ap=6, rage=55, ult=10, coins=400, dia=6),
+    "M3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 750, "DIAMONDS": 14}, per=230, hours=72, ah=16, ap=6, rage=80, ult=12, coins=580, dia=9),
+    "M4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 1000, "DIAMONDS": 18}, per=300, hours=96, ah=20, ap=7, rage=95, ult=12, coins=800, dia=14),
+    "M5": dict(pay=["TICKET"], price={"TICKET": 1}, per=400, hours=120, ah=24, ap=7, rage=110, ult=14, coins=1100, dia=25),
     # 每月豪華通行證限定：當月從豪華通行證拿到；過季後會員專區用鑽石買（price）。
-    "P": dict(pay=["PASS"], price={"PASS": 30}, per=210, hours=96, ah=16, ap=6, rage=70, ult=12, coins=600, dia=10),
+    "P": dict(pay=["PASS"], price={"PASS": 30}, per=210, hours=72, ah=16, ap=6, rage=70, ult=12, coins=600, dia=10),
 }
 
 # wire, tier, 中文, English, family (sprite shape), colours (main, dark, accent, eyes), building (中文, English)

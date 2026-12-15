@@ -531,7 +531,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("team-raid-shop").performScrollTo().performClick()
         waitTag("shop-raids")
         waitTag("raid-pirate")
-        waitText("HP 140・2 天・200 金幣")
+        waitText("HP 140・36 小時・200 金幣")
         waitText("買進背包（200 金幣）")
     }
 

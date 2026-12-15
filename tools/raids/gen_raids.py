@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the 50 副本 (raids): the app's catalog (domain/RaidCatalog.kt), their buildings
+"""Generates the 副本 (raids): the app's catalog (domain/RaidCatalog.kt), their buildings
 (the RAID block in domain/Island.kt, domain/Categories.kt, ui/ExtraSprites.kt) and the server's
 raid_spec() (docs/supabase/teams.sql), all from the tables below.
 
@@ -17,23 +17,24 @@ SRC = ROOT / "app/src/main/java/com/islandsurvival/app"
 # hours to beat it, a counterattack every N hours for P% of max HP, rage per member (0: no rage),
 # the 大招's % of max HP, and the reward (coins, diamonds).
 TIERS = {
-    "N1": dict(pay=["COINS"], price={"COINS": 600}, per=40, hours=48, ah=12, ap=5, rage=0, ult=0, coins=1200, dia=8),
-    "N2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 1500, "DIAMONDS": 25}, per=70, hours=72, ah=12, ap=5, rage=35, ult=10, coins=2500, dia=20),
-    "N3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 3000, "DIAMONDS": 40}, per=110, hours=96, ah=16, ap=5, rage=55, ult=12, coins=4500, dia=30),
-    "N4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 5000, "DIAMONDS": 60}, per=150, hours=120, ah=20, ap=6, rage=60, ult=12, coins=7000, dia=45),
-    "N5": dict(pay=["TICKET"], price={"TICKET": 1}, per=200, hours=168, ah=24, ap=6, rage=70, ult=12, coins=9000, dia=120),
-    "M1": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 1000, "DIAMONDS": 15}, per=50, hours=48, ah=12, ap=5, rage=25, ult=8, coins=2000, dia=20),
-    "M2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 2500, "DIAMONDS": 35}, per=90, hours=72, ah=12, ap=5, rage=45, ult=10, coins=4000, dia=35),
-    "M3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 4000, "DIAMONDS": 50}, per=130, hours=96, ah=16, ap=5, rage=65, ult=12, coins=6500, dia=50),
-    "M4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 6000, "DIAMONDS": 70}, per=170, hours=120, ah=20, ap=6, rage=70, ult=12, coins=9000, dia=70),
-    "M5": dict(pay=["TICKET"], price={"TICKET": 1}, per=220, hours=168, ah=24, ap=6, rage=80, ult=14, coins=12000, dia=160),
+    # 1.0.6 平衡調整：血量（每人分鐘）約 +25%，獎勵大約砍半以下，金幣／鑽石價格約 -33%（副本券不變）。
+    "N1": dict(pay=["COINS"], price={"COINS": 400}, per=50, hours=48, ah=12, ap=5, rage=0, ult=0, coins=600, dia=5),
+    "N2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 1000, "DIAMONDS": 18}, per=90, hours=72, ah=12, ap=5, rage=35, ult=10, coins=1100, dia=10),
+    "N3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 2000, "DIAMONDS": 28}, per=140, hours=96, ah=16, ap=5, rage=55, ult=12, coins=1700, dia=15),
+    "N4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 3200, "DIAMONDS": 42}, per=190, hours=120, ah=20, ap=6, rage=60, ult=12, coins=2400, dia=22),
+    "N5": dict(pay=["TICKET"], price={"TICKET": 1}, per=260, hours=168, ah=24, ap=6, rage=70, ult=12, coins=3500, dia=50),
+    "M1": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 700, "DIAMONDS": 10}, per=65, hours=48, ah=12, ap=5, rage=25, ult=8, coins=900, dia=10),
+    "M2": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 1700, "DIAMONDS": 25}, per=115, hours=72, ah=12, ap=5, rage=45, ult=10, coins=1500, dia=16),
+    "M3": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 2700, "DIAMONDS": 35}, per=165, hours=96, ah=16, ap=5, rage=65, ult=12, coins=2100, dia=22),
+    "M4": dict(pay=["COINS", "DIAMONDS"], price={"COINS": 4000, "DIAMONDS": 50}, per=215, hours=120, ah=20, ap=6, rage=70, ult=12, coins=2800, dia=30),
+    "M5": dict(pay=["TICKET"], price={"TICKET": 1}, per=290, hours=168, ah=24, ap=6, rage=80, ult=14, coins=4500, dia=65),
     # 每月豪華通行證限定：當月從豪華通行證拿到；過季後會員專區用鑽石買（price）。
-    "P": dict(pay=["PASS"], price={"PASS": 120}, per=120, hours=96, ah=16, ap=5, rage=55, ult=12, coins=5000, dia=40),
+    "P": dict(pay=["PASS"], price={"PASS": 80}, per=150, hours=96, ah=16, ap=5, rage=55, ult=12, coins=2000, dia=20),
 }
 
 # wire, tier, 中文, English, family (sprite shape), colours (main, dark, accent, eyes), building (中文, English)
 BOSSES = [
-    # ---- 一般 30 ----
+    # ---- 一般 37 ----
     ("pirate", "N1", "黑帆海盜船", "Black-Sail Pirates", "ship", "TtVk", ("海盜船舵", "Pirate Ship's Wheel")),
     ("crab", "N1", "沙灘大螃蟹", "Giant Beach Crab", "crab", "RnYk", None),
     ("monkey", "N1", "椰子猴王", "Coconut Monkey King", "beast", "TtEk", None),
@@ -64,6 +65,14 @@ BOSSES = [
     ("dragon", "N5", "火山巨龍", "Volcano Dragon", "dragon", "RnFY", ("火龍蛋", "Dragon Egg")),
     ("leviathan", "N5", "深淵海妖", "Abyssal Leviathan", "snake", "NxCk", None),
     ("phoenix", "N5", "天空鳳凰", "Sky Phoenix", "bird", "FRYk", None),
+    # 1.0.6：再 7 隻用副本券換的
+    ("storm_titan", "N5", "雷霆泰坦", "Storm Titan", "golem", "NBYk", ("泰坦雷錘", "Titan's Thunder Hammer")),
+    ("shadow_dragon", "N5", "暗影魔龍", "Shadow Dragon", "dragon", "xKMr", ("暗影龍鱗", "Shadow Dragon Scale")),
+    ("nine_tail_fox", "N5", "九尾天狐", "Nine-Tailed Sky Fox", "beast", "VlhA", ("九尾狐玉珠", "Nine-Tail Jade Orb")),
+    ("snow_queen", "N5", "冰雪女王", "Snow Queen", "ghost", "ibCN", ("冰雪王冠", "Snow Queen's Crown")),
+    ("sky_whale", "N5", "雲端巨鯨", "Cloud Whale", "squid", "bBVk", ("雲端鯨骨", "Cloud Whale Bone")),
+    ("sand_wyrm", "N5", "沙海巨蟲", "Sand Wyrm", "snake", "EeDk", ("沙海巨蟲之牙", "Sand Wyrm Fang")),
+    ("star_crystal", "N5", "星辰晶核王", "Star Crystal King", "crystal", "NcAk", ("星辰晶核", "Star Crystal Core")),
     # ---- 會員限定 20 ----
     ("moon_jelly", "M1", "月光水母", "Moonlight Jellyfish", "squid", "mPik", None),
     ("star_slime", "M1", "星砂史萊姆", "Stardust Slime", "slime", "yYAk", None),
@@ -185,7 +194,7 @@ PASS_BOSSES = [
      ("許願樹被雪埋住，倒數的燈也點不亮了。", "The wishing tree is buried in snow and the countdown lights won't come on.")),
 ]
 
-assert len(BOSSES) == 50
+assert len(BOSSES) == 57
 assert len(PASS_BOSSES) == 12 and [p[0] for p in PASS_BOSSES] == list(range(1, 13))
 assert sum(1 for b in BOSSES if b[1].startswith("M")) == 20
 for k, rows in SHAPES.items():
@@ -242,7 +251,7 @@ def write_catalog(bs):
         "// Generated by tools/raids/gen_raids.py: change the tables there and run it again.",
         "",
         "/**",
-        " * 1.0.0: the 62 副本: 30 for everyone, 20 only members can open (anyone in the team fights them),",
+        " * 1.0.0: the 副本: 37 for everyone (1.0.6 added 7 more 副本券 ones), 20 only members can open (anyone in the team fights them),",
         " * and 12 from the 豪華通行證, one a month (sold in the members' shop once their month is over).",
         " */",
         "object RaidCatalog {",
@@ -293,7 +302,8 @@ def write_sql(bs):
         f"      ('{b['wire']}', {b['per']}, {b['hours']}, '{b['pay'].lower()}', {b['ah']}, {b['rage']}, {'true' if b['member'] else 'false'})"
         for b in bs
     )
-    replace_block(ROOT / "docs/supabase/teams.sql", "    -- raids (generated by tools/raids/gen_raids.py)", "    -- end raids", rows + "\n")
+    for f in ("teams.sql", "raid_balance.sql"):  # raid_balance.sql: the 1.0.6 update for a live database
+        replace_block(ROOT / "docs/supabase" / f, "    -- raids (generated by tools/raids/gen_raids.py)", "    -- end raids", rows + "\n")
 
 
 def write_admin(bs):
@@ -306,7 +316,7 @@ def write_admin(bs):
         return
     kinds = {b["wire"]: {"name": b["zh"], "tier": int(b["tier"][1]), "member": b["member"], "limited": b["limited"], "month": b["month"]} for b in bs}
     js.write_text(
-        "// 孤島求生的 62 種副本（App repo 的 tools/raids/gen_raids.py 產生，不要手改）。\n"
+        "// 孤島求生的 69 種副本（App repo 的 tools/raids/gen_raids.py 產生，不要手改）。\n"
         "export const RAID_KINDS = " + json.dumps(kinds, ensure_ascii=False, indent=2) + ";\n",
         encoding="utf-8",
     )

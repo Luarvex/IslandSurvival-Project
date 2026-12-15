@@ -647,3 +647,4 @@ SQL Editor 執行 [`study_rooms.sql`](study_rooms.sql)（要先跑過 schema.sql
 - 沒跑這支 SQL 時，開或加入讀書室會顯示錯誤，其他功能不受影響。
 
 沒有邀請連結或 QR code：讀書室、團隊用 6 碼代碼加入，好友用玩家 ID。
+- 副本平衡（1.0.6）：SQL Editor 執行 [`raid_balance.sql`](raid_balance.sql)，再執行一次 [`team_card_sub.sql`](team_card_sub.sql)（要先跑過 `teams.sql`；兩份都可重複執行，已在 PostgreSQL 16 實測）。副本血量約 +25%（`raid_spec`，和 App 的 `RaidCatalog.kt` 一樣由 `tools/raids/gen_raids.py` 產生）；打倒後自己要打出總血量 5%（`raid_full_need`）才拿完整獎勵，不到的拿安慰獎。

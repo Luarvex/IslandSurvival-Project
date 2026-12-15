@@ -98,6 +98,8 @@ data class Raid(
     val paid: RaidPay = kind.pay,
 ) {
     val left: Int get() = (hp - done).coerceAtLeast(0)
+    /** Damage I need for the full reward once it is beaten (1.0.6). */
+    val need: Int get() = Teams.fullRewardNeed(hp)
     val progress: Float get() = if (hp <= 0) 0f else (done.toFloat() / hp).coerceIn(0f, 1f)
     val ready: Boolean get() = state == RaidState.READY
     fun running(nowMs: Long): Boolean = state == RaidState.RUNNING && !won && (endsMs ?: 0) > nowMs
@@ -115,9 +117,20 @@ data class Raid(
 }
 
 /** A finished raid I helped in and haven't taken the reward of. */
-data class RaidClaim(val id: Long, val kind: RaidKind, val won: Boolean, val minutes: Int,
+data class RaidClaim(val id: Long, val kind: RaidKind,
+    /** I take the full reward: the team beat it and I dealt [need] or more (1.0.6). */
+    val won: Boolean,
+    val minutes: Int,
     /** The team had a 群島月卡: [Teams.CARD_COIN_BONUS]% more coins. */
-    val bonus: Boolean = false)
+    val bonus: Boolean = false,
+    /** The team beat it (I may still be under [need]: then the consolation). */
+    val teamWon: Boolean = won,
+    /** Damage for the full reward ([Teams.fullRewardNeed]). */
+    val need: Int = 0,
+) {
+    /** Beaten, but I dealt too little for the full reward. */
+    val underNeed: Boolean get() = teamWon && !won
+}
 
 data class Team(
     val code: String,
@@ -433,6 +446,12 @@ object Teams {
     }
 
     fun consolation(minutes: Int): Int = (minutes * 10).coerceIn(0, 500)
+
+    /** 1.0.6: the full reward of a beaten raid needs this % of its HP dealt; less gets [consolation]. */
+    const val FULL_REWARD_PERCENT = 5
+
+    /** Damage for the full reward (the server's raid_full_need). */
+    fun fullRewardNeed(hp: Int): Int = maxOf(1, Math.ceil(hp.coerceAtLeast(0) * FULL_REWARD_PERCENT / 100.0).toInt())
 
     /** "剩 1 天 4 小時", "剩 35 分". */
     fun timeLeft(endsMs: Long, nowMs: Long): String {

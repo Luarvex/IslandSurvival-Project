@@ -2030,7 +2030,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             Sounds.play(Sfx.CHEST)
             message = raidRewardText(got)
             // Then its ending plays by itself.
-            raidStory = RaidStoryPlay(got.kind, got.kind.endingPages(got.won), ending = true, won = got.won)
+            raidStory = RaidStoryPlay(got.kind, got.kind.endingPages(got.teamWon), ending = true, won = got.teamWon)
             loadDaily()
             saveAndUpload()
         } else {
@@ -2047,7 +2047,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             "Beat “${c.kind.label}”! Coins +$coins${if (c.bonus) " (archipelago card bonus)" else ""}, diamonds +${r.diamonds}, ${r.building.label} (in your bag)")
     } else {
         val coins = com.islandsurvival.app.domain.Teams.raidCoins(com.islandsurvival.app.domain.Teams.consolation(c.minutes), c.bonus)
-        tr("「${c.kind.label}」沒打完，你專注了 ${c.minutes} 分：金幣 +$coins", "“${c.kind.label}” got away. Your ${c.minutes} min: coins +$coins")
+        if (c.underNeed) tr("打倒了「${c.kind.label}」！你造成 ${c.minutes} 傷害，沒到完整獎勵的 ${c.need}：安慰獎金幣 +$coins",
+            "Beat “${c.kind.label}”! You dealt ${c.minutes}, under the ${c.need} for the full reward: coins +$coins")
+        else tr("「${c.kind.label}」沒打完，你專注了 ${c.minutes} 分：金幣 +$coins", "“${c.kind.label}” got away. Your ${c.minutes} min: coins +$coins")
     }
 
     /**

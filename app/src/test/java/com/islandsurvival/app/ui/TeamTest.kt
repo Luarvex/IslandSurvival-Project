@@ -53,13 +53,14 @@ class TeamRulesTest {
         RaidKind.entries.forEach { k ->
             assertTrue("${k.wire} in raid_spec", text.contains("('${k.wire}', ${k.perMember}, ${k.hours}, '${k.pay.wire}', ${k.attackHours}, ${k.ragePerMember}, ${k.member})"))
         }
-        // 30 for everyone, 20 only members can open, 12 from the monthly pass; every one different.
-        assertEquals(62, RaidKind.entries.size)
+        // 37 for everyone (10 of them 副本券), 20 only members can open, 12 from the monthly pass; every one different.
+        assertEquals(69, RaidKind.entries.size)
         assertEquals(20, RaidKind.entries.count { it.member })
         assertEquals((1..12).toList(), RaidKind.entries.filter { it.pass }.map { it.month }.sorted())
-        assertTrue(RaidKind.entries.filter { it.pass }.all { !it.member && !it.inShop && it.price == 120 })
-        assertEquals(62, RaidKind.entries.map { it.wire }.toSet().size)
-        assertEquals(62, RaidKind.entries.map { it.label }.toSet().size)
+        assertTrue(RaidKind.entries.filter { it.pass }.all { !it.member && !it.inShop && it.price == 80 })
+        assertEquals(12, RaidKind.entries.count { it.pay == com.islandsurvival.app.domain.RaidPay.TICKET })
+        assertEquals(69, RaidKind.entries.map { it.wire }.toSet().size)
+        assertEquals(69, RaidKind.entries.map { it.label }.toSet().size)
         assertTrue(RaidKind.entries.any { it.hasRage } && RaidKind.entries.any { !it.hasRage })
         RaidKind.entries.forEach { k ->
             assertTrue(k.wire, k.attackHours in 1..k.hours && k.attackPercent in 1..10)
@@ -73,8 +74,15 @@ class TeamRulesTest {
             assertEquals(if (k.hasRage) 5 else 4, pages.size)
             assertTrue(pages.any { k.attackName in it })
         }
-        assertEquals(80, RaidKind.PIRATE.hp(1))
-        assertEquals(400, RaidKind.PIRATE.hp(10))
+        assertEquals(100, RaidKind.PIRATE.hp(1))
+        assertEquals(500, RaidKind.PIRATE.hp(10))
+        // 1.0.6: the full reward needs 5% of the HP (the server's raid_full_need).
+        assertEquals(5, Teams.fullRewardNeed(RaidKind.PIRATE.hp(1)))
+        assertEquals(26, Teams.fullRewardNeed(RaidKind.of("phoenix")!!.hp(2)))
+        assertEquals(1, Teams.fullRewardNeed(0))
+        // A cheaper raid never pays back more coins than it cost and a 5-star never beats its old 9000.
+        RaidKind.entries.filter { it.pay == com.islandsurvival.app.domain.RaidPay.COINS }.forEach { assertTrue(it.wire, it.reward.coins <= it.price * 2) }
+        assertTrue(RaidKind.entries.all { it.reward.coins < 9000 })
         // Every raid has its own building, only found there.
         val buildings = RaidKind.entries.map { it.reward.building }
         assertEquals(buildings.size, buildings.toSet().size)
@@ -213,16 +221,16 @@ class RaidRewardTest {
             val repo = GameRepository(db)
             val now = System.currentTimeMillis()
             repo.ensureInitialized(now)
-            db.dao().updatePlayer(db.dao().player()!!.copy(coins = 1000, diamonds = 50))
-            val serpent = RaidKind.of("serpent")!! // 25 diamonds
+            val serpent = RaidKind.of("serpent")!! // paid with diamonds
+            db.dao().updatePlayer(db.dao().player()!!.copy(coins = RaidKind.PIRATE.price * 2 - 1, diamonds = serpent.price + 7))
             // Bought into the bag.
             assertEquals(com.islandsurvival.app.domain.PlaceCheck.OK, repo.buyRaid(RaidKind.PIRATE, now))
             assertEquals(com.islandsurvival.app.domain.PlaceCheck.OK, repo.buyRaid(serpent, now))
             assertEquals(com.islandsurvival.app.domain.PlaceCheck.NOT_ENOUGH_COINS, repo.buyRaid(RaidKind.PIRATE, now))
             assertEquals(com.islandsurvival.app.domain.PlaceCheck.NOT_PURCHASABLE, repo.buyRaid(RaidKind.DRAGON, now)) // a 副本券 on Play
             var p = repo.player.first()
-            assertEquals(1000 - RaidKind.PIRATE.price, p.coins)
-            assertEquals(25, p.diamonds)
+            assertEquals(RaidKind.PIRATE.price - 1, p.coins)
+            assertEquals(7, p.diamonds)
             assertEquals(mapOf(RaidKind.PIRATE to 1, serpent to 1), repo.raidStock.first())
             // Provided: out of the bag once per raid; nothing to take, nothing provided.
             assertTrue(repo.payRaid(7, RaidKind.PIRATE, now))
@@ -271,7 +279,7 @@ class RaidRewardTest {
                 db.dao().updatePlayer(db.dao().player()!!.copy(diamonds = 200))
                 assertEquals(com.islandsurvival.app.domain.PlaceCheck.OK, repo.buyPastRaid(nian, now))
                 assertEquals(1, repo.raidCount(nian))
-                assertEquals(80, repo.player.first().diamonds)
+                assertEquals(200 - nian.price, repo.player.first().diamonds)
             } finally {
                 com.islandsurvival.app.domain.PassThemes.testToday = null
             }
@@ -285,6 +293,12 @@ class RaidRewardTest {
             // 群島月卡: +20% coins.
             assertTrue(repo.grantRaidReward(RaidClaim(8, RaidKind.KRAKEN, won = false, minutes = 12, bonus = true), now))
             assertEquals(coins + RaidKind.PIRATE.reward.coins + 144, repo.player.first().coins)
+            // Beaten, but under the 5% (1.0.6): only the consolation, no building.
+            val under = RaidClaim(9, RaidKind.of("crab")!!, won = false, minutes = 3, teamWon = true, need = 5)
+            assertTrue(under.underNeed)
+            assertTrue(repo.grantRaidReward(under, now))
+            assertEquals(coins + RaidKind.PIRATE.reward.coins + 144 + 30, repo.player.first().coins)
+            assertNull(repo.inventory.first()[BuildingType.RAID_CRAB])
 
             // The boss's strikes, settled once a day: each strike once; HP can reach 0 (Game Over).
             val day = java.time.LocalDate.of(2026, 12, 14)
@@ -515,8 +529,8 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("team-raid-shop").performScrollTo().performClick()
         waitTag("shop-raids")
         waitTag("raid-pirate")
-        waitText("HP 80・2 天・600 金幣")
-        waitText("買進背包（600 金幣）")
+        waitText("HP 100・2 天・400 金幣")
+        waitText("買進背包（400 金幣）")
     }
 
     @Test

@@ -297,9 +297,12 @@ begin
     'room_limit', public.team_room_limit(t.id),
     'raid', case when r.id is null then null else public.raid_json(r, p_me) end,
     'unclaimed', coalesce((
-      select jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'won', x.won_at is not null, 'minutes', x.mins) order by x.id)
+      select jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind,
+               -- 1.0.6: the full reward needs 5% of the HP (raid_full_need); under it, the consolation.
+               'won', x.won_at is not null and x.mins >= public.raid_full_need(x.hp),
+               'team_won', x.won_at is not null, 'need', public.raid_full_need(x.hp), 'minutes', x.mins) order by x.id)
         from (
-          select tr.id, tr.kind, tr.won_at, sum(h.minutes)::int as mins
+          select tr.id, tr.kind, tr.won_at, tr.hp, sum(h.minutes)::int as mins
             from public.team_raids tr
             join public.team_raid_hits h on h.raid_id = tr.id and h.user_id = p_me
            where (tr.won_at is not null or tr.ends_at <= now())

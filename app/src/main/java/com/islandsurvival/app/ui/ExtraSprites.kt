@@ -2623,6 +2623,41 @@ object ExtraSprites {
             "..FFFFFFFF..", "...FFFFFF...", "....FRRF....", "....RRRR....",
             ".....RR.....", "....Y..Y....", "..SSSSSSSS..", ".SsSSSSSSsS.",
         ),
+        BuildingType.RAID_STORM_TITAN to listOf(
+            "...NNNNNN...", "..NNkNNkNN..", "..NNNNNNNN..", "...NBBBBN...",
+            ".NNNNNNNNNN.", "NNYNNNNNNYNN", "NN.NNNNNN.NN", "BB.NNYYNN.BB",
+            "...NN..NN...", "..BBB..BBB..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_SHADOW_DRAGON to listOf(
+            "M.........M.", "MM.xxxx..MM.", ".MxxrxxxxM..", "..xxxxxxx...",
+            ".KKxxxxxx...", "...xxxxxxx..", "..xMxxxxxxx.", ".xxxxxxx.xxx",
+            "..xx..xx..x.", "..KK..KK....", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_NINE_TAIL_FOX to listOf(
+            "..V......V..", "..VV....VV..", "..VVVVVVVVV.", ".VVAVVVVAVVV",
+            ".VVVVhhVVVV.", "..VVllllVV..", "...VVVVVV...", "..VVVVVVVV..",
+            "..VV.VV.VV..", "..ll.ll.ll..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_SNOW_QUEEN to listOf(
+            "....iiii....", "...iiiiii...", "..iiNiiNii..", "..iiiiiiii..",
+            "..iiibbiii..", "..iiiiiiii..", ".iiiiiiiiii.", ".iiCiiiiCii.",
+            ".i.ii..ii.i.", ".b..b..b..b.", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_SKY_WHALE to listOf(
+            "....bbbb....", "...bbbbbb...", "..bbkbbkbb..", "..bbbbbbbb..",
+            "...bVbbVb...", ".b.bbbbbb.b.", "b..b.bb.b..b", "bb.b.bb.b.bb",
+            ".BB.B..B.BB.", "..B......B..", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_SAND_WYRM to listOf(
+            "......EEEE..", ".....EEkEEEE", "......EEEED.", "......EE....",
+            "...EEEE.....", "..EE..EE....", "..E....EE...", "...EE..EEE..",
+            ".....eeeee..", "............", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
+        BuildingType.RAID_STAR_CRYSTAL to listOf(
+            ".....A......", "....NAN.....", "...NNANN....", "..NNNANNN...",
+            ".NNNkNkNN...", ".NNNNANNNN..", "..NNNANNNN..", "...NNANNN...",
+            "....cccc....", ".....cc.....", "..SSSSSSSS..", ".SsSSSSSSsS.",
+        ),
         BuildingType.RAID_MOON_JELLY to listOf(
             "....mmmm....", "...mmmmmm...", "..mmkmmkmm..", "..mmmmmmmm..",
             "...mimmim...", ".m.mmmmmm.m.", "m..m.mm.m..m", "mm.m.mm.m.mm",

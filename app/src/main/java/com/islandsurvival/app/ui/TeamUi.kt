@@ -701,6 +701,16 @@ private fun RaidProgress(vm: GameViewModel, raid: Raid, now: Long) {
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.testTag("raid-hp-text"),
     )
+    // 1.0.6: the full reward needs 5% of its HP.
+    val enough = raid.mine >= raid.need
+    Text(
+        if (enough) tr("✓ 已達完整獎勵門檻（${raid.need} 傷害）", "✓ Full reward unlocked (${raid.need} damage)")
+        else tr("完整獎勵門檻：打出 ${raid.need} 傷害（總血量 ${Teams.FULL_REWARD_PERCENT}%），還差 ${raid.need - raid.mine}",
+            "Full reward: deal ${raid.need} (${Teams.FULL_REWARD_PERCENT}% of its HP), ${raid.need - raid.mine} to go"),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (enough) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("raid-need"),
+    )
     vm.daily?.streak?.count?.let { streak ->
         Text(
             Teams.streakDamageText(streak),
@@ -758,11 +768,13 @@ private fun RaidClaimCard(vm: GameViewModel, c: RaidClaim) {
             if (c.won) SpriteIcon(c.kind.reward.building, Modifier.size(48.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (c.won) tr("打倒了「${c.kind.label}」！", "“${c.kind.label}” beaten!") else tr("「${c.kind.label}」逃走了", "“${c.kind.label}” got away"),
+                    if (c.teamWon) tr("打倒了「${c.kind.label}」！", "“${c.kind.label}” beaten!") else tr("「${c.kind.label}」逃走了", "“${c.kind.label}” got away"),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 )
                 HelpText(
                     if (c.won) tr("金幣 ${c.kind.reward.coins}、鑽石 ${c.kind.reward.diamonds}、${c.kind.reward.building.label}", "Coins ${c.kind.reward.coins}, diamonds ${c.kind.reward.diamonds}, ${c.kind.reward.building.label}")
+                    else if (c.underNeed) tr("你造成 ${c.minutes} 傷害，沒到完整獎勵的 ${c.need}（總血量 ${Teams.FULL_REWARD_PERCENT}%）：安慰獎金幣 ${Teams.consolation(c.minutes)}",
+                        "You dealt ${c.minutes}, under the ${c.need} (${Teams.FULL_REWARD_PERCENT}% of its HP) for the full reward: coins ${Teams.consolation(c.minutes)}")
                     else tr("你專注了 ${c.minutes} 分：金幣 ${Teams.consolation(c.minutes)}", "Your ${c.minutes} min: coins ${Teams.consolation(c.minutes)}"),
                 )
             }
@@ -949,7 +961,7 @@ private enum class RaidFilter(val label: () -> String) {
     ALL({ tr("全部", "All") }), MINE({ tr("背包", "Bag") }), NORMAL({ tr("一般", "Everyone") }), MEMBER({ tr("會員限定", "Members") }), PASS({ tr("通行證", "Pass") })
 }
 
-/** 1.0.0: the shop's 副本 section: 62 raids (30 for everyone, 20 members-only, 12 from the pass); bought ones go to the bag. */
+/** 1.0.0: the shop's 副本 section: 69 raids (37 for everyone, 20 members-only, 12 from the pass); bought ones go to the bag. */
 @Composable
 fun RaidsSection(vm: GameViewModel) {
     LaunchedEffect(Unit) { vm.refreshTeam() }
@@ -1263,7 +1275,8 @@ fun RaidDetailDialog(vm: GameViewModel) {
                 RaidFact(tr("背包", "Bag"), tr("有 $have 個", "$have"))
                 RaidFact(tr("打倒獎勵", "Reward"), tr("金幣 ${k.reward.coins}、鑽石 ${k.reward.diamonds}、${k.reward.building.label}", "Coins ${k.reward.coins}, diamonds ${k.reward.diamonds}, ${k.reward.building.label}"))
                 RaidFact(tr("防禦", "Defense"), tr("防禦值 ${vm.defense}：完好的土地越多，受的傷越少", "Defense ${vm.defense}: more healthy land, less damage"))
-                HelpText(tr("反擊隔天才扣 HP。沒打倒也有安慰獎。", "Strikes come off your HP the next day. A raid that gets away still pays a little."))
+                RaidFact(tr("領獎門檻", "To qualify"), tr("自己打出總血量 ${Teams.FULL_REWARD_PERCENT}%（${Teams.fullRewardNeed(k.hp(members))} 傷害）", "Deal ${Teams.FULL_REWARD_PERCENT}% of its HP yourself (${Teams.fullRewardNeed(k.hp(members))})"))
+                HelpText(tr("反擊隔天才扣 HP。沒打倒、或打倒了但自己沒到門檻，都有安慰獎。", "Strikes come off your HP the next day. A raid that gets away, or one you dealt too little in, still pays a little."))
                 if (current?.kind == k) {
                     // The story only once the fight has begun (1.0.0): watched again from here while it runs.
                     if (current.running(now)) Button(

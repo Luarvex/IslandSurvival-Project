@@ -1574,7 +1574,11 @@ class CloudClient(private val store: CloudStore) {
         fun parseRaidClaim(o: JSONObject?): com.islandsurvival.app.domain.RaidClaim? {
             if (o == null) return null
             val kind = com.islandsurvival.app.domain.RaidKind.of(o.str("kind")) ?: return null
-            return com.islandsurvival.app.domain.RaidClaim(o.optLong("id"), kind, o.optBoolean("won"), o.optInt("minutes"), o.optBoolean("bonus"))
+            val won = o.optBoolean("won")
+            return com.islandsurvival.app.domain.RaidClaim(
+                o.optLong("id"), kind, won, o.optInt("minutes"), o.optBoolean("bonus"),
+                teamWon = o.optBoolean("team_won", won), need = o.optInt("need"),
+            )
         }
 
         fun parseCofocus(json: String): List<com.islandsurvival.app.domain.CoFocus> {

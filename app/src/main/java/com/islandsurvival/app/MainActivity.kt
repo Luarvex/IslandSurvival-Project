@@ -328,7 +328,6 @@ private fun AppRoot(vm: GameViewModel) {
         if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) {
             val raidStory = vm.raidStory
             if (raidStory != null) com.islandsurvival.app.ui.RaidStoryOverlay(vm, raidStory) else com.islandsurvival.app.ui.RaidDetailDialog(vm)
-            com.islandsurvival.app.ui.RaidGiftPickDialog(vm)
             com.islandsurvival.app.ui.RaidStartDialog(vm)
             com.islandsurvival.app.ui.RaidBuyDialog(vm)
         }

@@ -302,8 +302,6 @@ object RaidItems {
     /** 副本券 in the bag: bought on Google Play, each one redeems for one limited raid. */
     const val TICKET_CURRENCY = "RAID_TICKET"
     const val PASS_TIER = 40
-    /** Raids a player can give friends a day (gift_topup.sql checks the same). */
-    const val GIFTS_PER_DAY = 5
 
     val PASS_KINDS: List<RaidKind> get() = RaidKind.entries.filter { it.pass }
 
@@ -495,7 +493,7 @@ object Teams {
         "not_raid_owner" in code -> tr("只有提供這個副本的人可以開始或取消", "Only whoever provided this raid can start or cancel it")
         "no_raid" in code -> tr("團隊現在沒有準備中的副本", "Your team has no raid waiting to start")
         "not_claimable" in code -> tr("這個副本還不能領獎勵", "This raid's reward can't be claimed yet")
-        "raid_gift_limit" in code -> tr("今天送的副本已經 ${RaidItems.GIFTS_PER_DAY} 個了，明天再送", "You've given ${RaidItems.GIFTS_PER_DAY} raids today; try again tomorrow")
+        "raid_not_giftable" in code -> tr("副本不能送給朋友", "Raids can't be given to friends")
         else -> null
     }
 }

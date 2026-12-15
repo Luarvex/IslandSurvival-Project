@@ -96,23 +96,9 @@ begin
     p_amount := 1;
     p_items := jsonb_build_array(jsonb_build_object('pack', p_items->0->>'pack'));
   elsif p_kind = 'raid' then
-    -- A raid from the bag (the app takes it out before sending).
-    if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) <> 1
-       or coalesce(p_items->0->>'raid', '') !~ '^[a-z_]{1,40}$' then
-      raise exception 'bad_amount';
-    end if;
-    if exists (select 1 from public.saves s where s.user_id = me and s.flagged)
-       and not exists (select 1 from public.profiles pr where pr.id = me and pr.role = 'admin') then
-      raise exception 'gift_blocked';
-    end if;
-    perform pg_advisory_xact_lock(hashtext('gift:' || me::text));
-    if (select count(*) from public.gifts
-         where sender = me and kind = 'raid' and (created_at at time zone 'Asia/Taipei')::date = today) >= 5 then
-      raise exception 'raid_gift_limit';
-    end if;
-    p_amount := 1;
-    p_token := null;
-    p_items := jsonb_build_array(jsonb_build_object('raid', p_items->0->>'raid'));
+    -- 1.0.8: friends can't give each other raids any more (ones already sent can still be received;
+    -- admins, gift codes and events still hand them out).
+    raise exception 'raid_not_giftable';
   else
     raise exception 'bad_kind';
   end if;

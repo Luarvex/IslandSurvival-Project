@@ -161,7 +161,6 @@ fun GiftScreen(vm: GameViewModel) {
                 }
             }
             // 1.0.0: raids from the bag (up to 5 a day).
-            item(key = "raids") { RaidGiftCard(vm, f) }
             if (vm.payments) {
                 item(key = "paid-title") {
                     SectionTitle(tr("付費禮物", "Paid gifts")) { StatusPill(tr("不限次數", "No limit"), on = true, tag = "gift-paid-unlimited") }
@@ -300,55 +299,4 @@ private fun TopUpGiftCard(vm: GameViewModel, f: com.islandsurvival.app.domain.Fr
             }
         }
     }
-}
-
-/** 送副本: the bag's raids, one at a time. */
-@Composable
-private fun RaidGiftCard(vm: GameViewModel, f: com.islandsurvival.app.domain.Friend) {
-    val stock by vm.raidStock.collectAsStateWithLifecycle()
-    val bag = com.islandsurvival.app.domain.RaidItems.sorted(stock)
-    AppCard(Modifier.testTag("gift-raids")) {
-        SectionTitle(tr("送副本", "Give a raid"))
-        if (bag.isEmpty()) {
-            HelpText(tr("背包裡沒有副本。在商店「副本」買的會放進背包，就能送給好友。", "No raids in your bag. Raids bought in the shop go to your bag and can be given."))
-        } else {
-            HelpText(tr("從背包送一個給 ${f.name}（每天最多 ${com.islandsurvival.app.domain.RaidItems.GIFTS_PER_DAY} 個）", "Give one from your bag to ${f.name} (up to ${com.islandsurvival.app.domain.RaidItems.GIFTS_PER_DAY} a day)"))
-            bag.forEach { (k, n) ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    SpriteIcon(k.reward.building, Modifier.size(36.dp))
-                    Text("${k.label} ×$n", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Button(
-                        onClick = { vm.sendRaidGift(f, k) },
-                        enabled = !vm.friendsLoading,
-                        modifier = Modifier.heightIn(min = TouchTarget).testTag("gift-raid-${k.wire}"),
-                    ) { Text(tr("送出", "Give")) }
-                }
-            }
-        }
-    }
-}
-
-/** 送給好友 from a raid's details: pick the friend. */
-@Composable
-fun RaidGiftPickDialog(vm: GameViewModel) {
-    val k = vm.giftRaidPick ?: return
-    val friends = vm.friends.filter { it.status == "accepted" }
-    AlertDialog(
-        onDismissRequest = { vm.giftRaidPick = null },
-        title = { Text(tr("把「${k.label}」送給誰？", "Give “${k.label}” to?")) },
-        text = {
-            Column(Modifier.testTag("raid-gift-pick"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (friends.isEmpty()) HelpText(tr("還沒有好友。到「好友」加好友後就能送。", "No friends yet. Add some under Friends."))
-                friends.take(30).forEach { fr ->
-                    androidx.compose.material3.TextButton(
-                        onClick = { vm.sendRaidGift(fr, k) },
-                        enabled = !vm.friendsLoading,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-gift-to-${fr.username ?: fr.userId}"),
-                    ) { Text(fr.name, modifier = Modifier.fillMaxWidth()) }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.giftRaidPick = null }) { Text(tr("取消", "Cancel")) } },
-    )
 }

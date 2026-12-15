@@ -1958,39 +1958,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** A raid from the bag waiting for the friend to give it to (the picker dialog). */
-    var giftRaidPick by mutableStateOf<com.islandsurvival.app.domain.RaidKind?>(null)
-
-    fun openGiftRaid(kind: com.islandsurvival.app.domain.RaidKind) {
-        if (!cloudStore.signedIn && !roomTestSignedIn) {
-            message = tr("先登入 Google 帳號才能送禮", "Sign in with Google to give gifts")
-            return
-        }
-        giftRaidPick = kind
-        loadFriends()
-    }
-
-    /** Gives one [kind] from the bag to friend [f] (taken first, put back if sending fails). */
-    fun sendRaidGift(f: com.islandsurvival.app.domain.Friend, kind: com.islandsurvival.app.domain.RaidKind) = friendTask {
-        val now = System.currentTimeMillis()
-        val g = com.islandsurvival.app.domain.FriendGift(0, "", com.islandsurvival.app.domain.GiftKind.RAID, 1, raid = kind)
-        if (!repo.takeForGift(g, now)) {
-            message = tr("背包裡沒有「${kind.label}」", "No “${kind.label}” in your bag")
-            return@friendTask
-        }
-        try {
-            cloud.sendGift(f.userId, g)
-        } catch (e: Exception) {
-            repo.refundGift(g, now)
-            throw e
-        }
-        uploadSoon()
-        giftSent = g.lines()
-        Sounds.play(Sfx.COIN)
-        message = tr("已把副本「${kind.label}」送給 ${f.name}", "Sent raid “${kind.label}” to ${f.name}")
-        giftRaidPick = null
-    }
-
     /** The confirm dialog's 提供: the server keeps it ready for me to start, then it is paid ([setTeam]). */
     fun startRaid(kind: com.islandsurvival.app.domain.RaidKind) {
         raidToStart = null

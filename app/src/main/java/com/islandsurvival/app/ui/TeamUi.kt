@@ -660,9 +660,9 @@ private fun TeamRaidPicker(vm: GameViewModel, t: Team) {
     val stock by vm.raidStock.collectAsStateWithLifecycle()
     val bag = com.islandsurvival.app.domain.RaidItems.sorted(stock)
     if (!t.canProvide) {
-        HelpText(tr("隊長設定只有隊長和副隊長能提供副本。你背包裡的副本可以送給他們。", "The leader set raids to be provided by the leader and vice leaders. You can give them raids from your bag."))
+        HelpText(tr("隊長設定只有隊長和副隊長能提供副本。", "The leader set raids to be provided by the leader and vice leaders."))
     } else if (bag.isEmpty()) {
-        HelpText(tr("背包裡還沒有副本。到商店買一個（買了會放進背包），或等好友送你。", "No raids in your bag yet. Buy one in the shop (it goes to your bag), or get one from a friend."))
+        HelpText(tr("背包裡還沒有副本。到商店買一個（買了會放進背包）。", "No raids in your bag yet. Buy one in the shop (it goes to your bag)."))
     } else {
         // 1.0.0: one button straight to the bag's 副本, where each raid is provided.
         Button(
@@ -1290,12 +1290,6 @@ fun RaidDetailDialog(vm: GameViewModel) {
                 } else {
                     if (have > 0 && vm.raidDetailProvide) RaidProvideButton(vm, k, t, current != null, have)
                     RaidBuyButton(vm, k)
-                    if (have > 0) {
-                        OutlinedButton(
-                            onClick = { vm.closeRaidDetail(); vm.openGiftRaid(k) },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-gift"),
-                        ) { Text(tr("送給好友", "Give to a friend")) }
-                    }
                 }
                 TextButton(
                     onClick = vm::closeRaidDetail,

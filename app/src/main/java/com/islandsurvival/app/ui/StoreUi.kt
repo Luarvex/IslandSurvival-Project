@@ -430,7 +430,7 @@ fun BagTab(vm: GameViewModel) {
             }
         }
         if (raids.isNotEmpty()) {
-            item(key = "raids-title") { BagHeader(tr("副本", "Raids"), tr("按「提供」給團隊一起打；點副本看細節或送給好友", "Tap Provide to play it with your team; tap a raid for details or to give it")) }
+            item(key = "raids-title") { BagHeader(tr("副本", "Raids"), tr("按「提供」給團隊一起打；點副本看細節", "Tap Provide to play it with your team; tap a raid for details")) }
             items(raids, key = { "r-${it.first.wire}" }) { (k, n) ->
                 ShopRow(
                     icon = { SpriteIcon(k.reward.building, Modifier.size(40.dp)) },
@@ -450,7 +450,7 @@ fun BagTab(vm: GameViewModel) {
                     filter == BagFilter.ITEMS -> tr("還沒有道具", "No items yet")
                     filter == BagFilter.BUILDINGS -> tr("還沒有建築", "No buildings yet")
                     filter == BagFilter.ANIMALS -> tr("還沒有動物", "No animals yet")
-                    filter == BagFilter.RAIDS -> tr("還沒有副本：在商店的「副本」買，或從豪華通行證、好友那裡拿到", "No raids yet: buy them under Raids in the shop, or get them from the deluxe pass or friends")
+                    filter == BagFilter.RAIDS -> tr("還沒有副本：在商店的「副本」買，或從豪華通行證拿到", "No raids yet: buy them under Raids in the shop, or get them from the deluxe pass")
                     else -> tr("背包是空的", "The bag is empty")
                 },
                 Modifier.padding(vertical = Spacing.md).testTag("bag-empty"),

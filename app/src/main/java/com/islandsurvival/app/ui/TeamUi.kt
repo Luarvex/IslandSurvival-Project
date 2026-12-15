@@ -773,9 +773,9 @@ private fun RaidClaimCard(vm: GameViewModel, c: RaidClaim) {
                 )
                 HelpText(
                     if (c.won) tr("金幣 ${c.kind.reward.coins}、鑽石 ${c.kind.reward.diamonds}、${c.kind.reward.building.label}", "Coins ${c.kind.reward.coins}, diamonds ${c.kind.reward.diamonds}, ${c.kind.reward.building.label}")
-                    else if (c.underNeed) tr("你造成 ${c.minutes} 傷害，沒到完整獎勵的 ${c.need}（總血量 ${Teams.FULL_REWARD_PERCENT}%）：安慰獎金幣 ${Teams.consolation(c.minutes)}",
-                        "You dealt ${c.minutes}, under the ${c.need} (${Teams.FULL_REWARD_PERCENT}% of its HP) for the full reward: coins ${Teams.consolation(c.minutes)}")
-                    else tr("你專注了 ${c.minutes} 分：金幣 ${Teams.consolation(c.minutes)}", "Your ${c.minutes} min: coins ${Teams.consolation(c.minutes)}"),
+                    else if (c.underNeed) tr("你造成 ${c.minutes} 傷害，沒到完整獎勵的 ${c.need}（總血量 ${Teams.FULL_REWARD_PERCENT}%）：安慰獎金幣 ${Teams.consolation(c.kind, c.minutes)}",
+                        "You dealt ${c.minutes}, under the ${c.need} (${Teams.FULL_REWARD_PERCENT}% of its HP) for the full reward: coins ${Teams.consolation(c.kind, c.minutes)}")
+                    else tr("你專注了 ${c.minutes} 分：金幣 ${Teams.consolation(c.kind, c.minutes)}", "Your ${c.minutes} min: coins ${Teams.consolation(c.kind, c.minutes)}"),
                 )
             }
         }
@@ -998,7 +998,7 @@ fun RaidsSection(vm: GameViewModel) {
         }
         item(key = "tickets") {
             AppCard {
-                SectionTitle(tr("副本券", "Raid tickets")) { StatPill(Badge.TICKET, tickets.toString(), tr("副本券", "Raid tickets")) }
+                SectionTitle(tr("副本券", "Raid tickets")) { StatPill(Badge.RAID_TICKET, tickets.toString(), tr("副本券", "Raid tickets")) }
                 HelpText(tr("限定副本要用副本券兌換：先買券放進背包，再到想打的限定副本按「用副本券兌換」，一張換一個。", "Limited raids redeem a raid ticket: buy tickets into your bag, then tap “Redeem” on the limited raid you want, one each."))
                 if (vm.payments) OutlinedButton(
                     onClick = { vm.buyRaidTicket() },

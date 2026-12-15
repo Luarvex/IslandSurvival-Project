@@ -179,7 +179,7 @@ fun CheckoutScreen(vm: GameViewModel) {
                 tr("打倒牠：全隊幫忙的人都拿到專屬建築", "Beat it: everyone who helped gets its building"),
             ),
             vm.priceNow(purchase),
-            Badge.TICKET,
+            Badge.RAID_TICKET,
             tr("副本", "Raid"),
         )
         Purchase.TeamCard -> Product(

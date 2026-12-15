@@ -1104,7 +1104,7 @@ $$;
 revoke all on function public.raid_tick(bigint) from public, anon, authenticated;
 
 -- 1.0.6: damage a player has to deal (5% of the raid's HP, at least 1) to take the full reward
--- of a beaten raid; below it they get the consolation (10 coins a minute, up to 500).
+-- of a beaten raid; below it they get the consolation (the app pays 2 coins a minute, up to a quarter of its coins).
 create or replace function public.raid_full_need(p_hp int)
 returns int language sql immutable as $$
   select greatest(1, ceil(coalesce(p_hp, 0) * 5 / 100.0)::int);

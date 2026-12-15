@@ -1166,7 +1166,7 @@ class GameRepository(private val db: GameDatabase) {
             addDiamonds(r.diamonds, reason, "$key:d", nowMs)
             grantItem(r.building, reason, "$key:b", nowMs)
         } else {
-            val c = com.islandsurvival.app.domain.Teams.raidCoins(com.islandsurvival.app.domain.Teams.consolation(claim.minutes), claim.bonus)
+            val c = com.islandsurvival.app.domain.Teams.raidCoins(com.islandsurvival.app.domain.Teams.consolation(claim.kind, claim.minutes), claim.bonus)
             if (c > 0) addCoins(c, reason, "$key:c", nowMs)
         }
         true

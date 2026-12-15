@@ -420,7 +420,7 @@ fun BagTab(vm: GameViewModel) {
             item(key = "tickets-title") { BagHeader(tr("副本券", "Raid tickets"), tr("到商店的限定副本按「用副本券兌換」，一張換一個", "Redeem one on any limited raid in the shop")) }
             item(key = "tickets") {
                 ShopRow(
-                    icon = { BadgeIcon(Badge.TICKET, null, size = 40.dp) },
+                    icon = { BadgeIcon(Badge.RAID_TICKET, null, size = 40.dp) },
                     title = tr("副本券 ×$raidTickets", "Raid ticket ×$raidTickets"),
                     lines = listOf(tr("可兌換任何一個限定副本", "Redeems for any limited raid")),
                     action = tr("兌換", "Redeem"),

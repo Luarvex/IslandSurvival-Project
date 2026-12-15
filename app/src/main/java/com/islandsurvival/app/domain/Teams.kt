@@ -445,7 +445,11 @@ object Teams {
         return head + tr("：", ": ") + tail
     }
 
-    fun consolation(minutes: Int): Int = (minutes * 10).coerceIn(0, 500)
+    /**
+     * A raid that got away, or one I dealt under [fullRewardNeed] in: 2 coins a minute, up to a
+     * quarter of its reward's coins (1.0.6: it was 10 a minute up to 500, more than a small raid paid).
+     */
+    fun consolation(kind: RaidKind, minutes: Int): Int = (minutes * 2).coerceIn(0, kind.reward.coins / 4)
 
     /** 1.0.6: the full reward of a beaten raid needs this % of its HP dealt; less gets [consolation]. */
     const val FULL_REWARD_PERCENT = 5

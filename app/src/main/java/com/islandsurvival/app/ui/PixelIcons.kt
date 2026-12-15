@@ -56,6 +56,11 @@ enum class Badge(rows: List<String>) {
         "............", "............", "YYYYYYYYYYYY", "YyyyyYyyyyyY", "YyRRyYyyyyyY", ".yRRyYyKKKy.",
         ".yyyyYyyyyy.", "YyyyyYyKKKyY", "YyyyyYyyyyyY", "YYYYYYYYYYYY", "............", "............",
     )),
+    /** 1.0.6: the 副本券 (a purple ticket with a sword; TICKET is the 休息券). */
+    RAID_TICKET(listOf(
+        "............", "PPPPPPPPPPPP", "PpppPpppppSP", "PppppppppSpP", "PpYpPpYpSppP", ".YYYpppYppp.",
+        "PpYpPpKpYppP", "PppppKpppppP", "PpppPppppppP", "PPPPPPPPPPPP", "............", "............",
+    )),
     /** 1.0.0: the force-update screen (a phone with a download arrow). */
     UPDATE(listOf(
         "..DDDDDDDD..", "..DCCCCCCD..", "..DCCggCCD..", "..DCCGGCCD..", "..DCCGGCCD..", "..DGGGGGGD..",

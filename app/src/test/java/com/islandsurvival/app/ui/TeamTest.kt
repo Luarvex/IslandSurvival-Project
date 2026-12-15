@@ -57,7 +57,7 @@ class TeamRulesTest {
         assertEquals(69, RaidKind.entries.size)
         assertEquals(20, RaidKind.entries.count { it.member })
         assertEquals((1..12).toList(), RaidKind.entries.filter { it.pass }.map { it.month }.sorted())
-        assertTrue(RaidKind.entries.filter { it.pass }.all { !it.member && !it.inShop && it.price == 80 })
+        assertTrue(RaidKind.entries.filter { it.pass }.all { !it.member && !it.inShop && it.price == 30 })
         assertEquals(12, RaidKind.entries.count { it.pay == com.islandsurvival.app.domain.RaidPay.TICKET })
         assertEquals(69, RaidKind.entries.map { it.wire }.toSet().size)
         assertEquals(69, RaidKind.entries.map { it.label }.toSet().size)
@@ -82,7 +82,7 @@ class TeamRulesTest {
         assertEquals(1, Teams.fullRewardNeed(0))
         // A cheaper raid never pays back more coins than it cost and a 5-star never beats its old 9000.
         RaidKind.entries.filter { it.pay == com.islandsurvival.app.domain.RaidPay.COINS }.forEach { assertTrue(it.wire, it.reward.coins <= it.price * 2) }
-        assertTrue(RaidKind.entries.all { it.reward.coins < 9000 })
+        assertTrue(RaidKind.entries.all { it.reward.coins <= 1100 })
         // Every raid has its own building, only found there.
         val buildings = RaidKind.entries.map { it.reward.building }
         assertEquals(buildings.size, buildings.toSet().size)
@@ -90,8 +90,10 @@ class TeamRulesTest {
             assertFalse(it.purchasable)
             assertEquals(BuildingCategory.COLLECTIBLE, BuildingCategory.of(it))
         }
-        assertEquals(500, Teams.consolation(80))
-        assertEquals(50, Teams.consolation(5))
+        // A quarter of its reward at most (1.0.6).
+        assertEquals(RaidKind.PIRATE.reward.coins / 4, Teams.consolation(RaidKind.PIRATE, 80))
+        assertEquals(10, Teams.consolation(RaidKind.PIRATE, 5))
+        assertTrue(RaidKind.entries.all { Teams.consolation(it, 10_000) < it.reward.coins })
     }
 
     @Test
@@ -292,12 +294,12 @@ class RaidRewardTest {
             assertEquals(1, repo.inventory.first()[BuildingType.RAID_PIRATE])
             // 群島月卡: +20% coins.
             assertTrue(repo.grantRaidReward(RaidClaim(8, RaidKind.KRAKEN, won = false, minutes = 12, bonus = true), now))
-            assertEquals(coins + RaidKind.PIRATE.reward.coins + 144, repo.player.first().coins)
+            assertEquals(coins + RaidKind.PIRATE.reward.coins + Teams.raidCoins(Teams.consolation(RaidKind.KRAKEN, 12), true), repo.player.first().coins)
             // Beaten, but under the 5% (1.0.6): only the consolation, no building.
             val under = RaidClaim(9, RaidKind.of("crab")!!, won = false, minutes = 3, teamWon = true, need = 5)
             assertTrue(under.underNeed)
             assertTrue(repo.grantRaidReward(under, now))
-            assertEquals(coins + RaidKind.PIRATE.reward.coins + 144 + 30, repo.player.first().coins)
+            assertEquals(coins + RaidKind.PIRATE.reward.coins + Teams.raidCoins(Teams.consolation(RaidKind.KRAKEN, 12), true) + 6, repo.player.first().coins)
             assertNull(repo.inventory.first()[BuildingType.RAID_CRAB])
 
             // The boss's strikes, settled once a day: each strike once; HP can reach 0 (Game Over).
@@ -529,8 +531,8 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("team-raid-shop").performScrollTo().performClick()
         waitTag("shop-raids")
         waitTag("raid-pirate")
-        waitText("HP 100・2 天・400 金幣")
-        waitText("買進背包（400 金幣）")
+        waitText("HP 100・2 天・200 金幣")
+        waitText("買進背包（200 金幣）")
     }
 
     @Test

@@ -138,8 +138,9 @@ fun CheckoutScreen(vm: GameViewModel) {
         Purchase.Membership -> Product(
             tr("島主月卡", "Island membership"),
             listOf(
-                if (vm.priceNow(purchase) < Subscription.PRICE_TWD) tr("首月優惠，之後每月 NT$${Subscription.PRICE_TWD} 自動續訂", "First-month offer, then NT$${Subscription.PRICE_TWD} a month")
-                else tr("每月 NT$${Subscription.PRICE_TWD} 自動續訂", "NT$${Subscription.PRICE_TWD} a month, renews automatically"),
+                vm.subscriptionStepsText(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP)?.let { tr("新訂閱優惠：$it，自動續訂", "New subscriber offer: $it, renews automatically") }
+                    ?: if (vm.priceNow(purchase) < Subscription.PRICE_TWD) tr("首月優惠，之後每月 NT$${Subscription.PRICE_TWD} 自動續訂", "First-month offer, then NT$${Subscription.PRICE_TWD} a month")
+                    else tr("每月 NT$${Subscription.PRICE_TWD} 自動續訂", "NT$${Subscription.PRICE_TWD} a month, renews automatically"),
                 tr("隨時可在 Google Play 取消", "Cancel any time in Google Play"),
                 tr("${Subscription.PERKS.size} 項會員福利，含豪華通行證", "${Subscription.PERKS.size} member perks, deluxe pass included"),
             ),
@@ -184,7 +185,10 @@ fun CheckoutScreen(vm: GameViewModel) {
         )
         Purchase.TeamCard -> Product(
             tr("群島月卡（每月自動續訂）", "Archipelago card (renews monthly)"),
-            listOf(tr("給「${vm.team?.name ?: "團隊"}」整個團隊", "For the whole team “${vm.team?.name ?: "team"}”")) + com.islandsurvival.app.domain.Teams.cardPerks() +
+            listOfNotNull(
+                tr("給「${vm.team?.name ?: "團隊"}」整個團隊", "For the whole team “${vm.team?.name ?: "team"}”"),
+                vm.subscriptionStepsText(com.islandsurvival.app.domain.Teams.CARD_PRODUCT)?.let { tr("新訂閱優惠：$it", "New subscriber offer: $it") },
+            ) + com.islandsurvival.app.domain.Teams.cardPerks() +
                 tr("離開團隊會自動停止續訂，用到這期結束", "Leaving the team stops the renewals; it lasts to the end of the paid month"),
             vm.priceNow(purchase),
             Badge.PASS,

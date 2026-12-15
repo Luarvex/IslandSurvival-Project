@@ -29,6 +29,13 @@ interface BillingGateway {
      */
     suspend fun prices(productIds: List<String>): Map<String, Int> = emptyMap()
 
+    /**
+     * 1.0.7: what each monthly subscription in [productIds] costs month by month for this player,
+     * from the first month up to the regular price (the last one), e.g. [68, 72, 90] for an
+     * introductory offer of 75% then 80%. Only monthly offers in NT$.
+     */
+    suspend fun subscriptionSteps(productIds: List<String>): Map<String, List<Int>> = emptyMap()
+
     /** 1.0.0: the store's active subscriptions (checked with the server), to grant each renewal once. */
     suspend fun subscriptions(): List<ActiveSubscription> = emptyList()
 }

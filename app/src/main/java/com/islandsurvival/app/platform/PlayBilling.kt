@@ -142,6 +142,28 @@ class PlayBilling(
         }
     }
 
+    override suspend fun subscriptionSteps(productIds: List<String>): Map<String, List<Int>> {
+        val subs = productIds.distinct().filter(PlayProducts::isSubscription)
+        if (subs.isEmpty() || !connect()) return emptyMap()
+        return client.queryProductDetails(
+            QueryProductDetailsParams.newBuilder().setProductList(
+                subs.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.SUBS).build() },
+            ).build(),
+        ).productDetailsList.orEmpty().mapNotNull { d ->
+            // The offer a purchase would use (the cheapest first payment: Play lists only the ones this player can have).
+            val phases = d.subscriptionOfferDetails?.minByOrNull(::firstPrice)?.pricingPhases?.pricingPhaseList ?: return@mapNotNull null
+            if (phases.any { it.priceCurrencyCode != "TWD" || it.billingPeriod != "P1M" }) return@mapNotNull null
+            val steps = com.islandsurvival.app.domain.SubscriptionSteps.months(phases.map {
+                com.islandsurvival.app.domain.SubscriptionSteps.Phase(
+                    Math.round(it.priceAmountMicros / 1_000_000.0).toInt(),
+                    it.billingCycleCount,
+                    endless = it.recurrenceMode == ProductDetails.RecurrenceMode.INFINITE_RECURRING,
+                )
+            })
+            if (steps.isEmpty()) null else d.productId to steps
+        }.toMap()
+    }
+
     override suspend fun prices(productIds: List<String>): Map<String, Int> {
         if (productIds.isEmpty() || !connect()) return emptyMap()
         val (subs, oneTime) = productIds.distinct().partition(PlayProducts::isSubscription)

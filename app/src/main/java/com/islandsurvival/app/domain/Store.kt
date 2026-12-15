@@ -255,6 +255,53 @@ data class MemberTrial(val id: Long, val days: Int, val endsAt: String, val clai
     }
 }
 
+/**
+ * 1.0.7: a subscription's price month by month (an introductory offer set in Play Console, e.g.
+ * the first month 75%, the second 80%, then the full price).
+ */
+object SubscriptionSteps {
+    /** One phase of a Play offer: [price] for [months] months, or for good when [endless]. */
+    data class Phase(val price: Int, val months: Int, val endless: Boolean)
+
+    /** The monthly prices from the first month; the last one is what it costs from then on. */
+    fun months(phases: List<Phase>): List<Int> {
+        val out = mutableListOf<Int>()
+        for (p in phases) {
+            if (p.endless) {
+                out += p.price
+                break
+            }
+            repeat(p.months.coerceIn(1, 12)) { out += p.price }
+            if (out.size >= 12) break
+        }
+        return out
+    }
+
+    /** E.g. "第 1 個月 NT$188、第 2 個月 NT$200，之後每月 NT$250"; null when it is one price all along. */
+    fun text(steps: List<Int>): String? {
+        if (steps.size < 2) return null
+        val regular = steps.last()
+        val intro = steps.dropLast(1).dropLastWhile { it == regular }
+        if (intro.isEmpty()) return null
+        val zh = mutableListOf<String>()
+        val en = mutableListOf<String>()
+        var i = 0
+        while (i < intro.size) {
+            var j = i
+            while (j + 1 < intro.size && intro[j + 1] == intro[i]) j++
+            val m = if (i == j) "${i + 1}" else "${i + 1}～${j + 1}"
+            val mEn = if (i == j) "${i + 1}" else "${i + 1}-${j + 1}"
+            zh += "第 $m 個月 NT\$${intro[i]}"
+            en += "month $mEn NT\$${intro[i]}"
+            i = j + 1
+        }
+        return tr(
+            zh.joinToString("、") + "，之後每月 NT\$$regular",
+            en.joinToString(", ").replaceFirstChar { it.uppercase() } + ", then NT\$$regular a month",
+        )
+    }
+}
+
 object Subscription {
     /** 0.39.0: NT$250 → 300, now including 豪華通行證; 1.0.0: NT$250. */
     const val PRICE_TWD = 250

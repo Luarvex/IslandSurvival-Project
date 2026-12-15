@@ -15,9 +15,9 @@ assert.equal(priceOf("island_membership", 100), CATALOG.island_membership);
 
 // Subscriptions (purchases.subscriptionsv2.get).
 const now = Date.parse("2026-12-14T00:00:00Z");
-const sub = (state: string, expiry: string, order: string, offerId?: string) => ({
+const sub = (state: string, expiry: string, order: string, offerId?: string, productId = "island_membership") => ({
   subscriptionState: state,
-  lineItems: [{ productId: "island_membership", expiryTime: expiry, latestSuccessfulOrderId: order, offerDetails: { basePlanId: "monthly", offerId } }],
+  lineItems: [{ productId, expiryTime: expiry, latestSuccessfulOrderId: order, offerDetails: { basePlanId: "monthly", offerId } }],
 });
 assert.deepEqual(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567", "welcome"), "island_membership", now),
   { orderId: "GPA.1234-5678-9012-34567", expiresAt: Date.parse("2027-01-14T00:00:00Z"), priceTwd: 188 });
@@ -59,3 +59,10 @@ assert.equal(claims.exp - claims.iat, 3600);
 assert.ok(verify("RSA-SHA256", Buffer.from(`${h}.${c}`), publicKey, Buffer.from(s, "base64url")));
 
 console.log("verify-purchase rules: all good");
+
+// 1.0.7: the "intro" offer: 75% the first month, 80% the second, then the full price.
+assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567", "intro"), "island_membership", now)?.priceTwd, 188);
+assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..0", "intro"), "island_membership", now)?.priceTwd, 200);
+assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..1", "intro"), "island_membership", now)?.priceTwd, 250);
+assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567", "intro", "archipelago_card"), "archipelago_card", now)?.priceTwd, 300);
+assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..0", "intro", "archipelago_card"), "archipelago_card", now)?.priceTwd, 320);

@@ -14,6 +14,19 @@ export const SUBSCRIPTIONS = new Set(["island_membership", "archipelago_card"]);
 /** The subscription offer with the first month at 75 percent (new subscribers only; Play checks). */
 export const WELCOME_OFFER = "welcome";
 
+/**
+ * 1.0.7: the new-subscriber offer set up in Play Console for both subscriptions (offer ID
+ * "intro"): the first month at 75 percent, the second at 80, then the full price.
+ */
+export const INTRO_OFFER = "intro";
+
+/** Percent of the full price an order of a subscription paid: [renewal] null for its first order, 0 for the first renewal… */
+export function subscriptionPercent(offerId: string | undefined, renewal: number | null): number {
+  if (offerId === INTRO_OFFER) return renewal === null ? 75 : renewal === 0 ? 80 : 100;
+  if (offerId === WELCOME_OFFER) return renewal === null ? 75 : 100;
+  return 100;
+}
+
 /** "diamonds_330_off75" → { base: "diamonds_330", percent: 75 }; unknown products → null. */
 export function parseProduct(productId: string): { base: string; percent: number } | null {
   if (typeof productId !== "string" || !/^[a-z0-9_]{1,60}$/.test(productId)) return null;
@@ -80,11 +93,11 @@ export function subscriptionPaid(
   if (!Number.isFinite(expiresAt) || expiresAt <= nowMs) return null;
   const orderId = line.latestSuccessfulOrderId ?? g.latestOrderId ?? "";
   if (!/^[A-Za-z0-9.\-_]{4,80}$/.test(orderId)) return null;
-  // 1.0.1: no first-month offer; every order (first month and renewals) is the full price,
-  // except a first order made with an old "welcome" offer if one was ever set up.
-  const full = CATALOG[productId];
-  const first = !orderId.includes("..");
-  const priceTwd = first && line.offerDetails?.offerId === WELCOME_OFFER ? priceOf(productId, 75) : full;
+  // Which order this is: GPA.x is the first, GPA.x..0 the first renewal, GPA.x..1 the second…
+  // 1.0.7: with the "intro" offer the first month is 75%, the second 80%, then the full price.
+  const m = orderId.match(/\.\.(\d+)$/);
+  const renewal = m ? Number(m[1]) : null;
+  const priceTwd = priceOf(productId, subscriptionPercent(line.offerDetails?.offerId, renewal));
   return { orderId, expiresAt, priceTwd };
 }
 

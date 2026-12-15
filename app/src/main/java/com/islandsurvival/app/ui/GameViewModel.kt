@@ -2503,7 +2503,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val ids = com.islandsurvival.app.domain.PlayProducts.all().map { it.first }
             runCatching { billing.prices(ids) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { playPrices = it }
+            runCatching { billing.subscriptionSteps(ids) }.getOrNull()?.let { playSteps = it }
         }
+    }
+
+    /** 1.0.7: subscriptions' prices month by month from Google Play (an introductory offer). */
+    var playSteps by mutableStateOf<Map<String, List<Int>>>(emptyMap()); private set
+
+    /** "第 1 個月 NT$…，之後每月 NT$…" for a subscription with an introductory offer; null without one. */
+    fun subscriptionStepsText(productId: String): String? =
+        playSteps[productId]?.let(com.islandsurvival.app.domain.SubscriptionSteps::text)
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setPlayStepsForTest(steps: Map<String, List<Int>>) {
+        playSteps = steps
     }
 
     /** Tests: the prices Google Play would report. */
@@ -2533,7 +2546,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun membershipPrice(): Int {
         val id = com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP
         playPrices[id]?.let { return it }
-        // 1.0.1: no first-month offer; always the monthly price.
+        // Offline or not from Play: the monthly price (Play reports the new-subscriber offer when there is one).
         return Subscription.PRICE_TWD
     }
 

@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -124,9 +126,13 @@ internal fun ShopRow(
     action: String?,
     enabled: Boolean,
     tag: String,
+    onRowClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().let { m -> if (onRowClick != null) m.clip(MaterialTheme.shapes.medium).clickable(onClick = onRowClick) else m },
+    ) {
         Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { icon() }
             Spacer(Modifier.width(Spacing.md))
@@ -275,6 +281,14 @@ fun BagTab(vm: GameViewModel) {
     val p = player ?: return
     var filter by rememberSaveable { mutableStateOf(BagFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
+    // From the team page's 提供副本: open on the raids.
+    LaunchedEffect(vm.bagRaidsRequest) {
+        if (vm.bagRaidsRequest) {
+            filter = BagFilter.RAIDS
+            query = ""
+            vm.bagRaidsRequest = false
+        }
+    }
     val q = query.trim()
     fun hit(vararg text: String): Boolean = q.isEmpty() || text.any { it.contains(q, ignoreCase = true) }
 
@@ -401,16 +415,17 @@ fun BagTab(vm: GameViewModel) {
             items(animals, key = { "a-${it.name}" }) { type -> AnimalRow(vm, type, onIsland[type] ?: 0, inventory[type] ?: 0) }
         }
         if (raids.isNotEmpty()) {
-            item(key = "raids-title") { BagHeader(tr("副本", "Raids"), tr("提供給團隊一起打，或送給好友", "Provide one to your team, or give one to a friend")) }
+            item(key = "raids-title") { BagHeader(tr("副本", "Raids"), tr("按「提供」給團隊一起打；點副本看細節或送給好友", "Tap Provide to play it with your team; tap a raid for details or to give it")) }
             items(raids, key = { "r-${it.first.wire}" }) { (k, n) ->
                 ShopRow(
                     icon = { SpriteIcon(k.reward.building, Modifier.size(40.dp)) },
                     title = "${k.label} ×$n",
                     lines = listOf("★".repeat(k.tier) + tr("・HP 每人 ${k.perMember}・${k.timeText}", " · HP ${k.perMember} each · ${k.timeText}")),
-                    action = tr("細節", "Details"),
-                    enabled = true,
+                    action = tr("提供", "Provide"),
+                    enabled = !vm.teamBusy,
                     tag = "bag-raid-${k.wire}",
-                ) { vm.openRaidDetail(k) }
+                    onRowClick = { vm.openRaidDetail(k) },
+                ) { vm.askStartRaid(k) }
             }
         }
         if (nothing) item(key = "empty") {

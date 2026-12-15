@@ -334,6 +334,8 @@ private fun AppRoot(vm: GameViewModel) {
             val raidStory = vm.raidStory
             if (raidStory != null) com.islandsurvival.app.ui.RaidStoryOverlay(vm, raidStory) else com.islandsurvival.app.ui.RaidDetailDialog(vm)
             com.islandsurvival.app.ui.RaidGiftPickDialog(vm)
+            com.islandsurvival.app.ui.RaidStartDialog(vm)
+            com.islandsurvival.app.ui.RaidBuyDialog(vm)
         }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
         if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && vm.raidStory == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }

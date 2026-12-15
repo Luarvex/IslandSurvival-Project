@@ -172,7 +172,6 @@ fun TeamScreen(vm: GameViewModel) {
             }
         }
     }
-    RaidStartDialog(vm)
 }
 
 @Composable
@@ -448,25 +447,11 @@ private fun TeamRaidPicker(vm: GameViewModel, t: Team) {
     } else if (bag.isEmpty()) {
         HelpText(tr("背包裡還沒有副本。到商店買一個（買了會放進背包），或等好友送你。", "No raids in your bag yet. Buy one in the shop (it goes to your bag), or get one from a friend."))
     } else {
-        Text(tr("選一個想打的副本（從背包）", "Pick a raid to play (from your bag)"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        bag.forEach { (k, n) ->
-            Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { vm.openRaidDetail(k) }.testTag("team-pick-${k.wire}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                SpriteIcon(k.reward.building, Modifier.size(40.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("${k.label} ×$n", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    HelpText(stars(k.tier) + tr("・HP ${k.hp(t.members.size)}・${k.timeText}", " · HP ${k.hp(t.members.size)} · ${k.timeText}"))
-                }
-                Button(
-                    onClick = { vm.askStartRaid(k) },
-                    enabled = !vm.teamBusy && (!k.member || vm.subscribed()),
-                    modifier = Modifier.heightIn(min = TouchTarget).testTag("team-pick-go-${k.wire}"),
-                ) { Text(tr("提供", "Provide")) }
-            }
-        }
+        // 1.0.0: one button straight to the bag's 副本, where each raid is provided.
+        Button(
+            onClick = vm::openBagRaids,
+            modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-provide"),
+        ) { Text(tr("提供副本", "Provide a raid")) }
     }
     OutlinedButton(
         onClick = { vm.openShop(ShopSection.RAIDS) },
@@ -814,7 +799,6 @@ fun RaidsSection(vm: GameViewModel) {
         if (kinds.isEmpty()) item(key = "empty") { HelpText(tr("這裡還沒有副本", "Nothing here yet")) }
         items(kinds, key = { it.wire }) { k -> RaidOffer(vm, k, t, current != null, stock[k] ?: 0) }
     }
-    RaidStartDialog(vm)
 }
 
 /** "★★★☆☆" for a raid's tier. */
@@ -823,7 +807,7 @@ private fun stars(tier: Int): String = "★".repeat(tier.coerceIn(1, 5)) + "☆"
 @Composable
 private fun RaidOffer(vm: GameViewModel, k: RaidKind, t: Team?, busy: Boolean, have: Int) {
     AppCard(
-        Modifier.clickable { vm.openRaidDetail(k) }.testTag("raid-${k.wire}"),
+        Modifier.clickable { vm.openRaidDetail(k, provide = false) }.testTag("raid-${k.wire}"),
         color = when {
             k.pass -> MaterialTheme.colorScheme.secondaryContainer
             k.member -> MaterialTheme.colorScheme.tertiaryContainer
@@ -848,7 +832,6 @@ private fun RaidOffer(vm: GameViewModel, k: RaidKind, t: Team?, busy: Boolean, h
             Text(tr("細節 ›", "Details ›"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         RaidBuyButton(vm, k)
-        if (have > 0) RaidProvideButton(vm, k, t, busy, have)
     }
 }
 
@@ -901,6 +884,47 @@ private fun RaidProvideButton(vm: GameViewModel, k: RaidKind, t: Team?, busy: Bo
         enabled = !busy && !vm.teamBusy && (t?.canProvide ?: true),
         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-start-${k.wire}"),
     ) { Text(label) }
+}
+
+/** 買副本: how many, and the total in coins or diamonds (like buying items). */
+@Composable
+fun RaidBuyDialog(vm: GameViewModel) {
+    val k = vm.raidToBuy ?: return
+    val player by vm.player.collectAsStateWithLifecycle()
+    val p = player ?: return
+    val diamonds = k.pay != RaidPay.COINS
+    val balance = if (diamonds) p.diamonds else p.coins
+    val maxQty = if (vm.unlimited) 99 else (balance / k.price.coerceAtLeast(1)).coerceAtMost(99)
+    var qty by remember(k) { mutableStateOf(1) }
+    AlertDialog(
+        onDismissRequest = { vm.raidToBuy = null },
+        icon = { SpriteIcon(k.reward.building, Modifier.size(56.dp)) },
+        title = { Text(tr("購買「${k.label}」", "Buy “${k.label}”")) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
+                HelpText(tr("買了會放進背包，想打時到團隊頁提供。", "It goes to your bag; provide it from the team page when you're ready."))
+                if (maxQty < 1) {
+                    HelpText(if (diamonds) tr("鑽石不足", "Not enough diamonds") else tr("金幣不足", "Not enough coins"), color = MaterialTheme.colorScheme.error)
+                } else {
+                    QuantityStepper(qty, { qty = it }, 1..maxQty, tag = "raid-qty")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("合計", "Total"), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.width(Spacing.sm))
+                        PriceChip(k.price * qty, if (diamonds) Currency.DIAMONDS else Currency.COINS)
+                    }
+                    HelpText(tr("最多可買 $maxQty 個", "Up to $maxQty"))
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { vm.confirmBuyRaid(k, qty) },
+                enabled = maxQty >= 1 && !vm.buyingBuilding,
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("raid-buy-ok"),
+            ) { Text(if (qty > 1) tr("購買 ×$qty", "Buy ×$qty") else tr("購買", "Buy")) }
+        },
+        dismissButton = { TextButton(onClick = { vm.raidToBuy = null }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) } },
+    )
 }
 
 /** The 提供 confirm: who pays and what happens. */
@@ -976,7 +1000,7 @@ fun RaidDetailDialog(vm: GameViewModel) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-detail-team"),
                     ) { Text(tr("到團隊頁", "Go to the team")) }
                 } else {
-                    if (have > 0) RaidProvideButton(vm, k, t, current != null, have)
+                    if (have > 0 && vm.raidDetailProvide) RaidProvideButton(vm, k, t, current != null, have)
                     RaidBuyButton(vm, k)
                     if (have > 0) {
                         OutlinedButton(

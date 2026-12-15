@@ -1028,39 +1028,42 @@ class GameRepository(private val db: GameDatabase) {
     }
 
     /** Buys one [kind] into the bag with coins or diamonds (a 副本券 one comes from Google Play). */
-    suspend fun buyRaid(kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): PlaceCheck = db.withTransaction {
+    suspend fun buyRaid(kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, quantity: Int = 1): PlaceCheck = db.withTransaction {
+        if (quantity < 1) return@withTransaction PlaceCheck.NOT_PURCHASABLE
         val p = player().toDomain()
         val reason = "BUY_RAID_${kind.wire.uppercase()}"
         val key = "buy:raid:${kind.wire}:$nowMs:${UUID.randomUUID()}"
+        val cost = kind.price * quantity
         when (kind.pay) {
             com.islandsurvival.app.domain.RaidPay.COINS -> {
-                if (p.coins < kind.price) return@withTransaction PlaceCheck.NOT_ENOUGH_COINS
-                note("COINS", -kind.price, reason, "$key:c", nowMs)
-                dao.updatePlayer(p.copy(coins = p.coins - kind.price).toEntity())
+                if (p.coins < cost) return@withTransaction PlaceCheck.NOT_ENOUGH_COINS
+                note("COINS", -cost, reason, "$key:c", nowMs)
+                dao.updatePlayer(p.copy(coins = p.coins - cost).toEntity())
             }
             com.islandsurvival.app.domain.RaidPay.DIAMONDS -> {
-                if (p.diamonds < kind.price) return@withTransaction PlaceCheck.NOT_ENOUGH_DIAMONDS
-                spendDiamonds(p, kind.price, reason, nowMs)
+                if (p.diamonds < cost) return@withTransaction PlaceCheck.NOT_ENOUGH_DIAMONDS
+                spendDiamonds(p, cost, reason, nowMs)
             }
             else -> return@withTransaction PlaceCheck.NOT_PURCHASABLE
         }
-        addRaidItem(kind, 1, key, nowMs)
+        addRaidItem(kind, quantity, key, nowMs)
         PlaceCheck.OK
     }
 
     /** 會員專區: a past month's 豪華通行證 raid, for members, with diamonds. */
-    suspend fun buyPastRaid(kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): PlaceCheck = db.withTransaction {
+    suspend fun buyPastRaid(kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long, zone: ZoneId = ZoneId.systemDefault(), quantity: Int = 1): PlaceCheck = db.withTransaction {
+        if (quantity < 1) return@withTransaction PlaceCheck.NOT_PURCHASABLE
         val p = player().toDomain()
         val check = when {
             !kind.pass -> PlaceCheck.NOT_PURCHASABLE
             !com.islandsurvival.app.domain.RaidItems.buyable(kind, com.islandsurvival.app.domain.PassThemes.today(nowMs, zone)) -> PlaceCheck.PASS_SEASON
             !p.subscribed(nowMs) -> PlaceCheck.MEMBERS_ONLY
-            p.diamonds < kind.price -> PlaceCheck.NOT_ENOUGH_DIAMONDS
+            p.diamonds < kind.price * quantity -> PlaceCheck.NOT_ENOUGH_DIAMONDS
             else -> PlaceCheck.OK
         }
         if (check != PlaceCheck.OK) return@withTransaction check
-        spendDiamonds(p, kind.price, "BUY_RAID_${kind.wire.uppercase()}", nowMs)
-        addRaidItem(kind, 1, "buy:raid:${kind.wire}:$nowMs:${UUID.randomUUID()}", nowMs)
+        spendDiamonds(p, kind.price * quantity, "BUY_RAID_${kind.wire.uppercase()}", nowMs)
+        addRaidItem(kind, quantity, "buy:raid:${kind.wire}:$nowMs:${UUID.randomUUID()}", nowMs)
         PlaceCheck.OK
     }
 

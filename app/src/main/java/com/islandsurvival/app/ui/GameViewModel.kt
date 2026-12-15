@@ -1592,8 +1592,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val raidIntent: com.islandsurvival.app.domain.RaidKind?
         get() = com.islandsurvival.app.domain.RaidKind.of(uiPrefs.raidIntent)
 
-    fun openRaidDetail(kind: com.islandsurvival.app.domain.RaidKind) {
+    /** Whether the open details offer 提供 (not from the shop: it only sells). */
+    var raidDetailProvide by mutableStateOf(true); private set
+
+    fun openRaidDetail(kind: com.islandsurvival.app.domain.RaidKind, provide: Boolean = true) {
         raidDetail = kind
+        raidDetailProvide = provide
         viewModelScope.launch { defense = repo.defense() }
     }
 
@@ -1899,18 +1903,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             else -> Unit
         }
+        // Coins or diamonds: first the confirm with how many and the total (like items).
+        raidToBuy = kind
+    }
+
+    /** A raid waiting for the buy confirm (how many, and the total). */
+    var raidToBuy by mutableStateOf<com.islandsurvival.app.domain.RaidKind?>(null)
+
+    /** Buys [quantity] of [kind] into the bag, once confirmed. */
+    fun confirmBuyRaid(kind: com.islandsurvival.app.domain.RaidKind, quantity: Int) {
+        raidToBuy = null
+        if (buyingBuilding || quantity < 1) return
         buyingBuilding = true
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val c = try {
-                if (kind.pass) repo.buyPastRaid(kind, now) else repo.buyRaid(kind, now)
+                if (kind.pass) repo.buyPastRaid(kind, now, quantity = quantity) else repo.buyRaid(kind, now, quantity)
             } finally {
                 buyingBuilding = false
             }
             Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
             message = if (c == PlaceCheck.OK) {
                 uploadSoon()
-                tr("買好了：副本「${kind.label}」，已放進背包。到團隊頁或副本細節提供給團隊", "Bought: raid “${kind.label}”, now in your bag. Provide it from the team page or its details")
+                tr("買好了：副本「${kind.label}」×$quantity，已放進背包。到團隊頁按「提供副本」就能開打", "Bought: raid “${kind.label}” ×$quantity, now in your bag. Provide it from the team page")
             } else {
                 c.message
             }
@@ -2216,6 +2231,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openDiamondShop() = openShop(if (payments) ShopSection.DIAMONDS else ShopSection.BUILDINGS)
+
+    /** The bag opened on its 副本 (from the team page's 提供副本); the bag takes it once. */
+    var bagRaidsRequest by mutableStateOf(false)
+
+    fun openBagRaids() {
+        buildMode = false
+        expandMode = false
+        bagRaidsRequest = true
+        route = Route.Tabs
+        tab = Tab.BAG
+    }
 
     fun openShop(section: ShopSection = ShopSection.BUILDINGS) {
         buildMode = false

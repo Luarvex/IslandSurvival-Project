@@ -478,10 +478,17 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitTag("shop-raids")
         waitText("副本只有團隊能開")
         shot("shop_none")
-        // Bought into the bag without a team.
+        // Bought into the bag without a team: first how many and the total, like items.
         rule.onNodeWithTag("raid-buy-pirate").performScrollTo().performClick()
+        waitTag("raid-buy-ok")
+        waitText("購買「黑帆海盜船」")
+        waitText("合計")
+        shot("buy_confirm")
+        rule.onNodeWithTag("raid-buy-ok").performClick()
         rule.waitUntil(5_000) { runBlocking { db.dao().raidStock("pirate") } == 1 }
         waitText("已放進背包")
+        // The shop only sells: no 提供 there.
+        assertTrue(rule.onAllNodesWithTag("raid-start-pirate").fetchSemanticsNodes().isEmpty())
         // Members-only raids are marked; a non-member can't buy one.
         rule.onNodeWithTag("raid-filter-member").performClick()
         waitTag("raid-moon_jelly")
@@ -511,13 +518,17 @@ class TeamFlowTest : FlowTestBase("team_") {
         assertTrue(rule.onAllNodesWithTag("raid-detail-story").fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText(RaidKind.of("moon_jelly")!!.story).fetchSemanticsNodes().isEmpty())
         rule.runOnUiThread { vm.closeRaidDetail() }
-        // In a team: the bag's raids are picked on the team page.
+        // In a team: 提供副本 on the team page opens the bag's raids, where it is provided.
         val now = System.currentTimeMillis()
         rule.runOnUiThread { vm.setTeamForTest(team(now, null)); vm.route = Route.Team }
-        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-pick-pirate"))
-        waitText("黑帆海盜船 ×1")
+        rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-provide"))
+        assertTrue(rule.onAllNodesWithText("黑帆海盜船 ×1").fetchSemanticsNodes().isEmpty())
         shot("team_pick")
-        rule.onNodeWithTag("team-pick-go-pirate").performClick()
+        rule.onNodeWithTag("team-provide").performClick()
+        waitTag("bag-tab")
+        waitText("黑帆海盜船 ×1")
+        shot("bag_raids")
+        rule.onNodeWithTag("bag-raid-pirate").performClick()
         waitText("提供「黑帆海盜船」？")
         waitText("從背包拿出一個")
         waitTag("raid-start-ok")

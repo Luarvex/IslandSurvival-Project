@@ -60,9 +60,9 @@ assert.ok(verify("RSA-SHA256", Buffer.from(`${h}.${c}`), publicKey, Buffer.from(
 
 console.log("verify-purchase rules: all good");
 
-// 1.0.7: the "intro" offer: 75% the first month, 80% the second, then the full price.
+// The "intro" offer: 75% the first month, then the full price (Play allows one discounted phase).
 assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567", "intro"), "island_membership", now)?.priceTwd, 188);
-assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..0", "intro"), "island_membership", now)?.priceTwd, 200);
+assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..0", "intro"), "island_membership", now)?.priceTwd, 250);
 assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..1", "intro"), "island_membership", now)?.priceTwd, 250);
 assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567", "intro", "archipelago_card"), "archipelago_card", now)?.priceTwd, 300);
-assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..0", "intro", "archipelago_card"), "archipelago_card", now)?.priceTwd, 320);
+assert.equal(subscriptionPaid(sub("SUBSCRIPTION_STATE_ACTIVE", "2027-01-14T00:00:00Z", "GPA.1234-5678-9012-34567..0", "intro", "archipelago_card"), "archipelago_card", now)?.priceTwd, 400);

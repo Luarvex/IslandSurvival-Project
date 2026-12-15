@@ -15,15 +15,15 @@ export const SUBSCRIPTIONS = new Set(["island_membership", "archipelago_card"]);
 export const WELCOME_OFFER = "welcome";
 
 /**
- * 1.0.7: the new-subscriber offer set up in Play Console for both subscriptions (offer ID
- * "intro"): the first month at 75 percent, the second at 80, then the full price.
+ * The new-subscriber offer set up in Play Console for both subscriptions (offer ID "intro"):
+ * the first month at 75 percent, then the full price. (1.0.7 planned 80 percent for the second
+ * month, but Play allows only one discounted phase per offer.)
  */
 export const INTRO_OFFER = "intro";
 
 /** Percent of the full price an order of a subscription paid: [renewal] null for its first order, 0 for the first renewal… */
 export function subscriptionPercent(offerId: string | undefined, renewal: number | null): number {
-  if (offerId === INTRO_OFFER) return renewal === null ? 75 : renewal === 0 ? 80 : 100;
-  if (offerId === WELCOME_OFFER) return renewal === null ? 75 : 100;
+  if (offerId === INTRO_OFFER || offerId === WELCOME_OFFER) return renewal === null ? 75 : 100;
   return 100;
 }
 

@@ -363,15 +363,15 @@ class TeamFlowTest : FlowTestBase("team_") {
             7, RaidKind.KRAKEN, 140, 135, now - 3_600_000, now + 26 * 3_600_000, won = false, over = false, mine = 30, by = "Amy", byMe = false,
             rage = 50, rageMax = 70, events = listOf(RaidEvent(1, false, now - 1_800_000)),
         )
-        tab("focus")
-        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("team-card"))
+        rule.runOnUiThread { vm.openFriends() }
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("team-card"))
         waitText("建立或加入團隊")
         rule.runOnUiThread { vm.setTeamForTest(team(now, raid, room = TeamRoom("ABCDEF", "讀書會", 2, 1))) }
         waitText("HP 5/140・剩 1 天")
         // The team's open room shows on the study room card.
-        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("study-room-card"))
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("study-room-card"))
         waitText("團隊的「讀書會」開著")
-        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("team-open"))
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("team-open"))
         rule.onNodeWithTag("team-open").performClick()
         waitTag("team")
         waitTag("team-sections")

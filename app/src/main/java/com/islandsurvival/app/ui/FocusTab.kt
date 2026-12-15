@@ -103,8 +103,6 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
             item(key = "tag") { FocusLabelPicker(vm) }
 
-            item(key = "study-room") { StudyRoomCard(vm) }
-
             item(key = "apps") {
                 AppCard {
                     SectionTitle(tr("封印的 App（${blocked.size}）", "Sealed apps (${blocked.size})"))
@@ -156,8 +154,6 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
-
-            item(key = "team") { TeamCard(vm) }
 
             item(key = "rules") {
                 AppCard {

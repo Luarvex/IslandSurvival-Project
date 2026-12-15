@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
@@ -86,8 +87,8 @@ class StudyRoomFlowTest : FlowTestBase("room_") {
                 RoomMember("u3", "Cat", "cat", me = false, owner = false, state = RoomState.IDLE, startedMs = null, untilMs = null, todayMinutes = 0, seenSec = 900),
             ),
         )
-        tab("focus")
-        rule.onNodeWithTag("study-room-card").performScrollTo()
+        rule.runOnUiThread { vm.openFriends() }
+        rule.onNodeWithTag("settings-list").performScrollToNode(androidx.compose.ui.test.hasTestTag("study-room-card"))
         waitText("開或加入讀書室")
         rule.runOnUiThread { vm.setStudyRoomForTest(room) }
         waitText("進入讀書室")

@@ -179,7 +179,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // 1.0.0: 社交 gathers the team, the study room and friends in one place (both cards are on 專注 too).
+        // 1.0.0: 社交 gathers the team, the study room and friends in one place (only here, not on 專注).
         if (section == SettingsSection.FRIENDS) item(key = "social-team") { TeamCard(vm) }
         if (section == SettingsSection.FRIENDS) item(key = "social-room") { StudyRoomCard(vm) }
         if (section == SettingsSection.FRIENDS) item(key = "friends") {

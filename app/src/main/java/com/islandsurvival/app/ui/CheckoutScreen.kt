@@ -215,6 +215,7 @@ fun CheckoutScreen(vm: GameViewModel) {
             processing -> CheckoutProcessing(product.price, if (play) 0 else step)
             else -> CheckoutForm(
                 product, method, onMethod = { method = it }, onPay = { processing = true },
+                list = vm.priceList(purchase),
                 discount = com.islandsurvival.app.domain.FirstPurchase.label(vm.paidBefore, (purchase is Purchase.Pack || purchase is Purchase.Coins || purchase is Purchase.GiftPack) && vm.subscribed()),
                 play = play,
             )
@@ -223,7 +224,7 @@ fun CheckoutScreen(vm: GameViewModel) {
 }
 
 @Composable
-private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit, onPay: () -> Unit, discount: String? = null, play: Boolean = false) {
+private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit, onPay: () -> Unit, list: Int = product.price, discount: String? = null, play: Boolean = false) {
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f),
@@ -252,8 +253,10 @@ private fun CheckoutForm(product: Product, method: Int, onMethod: (Int) -> Unit,
                 AppCard {
                     SectionTitle(tr("訂單摘要", "Order summary"))
 
-                    PriceLine(product.name, "NT\$${product.price}")
-                    if (discount != null) PriceLine(discount, tr("已折扣", "Discounted"))
+                    // 1.0.0: on sale, the list price first and then how much is off.
+                    PriceLine(product.name, "NT\$${maxOf(list, product.price)}")
+                    if (list > product.price) PriceLine(discount ?: tr("優惠", "Sale"), "−NT\$${list - product.price}")
+                    else if (discount != null) PriceLine(discount, tr("已折扣", "Discounted"))
                     PriceLine(tr("稅金與手續費", "Tax and fees"), "NT\$0")
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     PriceLine(tr("總計", "Total"), "NT\$${product.price}", bold = true)

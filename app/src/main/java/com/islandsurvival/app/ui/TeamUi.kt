@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -298,7 +299,7 @@ private fun TeamCardOffer(vm: GameViewModel, t: Team, now: Long) {
             )
             if (t.passMonth != null) HelpText(tr("你已經拿到 ${t.passMonth.substringAfter('-').toIntOrNull() ?: ""} 月豪華通行證", "You've got this month's deluxe pass"))
         } else {
-            HelpText(tr("NT$${Teams.CARD_PRICE_TWD} / ${Teams.CARD_DAYS} 天，一個人買，全隊都享有：", "NT$${Teams.CARD_PRICE_TWD} for ${Teams.CARD_DAYS} days; one buys, the whole team gets:"))
+            HelpText(tr("一次 ${Teams.CARD_DAYS} 天，一個人買，全隊都享有：", "${Teams.CARD_DAYS} days; one buys, the whole team gets:"))
         }
         Teams.cardPerks().forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
         if (vm.payments && t.suspended == null) {
@@ -307,8 +308,10 @@ private fun TeamCardOffer(vm: GameViewModel, t: Team, now: Long) {
                 enabled = !vm.teamBusy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-buy"),
             ) {
-                Text(if (card != null) tr("續 ${Teams.CARD_DAYS} 天 NT$${vm.priceNow(Purchase.TeamCard)}", "Add ${Teams.CARD_DAYS} days NT$${vm.priceNow(Purchase.TeamCard)}")
-                    else tr("買團隊月卡 NT$${vm.priceNow(Purchase.TeamCard)}", "Buy a team card NT$${vm.priceNow(Purchase.TeamCard)}"))
+                // On sale: the list price struck through, then what it costs now.
+                Text(if (card != null) tr("續 ${Teams.CARD_DAYS} 天", "Add ${Teams.CARD_DAYS} days") else tr("買團隊月卡", "Buy a team card"))
+                Spacer(Modifier.width(Spacing.sm))
+                PriceText(Teams.CARD_PRICE_TWD, vm.priceNow(Purchase.TeamCard))
             }
         }
     }
@@ -870,13 +873,15 @@ private fun RaidBuyButton(vm: GameViewModel, k: RaidKind) {
             enabled = !vm.buyingBuilding,
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raid-buy-${k.wire}"),
         ) {
-            Text(
-                when {
-                    k.member && !vm.subscribed() -> tr("會員限定（加入會員才能買）", "Members only (join to buy)")
-                    k.pay == RaidPay.TICKET -> tr("買進背包 NT$${vm.priceNow(Purchase.RaidTicket)}", "Buy into bag NT$${vm.priceNow(Purchase.RaidTicket)}")
-                    else -> tr("買進背包（${k.priceText}）", "Buy into bag (${k.priceText})")
-                },
-            )
+            when {
+                k.member && !vm.subscribed() -> Text(tr("會員限定（加入會員才能買）", "Members only (join to buy)"))
+                k.pay == RaidPay.TICKET -> {
+                    Text(tr("買進背包", "Buy into bag"))
+                    Spacer(Modifier.width(Spacing.sm))
+                    PriceText(com.islandsurvival.app.domain.Teams.TICKET_PRICE_TWD, vm.priceNow(Purchase.RaidTicket))
+                }
+                else -> Text(tr("買進背包（${k.priceText}）", "Buy into bag (${k.priceText})"))
+            }
         }
     }
 }

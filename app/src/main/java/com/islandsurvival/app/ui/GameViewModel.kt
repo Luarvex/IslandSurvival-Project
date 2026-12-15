@@ -2512,6 +2512,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The checkout's price for [p]. */
     fun priceNow(p: Purchase): Int = productFor(p).second
 
+    /** The list price of [p], before any sale or discount (struck through when [priceNow] is lower). */
+    fun priceList(p: Purchase): Int = when (p) {
+        is Purchase.Pack -> p.pack.priceTwd
+        is Purchase.Coins -> p.pack.priceTwd
+        is Purchase.Bundled -> p.bundle.priceTwd
+        Purchase.Membership -> com.islandsurvival.app.domain.Subscription.PRICE_TWD
+        Purchase.PassPremium -> MonthlyPass.PREMIUM_PRICE_TWD
+        is Purchase.SpecialPass -> PassSeasons.SPECIAL_PRICE_TWD
+        Purchase.RaidTicket -> com.islandsurvival.app.domain.Teams.TICKET_PRICE_TWD
+        Purchase.TeamCard -> com.islandsurvival.app.domain.Teams.CARD_PRICE_TWD
+        is Purchase.Gift -> giftPrice(p.kind)
+        is Purchase.GiftPack -> p.listTwd
+    }
+
     /** The Play product for [p] (with the discount it gets now) and the price to pay. */
     private fun productFor(p: Purchase): Pair<String, Int> = when (p) {
         is Purchase.Pack -> chargeFor(p.pack.id, p.pack.priceTwd, true)

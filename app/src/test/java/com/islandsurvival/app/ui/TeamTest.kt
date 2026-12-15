@@ -541,7 +541,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.runOnUiThread { vm.setTeamForTest(free); vm.route = Route.Team }
         waitTag("team")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
-        waitText("NT$400 / 30 天")
+        waitText("一次 30 天，一個人買，全隊都享有：")
         shot("card_offer")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-focus"))
         waitText("本週專注排行")

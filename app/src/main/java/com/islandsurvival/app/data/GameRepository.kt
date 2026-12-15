@@ -2180,6 +2180,7 @@ class GameRepository(private val db: GameDatabase) {
         com.islandsurvival.app.domain.UnlimitedSnapshot(
             p.coins, p.diamonds, p.flags, p.streak.restTickets,
             ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.associateWith { itemCount(it) }.filterValues { it > 0 },
+            memberUntilMs = p.subscriptionUntilMs,
         )
     }
 
@@ -2187,7 +2188,11 @@ class GameRepository(private val db: GameDatabase) {
     suspend fun restoreUnlimited(s: com.islandsurvival.app.domain.UnlimitedSnapshot) = db.withTransaction {
         val p = player().toDomain()
         dao.updatePlayer(
-            p.copy(coins = s.coins, diamonds = s.diamonds, flags = s.flags, streak = p.streak.copy(restTickets = s.restTickets.coerceIn(0, StreakRules.MAX_TICKETS))).toEntity(),
+            p.copy(
+                coins = s.coins, diamonds = s.diamonds, flags = s.flags, streak = p.streak.copy(restTickets = s.restTickets.coerceIn(0, StreakRules.MAX_TICKETS)),
+                // 1.0.8: the 島主月卡 goes back to when it really ended (an old snapshot without it: left as it is).
+                subscriptionUntilMs = if (s.memberUntilMs >= 0) s.memberUntilMs else p.subscriptionUntilMs,
+            ).toEntity(),
         )
         ShopItem.entries.filter { it.kind != ItemKind.FLAG && it.kind != ItemKind.REST }.forEach { item ->
             val diff = (s.items[item] ?: 0) - itemCount(item)
@@ -2195,12 +2200,14 @@ class GameRepository(private val db: GameDatabase) {
         }
     }
 
-    suspend fun adminTopUp() = db.withTransaction {
+    suspend fun adminTopUp(nowMs: Long = System.currentTimeMillis()) = db.withTransaction {
         val p = player().toDomain()
         val a = com.islandsurvival.app.domain.AdminRules.AMOUNT
         dao.updatePlayer(
             p.copy(
                 coins = maxOf(p.coins, a), diamonds = maxOf(p.diamonds, a), flags = maxOf(p.flags, a),
+                // 1.0.8: a free 島主月卡 while 無限資源 is on (kept 30 days ahead; the real end comes back when it's off).
+                subscriptionUntilMs = maxOf(p.subscriptionUntilMs, nowMs + com.islandsurvival.app.domain.AdminRules.MEMBER_DAYS * 86_400_000L),
                 // Rest tickets are capped for everyone; admins' stay full.
                 streak = p.streak.copy(restTickets = StreakRules.MAX_TICKETS),
             ).toEntity(),

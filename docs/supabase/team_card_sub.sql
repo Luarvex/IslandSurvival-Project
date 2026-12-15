@@ -326,7 +326,7 @@ begin
                -- 後台送的（bought_by 是 null）顯示「官方」。
                'by', coalesce((select case when c.bought_by is null then '官方' else public.player_name(c.bought_by) end
                                  from public.team_cards c where c.team_id = t.id and c.ends_at > now()
-                                order by c.auto_renew desc, c.created_at desc limit 1), '島民'),
+                                order by c.auto_renew desc, c.created_at desc limit 1), '官方'),
                -- 1.0.1: renewing by itself (a subscription), when it renews next, and whether I pay for it.
                'auto', exists (select 1 from public.team_cards c where c.team_id = t.id and c.auto_renew and c.ends_at > now()),
                'renews', (select (extract(epoch from max(c.paid_until)) * 1000)::bigint from public.team_cards c

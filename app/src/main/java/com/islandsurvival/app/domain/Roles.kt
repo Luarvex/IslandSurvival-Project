@@ -79,6 +79,9 @@ data class NameBadge(val glory: Boolean, val medal: Int)
 
 /** "Unlimited" for admins: coins, diamonds and flags are topped up to this, items to [ITEMS]. */
 object AdminRules {
+    /** 1.0.8: 無限資源 also keeps the 島主月卡 this many days ahead. */
+    const val MEMBER_DAYS = 30
+
     const val AMOUNT = 999_999
     const val ITEMS = 99
 }
@@ -93,22 +96,25 @@ data class UnlimitedSnapshot(
     val flags: Int,
     val restTickets: Int,
     val items: Map<ShopItem, Int>,
+    /** 1.0.8: the real 島主月卡 end before it was on; -1: not noted (an older snapshot), left as it is. */
+    val memberUntilMs: Long = -1,
 ) {
-    /** "coins|diamonds|flags|rest|ITEM:n,ITEM:n" (kept in the ui prefs, so it travels with the save). */
+    /** "coins|diamonds|flags|rest|ITEM:n,ITEM:n|memberUntil" (kept in the ui prefs, so it travels with the save). */
     fun encode(): String = listOf(coins, diamonds, flags, restTickets).joinToString("|") + "|" +
-        items.entries.joinToString(",") { "${it.key.name}:${it.value}" }
+        items.entries.joinToString(",") { "${it.key.name}:${it.value}" } + "|" + memberUntilMs
 
     companion object {
         fun decode(s: String): UnlimitedSnapshot? {
             val f = s.split('|')
-            if (f.size != 5) return null
+            if (f.size != 5 && f.size != 6) return null
             val n = f.take(4).map { it.toIntOrNull() ?: return null }
             val items = f[4].split(',').filter { it.isNotBlank() }.mapNotNull { e ->
                 val (k, v) = e.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
                 val item = runCatching { ShopItem.valueOf(k) }.getOrNull() ?: return@mapNotNull null
                 item to (v.toIntOrNull() ?: return@mapNotNull null)
             }.toMap()
-            return UnlimitedSnapshot(n[0], n[1], n[2], n[3], items)
+            val memberUntil = if (f.size == 6) f[5].toLongOrNull() ?: return null else -1L
+            return UnlimitedSnapshot(n[0], n[1], n[2], n[3], items, memberUntil)
         }
     }
 }

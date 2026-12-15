@@ -1166,6 +1166,14 @@ class GameRepositoryTest {
         // Topping up again changes nothing (it only fills what was spent).
         repo.adminTopUp()
         assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
+        // 1.0.8: and the 島主月卡, which goes back to its real end when 無限資源 is switched off.
+        val fresh = repo.player.first()
+        assertTrue(fresh.subscribed(System.currentTimeMillis() + 29L * 86_400_000L))
+        val before = com.islandsurvival.app.domain.UnlimitedSnapshot(1, 2, 3, 1, emptyMap(), memberUntilMs = 0)
+        assertEquals(before, com.islandsurvival.app.domain.UnlimitedSnapshot.decode(before.encode()))
+        assertEquals(-1L, com.islandsurvival.app.domain.UnlimitedSnapshot.decode("1|2|3|1|")!!.memberUntilMs) // 1.0.7 and before
+        repo.restoreUnlimited(before)
+        assertFalse(repo.player.first().subscribed(System.currentTimeMillis()))
 
         val month = com.islandsurvival.app.domain.MonthlyPass.season(today)
         assertFalse(repo.passPremium(month))

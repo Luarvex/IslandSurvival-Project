@@ -648,3 +648,4 @@ SQL Editor 執行 [`study_rooms.sql`](study_rooms.sql)（要先跑過 schema.sql
 
 沒有邀請連結或 QR code：讀書室、團隊用 6 碼代碼加入，好友用玩家 ID。
 - 副本平衡（1.0.6）：SQL Editor 執行 [`raid_balance.sql`](raid_balance.sql)，再執行一次 [`team_card_sub.sql`](team_card_sub.sql)（要先跑過 `teams.sql`；兩份都可重複執行，已在 PostgreSQL 16 實測）。副本血量約為原本的 1.75 倍（`raid_spec`，和 App 的 `RaidCatalog.kt` 一樣由 `tools/raids/gen_raids.py` 產生）；打倒後自己要打出總血量 5%（`raid_full_need`）才拿完整獎勵，不到的拿安慰獎。
+- Admin 無限資源附群島月卡（1.0.8）：SQL Editor 執行 [`admin_unlimited_card.sql`](admin_unlimited_card.sql)（要先跑過 `teams.sql`、`ops.sql`；可重複執行，已在 PostgreSQL 16 實測）。管理後台替 admin 開「無限資源」時，他所在的團隊也有群島月卡（關掉就沒了）；島主月卡和豪華通行證由 App 自己給。

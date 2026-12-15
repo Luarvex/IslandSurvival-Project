@@ -21,6 +21,7 @@
 --   sql/study_rooms_admin.sql
 --   sql/teams_admin.sql
 --   sql/member_trial.sql
+--   sql/test_bots.sql
 --   supabase/gift_member_fix.sql
 --   supabase/glory.sql
 --   supabase/google_only.sql
@@ -1830,6 +1831,23 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 revoke all on function public.is_staff(uuid) from public, anon, authenticated;
 
+-- 1.0.9：Google Play「發布前報告」的測試機器人（每次上傳測試版，Google 會用測試帳號登入亂點一遍）。
+-- 認法：Google 測試實驗室的帳號（信箱 @cloudtestlabaccounts.com），或註冊超過 1 小時、沒設玩家 ID、
+-- 還是 Lv 1、專注 0 分鐘的帳號（登入一下就走、沒真的玩）。管理員和榮譽身份組不算。
+-- 玩家數據不算它們（另外列出機器人數），玩家列表預設藏起來（「機器人」篩選看得到，搜尋也找得到）。
+create or replace function public.is_test_bot(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p
+      left join auth.users u on u.id = p.id
+      left join public.saves s on s.user_id = p.id
+     where p.id = p_user and coalesce(p.role, 'default') not in ('admin', 'glory')
+       and (lower(coalesce(u.email, '')) like '%@cloudtestlabaccounts.com'
+            or (p.username is null and coalesce(s.focus_minutes, 0) = 0 and coalesce(s.level, 1) <= 1
+                and p.created_at < now() - interval '1 hour')));
+$$;
+revoke all on function public.is_test_bot(uuid) from public, anon, authenticated;
+
 -- 「活躍」= 那天有上傳存檔、專注或轉轉盤的帳號（近似值：存檔歷史只留最近幾份）。
 create or replace function public.admin_stats()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -1838,7 +1856,8 @@ declare
   out jsonb;
 begin
   if not public.is_admin() then raise exception 'not_admin'; end if;
-  with staff as (select id from public.profiles where role = 'admin'),
+  with staff as (select id from public.profiles where role = 'admin'
+                 union select id from public.profiles where public.is_test_bot(id)),  -- 1.0.9：機器人也不算
   pl as (select * from public.profiles where id not in (select id from staff)),
   sv as (select * from public.saves where user_id not in (select id from staff)),
   fs as (select * from public.focus_sessions where user_id not in (select id from staff)),
@@ -1854,6 +1873,7 @@ begin
   days as (select generate_series(today - 13, today, interval '1 day')::date d)
   select jsonb_build_object(
     'players',        (select count(*) from pl),
+    'bots',           (select count(*) from public.profiles where public.is_test_bot(id)),
     'with_save',      (select count(*) from sv),
     'new_today',      (select count(*) from pl where (created_at at time zone 'Asia/Taipei')::date = today),
     'new_7d',         (select count(*) from pl where created_at > now() - interval '7 days'),
@@ -1922,7 +1942,10 @@ begin
              when 'flagged' then coalesce(s.flagged, false)
              when 'noid' then p.username is null
              when 'new' then p.created_at > now() - interval '7 days'
+             when 'bots' then public.is_test_bot(p.id)
              else true end
+       -- 1.0.9：測試機器人只在「機器人」篩選或搜尋時出現。
+       and (coalesce(p_filter, 'all') = 'bots' or coalesce(trim(p_query), '') <> '' or not public.is_test_bot(p.id))
      order by s.updated_at desc nulls last, p.created_at desc
      limit 200;
 end;
@@ -4702,7 +4725,10 @@ begin
              when 'flagged' then coalesce(s.flagged, false)
              when 'noid' then p.username is null
              when 'new' then p.created_at > now() - interval '7 days'
+             when 'bots' then public.is_test_bot(p.id)
              else true end
+       -- 1.0.9：測試機器人只在「機器人」篩選或搜尋時出現。
+       and (coalesce(p_filter, 'all') = 'bots' or coalesce(trim(p_query), '') <> '' or not public.is_test_bot(p.id))
      order by s.updated_at desc nulls last, p.created_at desc
      limit 200;
 end;
@@ -5498,6 +5524,130 @@ revoke all on function public.admin_stop_member_trial(bigint) from public, anon;
 grant execute on function public.admin_member_trials() to authenticated;
 grant execute on function public.admin_save_member_trial(bigint, int, timestamptz, timestamptz, text) to authenticated;
 grant execute on function public.admin_stop_member_trial(bigint) to authenticated;
+
+
+-- #####################################################################################
+-- ##### sql/test_bots.sql
+-- #####################################################################################
+
+-- 孤島求生管理後台：分開 Google 測試機器人（1.0.9）
+-- 在 Supabase SQL Editor 執行；可重複執行。要先執行過 admin_web.sql、admin_by_id.sql。
+-- 玩家數據的「玩家」變成「真人 + 機器人」（例如 49+7），活躍、新玩家、等級等數字都不算機器人；
+-- 玩家列表預設藏起機器人，多一個「機器人」篩選。admin_web.sql、admin_by_id.sql 也已經改好。
+
+-- 1.0.9：Google Play「發布前報告」的測試機器人（每次上傳測試版，Google 會用測試帳號登入亂點一遍）。
+-- 認法：Google 測試實驗室的帳號（信箱 @cloudtestlabaccounts.com），或註冊超過 1 小時、沒設玩家 ID、
+-- 還是 Lv 1、專注 0 分鐘的帳號（登入一下就走、沒真的玩）。管理員和榮譽身份組不算。
+-- 玩家數據不算它們（另外列出機器人數），玩家列表預設藏起來（「機器人」篩選看得到，搜尋也找得到）。
+create or replace function public.is_test_bot(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p
+      left join auth.users u on u.id = p.id
+      left join public.saves s on s.user_id = p.id
+     where p.id = p_user and coalesce(p.role, 'default') not in ('admin', 'glory')
+       and (lower(coalesce(u.email, '')) like '%@cloudtestlabaccounts.com'
+            or (p.username is null and coalesce(s.focus_minutes, 0) = 0 and coalesce(s.level, 1) <= 1
+                and p.created_at < now() - interval '1 hour')));
+$$;
+revoke all on function public.is_test_bot(uuid) from public, anon, authenticated;
+
+create or replace function public.admin_stats()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  today date := (now() at time zone 'Asia/Taipei')::date;
+  out jsonb;
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  with staff as (select id from public.profiles where role = 'admin'
+                 union select id from public.profiles where public.is_test_bot(id)),  -- 1.0.9：機器人也不算
+  pl as (select * from public.profiles where id not in (select id from staff)),
+  sv as (select * from public.saves where user_id not in (select id from staff)),
+  fs as (select * from public.focus_sessions where user_id not in (select id from staff)),
+  ws as (select * from public.daily_wheel_spins where user_id not in (select id from staff)),
+  act as (
+    select user_id, (created_at at time zone 'Asia/Taipei')::date d from public.save_history where created_at > now() - interval '31 days'
+    union select user_id, (updated_at at time zone 'Asia/Taipei')::date from sv where updated_at > now() - interval '31 days'
+    union select user_id, (started_at at time zone 'Asia/Taipei')::date from fs where started_at > now() - interval '31 days'
+    union select user_id, day from ws where day > today - 31
+    union select user_id, day from public.daily_active where day > today - 31
+  ),
+  real_act as (select * from act where user_id not in (select id from staff)),
+  days as (select generate_series(today - 13, today, interval '1 day')::date d)
+  select jsonb_build_object(
+    'players',        (select count(*) from pl),
+    'bots',           (select count(*) from public.profiles where public.is_test_bot(id)),
+    'with_save',      (select count(*) from sv),
+    'new_today',      (select count(*) from pl where (created_at at time zone 'Asia/Taipei')::date = today),
+    'new_7d',         (select count(*) from pl where created_at > now() - interval '7 days'),
+    'active_today',   (select count(distinct user_id) from real_act where d = today),
+    'active_7d',      (select count(distinct user_id) from real_act where d > today - 7),
+    'active_30d',     (select count(distinct user_id) from real_act where d > today - 30),
+    'focus_minutes',  (select coalesce(sum(focus_minutes), 0) from sv),
+    'focus_today',    (select coalesce(sum(extract(epoch from ended_at - started_at) / 60), 0)::bigint
+                         from fs where (started_at at time zone 'Asia/Taipei')::date = today),
+    'sessions_today', (select count(*) from fs where (started_at at time zone 'Asia/Taipei')::date = today),
+    'avg_level',      (select coalesce(round(avg(level), 1), 0) from sv),
+    'flagged',        (select count(*) from sv where flagged),
+    'friendships',    (select count(*) from public.friendships f where f.status = 'accepted'
+                         and f.requester not in (select id from staff) and f.addressee not in (select id from staff)),
+    'gifts_7d',       (select count(*) from public.gifts g where g.created_at > now() - interval '7 days' and g.sender not in (select id from staff)),
+    'cofocus_7d',     (select count(*) from public.cofocus_claims c where c.day > today - 7 and c.user_id not in (select id from staff)),
+    'codes_7d',       (select count(*) from public.gift_code_redemptions r where r.redeemed_at > now() - interval '7 days' and r.user_id not in (select id from staff)),
+    'wheel_today',    (select count(*) from ws where day = today),
+    'roles',          (select coalesce(jsonb_object_agg(role, n), '{}') from (select role, count(*) n from public.profiles group by role) r),
+    'levels',         (select coalesce(jsonb_agg(jsonb_build_object('band', band, 'n', n) order by band), '[]')
+                         from (select least(level / 10, 10) * 10 band, count(*) n from sv group by 1) b),
+    'versions',       (select coalesce(jsonb_agg(jsonb_build_object('version', app_version, 'n', n) order by n desc), '[]')
+                         from (select app_version, count(*) n from sv
+                                where updated_at > now() - interval '30 days' group by 1 order by 2 desc limit 8) v),
+    'wheel_prizes',   (select coalesce(jsonb_agg(jsonb_build_object('prize', prize, 'n', n) order by n desc), '[]')
+                         from (select prize, count(*) n from ws where day > today - 7 group by 1) w),
+    'daily',          (select jsonb_agg(jsonb_build_object(
+                          'day', days.d,
+                          'active', (select count(distinct user_id) from real_act where real_act.d = days.d),
+                          'new', (select count(*) from pl where (pl.created_at at time zone 'Asia/Taipei')::date = days.d),
+                          'focus', (select coalesce(sum(extract(epoch from ended_at - started_at) / 60), 0)::bigint
+                                      from fs where (fs.started_at at time zone 'Asia/Taipei')::date = days.d)
+                        ) order by days.d) from days)
+  ) into out;
+  return out;
+end;
+$$;
+
+create or replace function public.admin_players(p_query text default '', p_filter text default 'all')
+returns table (username text, name text, island_name text, role text, level int, focus_minutes bigint,
+               prosperity int, flagged boolean, app_version text, created_at timestamptz, last_save_at timestamptz,
+               id uuid)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  q text := '%' || replace(replace(replace(coalesce(trim(p_query), ''), '\', '\\'), '%', '\%'), '_', '\_') || '%';
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  return query
+    select p.username::text, p.display_name, coalesce(s.island_name, p.island_name), p.role,
+           coalesce(s.level, 1), coalesce(s.focus_minutes, 0), coalesce(s.prosperity, 0), coalesce(s.flagged, false),
+           s.app_version, p.created_at, s.updated_at, p.id
+      from public.profiles p
+      left join public.saves s on s.user_id = p.id
+     where (coalesce(trim(p_query), '') = ''
+            or p.username::text ilike q or p.display_name ilike q or p.id::text = lower(trim(p_query))
+            or s.island_name ilike q or p.island_name ilike q)
+       and case coalesce(p_filter, 'all')
+             when 'admin' then p.role = 'admin'
+             when 'glory' then p.role = 'glory'
+             when 'flagged' then coalesce(s.flagged, false)
+             when 'noid' then p.username is null
+             when 'new' then p.created_at > now() - interval '7 days'
+             when 'bots' then public.is_test_bot(p.id)
+             else true end
+       -- 1.0.9：測試機器人只在「機器人」篩選或搜尋時出現。
+       and (coalesce(p_filter, 'all') = 'bots' or coalesce(trim(p_query), '') <> '' or not public.is_test_bot(p.id))
+     order by s.updated_at desc nulls last, p.created_at desc
+     limit 200;
+end;
+$$;
+
 
 
 -- #####################################################################################

@@ -2409,8 +2409,25 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             message = tr("先登入 Google 帳號才能購買（購買紀錄會綁在帳號上）", "Sign in with Google to buy (purchases are tied to your account)")
             return
         }
+        if (pendingPurchase != null) return // one purchase at a time
         pendingPurchase = p
         checkoutResult = null
+        if (playBilling) {
+            // 1.0.1: straight to Google Play's own payment sheet (it shows the item and the price,
+            // and the player confirms there); no checkout page of ours in between.
+            viewModelScope.launch {
+                try {
+                    if (confirmPurchaseNow()) {
+                        checkoutResult?.takeIf { it.isNotEmpty() }?.let { message = tr("購買完成：", "Bought: ") + it.joinToString(tr("、", ", ")) }
+                    }
+                } finally {
+                    pendingPurchase = null
+                    checkoutResult = null
+                }
+            }
+            return
+        }
+        // Builds without Google Play (tests, the simulated store): the checkout page.
         route = Route.Checkout
     }
 

@@ -106,6 +106,31 @@ enum class Badge(rows: List<String>) {
         "............", ".....yy.....", "....yYYy....", "...DDYYDD...", "..DffffffD..", ".DffffffffD.",
         ".DffffffffD.", "DDDDDDDDDDDD", "DSSSSSSSSSSD", "DDDDDDDDDDDD", "............", "............",
     )),
+    /** 1.0.0 會員勳章, bronze (domain/Roles.kt MemberMedal). */
+    MEMBER_MEDAL_1(listOf(
+        "..RR....RR..", "...RR..RR...", "....RRRR....", ".....RR.....", "....KKKK....", "...KWWWWK...",
+        "..KWWwWWWK..", "..KWwwwWWK..", "..KWWwWWWK..", "...KWWWWK...", "....KKKK....", "............",
+    )),
+    /** 1.0.0 會員勳章, silver (domain/Roles.kt MemberMedal). */
+    MEMBER_MEDAL_2(listOf(
+        "..NN....NN..", "...NN..NN...", "....NNNN....", ".....NN.....", "....DDDD....", "...DSSSSD...",
+        "..DSSsSSSD..", "..DSsssSSD..", "..DSSsSSSD..", "...DSSSSD...", "....DDDD....", "............",
+    )),
+    /** 1.0.0 會員勳章, gold (domain/Roles.kt MemberMedal). */
+    MEMBER_MEDAL_3(listOf(
+        "..RR....RR..", "...RR..RR...", "....RRRR....", ".....RR.....", "....eeee....", "...eYYYYe...",
+        "..eYYyYYYe..", "..eYyyyYYe..", "..eYYyYYYe..", "...eYYYYe...", "....eeee....", "............",
+    )),
+    /** 1.0.0 會員勳章, platinum (domain/Roles.kt MemberMedal). */
+    MEMBER_MEDAL_4(listOf(
+        "..PP....PP..", "...PP..PP...", "....PPPP....", ".....PP.....", "....SSSS....", "...SssssS...",
+        "..SssVsssS..", "..SsVVVssS..", "..SssVsssS..", "...SssssS...", "....SSSS....", "............",
+    )),
+    /** 1.0.0 會員勳章, diamond (domain/Roles.kt MemberMedal). */
+    MEMBER_MEDAL_5(listOf(
+        "..NN....NN..", "...NN..NN...", "....NNNN....", ".....NN.....", "....NNNN....", "...NCCCCN...",
+        "..NCCcCCCN..", "..NCcccCCN..", "..NCCcCCCN..", "...NCCCCN...", "....NNNN....", "............",
+    )),
     /** 1.0.0: 榮譽身份組, by the name (a gold star in a laurel). */
     GLORY(listOf(
         ".....yy.....", "....eYYe....", "eeeeYYYYeeee", ".eYYYyYYYYe.", "..eYYYYYYe..", "...eYYYYe...",

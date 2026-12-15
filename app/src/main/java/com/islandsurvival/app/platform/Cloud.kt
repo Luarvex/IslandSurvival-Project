@@ -220,6 +220,17 @@ class CloudClient(private val store: CloudStore) {
     /** 1.0.0 (glory.sql): when the role read by the last [myProfile] ends; null = it doesn't. */
     var roleUntil: String? = null
         private set
+    /** When this account was made 榮譽 (the 紀念碑 count from here). */
+    var glorySince: String? = null
+        private set
+    /** 島主月卡 months paid (會員勳章). */
+    var memberMonths: Int = 0
+        private set
+    var hideMedal: Boolean = false
+        private set
+
+    suspend fun setHideMemberMedal(hide: Boolean): Boolean =
+        rpc("set_hide_member_medal", JSONObject().put("p_hide", hide), auth = true).trim() == "true"
 
     /** Your 玩家 ID (null until set) and role key. */
     suspend fun myProfile(): Pair<String?, String> {
@@ -227,6 +238,9 @@ class CloudClient(private val store: CloudStore) {
         if (text.isEmpty() || text == "null") return null to "default"
         val j = JSONObject(text)
         roleUntil = j.optString("role_until").takeIf { it.isNotBlank() && it != "null" }
+        glorySince = j.optString("glory_since").takeIf { it.isNotBlank() && it != "null" }
+        memberMonths = j.optInt("member_months")
+        hideMedal = j.optBoolean("hide_medal")
         return j.optString("username").takeIf { it.isNotBlank() && it != "null" } to j.optString("role", "default")
     }
 
@@ -236,12 +250,9 @@ class CloudClient(private val store: CloudStore) {
     suspend fun setShowGlory(on: Boolean): Boolean =
         rpc("set_show_glory", JSONObject().put("p_on", on), auth = true).trim() == "true"
 
-    /** Of [usernames], the 榮譽 players who show their badge. */
-    suspend fun gloryBadges(usernames: List<String>): Set<String> {
-        val t = rpc("glory_badges", JSONObject().put("p_usernames", JSONArray(usernames.take(600))), auth = store.signedIn).trim()
-        val a = runCatching { JSONArray(t) }.getOrNull() ?: return emptySet()
-        return (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf { it.isNotBlank() } }.toSet()
-    }
+    /** Of [usernames], those with a mark by their name: the 榮譽 badge and the 會員勳章. */
+    suspend fun nameBadges(usernames: List<String>): Map<String, com.islandsurvival.app.domain.NameBadge> =
+        parseNameBadges(rpc("name_badges", JSONObject().put("p_usernames", JSONArray(usernames.take(600))), auth = store.signedIn))
 
     /** Sets your 玩家 ID once; it can't be changed afterwards. */
     suspend fun setUsername(name: String) {
@@ -1197,6 +1208,15 @@ class CloudClient(private val store: CloudStore) {
                     retracted = r.optBoolean("retracted"),
                 )
             }
+        }
+
+        fun parseNameBadges(json: String): Map<String, com.islandsurvival.app.domain.NameBadge> {
+            val a = runCatching { JSONArray(json.trim()) }.getOrNull() ?: return emptyMap()
+            return (0 until a.length()).mapNotNull { i ->
+                val r = a.optJSONObject(i) ?: return@mapNotNull null
+                val name = r.optString("username").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+                name.lowercase() to com.islandsurvival.app.domain.NameBadge(r.optBoolean("glory"), r.optInt("medal").coerceIn(0, 5))
+            }.toMap()
         }
 
         fun parseMemberTrial(json: String): com.islandsurvival.app.domain.MemberTrial? {

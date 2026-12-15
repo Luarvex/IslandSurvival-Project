@@ -1395,9 +1395,15 @@ class GameRepository(private val db: GameDatabase) {
         return true
     }
 
-    /** 榮譽身份組 (1.0.0): the 榮譽紀念碑 into the bag, once per island. True when given now. */
-    suspend fun grantGloryMonument(nowMs: Long): Boolean = db.withTransaction {
-        grantItem(BuildingType.GLORY_MONUMENT, "GLORY_MONUMENT", "glory-monument", nowMs)
+    /**
+     * 榮譽身份組 (1.0.0): the first [due] 榮譽紀念碑 into the bag ([com.islandsurvival.app.domain.GloryRules]),
+     * each once per island. Returns the ones given now.
+     */
+    suspend fun grantGloryMonuments(due: Int, nowMs: Long): List<BuildingType> = db.withTransaction {
+        (1..due.coerceIn(1, 240)).mapNotNull { n ->
+            val type = com.islandsurvival.app.domain.GloryRules.monument(n)
+            type.takeIf { grantItem(it, "GLORY_MONUMENT", com.islandsurvival.app.domain.GloryRules.key(n), nowMs) }
+        }
     }
 
     // ---- Daily: goal, streak, quests, chest ------------------------------------------------

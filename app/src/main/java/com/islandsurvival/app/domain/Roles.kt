@@ -3,8 +3,8 @@ package com.islandsurvival.app.domain
 /**
  * Account roles (身份組), set on the server in profiles.role; players can't change their own.
  * - [ADMIN]: posts announcements, unlimited resources, 豪華通行證 every month.
- * - [GLORY]: 豪華通行證 every month for free, the 榮譽紀念碑 once, and a badge by their name that
- *   other players see when they switch it on (設定 → 帳號; glory.sql).
+ * - [GLORY]: 豪華通行證 every month for free, a 榮譽紀念碑 every 30 days ([GloryRules]), and a
+ *   badge by their name that other players see when they switch it on (設定 → 帳號; glory.sql).
  * - [DEFAULT]: everyone else (and anyone not signed in).
  */
 enum class Role(val key: String, private val labelText: Txt) {
@@ -33,6 +33,49 @@ enum class Role(val key: String, private val labelText: Txt) {
         fun from(key: String?): Role = entries.firstOrNull { it.key == key?.trim()?.lowercase() } ?: DEFAULT
     }
 }
+
+/** 1.0.0: 榮譽紀念碑, one when the account is made 榮譽 and one every 30 days after, finer the longer. */
+object GloryRules {
+    const val PERIOD_DAYS = 30
+    private const val PERIOD_MS = PERIOD_DAYS * 86_400_000L
+
+    /** Monuments due by [nowMs] for 榮譽 since [sinceMs]. */
+    fun monumentsDue(sinceMs: Long, nowMs: Long): Int = if (nowMs <= sinceMs) 1 else ((nowMs - sinceMs) / PERIOD_MS).toInt() + 1
+
+    /** The [n]th monument (1 = the first): stone, then bronze (2–3), silver (4–6), gold (7–12), diamond. */
+    fun monument(n: Int): BuildingType = when {
+        n <= 1 -> BuildingType.GLORY_MONUMENT
+        n <= 3 -> BuildingType.GLORY_MONUMENT_BRONZE
+        n <= 6 -> BuildingType.GLORY_MONUMENT_SILVER
+        n <= 12 -> BuildingType.GLORY_MONUMENT_GOLD
+        else -> BuildingType.GLORY_MONUMENT_DIAMOND
+    }
+
+    fun key(n: Int): String = if (n <= 1) "glory-monument" else "glory-monument:$n"
+
+    /** When the next one comes: 30 days after the last. */
+    fun nextAtMs(sinceMs: Long, nowMs: Long): Long = sinceMs + monumentsDue(sinceMs, nowMs) * PERIOD_MS
+}
+
+/**
+ * 1.0.0 會員勳章 by the name: players subscribed to 島主月卡 now, finer the more months they've
+ * paid (glory.sql member_medal): 1 bronze, 3 silver, 6 gold, 12 platinum, 24 diamond.
+ */
+object MemberMedal {
+    val MONTHS = listOf(1, 3, 6, 12, 24)
+    private val NAMES = listOf(Txt("銅", "Bronze"), Txt("銀", "Silver"), Txt("金", "Gold"), Txt("白金", "Platinum"), Txt("鑽石", "Diamond"))
+
+    /** 0 = none. */
+    fun tier(months: Int): Int = MONTHS.count { months >= it }
+
+    fun label(tier: Int): String = NAMES.getOrNull(tier - 1)?.let { tr("${it}會員勳章", "$it member medal") } ?: ""
+
+    /** Months still to go to the next tier, and that tier; null at the top. */
+    fun next(months: Int): Pair<Int, Int>? = MONTHS.firstOrNull { it > months }?.let { (it - months) to (MONTHS.indexOf(it) + 1) }
+}
+
+/** What goes by a player's name: the 榮譽 badge, and the 會員勳章 tier (0 = none). */
+data class NameBadge(val glory: Boolean, val medal: Int)
 
 /** "Unlimited" for admins: coins, diamonds and flags are topped up to this, items to [ITEMS]. */
 object AdminRules {

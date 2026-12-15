@@ -2452,6 +2452,26 @@ object ExtraSprites {
             ".....SS.....", "....SlSs....", "....SYSs....", "....SlSs....",
             "...SSYSSs...", "..SYYYYYYs..", ".ssssssssss.", "GgGgGgGgGgGg",
         ),
+        BuildingType.GLORY_MONUMENT_BRONZE to listOf(
+            ".....YY.....", "...YYyyYY...", "....YYYY....", "....Y..Y....",
+            ".....ee.....", "....eEeX....", "....eYeX....", "....eEeX....",
+            "...eeYeeX...", "..eYYYYYYX..", ".XXXXXXXXXX.", "GgGgGgGgGgGg",
+        ),
+        BuildingType.GLORY_MONUMENT_SILVER to listOf(
+            ".....YY.....", "...YYyyYY...", "....YYYY....", "....Y..Y....",
+            ".....ll.....", "....lilS....", "....lblS....", "....lilS....",
+            "...llbllS...", "..lbbbbbbS..", ".SSSSSSSSSS.", "GgGgGgGgGgGg",
+        ),
+        BuildingType.GLORY_MONUMENT_GOLD to listOf(
+            ".....YY.....", "...YYyyYY...", "....YYYY....", "....Y..Y....",
+            ".....YY.....", "....YyYa....", "....YAYa....", "....YyYa....",
+            "...YYAYYa...", "..YAAAAAAa..", ".aaaaaaaaaa.", "GgGgGgGgGgGg",
+        ),
+        BuildingType.GLORY_MONUMENT_DIAMOND to listOf(
+            ".....CC.....", "...CCccCC...", "....CCCC....", "....C..C....",
+            ".....CC.....", "....CcCB....", "....CiCB....", "....CcCB....",
+            "...CCiCCB...", "..CiiiiiiB..", ".BBBBBBBBBB.", "GgGgGgGgGgGg",
+        ),
         BuildingType.RAID_PIRATE to listOf(
             ".....TT.....", "..T..tt..T..", "...TTTTTT...", "..TtT..TtT..",
             ".TTt.YY.tTT.", "..T.YttY.T..", "..T.YttY.T..", ".TTt.YY.tTT.",

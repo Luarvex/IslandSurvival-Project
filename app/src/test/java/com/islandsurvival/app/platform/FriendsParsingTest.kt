@@ -202,6 +202,15 @@ class FriendsParsingTest {
     }
 
     @Test
+    fun `name badges read the glory badge and the medal tier`() {
+        val m = CloudClient.parseNameBadges("""[{"username":"Gloria","glory":true,"medal":0},{"username":"max","glory":false,"medal":3},{"username":null}]""")
+        assertEquals(2, m.size)
+        assertTrue(m.getValue("gloria").glory)
+        assertEquals(3, m.getValue("max").medal)
+        assertTrue(CloudClient.parseNameBadges("{}").isEmpty())
+    }
+
+    @Test
     fun `a free trial reads its id and days`() {
         val t = CloudClient.parseMemberTrial("""[{"id":3,"days":7,"ends_at":"2026-12-31T00:00:00+00:00","claimed":false}]""")!!
         assertEquals(3L, t.id)

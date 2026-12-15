@@ -288,6 +288,7 @@ object Subscription {
         tr("會員限定建築", "Members-only buildings"),
         tr("過季的通行證限定建築可以用鑽石買", "Buy past pass buildings with diamonds"),
         tr("島嶼畫面顯示會員徽章", "A member badge on your island"),
+        tr("名字旁邊的會員勳章，訂閱越久等級越高", "A medal by your name, finer the longer you subscribe"),
     )
 
     fun active(untilMs: Long, nowMs: Long): Boolean = untilMs > nowMs

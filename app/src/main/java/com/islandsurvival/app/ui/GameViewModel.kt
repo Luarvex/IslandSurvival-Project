@@ -5220,40 +5220,60 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 榮譽身份組 (1.0.0, glory.sql) ---------------------------------------------------------
 
-    /** 榮譽 players (by 玩家 ID) who show their badge, among the names on screen. */
-    var gloryNames by mutableStateOf<Set<String>>(emptySet()); private set
+    /** Marks by the names on screen (friends, leaderboard, team, study room), by lowercase 玩家 ID. */
+    var nameBadges by mutableStateOf<Map<String, com.islandsurvival.app.domain.NameBadge>>(emptyMap()); private set
+    fun badgeOf(username: String?): com.islandsurvival.app.domain.NameBadge? = username?.let { nameBadges[it.lowercase()] }
     /** When my 榮譽 ends (set on the admin site); null = it doesn't. */
     var roleUntilMs by mutableStateOf<Long?>(null); private set
+    /** When I was made 榮譽 (a 紀念碑 every 30 days from here). */
+    var glorySinceMs by mutableStateOf<Long?>(null); private set
     /** My own badge is shown to others (榮譽 accounts only). */
     var showGlory by mutableStateOf(false); private set
-    private val gloryAsked = mutableSetOf<String>()
+    /** 島主月卡 months I've paid (會員勳章), and whether I hide the medal. */
+    var memberMonths by mutableStateOf(0); private set
+    var hideMedal by mutableStateOf(false); private set
+    private val badgesAsked = mutableSetOf<String>()
     // Started here, after friends, leaderRows, team and studyRoom exist.
-    @Suppress("unused") private val gloryWatch = watchGlory()
+    @Suppress("unused") private val badgeWatch = watchBadges()
 
-    /** The names on screen (friends, leaderboard, team, study room): asks the server about new ones. */
-    private fun watchGlory() = viewModelScope.launch {
+    /** The names on screen: asks the server about new ones. */
+    private fun watchBadges() = viewModelScope.launch {
         androidx.compose.runtime.snapshotFlow {
             buildSet {
-                friends.forEach { f -> f.username?.let(::add) }
-                leaderRows?.forEach { r -> r.username?.let(::add) }
-                team?.members?.forEach { m -> m.username?.let(::add) }
-                studyRoom?.members?.forEach { m -> m.username?.let(::add) }
+                friends.forEach { f -> f.username?.let { add(it.lowercase()) } }
+                leaderRows?.forEach { r -> r.username?.let { add(it.lowercase()) } }
+                team?.members?.forEach { m -> m.username?.let { add(it.lowercase()) } }
+                studyRoom?.members?.forEach { m -> m.username?.let { add(it.lowercase()) } }
             }
         }.collectLatest { names ->
-            val fresh = names - gloryAsked
+            val fresh = names - badgesAsked
             if (fresh.isEmpty()) return@collectLatest
             kotlinx.coroutines.delay(400)
-            runCatching { cloud.gloryBadges(fresh.toList()) }.onSuccess {
-                gloryAsked += fresh
-                gloryNames = gloryNames - fresh + it
+            runCatching { cloud.nameBadges(fresh.toList()) }.onSuccess { got ->
+                badgesAsked += fresh
+                nameBadges = nameBadges - fresh + got
             }
         }
     }
 
-    /** A 榮譽 account: the 紀念碑 once, and whether the badge is on. */
+    /** My own marks changed: show them on my rows right away. */
+    private fun refreshMyBadge() {
+        val me = myUsername?.lowercase() ?: return
+        val mine = com.islandsurvival.app.domain.NameBadge(
+            glory = role.glory && showGlory,
+            medal = if (hideMedal || !subscribed()) 0 else com.islandsurvival.app.domain.MemberMedal.tier(memberMonths),
+        )
+        nameBadges = if (mine.glory || mine.medal > 0) nameBadges + (me to mine) else nameBadges - me
+    }
+
+    /** A 榮譽 account: the 紀念碑 due (one every 30 days), and whether the badge is on. */
     private suspend fun applyGlory() {
-        if (repo.grantGloryMonument(System.currentTimeMillis())) {
-            message = tr("感謝你的貢獻！「榮譽紀念碑」已放進背包", "Thank you! The Glory Monument is in your bag")
+        val now = System.currentTimeMillis()
+        val since = glorySinceMs ?: now
+        val got = repo.grantGloryMonuments(com.islandsurvival.app.domain.GloryRules.monumentsDue(since, now), now)
+        if (got.isNotEmpty()) {
+            val names = got.groupingBy { it.label }.eachCount().entries.joinToString(tr("、", ", ")) { (n, c) -> if (c > 1) "$n ×$c" else n }
+            message = tr("感謝你的貢獻！「$names」已放進背包", "Thank you! $names added to your bag")
         }
         runCatching { cloud.myShowGlory() }.onSuccess { showGlory = it }
     }
@@ -5262,8 +5282,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { cloud.setShowGlory(on) }
             .onSuccess {
                 showGlory = it
-                myUsername?.let { me -> gloryNames = if (it) gloryNames + me else gloryNames - me }
+                refreshMyBadge()
                 message = if (it) tr("其他玩家會看到你的榮譽徽章", "Others now see your Glory badge") else tr("已隱藏榮譽徽章", "Glory badge hidden")
+            }
+            .onFailure { message = tr("連不到伺服器，等一下再試", "Couldn't reach the server. Try again later") }
+    }
+
+    fun setMedalHidden(hide: Boolean) = viewModelScope.launch {
+        runCatching { cloud.setHideMemberMedal(hide) }
+            .onSuccess {
+                hideMedal = it
+                refreshMyBadge()
+                message = if (it) tr("已隱藏會員勳章", "Member medal hidden") else tr("其他玩家會看到你的會員勳章", "Others now see your member medal")
             }
             .onFailure { message = tr("連不到伺服器，等一下再試", "Couldn't reach the server. Try again later") }
     }
@@ -5376,8 +5406,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 cloudStore.role = key
                 role = com.islandsurvival.app.domain.Role.from(key)
                 roleUntilMs = cloud.roleUntil?.let { com.islandsurvival.app.domain.Inbox.timeOf(it, 0L) }?.takeIf { it > 0 }
+                glorySinceMs = cloud.glorySince?.let { com.islandsurvival.app.domain.Inbox.timeOf(it, 0L) }?.takeIf { it > 0 }
+                memberMonths = cloud.memberMonths
+                hideMedal = cloud.hideMedal
             }
             if (role.glory) applyGlory()
+            refreshMyBadge()
             checkTutorialReissue()
             loadNeighbors()
         } else {

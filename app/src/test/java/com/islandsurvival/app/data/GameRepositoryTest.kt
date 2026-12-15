@@ -764,11 +764,19 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `the glory monument goes into the bag once`() = runBlocking {
-        assertTrue(repo.grantGloryMonument(t0.wallMs))
-        assertFalse(repo.grantGloryMonument(t0.wallMs))
-        assertEquals(1, repo.inventory.first()[BuildingType.GLORY_MONUMENT])
-        assertFalse(BuildingType.GLORY_MONUMENT.purchasable)
+    fun `glory monuments come one per 30 days, each once`() = runBlocking {
+        assertEquals(listOf(BuildingType.GLORY_MONUMENT), repo.grantGloryMonuments(1, t0.wallMs))
+        assertEquals(emptyList<BuildingType>(), repo.grantGloryMonuments(1, t0.wallMs))
+        // Four months later: the 2nd to 4th.
+        assertEquals(
+            listOf(BuildingType.GLORY_MONUMENT_BRONZE, BuildingType.GLORY_MONUMENT_BRONZE, BuildingType.GLORY_MONUMENT_SILVER),
+            repo.grantGloryMonuments(4, t0.wallMs),
+        )
+        val inv = repo.inventory.first()
+        assertEquals(1, inv[BuildingType.GLORY_MONUMENT])
+        assertEquals(2, inv[BuildingType.GLORY_MONUMENT_BRONZE])
+        assertEquals(1, inv[BuildingType.GLORY_MONUMENT_SILVER])
+        assertFalse(BuildingType.GLORY_MONUMENT_DIAMOND.purchasable)
     }
 
     @Test

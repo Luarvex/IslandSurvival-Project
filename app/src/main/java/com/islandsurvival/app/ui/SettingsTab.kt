@@ -123,10 +123,44 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 
         if (section == SettingsSection.INBOX) item(key = "inbox") { InboxCard(vm) }
         if (section == SettingsSection.ACCOUNT) item(key = "account") { AccountCard(vm) }
+        if (section == SettingsSection.ACCOUNT && vm.memberMonths > 0) item(key = "medal") {
+            val tier = com.islandsurvival.app.domain.MemberMedal.tier(vm.memberMonths)
+            AppCard(Modifier.testTag("medal-settings")) {
+                SectionTitle(tr("會員勳章", "Member medal")) { medalBadge(tier)?.let { BadgeIcon(it, contentDescription = null, size = IconSize.md) } }
+                Text(
+                    tr("${com.islandsurvival.app.domain.MemberMedal.label(tier)}・已訂閱 ${vm.memberMonths} 個月", "${com.islandsurvival.app.domain.MemberMedal.label(tier)} · ${vm.memberMonths} months subscribed"),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                HelpText(
+                    com.islandsurvival.app.domain.MemberMedal.next(vm.memberMonths)?.let { (left, t) ->
+                        tr("再訂閱 $left 個月升級成${com.islandsurvival.app.domain.MemberMedal.label(t)}。訂閱中才會顯示在名字旁邊。", "$left more months for the ${com.islandsurvival.app.domain.MemberMedal.label(t)}. Shown by your name while you're subscribed.")
+                    } ?: tr("已經是最高等級！訂閱中才會顯示在名字旁邊。", "That's the top tier! Shown by your name while you're subscribed."),
+                )
+                ListRow(
+                    title = tr("顯示會員勳章", "Show my member medal"),
+                    supporting = if (vm.hideMedal) tr("已隱藏，其他玩家看不到", "Hidden: other players don't see it") else tr("好友、排行榜、團隊和讀書室裡，你的名字旁邊會有勳章", "Others see it by your name in friends, the leaderboard, teams and study rooms"),
+                    glyph = Glyph.VERIFIED,
+                    modifier = Modifier
+                        .toggleable(value = !vm.hideMedal, onValueChange = { vm.setMedalHidden(!it) }, role = Role.Switch)
+                        .testTag("show-medal"),
+                    trailing = { Switch(checked = !vm.hideMedal, onCheckedChange = null) },
+                )
+            }
+        }
         if (section == SettingsSection.ACCOUNT && vm.role.glory) item(key = "glory") {
             AppCard(Modifier.testTag("glory-settings")) {
                 SectionTitle(tr("榮譽成員", "Glory member")) { BadgeIcon(Badge.GLORY, contentDescription = null, size = IconSize.md) }
-                HelpText(tr("感謝你對孤島求生的貢獻！你每個月都有豪華通行證，背包裡還有限定的「榮譽紀念碑」。", "Thank you for helping Island Survival! You get the deluxe pass every month, and the exclusive Glory Monument is in your bag."))
+                HelpText(tr("感謝你對孤島求生的貢獻！你每個月都有豪華通行證，每 30 天還會收到一座限定的「榮譽紀念碑」，當榮譽越久等級越高（石、青銅、白銀、黃金、鑽石）。", "Thank you for helping Island Survival! You get the deluxe pass every month and an exclusive Glory Monument every 30 days, finer the longer you're Glory (stone, bronze, silver, gold, diamond)."))
+                vm.glorySinceMs?.let { since ->
+                    val now = System.currentTimeMillis()
+                    val due = com.islandsurvival.app.domain.GloryRules.monumentsDue(since, now)
+                    val next = com.islandsurvival.app.domain.GloryRules.monument(due + 1)
+                    Text(
+                        tr("已收到 $due 座・下一座「${next.label}」在 ${formatDate(com.islandsurvival.app.domain.GloryRules.nextAtMs(since, now))}", "$due received · next: ${next.label} on ${formatDate(com.islandsurvival.app.domain.GloryRules.nextAtMs(since, now))}"),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.testTag("glory-next"),
+                    )
+                }
                 vm.roleUntilMs?.let { until ->
                     Text(
                         tr("榮譽身份到 ${formatDate(until)}，之後變回一般玩家（紀念碑和已經拿到的獎勵都會留著）", "Glory lasts until ${formatDate(until)}; after that you're a regular player again (the monument and rewards stay)"),

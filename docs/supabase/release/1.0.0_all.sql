@@ -22,6 +22,7 @@
 --   sql/teams_admin.sql
 --   sql/member_trial.sql
 --   sql/test_bots.sql
+--   sql/account_sweep.sql
 --   supabase/gift_member_fix.sql
 --   supabase/glory.sql
 --   supabase/google_only.sql
@@ -1831,20 +1832,35 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 revoke all on function public.is_staff(uuid) from public, anon, authenticated;
 
--- 1.0.9：Google Play「發布前報告」的測試機器人（每次上傳測試版，Google 會用測試帳號登入亂點一遍）。
--- 認法：Google 測試實驗室的帳號（信箱 @cloudtestlabaccounts.com），或註冊超過 1 小時、沒設玩家 ID、
--- 還是 Lv 1、專注 0 分鐘的帳號（登入一下就走、沒真的玩）。管理員和榮譽身份組不算。
--- 玩家數據不算它們（另外列出機器人數），玩家列表預設藏起來（「機器人」篩選看得到，搜尋也找得到）。
+-- 1.0.9：可疑帳號（Google 測試機器人、審核帳號、登入一下就走的帳號）。回傳原因，不是就回 null。
+-- 共同條件：不是管理員或榮譽、沒有任何付款紀錄、註冊超過 1 小時、Lv 1、專注 0 分鐘
+-- （Google 測試實驗室的帳號不看等級和專注）。符合其中一種就算：
+--   · 信箱 @cloudtestlabaccounts.com（Google Play 發布前報告的測試機器人）
+--   · 沒設玩家 ID
+--   · 信箱是「英文名.4～6 位數字@gmail.com」（Google 審核人員的帳號樣式，例如 lelathompson.49057@gmail.com）
+create or replace function public.suspect_reason(p_user uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select case
+           when lower(coalesce(u.email, '')) like '%@cloudtestlabaccounts.com' then 'Google 測試機器人'
+           when coalesce(s.focus_minutes, 0) > 0 or coalesce(s.level, 1) > 1 then null
+           when p.username is null then '沒設玩家 ID、沒玩過'
+           when lower(coalesce(u.email, '')) ~ '^[a-z]+\.[0-9]{4,6}@gmail\.com$' then 'Google 審核帳號樣式'
+         end
+    from public.profiles p
+    left join auth.users u on u.id = p.id
+    left join public.saves s on s.user_id = p.id
+   where p.id = p_user
+     and coalesce(p.role, 'default') not in ('admin', 'glory')
+     and p.created_at < now() - interval '1 hour'
+     and (to_regclass('public.purchases') is null
+          or not exists (select 1 from public.purchases pu where pu.user_id = p.id));
+$$;
+revoke all on function public.suspect_reason(uuid) from public, anon, authenticated;
+
+-- 玩家數據、玩家列表用的「機器人」＝ 可疑帳號。
 create or replace function public.is_test_bot(p_user uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from public.profiles p
-      left join auth.users u on u.id = p.id
-      left join public.saves s on s.user_id = p.id
-     where p.id = p_user and coalesce(p.role, 'default') not in ('admin', 'glory')
-       and (lower(coalesce(u.email, '')) like '%@cloudtestlabaccounts.com'
-            or (p.username is null and coalesce(s.focus_minutes, 0) = 0 and coalesce(s.level, 1) <= 1
-                and p.created_at < now() - interval '1 hour')));
+  select public.suspect_reason(p_user) is not null;
 $$;
 revoke all on function public.is_test_bot(uuid) from public, anon, authenticated;
 
@@ -5535,20 +5551,35 @@ grant execute on function public.admin_stop_member_trial(bigint) to authenticate
 -- 玩家數據的「玩家」變成「真人 + 機器人」（例如 49+7），活躍、新玩家、等級等數字都不算機器人；
 -- 玩家列表預設藏起機器人，多一個「機器人」篩選。admin_web.sql、admin_by_id.sql 也已經改好。
 
--- 1.0.9：Google Play「發布前報告」的測試機器人（每次上傳測試版，Google 會用測試帳號登入亂點一遍）。
--- 認法：Google 測試實驗室的帳號（信箱 @cloudtestlabaccounts.com），或註冊超過 1 小時、沒設玩家 ID、
--- 還是 Lv 1、專注 0 分鐘的帳號（登入一下就走、沒真的玩）。管理員和榮譽身份組不算。
--- 玩家數據不算它們（另外列出機器人數），玩家列表預設藏起來（「機器人」篩選看得到，搜尋也找得到）。
+-- 1.0.9：可疑帳號（Google 測試機器人、審核帳號、登入一下就走的帳號）。回傳原因，不是就回 null。
+-- 共同條件：不是管理員或榮譽、沒有任何付款紀錄、註冊超過 1 小時、Lv 1、專注 0 分鐘
+-- （Google 測試實驗室的帳號不看等級和專注）。符合其中一種就算：
+--   · 信箱 @cloudtestlabaccounts.com（Google Play 發布前報告的測試機器人）
+--   · 沒設玩家 ID
+--   · 信箱是「英文名.4～6 位數字@gmail.com」（Google 審核人員的帳號樣式，例如 lelathompson.49057@gmail.com）
+create or replace function public.suspect_reason(p_user uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select case
+           when lower(coalesce(u.email, '')) like '%@cloudtestlabaccounts.com' then 'Google 測試機器人'
+           when coalesce(s.focus_minutes, 0) > 0 or coalesce(s.level, 1) > 1 then null
+           when p.username is null then '沒設玩家 ID、沒玩過'
+           when lower(coalesce(u.email, '')) ~ '^[a-z]+\.[0-9]{4,6}@gmail\.com$' then 'Google 審核帳號樣式'
+         end
+    from public.profiles p
+    left join auth.users u on u.id = p.id
+    left join public.saves s on s.user_id = p.id
+   where p.id = p_user
+     and coalesce(p.role, 'default') not in ('admin', 'glory')
+     and p.created_at < now() - interval '1 hour'
+     and (to_regclass('public.purchases') is null
+          or not exists (select 1 from public.purchases pu where pu.user_id = p.id));
+$$;
+revoke all on function public.suspect_reason(uuid) from public, anon, authenticated;
+
+-- 玩家數據、玩家列表用的「機器人」＝ 可疑帳號。
 create or replace function public.is_test_bot(p_user uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from public.profiles p
-      left join auth.users u on u.id = p.id
-      left join public.saves s on s.user_id = p.id
-     where p.id = p_user and coalesce(p.role, 'default') not in ('admin', 'glory')
-       and (lower(coalesce(u.email, '')) like '%@cloudtestlabaccounts.com'
-            or (p.username is null and coalesce(s.focus_minutes, 0) = 0 and coalesce(s.level, 1) <= 1
-                and p.created_at < now() - interval '1 hour')));
+  select public.suspect_reason(p_user) is not null;
 $$;
 revoke all on function public.is_test_bot(uuid) from public, anon, authenticated;
 
@@ -5648,6 +5679,220 @@ begin
 end;
 $$;
 
+
+
+-- #####################################################################################
+-- ##### sql/account_sweep.sql
+-- #####################################################################################
+
+-- 孤島求生管理後台：可疑帳號清理（1.0.9）
+-- 在 Supabase SQL Editor 執行；可重複執行。要先執行過 ops.sql、admin_web.sql、admin_by_id.sql。
+--
+-- 後台「可疑帳號」頁：列出可疑帳號（suspect_reason），勾選後一次寄確認信（系統信件，附一點獎勵）。
+-- 寄出後，在期限內有打開 App、領信件獎勵、上傳存檔或專注的帳號算「已確認是真人」，會保留；
+-- 期限到了以後按「刪除沒回應的帳號」，刪掉其餘還是可疑、沒有付款紀錄的帳號（auth.users，存檔等資料跟著刪）。
+--   admin_suspects()                                    可疑帳號清單
+--   admin_create_sweep(ids, title, body, reward, days)  寄確認信、開一批清理，回傳編號
+--   admin_sweeps()                                      每一批的狀態
+--   admin_sweep_members(id)                             一批裡每個帳號的狀態
+--   admin_run_sweep(id)                                 期限到後刪掉沒回應的，回傳刪了幾個
+
+-- 1.0.9：可疑帳號（Google 測試機器人、審核帳號、登入一下就走的帳號）。回傳原因，不是就回 null。
+-- 共同條件：不是管理員或榮譽、沒有任何付款紀錄、註冊超過 1 小時、Lv 1、專注 0 分鐘
+-- （Google 測試實驗室的帳號不看等級和專注）。符合其中一種就算：
+--   · 信箱 @cloudtestlabaccounts.com（Google Play 發布前報告的測試機器人）
+--   · 沒設玩家 ID
+--   · 信箱是「英文名.4～6 位數字@gmail.com」（Google 審核人員的帳號樣式，例如 lelathompson.49057@gmail.com）
+create or replace function public.suspect_reason(p_user uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select case
+           when lower(coalesce(u.email, '')) like '%@cloudtestlabaccounts.com' then 'Google 測試機器人'
+           when coalesce(s.focus_minutes, 0) > 0 or coalesce(s.level, 1) > 1 then null
+           when p.username is null then '沒設玩家 ID、沒玩過'
+           when lower(coalesce(u.email, '')) ~ '^[a-z]+\.[0-9]{4,6}@gmail\.com$' then 'Google 審核帳號樣式'
+         end
+    from public.profiles p
+    left join auth.users u on u.id = p.id
+    left join public.saves s on s.user_id = p.id
+   where p.id = p_user
+     and coalesce(p.role, 'default') not in ('admin', 'glory')
+     and p.created_at < now() - interval '1 hour'
+     and (to_regclass('public.purchases') is null
+          or not exists (select 1 from public.purchases pu where pu.user_id = p.id));
+$$;
+revoke all on function public.suspect_reason(uuid) from public, anon, authenticated;
+
+-- 玩家數據、玩家列表用的「機器人」＝ 可疑帳號。
+create or replace function public.is_test_bot(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.suspect_reason(p_user) is not null;
+$$;
+revoke all on function public.is_test_bot(uuid) from public, anon, authenticated;
+
+create table if not exists public.account_sweeps (
+  id            bigint generated always as identity primary key,
+  mail_id       bigint references public.admin_mail (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  deadline      timestamptz not null,
+  deleted_at    timestamptz,
+  deleted_count int,
+  created_by    uuid
+);
+-- 帳號刪掉後紀錄還在（user_id 不連 auth.users），label 是寄信當時的名字／ID／信箱。
+create table if not exists public.account_sweep_members (
+  sweep_id   bigint not null references public.account_sweeps (id) on delete cascade,
+  user_id    uuid   not null,
+  label      text,
+  reason     text,
+  deleted_at timestamptz,
+  primary key (sweep_id, user_id)
+);
+alter table public.account_sweeps enable row level security;
+alter table public.account_sweep_members enable row level security;
+
+-- 帳號 [u] 在 [since] 之後有沒有回應（打開 App、領這批的信、上傳存檔、專注）。
+create or replace function public.sweep_confirmed(u uuid, since timestamptz, p_mail bigint)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.daily_active d where d.user_id = u and d.day > (since at time zone 'Asia/Taipei')::date)
+      or exists (select 1 from public.saves s where s.user_id = u and s.updated_at > since)
+      or exists (select 1 from public.admin_mail_claims c where c.user_id = u and c.mail_id = p_mail)
+      or (to_regclass('public.focus_sessions') is not null
+          and exists (select 1 from public.focus_sessions f where f.user_id = u and f.started_at > since));
+$$;
+revoke all on function public.sweep_confirmed(uuid, timestamptz, bigint) from public, anon, authenticated;
+
+create or replace function public.admin_suspects()
+returns table (id uuid, username text, name text, email text, reason text, level int, focus_minutes bigint,
+               app_version text, created_at timestamptz, last_seen timestamptz, pending_sweep bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  return query
+    select p.id, p.username::text, p.display_name, u.email::text, public.suspect_reason(p.id),
+           coalesce(s.level, 1), coalesce(s.focus_minutes, 0)::bigint, s.app_version, p.created_at,
+           greatest(s.updated_at, u.last_sign_in_at),
+           (select max(m.sweep_id) from public.account_sweep_members m join public.account_sweeps w on w.id = m.sweep_id
+             where m.user_id = p.id and w.deleted_at is null)
+      from public.profiles p
+      left join auth.users u on u.id = p.id
+      left join public.saves s on s.user_id = p.id
+     where public.suspect_reason(p.id) is not null
+     order by p.created_at desc
+     limit 500;
+end;
+$$;
+
+create or replace function public.admin_create_sweep(p_ids uuid[], p_title text, p_body text, p_reward jsonb, p_days int)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare
+  ids uuid[];
+  v_mail bigint;
+  v_id bigint;
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  select coalesce(array_agg(distinct x), '{}') into ids from unnest(coalesce(p_ids, '{}')) x where public.suspect_reason(x) is not null;
+  if cardinality(ids) = 0 then raise exception 'no_suspects'; end if;
+  if cardinality(ids) > 500 then raise exception 'bad_list'; end if;
+  if coalesce(p_days, 0) not between 1 and 30 then raise exception 'bad_days'; end if;
+  if char_length(trim(coalesce(p_title, ''))) not between 1 and 40 then raise exception 'bad_title'; end if;
+  if char_length(trim(coalesce(p_body, ''))) not between 1 and 2000 then raise exception 'bad_body'; end if;
+  if p_reward is not null and p_reward <> '{}'::jsonb and not public.admin_gift_reward_ok(p_reward) then raise exception 'bad_reward'; end if;
+  insert into public.admin_mail (target, group_mail, title, body, reward, include_new, expire_at, created_by)
+  values (null, true, trim(p_title), trim(p_body), nullif(p_reward, '{}'::jsonb), false, now() + make_interval(days => p_days), auth.uid())
+  returning admin_mail.id into v_mail;
+  insert into public.admin_mail_recipients (mail_id, user_id) select v_mail, unnest(ids);
+  insert into public.account_sweeps (mail_id, deadline, created_by)
+  values (v_mail, now() + make_interval(days => p_days), auth.uid())
+  returning account_sweeps.id into v_id;
+  insert into public.account_sweep_members (sweep_id, user_id, label, reason)
+  select v_id, x,
+         concat_ws(' · ', nullif(p.display_name, ''), '@' || p.username::text, u.email::text),
+         public.suspect_reason(x)
+    from unnest(ids) x
+    left join public.profiles p on p.id = x
+    left join auth.users u on u.id = x;
+  return v_id;
+end;
+$$;
+
+create or replace function public.admin_sweeps()
+returns table (id bigint, mail_id bigint, created_at timestamptz, deadline timestamptz, deleted_at timestamptz,
+               deleted_count int, total int, confirmed int, waiting int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  return query
+    select w.id, w.mail_id, w.created_at, w.deadline, w.deleted_at, w.deleted_count,
+           (select count(*)::int from public.account_sweep_members m where m.sweep_id = w.id),
+           (select count(*)::int from public.account_sweep_members m
+             where m.sweep_id = w.id and m.deleted_at is null and exists (select 1 from auth.users u where u.id = m.user_id)
+               and (public.sweep_confirmed(m.user_id, w.created_at, w.mail_id) or public.suspect_reason(m.user_id) is null)),
+           (select count(*)::int from public.account_sweep_members m
+             where m.sweep_id = w.id and m.deleted_at is null and exists (select 1 from auth.users u where u.id = m.user_id)
+               and not public.sweep_confirmed(m.user_id, w.created_at, w.mail_id) and public.suspect_reason(m.user_id) is not null)
+      from public.account_sweeps w
+     order by w.created_at desc
+     limit 50;
+end;
+$$;
+
+-- status：deleted（已刪除）、gone（帳號已經不在了）、confirmed（有回應，會保留）、waiting（沒回應，期限到會刪）。
+create or replace function public.admin_sweep_members(p_id bigint)
+returns table (user_id uuid, label text, reason text, status text, username text)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  w public.account_sweeps;
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  select * into w from public.account_sweeps s where s.id = p_id;
+  if w.id is null then raise exception 'sweep_not_found'; end if;
+  return query
+    select m.user_id, m.label, m.reason,
+           case when m.deleted_at is not null then 'deleted'
+                when not exists (select 1 from auth.users u where u.id = m.user_id) then 'gone'
+                when public.sweep_confirmed(m.user_id, w.created_at, w.mail_id) or public.suspect_reason(m.user_id) is null then 'confirmed'
+                else 'waiting' end,
+           (select p.username::text from public.profiles p where p.id = m.user_id)
+      from public.account_sweep_members m
+     where m.sweep_id = p_id
+     order by 4 desc, m.label;
+end;
+$$;
+
+create or replace function public.admin_run_sweep(p_id bigint)
+returns int language plpgsql security definer set search_path = public as $$
+declare
+  w public.account_sweeps;
+  gone uuid[];
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  select * into w from public.account_sweeps s where s.id = p_id for update;
+  if w.id is null then raise exception 'sweep_not_found'; end if;
+  if w.deleted_at is not null then raise exception 'sweep_done'; end if;
+  if w.deadline > now() then raise exception 'sweep_not_due'; end if;
+  select coalesce(array_agg(m.user_id), '{}') into gone
+    from public.account_sweep_members m
+   where m.sweep_id = p_id and m.deleted_at is null
+     and exists (select 1 from auth.users u where u.id = m.user_id)
+     and public.suspect_reason(m.user_id) is not null
+     and not public.sweep_confirmed(m.user_id, w.created_at, w.mail_id);
+  update public.account_sweep_members set deleted_at = now() where sweep_id = p_id and user_id = any (gone);
+  delete from auth.users where id = any (gone);
+  update public.account_sweeps set deleted_at = now(), deleted_count = cardinality(gone) where id = p_id;
+  return cardinality(gone);
+end;
+$$;
+
+revoke all on function public.admin_suspects() from public, anon;
+revoke all on function public.admin_create_sweep(uuid[], text, text, jsonb, int) from public, anon;
+revoke all on function public.admin_sweeps() from public, anon;
+revoke all on function public.admin_sweep_members(bigint) from public, anon;
+revoke all on function public.admin_run_sweep(bigint) from public, anon;
+grant execute on function public.admin_suspects() to authenticated;
+grant execute on function public.admin_create_sweep(uuid[], text, text, jsonb, int) to authenticated;
+grant execute on function public.admin_sweeps() to authenticated;
+grant execute on function public.admin_sweep_members(bigint) to authenticated;
+grant execute on function public.admin_run_sweep(bigint) to authenticated;
 
 
 -- #####################################################################################

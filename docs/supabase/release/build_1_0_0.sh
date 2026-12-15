@@ -23,6 +23,7 @@ FILES=(
   "$ADMIN/sql/teams_admin.sql"
   "$ADMIN/sql/member_trial.sql"
   "$ADMIN/sql/test_bots.sql"
+  "$ADMIN/sql/account_sweep.sql"
   docs/supabase/gift_member_fix.sql
   docs/supabase/glory.sql
   docs/supabase/google_only.sql

@@ -62,7 +62,7 @@ import com.islandsurvival.app.domain.DailyRules
 
 /**
  * The 設定 page, opened from the 設定 button on 我的: focus and sealing, sleep, reminders,
- * appearance, saves, about. The player's own pages (信箱, 帳號, 我的島, 好友) are listed on 我的
+ * appearance, saves, about. The player's own pages (信箱, 帳號, 我的島, 社交) are listed on 我的
  * and open here too, one page each.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -179,6 +179,9 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        // 1.0.0: 社交 gathers the team, the study room and friends in one place (both cards are on 專注 too).
+        if (section == SettingsSection.FRIENDS) item(key = "social-team") { TeamCard(vm) }
+        if (section == SettingsSection.FRIENDS) item(key = "social-room") { StudyRoomCard(vm) }
         if (section == SettingsSection.FRIENDS) item(key = "friends") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) { FriendsCard(vm, onSignIn = { vm.openSection(SettingsSection.ACCOUNT) }) }
         }
@@ -561,7 +564,7 @@ enum class SettingsSection(private val titleText: Txt, val glyph: Glyph, val gro
     INBOX(Txt("信箱", "Inbox"), Glyph.MAIL, SettingsGroup.YOU),
     ACCOUNT(Txt("帳號與雲端存檔", "Account & cloud save"), Glyph.VERIFIED, SettingsGroup.YOU),
     ISLAND(Txt("我的島", "My island"), Glyph.ISLAND, SettingsGroup.YOU),
-    FRIENDS(Txt("好友", "Friends"), Glyph.PEOPLE, SettingsGroup.YOU),
+    FRIENDS(Txt("社交", "Social"), Glyph.PEOPLE, SettingsGroup.YOU),
     FOCUS(Txt("專注", "Focus"), Glyph.HOURGLASS, SettingsGroup.FOCUS),
     PERMISSIONS(Txt("權限", "Permissions"), Glyph.SHIELD, SettingsGroup.FOCUS),
     SLEEP(Txt("睡眠模式", "Sleep mode"), Glyph.CALENDAR, SettingsGroup.FOCUS),
@@ -589,9 +592,14 @@ internal fun categorySummary(cat: SettingsSection, vm: GameViewModel, sealed: In
         }
         SettingsSection.ISLAND -> tr("${vm.shownIslandName}・改名、故事回顧、新手教學", "${vm.shownIslandName} · rename, story, tutorial") to false
         SettingsSection.FRIENDS -> when {
-            !vm.cloudSignedIn -> tr("登入後就能加好友", "Sign in to add friends") to false
+            !vm.cloudSignedIn -> tr("登入後就能加好友、組團隊、開讀書室", "Sign in for friends, teams and study rooms") to false
             vm.friends.any { it.incoming } -> tr("有 ${vm.friends.count { it.incoming }} 個好友邀請", "${vm.friends.count { it.incoming }} friend requests") to true
-            else -> tr("參觀、送禮", "Visit, send gifts") + (vm.friends.count { it.accepted }.takeIf { it > 0 }?.let { tr("・$it 位好友", " · $it friends") } ?: "") to false
+            vm.team?.unclaimed?.isNotEmpty() == true -> tr("有副本獎勵可以領", "A raid reward to claim") to true
+            else -> listOfNotNull(
+                vm.team?.let { tr("團隊「${it.name}」", "Team “${it.name}”") } ?: tr("團隊", "Team"),
+                tr("讀書室", "Study room"),
+                vm.friends.count { it.accepted }.takeIf { it > 0 }?.let { tr("$it 位好友", "$it friends") } ?: tr("好友", "Friends"),
+            ).joinToString(tr("・", " · ")) to false
         }
         SettingsSection.FOCUS -> tr("每日目標 ${vm.daily?.goal ?: DailyRules.DEFAULT_GOAL} 分・", "Daily goal ${vm.daily?.goal ?: DailyRules.DEFAULT_GOAL} min · ") +
             (if (sealed == 0) tr("還沒選封印的 App", "No sealed apps yet") else tr("封印 $sealed 個 App", "$sealed apps sealed")) to false

@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.islandsurvival.app.domain.AdChestRules
 import com.islandsurvival.app.domain.BuildingCategory
 import com.islandsurvival.app.domain.BuildingType
 import com.islandsurvival.app.domain.DiamondPack
@@ -223,14 +222,6 @@ private fun AdChestDialog(vm: GameViewModel, ui: AdChestUi) {
                     Text(tr("得到 ${ui.won?.label}", "You got ${ui.won?.label}"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("ad-chest-won"))
                     HelpText(tr("沒選的兩箱裡原本是這些", "The other two held these"))
                 }
-                Spacer(Modifier.size(Spacing.sm))
-                val level = vm.player.value?.let { com.islandsurvival.app.domain.Progression.levelFor(it.xp) } ?: 1
-                Text(
-                    tr("每箱機率：", "Odds per chest: ") + AdChestRules.odds(level).joinToString(tr("、", ", ")) { (p, pct) -> "${p.label} ${"%.0f".format(pct)}%" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
             }
         },
         confirmButton = {

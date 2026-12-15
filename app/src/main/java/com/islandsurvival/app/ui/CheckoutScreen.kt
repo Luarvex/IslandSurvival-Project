@@ -321,7 +321,13 @@ private fun ProductHero(product: Product) {
                     Text(product.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            // Long lines (a subscription's renewal and cancel notes) wrap to the next row, never into a narrow column.
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.testTag("checkout-details"),
+            ) {
                 product.details.forEach { d ->
                     Surface(shape = MaterialTheme.shapes.small, color = c.surface.copy(alpha = 0.6f)) {
                         Text(

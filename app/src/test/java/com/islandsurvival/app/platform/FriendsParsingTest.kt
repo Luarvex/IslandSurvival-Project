@@ -170,7 +170,7 @@ class FriendsParsingTest {
         assertEquals("找不到這個帳號", FriendErrors.message("user_not_found"))
         assertEquals("今天的免費禮物送過了，明天再來", FriendErrors.message("gift_limit"))
         // friends.sql not run yet: PostgREST can't find the function.
-        assertTrue(FriendErrors.message("PGRST202").contains("尚未啟用"))
+        assertTrue(FriendErrors.message("PGRST202").contains("暫時無法使用"))
         assertFalse(FriendErrors.message("something_else").isBlank())
     }
 

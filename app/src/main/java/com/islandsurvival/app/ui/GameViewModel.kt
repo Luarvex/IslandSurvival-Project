@@ -2159,11 +2159,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Today's holiday while its greeting is shown (null: none, or put away). */
     var holiday by mutableStateOf<com.islandsurvival.app.domain.Holiday?>(null); private set
 
+    /** Set by tests: a later refresh (with the real date) mustn't take their holiday away. */
+    private var holidayPinnedForTest = false
+
     private fun loadHoliday(today: LocalDate) {
+        if (holidayPinnedForTest) return
         holiday = com.islandsurvival.app.domain.Holidays.on(today)?.takeIf { it.key != uiPrefs.holidayDismissed }
     }
 
     internal fun setHolidayForTest(h: com.islandsurvival.app.domain.Holiday?) {
+        holidayPinnedForTest = true
         holiday = h
     }
 

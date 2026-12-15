@@ -124,6 +124,7 @@ class HolidayFlowTest : FlowTestBase("holiday_") {
         waitTag("holiday")
         waitText("聖誕快樂")
         shot("card")
+        waitTag("holiday-dismiss")
         rule.onNodeWithTag("holiday-dismiss").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("holiday").fetchSemanticsNodes().isEmpty() }
         val prefs = rule.activity.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)

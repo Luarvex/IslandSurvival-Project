@@ -74,11 +74,11 @@ class TeamRulesTest {
             assertEquals(if (k.hasRage) 5 else 4, pages.size)
             assertTrue(pages.any { k.attackName in it })
         }
-        assertEquals(100, RaidKind.PIRATE.hp(1))
-        assertEquals(500, RaidKind.PIRATE.hp(10))
+        assertEquals(140, RaidKind.PIRATE.hp(1))
+        assertEquals(700, RaidKind.PIRATE.hp(10))
         // 1.0.6: the full reward needs 5% of the HP (the server's raid_full_need).
-        assertEquals(5, Teams.fullRewardNeed(RaidKind.PIRATE.hp(1)))
-        assertEquals(26, Teams.fullRewardNeed(RaidKind.of("phoenix")!!.hp(2)))
+        assertEquals(7, Teams.fullRewardNeed(RaidKind.PIRATE.hp(1)))
+        assertEquals(36, Teams.fullRewardNeed(RaidKind.of("phoenix")!!.hp(2)))
         assertEquals(1, Teams.fullRewardNeed(0))
         // A cheaper raid never pays back more coins than it cost and a 5-star never beats its old 9000.
         RaidKind.entries.filter { it.pay == com.islandsurvival.app.domain.RaidPay.COINS }.forEach { assertTrue(it.wire, it.reward.coins <= it.price * 2) }
@@ -531,7 +531,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("team-raid-shop").performScrollTo().performClick()
         waitTag("shop-raids")
         waitTag("raid-pirate")
-        waitText("HP 100・2 天・200 金幣")
+        waitText("HP 140・2 天・200 金幣")
         waitText("買進背包（200 金幣）")
     }
 

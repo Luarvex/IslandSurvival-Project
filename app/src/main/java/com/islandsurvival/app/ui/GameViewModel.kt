@@ -5222,6 +5222,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 榮譽 players (by 玩家 ID) who show their badge, among the names on screen. */
     var gloryNames by mutableStateOf<Set<String>>(emptySet()); private set
+    /** When my 榮譽 ends (set on the admin site); null = it doesn't. */
+    var roleUntilMs by mutableStateOf<Long?>(null); private set
     /** My own badge is shown to others (榮譽 accounts only). */
     var showGlory by mutableStateOf(false); private set
     private val gloryAsked = mutableSetOf<String>()
@@ -5373,6 +5375,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 myUsername = name
                 cloudStore.role = key
                 role = com.islandsurvival.app.domain.Role.from(key)
+                roleUntilMs = cloud.roleUntil?.let { com.islandsurvival.app.domain.Inbox.timeOf(it, 0L) }?.takeIf { it > 0 }
             }
             if (role.glory) applyGlory()
             checkTutorialReissue()

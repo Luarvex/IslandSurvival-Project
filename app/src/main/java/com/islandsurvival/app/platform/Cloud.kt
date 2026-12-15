@@ -217,11 +217,16 @@ class CloudClient(private val store: CloudStore) {
 
     // ---- 玩家 ID ---------------------------------------------------------------------------
 
+    /** 1.0.0 (glory.sql): when the role read by the last [myProfile] ends; null = it doesn't. */
+    var roleUntil: String? = null
+        private set
+
     /** Your 玩家 ID (null until set) and role key. */
     suspend fun myProfile(): Pair<String?, String> {
         val text = rpc("my_profile", JSONObject(), auth = true).trim()
         if (text.isEmpty() || text == "null") return null to "default"
         val j = JSONObject(text)
+        roleUntil = j.optString("role_until").takeIf { it.isNotBlank() && it != "null" }
         return j.optString("username").takeIf { it.isNotBlank() && it != "null" } to j.optString("role", "default")
     }
 

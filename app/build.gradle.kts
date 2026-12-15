@@ -14,7 +14,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "1.0.2"
+        versionName = "1.0.3"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so 管理後台 → App 設定 can take a version name for the forced-update minimum. Only that
         // minimum forces an update (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -181,8 +181,6 @@ dependencies {
     implementation("com.google.android.play:app-update:2.1.0")
     // 1.0.0: Google Play's in-app review card (platform/ReviewPrompt.kt), at most once a week.
     implementation("com.google.android.play:review:2.0.2")
-    // 1.0.0: invite QR codes (團隊, 讀書室, 好友); encoding only.
-    implementation("com.google.zxing:core:3.5.3")
 
     // Sign in with Google (Credential Manager). Supabase itself is called over plain HTTPS.
     implementation("androidx.credentials:credentials:1.5.0")

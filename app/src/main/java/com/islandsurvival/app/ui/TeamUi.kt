@@ -64,7 +64,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.islandsurvival.app.domain.JoinLink
 import com.islandsurvival.app.domain.Raid
 import com.islandsurvival.app.domain.RaidClaim
 import com.islandsurvival.app.domain.RaidKind
@@ -337,7 +336,7 @@ private fun TeamHeadCard(t: Team) {
     }
 }
 
-/** The 隊員 tab's top: the code, and the invite link and QR code. */
+/** The 隊員 tab's top: the code, and a button to share it. */
 @Composable
 private fun TeamInviteCard(t: Team) {
     AppCard(Modifier.testTag("team-invite")) {
@@ -350,12 +349,10 @@ private fun TeamInviteCard(t: Team) {
         )
         if (!t.open) HelpText(tr("隊長設定目前不開放加入", "Not taking new members right now"))
         if (!t.full && t.open && t.suspended == null) {
-            InviteButtons(
-                text = tr("加入我的「孤島求生」團隊「${t.name}」！代碼 ${t.code}\n", "Join my Island Survival team “${t.name}”! Code ${t.code}\n"),
-                url = JoinLink.teamUrl(t.code),
+            ShareCodeButton(
+                label = tr("分享代碼", "Share code"),
+                text = tr("加入我的「孤島求生」團隊「${t.name}」！到「我的 → 社交 → 團隊」輸入代碼 ${t.code}", "Join my Island Survival team “${t.name}”! Enter code ${t.code} under Me → Social → Team"),
                 chooserTitle = tr("邀請隊友", "Invite teammates"),
-                qrTitle = tr("加入「${t.name}」", "Join “${t.name}”"),
-                qrHint = tr("用手機相機掃描就能加入團隊", "Scan with a phone camera to join the team"),
                 tag = "team",
             )
         }

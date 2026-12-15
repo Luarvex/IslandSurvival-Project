@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import com.islandsurvival.app.domain.JoinLink
 import com.islandsurvival.app.domain.RoomMember
 import com.islandsurvival.app.domain.RoomState
 import com.islandsurvival.app.domain.StudyRoom
@@ -38,18 +37,11 @@ class StudyRoomRulesTest {
     }
 
     @Test
-    fun codesAndLinks() {
+    fun codes() {
         assertEquals("ABC234", StudyRooms.normalize(" abc 234 "))
         assertTrue(StudyRooms.isCode("abc-234"))
         assertFalse(StudyRooms.isCode("ABC231")) // 1 isn't used
         assertFalse(StudyRooms.isCode("ABCD"))
-        assertEquals(JoinLink.Room("K7PX2M"), JoinLink.parse(JoinLink.roomUrl("k7px2m")))
-        assertEquals(JoinLink.Room("K7PX2M"), JoinLink.parse("k7px2m"))
-        assertEquals(JoinLink.Room("K7PX2M"), JoinLink.parse("islandsurvival://join?room=K7PX2M"))
-        assertEquals(JoinLink.Friend("amy.lin"), JoinLink.parse(JoinLink.friendUrl("Amy.Lin")))
-        assertNull(JoinLink.parse("https://example.com/?room=K7PX2M"))
-        assertNull(JoinLink.parse("https://luarvex.com/products/islandsurvival/join/?friend=a"))
-        assertNull(JoinLink.parse("hello"))
     }
 
     @Test
@@ -121,13 +113,5 @@ class StudyRoomFlowTest : FlowTestBase("room_") {
         rule.onNodeWithTag("room-join-go").assertIsEnabled()
         waitTag("room-create")
         shot("empty")
-    }
-
-    @Test
-    fun aScannedCodeThatIsntOursSaysSo() {
-        waitTag("island-map")
-        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
-        rule.runOnUiThread { vm.handleJoinText("https://example.com") }
-        waitText("這不是孤島求生的邀請連結")
     }
 }

@@ -83,14 +83,12 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
             ) { Text(tr("邀請", "Invite")) }
         }
         HelpText(if (vm.myUsername == null) tr("先到 設定 → 帳號 設定你的玩家 ID", "Set your player ID first in Settings → Account") else tr("你的玩家 ID：@${vm.myUsername}", "Your player ID: @${vm.myUsername}"))
-        // 1.0.0: my friend link, to share or scan.
+        // 1.0.0: share my player ID.
         vm.myUsername?.let { me ->
-            InviteButtons(
-                text = tr("在「孤島求生」加我好友！玩家 ID @$me\n", "Add me on Island Survival! Player ID @$me\n"),
-                url = com.islandsurvival.app.domain.JoinLink.friendUrl(me),
+            ShareCodeButton(
+                label = tr("分享我的玩家 ID", "Share my player ID"),
+                text = tr("在「孤島求生」加我好友！到「我的 → 社交」輸入玩家 ID @$me", "Add me on Island Survival! Enter player ID @$me under Me → Social"),
                 chooserTitle = tr("邀請好友", "Invite a friend"),
-                qrTitle = tr("加 @$me 為好友", "Add @$me"),
-                qrHint = tr("用手機相機掃描就能加你好友", "Scan with a phone camera to add you"),
                 tag = "friend-invite",
             )
         }

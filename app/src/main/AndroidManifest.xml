@@ -72,21 +72,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="islandsurvival" android:host="auth-callback" />
             </intent-filter>
-            <!-- 1.0.0: 團隊, 讀書室 and friend links (JoinLink): https://islandsurvival.luarvex.com/join/…
-                 opens the app straight away once the site's /.well-known/assetlinks.json lists this app. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="islandsurvival.luarvex.com" android:pathPrefix="/join" />
-            </intent-filter>
-            <!-- The join page's 用 App 打開 button. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="islandsurvival" android:host="join" />
-            </intent-filter>
         </activity>
 
         <receiver

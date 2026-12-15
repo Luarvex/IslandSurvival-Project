@@ -181,15 +181,6 @@ class MainActivity : ComponentActivity() {
             intent.data = null // not again when the activity is recreated
             vm.finishBrowserSignIn(data.toString())
         }
-        // 1.0.0: a 讀書室 or friend link opened from the website (domain/StudyRoom.kt's JoinLink).
-        val joinLink = data != null && (
-            (data.scheme == com.islandsurvival.app.domain.JoinLink.APP_SCHEME && data.host == com.islandsurvival.app.domain.JoinLink.APP_HOST) ||
-                (data.scheme == "https" && data.host == com.islandsurvival.app.domain.JoinLink.HOST)
-            )
-        if (data != null && joinLink) {
-            intent.data = null
-            vm.handleJoinText(data.toString())
-        }
         if (intent?.getStringExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN) == com.islandsurvival.app.platform.IslandWidget.OPEN_FOCUS) {
             intent.removeExtra(com.islandsurvival.app.platform.IslandWidget.EXTRA_OPEN)
             vm.openFocusFromWidget()

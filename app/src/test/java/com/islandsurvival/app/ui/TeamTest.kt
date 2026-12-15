@@ -17,7 +17,6 @@ import com.islandsurvival.app.data.GameDatabase
 import com.islandsurvival.app.data.GameRepository
 import com.islandsurvival.app.domain.BuildingCategory
 import com.islandsurvival.app.domain.BuildingType
-import com.islandsurvival.app.domain.JoinLink
 import com.islandsurvival.app.domain.PlayProducts
 import com.islandsurvival.app.domain.Raid
 import com.islandsurvival.app.domain.RaidClaim
@@ -88,14 +87,9 @@ class TeamRulesTest {
     }
 
     @Test
-    fun theTicketIsAPlayProductAndTeamLinksWork() {
+    fun theTicketIsAPlayProduct() {
         assertEquals(Teams.TICKET_PRICE_TWD, PlayProducts.catalog[Teams.TICKET_PRODUCT])
         assertTrue(PlayProducts.all().any { it.first == "raid_ticket_off75" })
-        assertEquals(JoinLink.Team("K7PX2M"), JoinLink.parse(JoinLink.teamUrl("k7px2m")))
-        assertEquals("https://islandsurvival.luarvex.com/join/?team=K7PX2M", JoinLink.teamUrl("K7PX2M"))
-        // Links shared before 1.0.1 still work.
-        assertEquals(JoinLink.Team("K7PX2M"), JoinLink.parse("https://luarvex.com/products/islandsurvival/join/?team=K7PX2M"))
-        assertEquals(JoinLink.Room("K7PX2M"), JoinLink.parse("https://islandsurvival.luarvex.com/join?room=k7px2m"))
         assertEquals("團隊滿了（免費團隊最多 10 人，有群島月卡最多 20 人）", Teams.error("team_full"))
         // 群島月卡: NT$400, a one-time product like the rest.
         assertEquals(400, PlayProducts.catalog[Teams.CARD_PRODUCT])
@@ -391,11 +385,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         shot("team_room")
         teamTab("members")
         waitText("K7P X2M")
-        waitTag("team-qr")
-        rule.onNodeWithTag("team-qr").performClick()
-        waitTag("team-qr-code")
-        shotDialog("team_qr")
-        rule.onNodeWithTag("team-qr-close").performClick()
+        waitTag("team-share")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-member-bob"))
         waitText("這場副本打了 45 分")
     }

@@ -1532,36 +1532,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         selectTab(Tab.FOCUS)
     }
 
-    /** An opened invite link ([com.islandsurvival.app.domain.JoinLink]). */
-    fun handleJoinText(text: String) {
-        val link = com.islandsurvival.app.domain.JoinLink.parse(text)
-        if (link == null) {
-            message = tr("這不是孤島求生的邀請連結", "That isn’t an Island Survival invite link")
-            return
-        }
-        if (!cloudConfigured || !cloudStore.signedIn) {
-            message = tr("先登入 Google 帳號，再掃一次", "Sign in with Google first, then scan again")
-            return
-        }
-        when (link) {
-            is com.islandsurvival.app.domain.JoinLink.Room -> {
-                route = Route.StudyRoom
-                joinStudyRoom(link.code)
-            }
-            is com.islandsurvival.app.domain.JoinLink.Team -> {
-                route = Route.Team
-                if (team?.code != link.code) joinTeam(link.code)
-            }
-            is com.islandsurvival.app.domain.JoinLink.Friend -> {
-                if (link.username == myUsername) {
-                    message = tr("這是你自己的邀請連結", "That’s your own invite link")
-                } else {
-                    addFriend(link.username)
-                }
-            }
-        }
-    }
-
     @androidx.annotation.VisibleForTesting
     internal fun setStudyRoomForTest(room: com.islandsurvival.app.domain.StudyRoom?) {
         roomTestSignedIn = true

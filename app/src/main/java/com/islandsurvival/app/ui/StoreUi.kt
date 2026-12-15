@@ -589,8 +589,7 @@ fun MineCard(vm: GameViewModel, today: LocalDate) {
     AppCard(Modifier.testTag("mine-card")) {
         SectionTitle(tr("星期一礦坑", "Monday mine")) { BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.md) }
         HelpText(
-            tr("每星期一一次挑戰：用碼表計時，能連續專注多久就挖多久，挖得越久鑽石越多，島的等級越高挖得越快。進去前可以選專注分類和要封印的 App。",
-                "One try every Monday: a stopwatch counts how long you focus; the longer, the more diamonds, and a higher island level digs faster. Pick a category and the apps to seal before you go in."),
+            tr("每星期一挑戰一次：連續專注越久，挖到的鑽石越多。", "One try every Monday: the longer you focus in one go, the more diamonds you dig."),
         )
         when {
             open && running -> Text(tr("挖礦中……回到計時畫面看看挖了幾顆", "Digging… see the timer for how many so far"), style = MaterialTheme.typography.bodyLarge)
@@ -718,6 +717,6 @@ fun ProsperityCard(vm: GameViewModel) {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("prosperity-bonus"),
         )
-        HelpText(tr("越稀有、越大的建築分數越高，每格土地 +${P.LAND_POINTS}。排行榜也比這個分數。", "Rarer, bigger buildings score more; each tile of land is +${P.LAND_POINTS}. The leaderboard ranks by it too."))
+        HelpText(tr("建築越稀有、土地越多，繁榮度越高。排行榜也比這個分數。", "Rarer buildings and more land raise it. The leaderboard ranks by it too."))
     }
 }

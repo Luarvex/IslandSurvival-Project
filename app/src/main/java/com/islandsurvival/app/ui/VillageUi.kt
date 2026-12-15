@@ -87,8 +87,7 @@ fun VillageCard(vm: GameViewModel) {
                     } else {
                         tr("最多同時營業 ${v.stallSlots} 個", "Up to ${v.stallSlots} open at once") +
                             (v.landForNextStall?.let { tr("・再開拓 $it 格能多開一個", "・claim $it more tiles to open another") } ?: "") +
-                            tr("。同款攤位每多一個，該款營業收入 +${com.islandsurvival.app.domain.StallRules.SAME_KIND_PERCENT}%（最多 +${com.islandsurvival.app.domain.StallRules.SAME_KIND_MAX_PERCENT}%）",
-                                ". Each more stall of a kind: that kind's takings +${com.islandsurvival.app.domain.StallRules.SAME_KIND_PERCENT}% (up to +${com.islandsurvival.app.domain.StallRules.SAME_KIND_MAX_PERCENT}%)")
+                            tr("。同款攤位越多，收入越高", ". More stalls of a kind earn more")
                     },
                     modifier = Modifier.testTag("stall-slots"),
                 )
@@ -268,7 +267,7 @@ private fun StallRow(vm: GameViewModel, st: com.islandsurvival.app.data.GameRepo
             Text(st.type.label, style = MaterialTheme.typography.titleSmall)
             if (st.bonusPercent > 0) {
                 Text(
-                    tr("同款 ×${st.sameKind}：收入 +${st.bonusPercent}%", "${st.sameKind} of a kind: takings +${st.bonusPercent}%"),
+                    tr("同款 ×${st.sameKind}：收入提升", "${st.sameKind} of a kind: more takings"),
                     style = MaterialTheme.typography.labelMedium,
                     color = LocalGameTokens.current.success,
                     modifier = Modifier.testTag("stall-bonus-${st.id}"),

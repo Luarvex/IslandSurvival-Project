@@ -68,8 +68,8 @@ fun StudyRoomCard(vm: GameViewModel) {
             ) { Text(tr("加入團隊讀書室", "Join the team room")) }
         } else if (room == null || !vm.inStudyRoom) {
             HelpText(tr(
-                "和同學、朋友開一間讀書室，看得到彼此正在專注。一起專注超過一半的時間，經驗 +${StudyRooms.XP_PERCENT}%。",
-                "Open a study room with classmates or friends and see each other focus. Focus together for over half a session: XP +${StudyRooms.XP_PERCENT}%.",
+                "和朋友開一間讀書室，看得到彼此在專注，一起專注還有經驗加成。",
+                "Open a study room with friends to see each other focus, with bonus XP for focusing together.",
             ))
         } else {
             val now = System.currentTimeMillis()
@@ -191,8 +191,8 @@ private fun RoomHeadCard(vm: GameViewModel, room: StudyRoom, now: Long) {
             modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("room-share"),
         ) { Text(tr("分享邀請連結", "Share invite link")) }
         HelpText(tr(
-            "同一時間有人專注，大家都看得到。完成時，其他人一起專注超過一半的時間：經驗 +${StudyRooms.XP_PERCENT}%。",
-            "Everyone sees who's focusing. Finish a session with others focusing for over half of it: XP +${StudyRooms.XP_PERCENT}%.",
+            "大家都看得到誰在專注，一起專注有經驗加成。",
+            "Everyone sees who's focusing; focusing together gives bonus XP.",
         ))
     }
 }

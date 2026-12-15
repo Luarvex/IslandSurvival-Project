@@ -56,14 +56,14 @@ object AccountRules {
      */
     private fun googleMessage(e: String): String? = when {
         "28444" in e || "developer console" in e || "apiexception: 10" in e ->
-            tr("Google 登入設定不符：這個版本的簽章還沒在 Google Cloud 登記（$e）", "Google sign-in mismatch: this build’s signing key isn’t registered in Google Cloud ($e)")
+            tr("Google 登入暫時無法使用，請稍後再試（$e）", "Google sign-in isn't available right now. Please try again later ($e)")
         e.startsWith("google:") && "no_credential" in e ->
-            tr("找不到可以用的 Google 帳號。手機上要先登入 Google 帳號；如果已經登入，通常是這個版本的簽章還沒在 Google Cloud 登記", "No usable Google account. Sign in to a Google account on the phone first; if you already have, this build’s signing key usually isn’t registered in Google Cloud")
+            tr("找不到可以用的 Google 帳號，請先在手機上登入 Google 帳號", "No usable Google account. Sign in to a Google account on the phone first")
         e.startsWith("google:") ->
             tr("Google 登入失敗（${e.removePrefix("google:").trim().take(80)}）", "Google sign-in failed (${e.removePrefix("google:").trim().take(80)})")
         "audience" in e || "invalid client" in e ->
-            tr("伺服器的 Google 登入設定不符（Client ID），請檢查 Supabase 的 Google provider", "The server’s Google sign-in settings don’t match (Client ID). Check the Google provider in Supabase")
-        "nonce" in e -> tr("Google 登入驗證失敗（nonce），請再試一次", "Google sign-in check failed (nonce). Please try again")
+            tr("Google 登入暫時無法使用，請稍後再試（client）", "Google sign-in isn't available right now. Please try again later (client)")
+        "nonce" in e -> tr("Google 登入驗證失敗，請再試一次", "Google sign-in check failed. Please try again")
         else -> null
     }
 }

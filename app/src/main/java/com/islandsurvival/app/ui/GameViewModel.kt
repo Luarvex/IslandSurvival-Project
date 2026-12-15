@@ -1697,8 +1697,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val lost = repo.raidSettle(today, fresh.map { it.first.id to it.second }, now) ?: return
         val ults = fresh.count { it.first.ult }
         message = tr(
-            "副本每日結算：「${r.kind.label}」反擊了 ${fresh.size} 次${if (ults > 0) "（含大招 $ults 次）" else ""}，${if (off > 0) "防禦減傷 $off%，" else ""}HP −$lost",
-            "Raid daily settlement: ${r.kind.label} struck ${fresh.size} time(s)${if (ults > 0) " ($ults big move(s))" else ""}, ${if (off > 0) "defense −$off%, " else ""}HP −$lost",
+            "副本每日結算：「${r.kind.label}」反擊了 ${fresh.size} 次${if (ults > 0) "（含大招 $ults 次）" else ""}，HP −$lost",
+            "Raid daily settlement: ${r.kind.label} struck ${fresh.size} time(s)${if (ults > 0) " ($ults big move(s))" else ""}, HP −$lost",
         )
         repo.takeGameOver()?.let { gameOver = it; Sounds.play(Sfx.GAME_OVER) }
         loadDaily()
@@ -2032,8 +2032,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "（連續天數 +10%）" after a hit's damage; nothing at ±0. */
     private fun bonusText(pct: Int): String = when {
-        pct > 100 -> tr("（連續天數 +${pct - 100}%）", " (streak +${pct - 100}%)")
-        pct < 100 -> tr("（連續天數斷了 −${100 - pct}%）", " (streak broken −${100 - pct}%)")
+        pct > 100 -> tr("（連續天數加成）", " (streak bonus)")
+        pct < 100 -> tr("（連續天數斷了，傷害降低）", " (streak broken: less damage)")
         else -> ""
     }
 
@@ -2059,7 +2059,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         return // no network: try again later
                     }
                     if (hit != null && hit.credited > 0 && hit.rageMax > 0 && !hit.won && hit.rage * 10 >= hit.rageMax * 8) {
-                        message = tr("對魔王造成 ${hit.credited} 傷害${bonusText(hit.pct)}！Boss 怒氣快滿了（${hit.rage}/${hit.rageMax}）", "${hit.credited} damage to the boss${bonusText(hit.pct)}! It's nearly enraged (${hit.rage}/${hit.rageMax})")
+                        message = tr("對魔王造成 ${hit.credited} 傷害${bonusText(hit.pct)}！Boss 怒氣快滿了", "${hit.credited} damage to the boss${bonusText(hit.pct)}! It's nearly enraged")
                     } else if (hit != null && hit.credited > 0) {
                         message = if (hit.won) tr("副本打倒了！到團隊頁領獎勵", "Raid beaten! Claim the reward on the team page")
                         else tr("對魔王造成 ${hit.credited} 傷害${bonusText(hit.pct)}（HP ${(hit.hp - hit.done).coerceAtLeast(0)}/${hit.hp}）", "${hit.credited} damage to the boss${bonusText(hit.pct)} (HP ${(hit.hp - hit.done).coerceAtLeast(0)}/${hit.hp})")

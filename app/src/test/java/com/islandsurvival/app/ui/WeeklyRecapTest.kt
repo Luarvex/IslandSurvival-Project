@@ -141,9 +141,9 @@ class SealBonusFlowTest : FlowTestBase("seal_") {
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
         rule.runOnUiThread { vm.setHeavyAppsForTest(listOf("com.google.android.youtube" to "YouTube", "com.instagram.android" to "Instagram")) }
         tab("focus")
-        waitText("封印 App 可以拿封印加成：經驗和金幣最多 +20%")
+        waitText("封印 App 可以拿封印加成：經驗和金幣更多")
         rule.runOnUiThread { vm.setBlocked(com.islandsurvival.app.platform.InstalledApp("com.instagram.android", "Instagram", null, false), true) }
-        waitText("封印加成 +2%。再封印 YouTube 就是 +20%")
+        waitText("封印加成 +2%。再封印 YouTube 加成更高")
         rule.runOnUiThread { vm.setBlocked(com.islandsurvival.app.platform.InstalledApp("com.google.android.youtube", "YouTube", null, false), true) }
         waitText("封印加成 +20%（常用 App 全部封印）！完成時經驗和金幣都提升")
         shot("focus")

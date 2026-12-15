@@ -306,7 +306,7 @@ fun NeighborBar(vm: GameViewModel) {
                 }
                 val limit = vm.helpLimit(n)
                 HelpText(
-                    tr("這座島每天 $limit 次（友誼等級越高越多）；送出的建築從你的背包扣掉，每天前 ${BestFriendRules.HELP_PER_DAY} 次有金幣謝禮。離開這座島之前，對方還沒收下的可以按上一步收回。", "$limit a day on this island (more as your friendship grows); it comes out of your bag, and your first ${BestFriendRules.HELP_PER_DAY} a day earn a coin thank-you. Until you leave, Undo takes back what they haven’t received yet."),
+                    tr("這座島今天還能幫 $limit 次，建築從你的背包扣，還有金幣謝禮。", "$limit a day on this island; it comes from your bag, with a coin thank-you."),
                 )
             }
         }

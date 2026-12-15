@@ -134,7 +134,7 @@ object FriendErrors {
         code.contains("too_many_friends") -> tr("好友數已達上限", "You’ve reached the friend limit")
         code.contains("not_friends") -> tr("你們還不是好友", "You aren’t friends yet")
         code.contains("build_not_allowed") -> tr("要先經過島主同意才能幫忙蓋", "The owner has to agree before you can help build")
-        code.contains("not_best_friends") -> tr("伺服器還沒更新：請管理員執行 friends_visit.sql 和 build_requests.sql", "The server needs updating (friends_visit.sql, build_requests.sql)")
+        code.contains("not_best_friends") -> tr("暫時無法使用，請稍後再試", "Not available right now. Please try again later")
         code.contains("no_cloud_save") -> tr("對方還沒有把島嶼備份到雲端", "They haven’t backed up their island to the cloud yet")
         // The server hasn't got leaderboard_land.sql yet.
         code.contains("bad_kind") -> tr("這個排行榜還沒開放，稍後再試", "This leaderboard isn’t open yet. Try again later")
@@ -142,7 +142,7 @@ object FriendErrors {
         code.contains("purchase_unverified") -> tr("付款還沒確認完成，稍後會自動再送", "The payment isn’t confirmed yet; it will be sent again automatically")
         code.contains("gift_sent") -> tr("這份禮物已經送出了", "This gift has already been sent")
         // The server before gift_no_minimum.sql still had a minimum.
-        code.contains("gift_too_new") -> tr("伺服器還沒更新：請管理員執行 gift_no_minimum.sql", "The server needs updating (gift_no_minimum.sql)")
+        code.contains("gift_too_new") -> tr("暫時無法送禮，請稍後再試", "Gifts aren't available right now. Please try again later")
         code.contains("gift_blocked") -> tr("這個帳號暫時不能送免費禮物", "This account can’t send free gifts for now")
         code.contains("bad_amount") -> tr("數量超過上限", "Over the limit")
         code.contains("not_invited") -> tr("對方還沒有邀請你一起建造", "They haven’t invited you to build yet")
@@ -152,7 +152,7 @@ object FriendErrors {
         code.contains("not_configured") -> tr("雲端功能尚未設定", "Cloud features aren’t set up")
         // The functions aren't on the server yet: friends.sql has not been run.
         code.contains("PGRST202") || code.contains("Could not find the function") || code.contains("http_404") ->
-            tr("好友功能尚未啟用（伺服器還沒更新）", "Friends aren’t available yet (the server needs updating)")
+            tr("暫時無法使用，請稍後再試", "Not available right now. Please try again later")
         code.startsWith("network") -> tr("連不上伺服器，請檢查網路", "Can’t reach the server. Check your connection")
         else -> tr("好友功能出了點問題（$code）", "Something went wrong with friends ($code)")
     }

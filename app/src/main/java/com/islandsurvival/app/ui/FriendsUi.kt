@@ -135,8 +135,8 @@ fun FriendsCard(vm: GameViewModel, onSignIn: () -> Unit) {
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        if (buff.none || from == null) tr("和任一位好友的友誼到 Lv2，就會有永久加成，等級越高越多，雙方都有。", "Reach friendship Lv2 with anyone for a lasting bonus that grows with the level, for both of you.")
-                        else buff.lines().joinToString(tr("、", ", ")) + tr("。加成不會疊加，只算友誼最高的那一位；每位好友的加成寫在各自的友誼欄位裡。", ". Bonuses don’t stack: only your closest friendship counts. Each friend’s bonus is under their friendship."),
+                        if (buff.none || from == null) tr("和好友的友誼到 Lv2 就有加成，雙方都有。", "Reach friendship Lv2 with a friend for a bonus, for both of you.")
+                        else buff.lines().joinToString(tr("、", ", ")) + tr("（只算友誼最高的一位）", " (your closest friendship counts)"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -317,10 +317,7 @@ private fun BondRow(vm: GameViewModel, f: Friend, b: com.islandsurvival.app.doma
             )
         }
         LinearMeter(b.progress, MaterialTheme.colorScheme.primary)
-        HelpText(
-            if (b.todayLeft > 0) tr("今天一起累積了 ${b.today} 點，還能再拿 ${b.todayLeft} 點", "${b.today} points together today; ${b.todayLeft} more to go")
-            else tr("今天的 ${rules.DAILY_CAP} 點拿滿了，明天再一起加油", "Today’s ${rules.DAILY_CAP} points are in. More tomorrow"),
-        )
+        if (b.todayLeft <= 0) HelpText(tr("今天的友誼拿滿了，明天再一起加油", "Today’s friendship is maxed. More tomorrow"))
         BondBuffLine(vm, f, b)
         b.unclaimed.firstOrNull()?.let { level ->
             FilledTonalButton(
@@ -364,7 +361,7 @@ private fun BondBuffLine(vm: GameViewModel, f: Friend, b: com.islandsurvival.app
         }
     } else {
         HelpText(
-            tr("友誼加成：$lines（沒生效：加成不疊加，現在用的是和 ${active?.name ?: ""} 的）", "Friendship bonus: $lines (not in use: bonuses don’t stack, ${active?.name ?: ""}’s counts now)"),
+            tr("友誼加成：$lines（目前用的是和 ${active?.name ?: ""} 的）", "Friendship bonus: $lines (${active?.name ?: ""}’s counts now)"),
             modifier = tag,
         )
     }
@@ -383,7 +380,7 @@ private fun BondInfoSheet(onDismiss: () -> Unit) {
                 Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                HelpText(tr("你和每位好友各有一條友誼值，兩個人一起累積、看到的一樣。每天最多 ${rules.DAILY_CAP} 點。", "You and each friend share one friendship score, built together. Up to ${rules.DAILY_CAP} a day."))
+                HelpText(tr("你和每位好友一起累積友誼。", "You and each friend build up friendship together."))
                 Text(tr("怎麼提升", "How it grows"), style = MaterialTheme.typography.titleSmall)
                 com.islandsurvival.app.domain.BondSource.entries.forEach { src ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -391,13 +388,12 @@ private fun BondInfoSheet(onDismiss: () -> Unit) {
                             Text(src.label, style = MaterialTheme.typography.bodyMedium)
                             Text(src.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text("+${src.points}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 Spacer(Modifier.size(Spacing.xs))
                 Text(tr("友誼加成", "Friendship bonus"), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    tr("看你和所有好友中最高的友誼等級，永久生效（解除好友就沒了）；兩人等級一樣，所以雙方都有。", "Comes from your highest friendship level and lasts (until you unfriend); you share the level, so you both get it."),
+                    tr("看你最高的友誼等級，雙方都有。", "From your highest friendship level, for you both."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -406,7 +402,7 @@ private fun BondInfoSheet(onDismiss: () -> Unit) {
                 (2..rules.MAX_LEVEL).forEach { lv ->
                     Column(Modifier.fillMaxWidth()) {
                         Text(
-                            tr("Lv$lv ${rules.title(lv)}（${rules.pointsFor(lv)} 點）", "Lv$lv ${rules.title(lv)} (${rules.pointsFor(lv)})"),
+                            tr("Lv$lv ${rules.title(lv)}", "Lv$lv ${rules.title(lv)}"),
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Text(

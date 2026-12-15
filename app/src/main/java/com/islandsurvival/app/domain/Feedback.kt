@@ -71,7 +71,7 @@ object FeedbackRules {
         code.contains("feedback_not_found") -> tr("這筆回報已經不在了", "That report is gone")
         (code.contains("PGRST202") || code.contains("Could not find the function")) &&
             Regex("send_feedback|admin_feedback|admin_set_feedback_done|admin_crashes").containsMatchIn(code) ->
-            tr("回報功能尚未啟用（伺服器還沒更新）", "Reports aren’t available yet (the server needs updating)")
+            tr("暫時無法使用，請稍後再試", "Not available right now. Please try again later")
         else -> null
     }
 

@@ -364,7 +364,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitTag("team")
         waitText("K7P X2M")
         waitText("魔王 HP 5/140・你造成 30 傷害")
-        waitText("怒氣 50 / 70：滿了就放大招「深海漩渦」")
+        waitText("怒氣滿了就會放大招「深海漩渦」")
         waitTag("raid-next-attack")
         waitText("30 分前・「觸手拍擊」")
         waitText("加入團隊讀書室")
@@ -434,7 +434,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         // Read from the database: Robolectric passes Room's changes on to the flows lazily.
         val db = com.islandsurvival.app.data.GameDatabase.get(rule.activity)
         assertEquals((p.hp - lost).coerceAtLeast(0), runBlocking { db.dao().player()?.hp })
-        waitText("副本每日結算：「深海巨魷」反擊了 2 次（含大招 1 次），" + (if (off > 0) "防禦減傷 $off%，" else "") + "HP −$lost")
+        waitText("副本每日結算：「深海巨魷」反擊了 2 次（含大招 1 次），HP −$lost")
         assertEquals(1, vm.raidPending?.strikes)
         // The same strikes again: nothing more.
         runBlocking { vm.applyTeamForTest(team(now, raid)) }
@@ -503,9 +503,9 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithTag("shop-raids").performScrollToNode(hasTestTag("raid-moon_jelly"))
         rule.onNodeWithTag("raid-moon_jelly").performClick()
         waitTag("raid-detail")
-        waitText("每 12 小時「")
-        waitText("放大招「")
-        waitText("每天結算一次")
+        waitText("定時用「")
+        waitText("怒氣滿了會放大招「")
+        waitText("反擊隔天才扣 HP")
         shot("detail")
         // The shop doesn't tell the story: it starts with the fight.
         assertTrue(rule.onAllNodesWithTag("raid-detail-story").fetchSemanticsNodes().isEmpty())

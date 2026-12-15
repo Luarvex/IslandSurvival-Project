@@ -310,12 +310,6 @@ fun ChestDialog(name: String, item: com.islandsurvival.app.domain.BuildingType, 
                 }
                 Spacer(Modifier.size(Spacing.sm))
                 HelpText(tr("已放進背包", "Added to your bag"), Modifier.padding(bottom = Spacing.xs))
-                Text(
-                    tr("機率：", "Odds: ") + DriftLoot.TABLE.joinToString(tr("、", ", ")) { "${it.first.label} ${DriftLoot.percent(it.first)}%" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("收下", "Take it")) } },

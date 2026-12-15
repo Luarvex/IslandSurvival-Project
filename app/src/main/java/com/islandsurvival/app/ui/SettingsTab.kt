@@ -150,20 +150,19 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == SettingsSection.ACCOUNT && vm.role.glory) item(key = "glory") {
             AppCard(Modifier.testTag("glory-settings")) {
                 SectionTitle(tr("榮譽成員", "Glory member")) { BadgeIcon(Badge.GLORY, contentDescription = null, size = IconSize.md) }
-                HelpText(tr("感謝你對孤島求生的貢獻！你每個月都有豪華通行證，每 30 天還會收到一座限定的「榮譽紀念碑」，當榮譽越久等級越高（石、青銅、白銀、黃金、鑽石）。", "Thank you for helping Island Survival! You get the deluxe pass every month and an exclusive Glory Monument every 30 days, finer the longer you're Glory (stone, bronze, silver, gold, diamond)."))
+                HelpText(tr("感謝你對孤島求生的貢獻！你每個月都有豪華通行證，還會定期收到限定的「榮譽紀念碑」。", "Thank you for helping Island Survival! You get the deluxe pass every month and an exclusive Glory Monument now and then."))
                 vm.glorySinceMs?.let { since ->
                     val now = System.currentTimeMillis()
                     val due = com.islandsurvival.app.domain.GloryRules.monumentsDue(since, now)
-                    val next = com.islandsurvival.app.domain.GloryRules.monument(due + 1)
                     Text(
-                        tr("已收到 $due 座・下一座「${next.label}」在 ${formatDate(com.islandsurvival.app.domain.GloryRules.nextAtMs(since, now))}", "$due received · next: ${next.label} on ${formatDate(com.islandsurvival.app.domain.GloryRules.nextAtMs(since, now))}"),
+                        tr("已收到 $due 座・下一座在 ${formatDate(com.islandsurvival.app.domain.GloryRules.nextAtMs(since, now))}", "$due received · next on ${formatDate(com.islandsurvival.app.domain.GloryRules.nextAtMs(since, now))}"),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.testTag("glory-next"),
                     )
                 }
                 vm.roleUntilMs?.let { until ->
                     Text(
-                        tr("榮譽身份到 ${formatDate(until)}，之後變回一般玩家（紀念碑和已經拿到的獎勵都會留著）", "Glory lasts until ${formatDate(until)}; after that you're a regular player again (the monument and rewards stay)"),
+                        tr("榮譽身份到 ${formatDate(until)}（拿到的獎勵都會留著）", "Glory until ${formatDate(until)} (your rewards stay)"),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.testTag("glory-until"),
                     )
@@ -391,7 +390,7 @@ fun SettingsTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         if (section == SettingsSection.DATA) item(key = "data") {
             AppCard {
                 SectionTitle(tr("存檔", "Saves"))
-                HelpText(tr("每 5 分鐘和離開 App 時自動存檔；登入後會上傳到雲端（專注結算、購買、升級後也會馬上上傳），換手機時用 Google 登入，島會從雲端回來", "Saves every 5 minutes and when you leave the app. Signed in, it uploads to the cloud (also right after a session, a purchase or a level-up): sign in with Google on a new phone and your island comes back."))
+                HelpText(tr("會自動存檔。登入後也會備份到雲端，換手機登入就能拿回島。", "Saves automatically. Signed in, it's also backed up: sign in on a new phone to get your island back."))
                 val savedAt = if (vm.lastAutoSave > 0) {
                     java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.TAIWAN).format(java.util.Date(vm.lastAutoSave))
                 } else {

@@ -55,7 +55,7 @@ class FeedbackTest {
         assertEquals("最多 ${FeedbackRules.MAX} 字", FeedbackRules.problem("x".repeat(FeedbackRules.MAX + 1)))
         assertNull(FeedbackRules.problem("好"))
         assertEquals("今天送出太多次了，明天再試", AccountRules.message("too_many_feedback"))
-        assertEquals("回報功能尚未啟用（伺服器還沒更新）", AccountRules.message("PGRST202 Could not find the function public.send_feedback"))
+        assertEquals("暫時無法使用，請稍後再試", AccountRules.message("PGRST202 Could not find the function public.send_feedback"))
         assertFalse(AccountRules.message("PGRST202 Could not find the function public.claim_gifts").contains("回報"))
         val taipei = java.time.ZoneId.of("Asia/Taipei")
         assertEquals("2026/11/11 14:40", FeedbackRules.time("2026-11-11T06:40:00.123+00:00", taipei))

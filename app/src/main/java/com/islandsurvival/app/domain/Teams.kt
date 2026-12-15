@@ -210,10 +210,10 @@ data class RaidKind(
     fun storyPages(members: Int): List<String> = listOfNotNull(
         story,
         threat,
-        tr("每 $attackHours 小時，牠會用「$attackName」反擊全隊（最大 HP 的 $attackPercent%）。這段時間有完成專注的人只受一半傷害。",
-            "Every $attackHours hours it strikes the team with $attackName ($attackPercent% of max HP). Whoever finished a session since its last strike takes half."),
-        if (hasRage) tr("牠被打得越痛越生氣：全隊每打 ${ragePerMember * maxOf(members, 2)} 分，牠就會放出大招「$ultName」（最大 HP 的 $ultPercent%）！",
-            "The more it hurts, the angrier it gets: every ${ragePerMember * maxOf(members, 2)} minutes the team hits it, it unleashes $ultName ($ultPercent% of max HP)!") else null,
+        tr("牠會不時用「$attackName」反擊全隊。一直有在專注的人，受的傷會比較輕。",
+            "Now and then it strikes the team with $attackName. Those who keep focusing get hurt less."),
+        if (hasRage) tr("牠被打得越痛越生氣，怒氣滿了就會放出大招「$ultName」！",
+            "The more it hurts, the angrier it gets; when its rage is full it unleashes $ultName!") else null,
         tr("$timeText 內全隊一起專注 ${hp(members)} 分鐘打倒牠！", "Focus ${hp(members)} minutes together within $timeText to beat it!"),
     )
 
@@ -379,9 +379,9 @@ object Teams {
         val pct = streakPercent(streak) - 100
         val head = if (streak <= 0) tr("連續天數斷了", "Streak broken") else tr("連續 $streak 天", "$streak-day streak")
         val tail = when {
-            pct > 0 -> tr("傷害 +$pct%", "damage +$pct%")
-            pct < 0 -> tr("傷害 −${-pct}%", "damage −${-pct}%")
-            else -> tr("傷害不變（連續 3 天起加成）", "normal damage (bonus from 3 days)")
+            pct > 0 -> tr("傷害提升", "damage up")
+            pct < 0 -> tr("傷害降低", "damage down")
+            else -> tr("再連續幾天傷害就會提升", "keep it going for more damage")
         }
         return head + tr("：", ": ") + tail
     }

@@ -107,7 +107,7 @@ fun GiftScreen(vm: GameViewModel) {
                                 GiftKind.DIAMONDS -> AmountChips(tr("送多少鑽石", "How many diamonds"), GiftRules.DIAMOND_STEPS, diamondPick, haveDiamonds, "gift-diamonds") { diamonds = it }
                                 else -> {
                                     Text(tr("從背包隨機抽 ${GiftRules.PACK_SIZE} 樣道具", "${GiftRules.PACK_SIZE} random items from your bag"), style = MaterialTheme.typography.titleSmall)
-                                    HelpText(tr("送出時才抽，抽到什麼就送什麼。背包裡的道具越多，越容易抽到。", "Drawn when sent: whatever comes up is what they get. The more items in your bag, the better the odds."))
+                                    HelpText(tr("送出時隨機抽出", "Drawn at random when sent"))
                                     val pool = GiftRules.ITEMS.filter { (bag[it] ?: 0) > 0 }
                                     if (pool.isNotEmpty()) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

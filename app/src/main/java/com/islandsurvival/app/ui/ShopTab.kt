@@ -436,7 +436,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             }
             // 0.84.0: what it adds to the island's 繁榮度 once placed.
             if (t != BuildingType.HUT) Text(
-                tr("放到島上：繁榮度 +${com.islandsurvival.app.domain.Prosperity.points(t)}", "On the island: prosperity +${com.islandsurvival.app.domain.Prosperity.points(t)}"),
+                tr("放到島上可以提高繁榮度", "Raises prosperity once placed"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("detail-prosperity"),
@@ -444,12 +444,11 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
             Text(tr("背包 $inBag・島上 $onIsland", "Bag $inBag・island $onIsland"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (t.collectible) {
                 val how = StreakRules.firstDay(t)?.let {
-                    tr("連續 $it 天完成每日任務取得。每 ${StreakRules.MILESTONE_ROUND_DAYS} 天一輪：第 3 天營火、第 7 天燈塔、第 14 天風車，之後繼續（17、21、28 天…）",
-                        "Earned by finishing daily quests $it days in a row. Every ${StreakRules.MILESTONE_ROUND_DAYS} days is a round: a campfire on day 3, a lighthouse on day 7, a windmill on day 14, and again (17, 21, 28 days …)")
+                    tr("連續 $it 天完成每日任務取得", "Earned by finishing daily quests $it days in a row")
                 }
                     ?: com.islandsurvival.app.domain.PassThemes.theme(t)?.let { th -> limitedHow(t, th) }
                     ?: com.islandsurvival.app.domain.BondRules.levelOf(t)?.let { tr("和一位好友的友誼到 Lv$it 時，兩人各得一個", "You and a friend each get one when your friendship reaches Lv$it") }
-                    ?: tr("達成每日目標後打開今日寶箱，有 ${DriftLoot.percent(t)}% 機率取得", "Open today’s chest after reaching your daily goal: ${DriftLoot.percent(t)}% chance")
+                    ?: tr("達成每日目標後打開今日寶箱，有機會取得", "Sometimes found in today’s chest after reaching your daily goal")
                 HelpText(how)
                 if (com.islandsurvival.app.domain.PassThemes.price(t) != null) LimitedBuy(vm, t, p, member)
             } else {

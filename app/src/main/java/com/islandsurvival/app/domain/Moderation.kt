@@ -119,7 +119,7 @@ object ModerationErrors {
         // Only the moderation functions: any other missing function has its own message.
         (code.contains("PGRST202") || code.contains("Could not find the function")) &&
             Regex("report_player|block_player|blocked_players|admin_report|admin_resolve").containsMatchIn(code) ->
-            tr("檢舉功能尚未啟用（伺服器還沒更新）", "Reports aren’t available yet (the server needs updating)")
+            tr("暫時無法使用，請稍後再試", "Not available right now. Please try again later")
         else -> null
     }
 }

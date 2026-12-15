@@ -126,7 +126,7 @@ object BoardRules {
         code.contains("help_not_found") -> tr("找不到這次幫忙蓋的紀錄，不能收回", "That build can’t be found, so it can’t be taken back")
         (code.contains("PGRST202") || code.contains("Could not find the function")) &&
             Regex("best_friend|help_build|island_message").containsMatchIn(code) ->
-            tr("這個功能還沒開放（伺服器還沒更新）", "This isn’t available yet (the server needs updating)")
+            tr("暫時無法使用，請稍後再試", "Not available right now. Please try again later")
         else -> null
     }
 }

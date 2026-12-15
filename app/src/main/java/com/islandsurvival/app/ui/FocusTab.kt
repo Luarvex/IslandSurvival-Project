@@ -173,19 +173,12 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                     AnimatedVisibility(showRules) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             HelpText(tr("完成：XP、金幣、回 HP，越久越多", "Finishing gives XP, coins and HP; longer gives more"))
-                            HelpText(tr(
-                                "封印加成：封印這週真的有在用的 App（用超過 ${com.islandsurvival.app.domain.SealBonus.USED_MIN_MINUTES} 分鐘），每個讓完成時的經驗和金幣 +${com.islandsurvival.app.domain.SealBonus.PER_APP}%（最多 +${com.islandsurvival.app.domain.SealBonus.MAX_SOME}%）；把這週最常用的 App 全部封印，直接 +${com.islandsurvival.app.domain.SealBonus.MAX_ALL_HEAVY}%。偷用封印的 App 就沒有加成",
-                                "Seal bonus: each sealed app you really used this week (over ${com.islandsurvival.app.domain.SealBonus.USED_MIN_MINUTES} min) adds ${com.islandsurvival.app.domain.SealBonus.PER_APP}% XP and coins when you finish (at most +${com.islandsurvival.app.domain.SealBonus.MAX_SOME}%); seal all of this week's most-used apps for +${com.islandsurvival.app.domain.SealBonus.MAX_ALL_HEAVY}%. Using a sealed app loses it",
-                            ))
+                            HelpText(tr("封印加成：封印你常用的 App，完成時經驗和金幣更多；偷用就沒有", "Seal bonus: seal apps you use a lot for more XP and coins; using one loses it"))
                             HelpText(tr("每日任務：做完一個，連續天數 +1", "Daily quests: finish one, streak +1"))
                             HelpText(tr("土地養分：不專注會流失，土地貧瘠時扣 HP", "Soil nutrients: they drain without focus; barren land costs HP"))
                             HelpText(tr("放棄會扣分；緊急退出不扣分也沒獎勵", "Giving up costs HP; an emergency exit costs nothing and gives nothing"))
-                            val pct = com.islandsurvival.app.domain.Defense.percent(vm.defense)
                             HelpText(
-                                tr(
-                                    "防禦值 ${vm.defense}（減傷 $pct%）：沒燒焦的土地越多越強，每 ${com.islandsurvival.app.domain.Defense.PER_PERCENT} 塊減 1%，最多 ${com.islandsurvival.app.domain.Defense.MAX_PERCENT}%。放棄專注和副本 Boss 的扣血會變少，土地貧瘠時扣血也會變慢",
-                                    "Defense ${vm.defense} (−$pct%): the more unburnt land, the stronger; 1% per ${com.islandsurvival.app.domain.Defense.PER_PERCENT} tiles, up to ${com.islandsurvival.app.domain.Defense.MAX_PERCENT}%. Giving up and raid bosses take less HP, and barren land drains it more slowly",
-                                ),
+                                tr("防禦值 ${vm.defense}：完好的土地越多，扣 HP 越少", "Defense ${vm.defense}: the more healthy land, the less HP you lose"),
                                 Modifier.testTag("defense-help"),
                             )
                         }
@@ -221,14 +214,13 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
 private fun SealBonusLine(vm: GameViewModel, sealed: Set<String>) {
     val boost = vm.sealBoost(sealed)
     val missing = vm.sealMissing(sealed)
-    val max = com.islandsurvival.app.domain.SealBonus.MAX_ALL_HEAVY
     val text = when {
-        sealed.isEmpty() -> tr("封印 App 可以拿封印加成：經驗和金幣最多 +$max%", "Seal apps for a seal bonus: up to +$max% XP and coins")
-        boost.none && vm.heavyApps.isNotEmpty() -> tr("封印的 App 這週都沒在用，沒有封印加成。封印 ${missing.joinToString("、")} 就是 +$max%", "You haven’t used these apps this week, so no seal bonus. Seal ${missing.joinToString(", ")} for +$max%")
+        sealed.isEmpty() -> tr("封印 App 可以拿封印加成：經驗和金幣更多", "Seal apps for a seal bonus: more XP and coins")
+        boost.none && vm.heavyApps.isNotEmpty() -> tr("封印的 App 這週都沒在用，沒有加成。試試封印 ${missing.joinToString("、")}", "You haven’t used these apps this week, so no bonus. Try sealing ${missing.joinToString(", ")}")
         boost.allHeavy -> tr("${boost.label}！完成時經驗和金幣都提升", "${boost.label}! More XP and coins when you finish")
-        missing.isNotEmpty() -> boost.label + tr("。再封印 ${missing.joinToString("、")} 就是 +$max%", ". Seal ${missing.joinToString(", ")} too for +$max%")
+        missing.isNotEmpty() -> boost.label + tr("。再封印 ${missing.joinToString("、")} 加成更高", ". Seal ${missing.joinToString(", ")} too for more")
         boost.none -> tr("開啟「使用情況存取」才有封印加成（要確認你沒有偷用）", "Turn on usage access for a seal bonus (to check you kept away)")
-        else -> boost.label + tr("（開啟使用情況存取，封印你最常用的 App 可到 +$max%）", " (turn on usage access: sealing your most-used apps gives up to +$max%)")
+        else -> boost.label + tr("（開啟使用情況存取，加成可以更高）", " (turn on usage access for more)")
     }
     Text(
         text,

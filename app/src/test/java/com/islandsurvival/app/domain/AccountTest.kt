@@ -32,8 +32,8 @@ class AccountTest {
         assertEquals("發生錯誤，請稍後再試", AccountRules.message(null))
         // Sign-in problems say where they come from, and keep the code.
         assertTrue(AccountRules.message("google: android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL No credentials available").startsWith("找不到可以用的 Google 帳號"))
-        assertTrue(AccountRules.message("google: TYPE_UNKNOWN [28444] Developer console is not set up correctly.").contains("簽章還沒在 Google Cloud 登記"))
-        assertTrue(AccountRules.message("Unacceptable audience in id_token: [123.apps.googleusercontent.com]").contains("Client ID"))
+        assertTrue(AccountRules.message("google: TYPE_UNKNOWN [28444] Developer console is not set up correctly.").contains("Google 登入暫時無法使用"))
+        assertTrue(AccountRules.message("Unacceptable audience in id_token: [123.apps.googleusercontent.com]").contains("（client）"))
         assertEquals("發生錯誤，請稍後再試（weird_thing）", AccountRules.message("weird_thing"))
         // A missing function elsewhere isn't blamed on reports.
         assertFalse(AccountRules.message("PGRST202 Could not find the function public.redeem_referral").contains("檢舉"))

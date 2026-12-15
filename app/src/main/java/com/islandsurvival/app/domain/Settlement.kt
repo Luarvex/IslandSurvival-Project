@@ -360,9 +360,9 @@ object Settlement {
                 notes += if (sealedApp != null) {
                     tr("選擇使用「$sealedApp」，這場專注失敗（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost", "You chose to use “$sealedApp”, so this session failed ($remaining min left): HP −$hpCost, coins −$coinCost")
                 } else {
-                    tr("主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost，已專注的時間只給部分 XP。剩下的時間越多扣越多", "Gave up ($remaining min left): HP −$hpCost, coins −$coinCost; the time focused gives only part of its XP. The more time left, the more it costs")
+                    tr("主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost", "Gave up ($remaining min left): HP −$hpCost, coins −$coinCost")
                 }
-                if (defense > 0) notes += tr("防禦值減傷 $defense%", "Defense took $defense% off the HP lost")
+                if (defense > 0) notes += tr("防禦值讓扣的 HP 變少了", "Your defense softened the HP lost")
                 if (guard) notes += tr("守護盾生效：失敗扣分減少", "Guard shield: the failure cost less") else if (grit) notes += tr("堅毅徽章生效：放棄扣分減少", "Grit badge: giving up cost less")
             }
 
@@ -405,7 +405,7 @@ object Settlement {
             if (p.buff(BuffType.WELCOME_BACK, nowMs)) {
                 if (!mine) coins = coins * (100 + ComebackRules.BUFF_PERCENT) / 100
                 xp = xp * (100 + ComebackRules.BUFF_PERCENT) / 100
-                notes += tr("歡迎回來：經驗與金幣 +${ComebackRules.BUFF_PERCENT}%", "Welcome back: XP and coins +${ComebackRules.BUFF_PERCENT}%")
+                notes += tr("歡迎回來：經驗與金幣提升", "Welcome back: more XP and coins")
             }
             if (!bond.none && ((bond.coinPercent > 0 && !mine) || bond.xpPercent > 0)) {
                 if (!mine) coins = coins * (100 + bond.coinPercent) / 100
@@ -434,7 +434,7 @@ object Settlement {
         if (completed && studyRoom && xp > 0) {
             roomApplied = true
             xp = xp * (100 + StudyRooms.XP_PERCENT) / 100
-            notes += tr("讀書室一起專注：經驗 +${StudyRooms.XP_PERCENT}%", "Focused together in the study room: XP +${StudyRooms.XP_PERCENT}%")
+            notes += tr("讀書室一起專注：經驗提升", "Focused together in the study room: more XP")
         }
         if (fed && subscribed && (xp > 0 || coins > 0)) {
             xp += xp * Subscription.FOCUS_BONUS_PERCENT / 100

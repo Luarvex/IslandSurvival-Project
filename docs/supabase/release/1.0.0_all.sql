@@ -2075,6 +2075,12 @@ begin
          or (k = 'shopSaleHours' and (v #>> '{}')::numeric > 720) then return false; end if;
     elsif k = 'coinMultiplier' then
       if jsonb_typeof(v) <> 'number' or (v #>> '{}')::numeric not between 1 and 10 then return false; end if;
+    elsif k in ('memberDays', 'passes') then
+      -- 1.0.0：島主月卡天數（1～365）、豪華通行證個月（1～12）。
+      if jsonb_typeof(v) <> 'number' or (v #>> '{}')::numeric <> trunc((v #>> '{}')::numeric) then return false; end if;
+      if (v #>> '{}')::numeric < 1
+         or (k = 'memberDays' and (v #>> '{}')::numeric > 365)
+         or (k = 'passes' and (v #>> '{}')::numeric > 12) then return false; end if;
     elsif k in ('items', 'buildings') then
       if jsonb_typeof(v) <> 'object' then return false; end if;
       if exists (select 1 from jsonb_each(v) e

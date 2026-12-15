@@ -23,6 +23,7 @@ import com.islandsurvival.app.domain.Raid
 import com.islandsurvival.app.domain.RaidClaim
 import com.islandsurvival.app.domain.RaidDamage
 import com.islandsurvival.app.domain.RaidEvent
+import com.islandsurvival.app.domain.PlaceCheck
 import com.islandsurvival.app.domain.RaidKind
 import com.islandsurvival.app.domain.RaidPay
 import com.islandsurvival.app.domain.Team
@@ -237,9 +238,15 @@ class RaidRewardTest {
             assertFalse(repo.refundRaid(7, RaidKind.PIRATE, now))
             assertFalse(repo.refundRaid(99, serpent, now)) // never provided here
             assertEquals(1, repo.raidCount(RaidKind.PIRATE))
-            // A 副本券 bought on Play: the raid it was for, once per purchase.
-            assertTrue(repo.recordRaidTicket("tok", RaidKind.DRAGON, now))
-            assertFalse(repo.recordRaidTicket("tok", RaidKind.DRAGON, now))
+            // A 副本券 bought on Play: one ticket per purchase, then swapped for a limited raid.
+            assertTrue(repo.recordRaidTicket("tok", now))
+            assertFalse(repo.recordRaidTicket("tok", now))
+            assertTrue(repo.recordRaidTicket("tok2", now))
+            assertEquals(2, repo.raidTicketCount())
+            assertEquals(PlaceCheck.NOT_PURCHASABLE, repo.redeemRaidTickets(RaidKind.PIRATE, 1, now)) // not a limited raid
+            assertEquals(PlaceCheck.NO_RAID_TICKET, repo.redeemRaidTickets(RaidKind.DRAGON, 3, now))
+            assertEquals(PlaceCheck.OK, repo.redeemRaidTickets(RaidKind.DRAGON, 1, now))
+            assertEquals(1, repo.raidTicketCount())
             assertEquals(1, repo.raidCount(RaidKind.DRAGON))
 
             // Given to a friend: taken, put back when sending fails, and received once.

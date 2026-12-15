@@ -300,6 +300,8 @@ fun BagTab(vm: GameViewModel) {
     val allOwned = ShopItem.entries.filter { it.stored && (items[it] ?: 0) > 0 }
     val raidStock by vm.raidStock.collectAsStateWithLifecycle()
     val allRaids = com.islandsurvival.app.domain.RaidItems.sorted(raidStock)
+    val raidTickets by vm.raidTickets.collectAsStateWithLifecycle()
+    val showTickets = raidTickets > 0 && filter.shows(BagFilter.RAIDS) && hit(tr("副本券", "Raid ticket"))
 
     val showRest = filter.shows(BagFilter.ITEMS) && hit(ShopItem.REST_TICKET.label, ShopItem.REST_TICKET.description)
     val owned = if (filter.shows(BagFilter.ITEMS)) allOwned.filter { hit(it.label, it.description) }.sortedBy { itemGroupOrder(it.kind) } else emptyList()
@@ -309,7 +311,7 @@ fun BagTab(vm: GameViewModel) {
     val raids = if (filter.shows(BagFilter.RAIDS)) allRaids.filter { (k, _) -> hit(k.label) } else emptyList()
     val nowMs = System.currentTimeMillis()
     val active = p.buffs.filterValues { it.active(nowMs) }
-    val nothing = !showRest && owned.isEmpty() && animals.isEmpty() && buildings.isEmpty() && raids.isEmpty()
+    val nothing = !showRest && owned.isEmpty() && animals.isEmpty() && buildings.isEmpty() && raids.isEmpty() && !showTickets
 
     LazyColumn(
         Modifier.fillMaxSize().testTag("bag-tab"),
@@ -413,6 +415,19 @@ fun BagTab(vm: GameViewModel) {
         if (animals.isNotEmpty()) {
             item(key = "animals-title") { BagHeader(tr("動物", "Animals"), tr("− 叫回背包，＋ 放回島上", "− calls one back to the bag, + lets one out")) }
             items(animals, key = { "a-${it.name}" }) { type -> AnimalRow(vm, type, onIsland[type] ?: 0, inventory[type] ?: 0) }
+        }
+        if (showTickets) {
+            item(key = "tickets-title") { BagHeader(tr("副本券", "Raid tickets"), tr("到商店的限定副本按「用副本券兌換」，一張換一個", "Redeem one on any limited raid in the shop")) }
+            item(key = "tickets") {
+                ShopRow(
+                    icon = { BadgeIcon(Badge.TICKET, null, size = 40.dp) },
+                    title = tr("副本券 ×$raidTickets", "Raid ticket ×$raidTickets"),
+                    lines = listOf(tr("可兌換任何一個限定副本", "Redeems for any limited raid")),
+                    action = tr("兌換", "Redeem"),
+                    enabled = true,
+                    tag = "bag-raid-ticket",
+                ) { vm.openShop(ShopSection.RAIDS) }
+            }
         }
         if (raids.isNotEmpty()) {
             item(key = "raids-title") { BagHeader(tr("副本", "Raids"), tr("按「提供」給團隊一起打；點副本看細節或送給好友", "Tap Provide to play it with your team; tap a raid for details or to give it")) }

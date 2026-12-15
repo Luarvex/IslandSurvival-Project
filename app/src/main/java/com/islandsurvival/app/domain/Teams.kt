@@ -252,6 +252,8 @@ data class RaidKind(
  */
 object RaidItems {
     const val CURRENCY = "RAID_ITEM"
+    /** 副本券 in the bag: bought on Google Play, each one redeems for one limited raid. */
+    const val TICKET_CURRENCY = "RAID_TICKET"
     const val PASS_TIER = 40
     /** Raids a player can give friends a day (gift_topup.sql checks the same). */
     const val GIFTS_PER_DAY = 5

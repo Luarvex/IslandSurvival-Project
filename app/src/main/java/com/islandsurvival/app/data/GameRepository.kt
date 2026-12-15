@@ -1126,8 +1126,30 @@ class GameRepository(private val db: GameDatabase) {
         dao.settledSessionsBetween(fromMs, toMs).any { it.status == FocusStatus.COMPLETED.name || it.status == FocusStatus.UNVERIFIED.name }
 
     /** A 副本券 bought on Google Play: the limited raid it was bought for, into the bag, once per purchase. */
-    suspend fun recordRaidTicket(purchaseToken: String, kind: com.islandsurvival.app.domain.RaidKind, nowMs: Long): Boolean =
-        db.withTransaction { addRaidItem(kind, 1, "purchase:$purchaseToken", nowMs) }
+    /** 副本券 held (bought on Google Play, not yet redeemed). */
+    val raidTickets: Flow<Int> = dao.observeRaidTickets()
+
+    suspend fun raidTicketCount(): Int = dao.raidTickets()
+
+    /** One 副本券 into the bag, once per purchase. */
+    suspend fun recordRaidTicket(purchaseToken: String, nowMs: Long): Boolean =
+        dao.insertLedger(
+            LedgerEntity(currency = com.islandsurvival.app.domain.RaidItems.TICKET_CURRENCY, delta = 1, reason = "PURCHASE", sessionId = null,
+                idempotencyKey = "purchase:$purchaseToken", createdAtMs = nowMs),
+        ) != -1L
+
+    /** Swaps [quantity] 副本券 for [quantity] of the limited raid [kind] (into the bag). */
+    suspend fun redeemRaidTickets(kind: com.islandsurvival.app.domain.RaidKind, quantity: Int, nowMs: Long): PlaceCheck = db.withTransaction {
+        if (!kind.limited || quantity < 1) return@withTransaction PlaceCheck.NOT_PURCHASABLE
+        if (dao.raidTickets() < quantity) return@withTransaction PlaceCheck.NO_RAID_TICKET
+        val key = "redeem:${kind.wire}:$nowMs:${java.util.UUID.randomUUID()}"
+        dao.insertLedger(
+            LedgerEntity(currency = com.islandsurvival.app.domain.RaidItems.TICKET_CURRENCY, delta = -quantity, reason = "REDEEM_${kind.wire.uppercase()}", sessionId = null,
+                idempotencyKey = key, createdAtMs = nowMs),
+        )
+        addRaidItem(kind, quantity, "$key:raid", nowMs)
+        PlaceCheck.OK
+    }
 
     /**
      * A finished raid's reward, once per raid: a beaten raid pays its [com.islandsurvival.app.domain.RaidReward]

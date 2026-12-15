@@ -174,11 +174,9 @@ fun CheckoutScreen(vm: GameViewModel) {
         Purchase.RaidTicket -> Product(
             tr("副本券", "Raid ticket"),
             listOf(
-                vm.raidIntent?.let { k -> tr("提供限定副本「${k.label}」給團隊，由你決定什麼時候開始", "Provides the limited raid “${k.label}” for your team; you start it") }
-                    ?: tr("提供一場限定副本給團隊，由你決定什麼時候開始", "Provides a limited raid for your team; you start it"),
-                vm.raidIntent?.let { k -> tr("打倒牠：全隊幫忙的人都拿到${k.reward.building.label}", "Beat it: everyone who helped gets the ${k.reward.building.label}") }
-                    ?: tr("打倒牠：全隊幫忙的人都拿到專屬建築", "Beat it: everyone who helped gets its building"),
-                tr("開始前取消會退回副本券", "Cancel before it starts and the ticket comes back"),
+                tr("放進背包，可兌換任何一個限定副本", "Goes to your bag; redeems for any limited raid"),
+                tr("兌換後由你決定什麼時候提供給團隊", "Once redeemed, you choose when to provide it"),
+                tr("打倒牠：全隊幫忙的人都拿到專屬建築", "Beat it: everyone who helped gets its building"),
             ),
             vm.priceNow(purchase),
             Badge.TICKET,

@@ -786,6 +786,7 @@ fun RaidsSection(vm: GameViewModel) {
     val current = t?.raid?.takeIf { it.ready || it.running(now) }
     var filter by rememberSaveable { mutableStateOf(RaidFilter.ALL) }
     val stock by vm.raidStock.collectAsStateWithLifecycle()
+    val tickets by vm.raidTickets.collectAsStateWithLifecycle()
     LazyColumn(
         Modifier.fillMaxSize().testTag("shop-raids"),
         contentPadding = PaddingValues(Spacing.lg),
@@ -809,6 +810,21 @@ fun RaidsSection(vm: GameViewModel) {
                     onClick = { vm.route = Route.Team },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("raids-team"),
                 ) { Text(if (t == null) tr("建立或加入團隊", "Make or join a team") else tr("到團隊頁", "Go to the team")) }
+            }
+        }
+        item(key = "tickets") {
+            AppCard {
+                SectionTitle(tr("副本券", "Raid tickets")) { StatPill(Badge.TICKET, tickets.toString(), tr("副本券", "Raid tickets")) }
+                HelpText(tr("限定副本要用副本券兌換：先買券放進背包，再到想打的限定副本按「用副本券兌換」，一張換一個。", "Limited raids redeem a raid ticket: buy tickets into your bag, then tap “Redeem” on the limited raid you want, one each."))
+                if (vm.payments) OutlinedButton(
+                    onClick = { vm.buyRaidTicket() },
+                    enabled = vm.pendingPurchase == null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("shop-ticket-buy"),
+                ) {
+                    Text(tr("買副本券", "Buy a raid ticket"))
+                    Spacer(Modifier.width(Spacing.sm))
+                    PriceText(Teams.TICKET_PRICE_TWD, vm.priceNow(Purchase.RaidTicket))
+                }
             }
         }
         item(key = "filter") {
@@ -895,7 +911,6 @@ private fun RaidBuyButton(vm: GameViewModel, k: RaidKind) {
             else tr("豪華通行證第 ${com.islandsurvival.app.domain.RaidItems.PASS_TIER} 階取得", "From the deluxe pass (tier ${com.islandsurvival.app.domain.RaidItems.PASS_TIER})"),
             modifier = Modifier.testTag("raid-how-${k.wire}"),
         )
-        k.pay == RaidPay.TICKET && !vm.payments -> Unit
         else -> OutlinedButton(
             onClick = { vm.buyRaid(k) },
             enabled = !vm.buyingBuilding,
@@ -904,9 +919,8 @@ private fun RaidBuyButton(vm: GameViewModel, k: RaidKind) {
             when {
                 k.member && !vm.subscribed() -> Text(tr("會員限定（加入會員才能買）", "Members only (join to buy)"))
                 k.pay == RaidPay.TICKET -> {
-                    Text(tr("買進背包", "Buy into bag"))
-                    Spacer(Modifier.width(Spacing.sm))
-                    PriceText(com.islandsurvival.app.domain.Teams.TICKET_PRICE_TWD, vm.priceNow(Purchase.RaidTicket))
+                    val tickets by vm.raidTickets.collectAsStateWithLifecycle()
+                    Text(if (tickets > 0) tr("用副本券兌換（有 $tickets 張）", "Redeem a raid ticket ($tickets held)") else tr("用副本券兌換（還沒有券）", "Redeem a raid ticket (none yet)"))
                 }
                 else -> Text(tr("買進背包（${k.priceText}）", "Buy into bag (${k.priceText})"))
             }
@@ -937,6 +951,7 @@ fun RaidBuyDialog(vm: GameViewModel) {
     val k = vm.raidToBuy ?: return
     val player by vm.player.collectAsStateWithLifecycle()
     val p = player ?: return
+    if (k.limited) { RaidRedeemDialog(vm, k); return }
     val diamonds = k.pay != RaidPay.COINS
     val balance = if (diamonds) p.diamonds else p.coins
     val maxQty = if (vm.unlimited) 99 else (balance / k.price.coerceAtLeast(1)).coerceAtMost(99)
@@ -967,6 +982,49 @@ fun RaidBuyDialog(vm: GameViewModel) {
                 enabled = maxQty >= 1 && !vm.buyingBuilding,
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("raid-buy-ok"),
             ) { Text(if (qty > 1) tr("購買 ×$qty", "Buy ×$qty") else tr("購買", "Buy")) }
+        },
+        dismissButton = { TextButton(onClick = { vm.raidToBuy = null }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) } },
+    )
+}
+
+/** 用副本券兌換: how many tickets to swap for [k], or buy a ticket first when there's none. */
+@Composable
+private fun RaidRedeemDialog(vm: GameViewModel, k: RaidKind) {
+    val tickets by vm.raidTickets.collectAsStateWithLifecycle()
+    val maxQty = tickets.coerceAtMost(99)
+    var qty by remember(k) { mutableStateOf(1) }
+    if (qty > maxQty && maxQty >= 1) qty = maxQty
+    AlertDialog(
+        onDismissRequest = { vm.raidToBuy = null },
+        icon = { SpriteIcon(k.reward.building, Modifier.size(56.dp)) },
+        title = { Text(tr("兌換「${k.label}」", "Redeem “${k.label}”")) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
+                HelpText(tr("一張副本券換一個限定副本，換了放進背包，想打時到團隊頁提供。", "One raid ticket for one limited raid; it goes to your bag, provide it from the team page."))
+                Text(tr("副本券：$tickets 張", "Raid tickets: $tickets"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("raid-tickets"))
+                if (maxQty < 1) {
+                    HelpText(tr("還沒有副本券：先買一張再來兌換", "No raid tickets yet: buy one first"), color = MaterialTheme.colorScheme.error)
+                    if (vm.payments) OutlinedButton(
+                        onClick = { vm.buyRaidTicket() },
+                        enabled = vm.pendingPurchase == null,
+                        modifier = Modifier.heightIn(min = TouchTarget).testTag("raid-ticket-buy"),
+                    ) {
+                        Text(tr("買副本券", "Buy a raid ticket"))
+                        Spacer(Modifier.width(Spacing.sm))
+                        PriceText(com.islandsurvival.app.domain.Teams.TICKET_PRICE_TWD, vm.priceNow(Purchase.RaidTicket))
+                    }
+                } else {
+                    QuantityStepper(qty, { qty = it }, 1..maxQty, tag = "raid-qty")
+                    HelpText(tr("用掉 $qty 張副本券", "Uses $qty ticket(s)"))
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { vm.confirmBuyRaid(k, qty) },
+                enabled = maxQty >= 1 && !vm.buyingBuilding,
+                modifier = Modifier.heightIn(min = TouchTarget).testTag("raid-buy-ok"),
+            ) { Text(if (qty > 1) tr("兌換 ×$qty", "Redeem ×$qty") else tr("兌換", "Redeem")) }
         },
         dismissButton = { TextButton(onClick = { vm.raidToBuy = null }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("取消", "Cancel")) } },
     )

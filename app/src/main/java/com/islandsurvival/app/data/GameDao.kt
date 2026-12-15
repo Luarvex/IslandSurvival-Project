@@ -125,6 +125,12 @@ interface GameDao {
     @Query("SELECT reason AS wire, SUM(delta) AS n FROM ledger WHERE currency = 'RAID_ITEM' GROUP BY reason")
     fun observeRaidStock(): kotlinx.coroutines.flow.Flow<List<RaidStockRow>>
 
+    @Query("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE currency = 'RAID_TICKET'")
+    fun observeRaidTickets(): kotlinx.coroutines.flow.Flow<Int>
+
+    @Query("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE currency = 'RAID_TICKET'")
+    suspend fun raidTickets(): Int
+
     @Query("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE currency = 'RAID_ITEM' AND reason = :wire")
     suspend fun raidStock(wire: String): Int
 

@@ -356,6 +356,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val inventory: StateFlow<Map<BuildingType, Int>> = repo.inventory.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val items: StateFlow<Map<ShopItem, Int>> = repo.items.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     /** 1.0.0: 副本 in the bag. */
+    val raidTickets: StateFlow<Int> = repo.raidTickets.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val raidStock: StateFlow<Map<com.islandsurvival.app.domain.RaidKind, Int>> = repo.raidStock.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val recentSessions: StateFlow<List<FocusSessionEntity>> = repo.recentSessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sessionRecords: StateFlow<List<SessionRecord>> = repo.sessionRecords.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -1588,10 +1589,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     var raidStory by mutableStateOf<RaidStoryPlay?>(null); private set
 
-    /** The limited raid a 副本券 is being bought for (the checkout names it). */
-    val raidIntent: com.islandsurvival.app.domain.RaidKind?
-        get() = com.islandsurvival.app.domain.RaidKind.of(uiPrefs.raidIntent)
-
     /** Whether the open details offer 提供 (not from the shop: it only sells). */
     var raidDetailProvide by mutableStateOf(true); private set
 
@@ -1897,14 +1894,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     message = tr("會員限定的限定副本要島主月卡才能買", "This members-only limited raid needs an island pass")
                     return
                 }
-                uiPrefs.raidIntent = kind.wire
-                requestPurchase(Purchase.RaidTicket)
+                // Limited raids: swap a 副本券 for it (the confirm offers to buy one when there's none).
+                raidToBuy = kind
                 return
             }
             else -> Unit
         }
         // Coins or diamonds: first the confirm with how many and the total (like items).
         raidToBuy = kind
+    }
+
+    /** Buys one 副本券 on Google Play (it goes to the bag, then redeems for any limited raid). */
+    fun buyRaidTicket() {
+        requestPurchase(Purchase.RaidTicket)
     }
 
     /** A raid waiting for the buy confirm (how many, and the total). */
@@ -1918,14 +1920,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val c = try {
-                if (kind.pass) repo.buyPastRaid(kind, now, quantity = quantity) else repo.buyRaid(kind, now, quantity)
+                if (kind.limited) repo.redeemRaidTickets(kind, quantity, now)
+                else if (kind.pass) repo.buyPastRaid(kind, now, quantity = quantity) else repo.buyRaid(kind, now, quantity)
             } finally {
                 buyingBuilding = false
             }
             Sounds.play(if (c == PlaceCheck.OK) Sfx.COIN else Sfx.ERROR)
             message = if (c == PlaceCheck.OK) {
                 uploadSoon()
-                tr("買好了：副本「${kind.label}」×$quantity，已放進背包。到團隊頁按「提供副本」就能開打", "Bought: raid “${kind.label}” ×$quantity, now in your bag. Provide it from the team page")
+                if (kind.limited) tr("兌換好了：用 $quantity 張副本券換到「${kind.label}」×$quantity，已放進背包。到團隊頁按「提供副本」就能開打", "Redeemed $quantity ticket(s) for “${kind.label}” ×$quantity, now in your bag. Provide it from the team page")
+                else tr("買好了：副本「${kind.label}」×$quantity，已放進背包。到團隊頁按「提供副本」就能開打", "Bought: raid “${kind.label}” ×$quantity, now in your bag. Provide it from the team page")
             } else {
                 c.message
             }
@@ -2640,12 +2644,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         Purchase.RaidTicket -> {
-            // The limited raid it was bought for (a purchase restored on a new phone: the first one).
-            val kind = com.islandsurvival.app.domain.RaidKind.of(uiPrefs.raidIntent)?.takeIf { it.limited }
-                ?: com.islandsurvival.app.domain.RaidKind.entries.first { it.limited && !it.member }
-            uiPrefs.raidIntent = ""
-            repo.recordRaidTicket(token, kind, now)
-            listOf(tr("副本「${kind.label}」×1", "Raid “${kind.label}” ×1"), tr("已放進背包，隨時可以提供給團隊", "In your bag: provide it to your team any time"))
+            repo.recordRaidTicket(token, now)
+            listOf(tr("副本券 ×1", "Raid ticket ×1"), tr("已放進背包：在任何一個限定副本按「用副本券兌換」", "In your bag: redeem it on any limited raid"))
         }
         Purchase.TeamCard -> {
             // Started on the server (it checks the purchase); kept to try again if that fails now.

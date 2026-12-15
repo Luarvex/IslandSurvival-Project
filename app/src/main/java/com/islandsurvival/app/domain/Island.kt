@@ -724,6 +724,7 @@ enum class PlaceCheck(private val messageText: Txt) {
     NOT_DAMAGED(Txt("這塊地沒有受損", "This land isn’t damaged")),
     LOCKED(Txt("等級不夠，還沒解鎖", "Level too low; not unlocked yet")),
     NOT_IN_COLLECTION(Txt("收藏裡沒有這個了", "None of these left in your collection")),
+    NO_RAID_TICKET(Txt("副本券不夠：先買副本券再兌換", "Not enough raid tickets: buy one first")),
     ;
 
     val message: String get() = messageText.toString()

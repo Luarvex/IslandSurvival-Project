@@ -2346,6 +2346,14 @@ class OpsFlowTest : FlowTestBase("ops_") {
         rule.runOnUiThread { vm.opsForTest(eventsJson = events) }
         waitTag("live-event")
         waitText("活動・2 個活動中")
+        // On the 清晨 pill's line, it sits level with it (its 48dp touch box doesn't push it down).
+        run {
+            val phase = rule.onNodeWithTag("day-phase").fetchSemanticsNode().boundsInRoot
+            val live = rule.onNodeWithTag("live-event").fetchSemanticsNode().boundsInRoot
+            if (live.top < phase.bottom && live.bottom > phase.top) { // the same line
+                assertTrue("event pill not level: ${live.center.y} vs ${phase.center.y}", kotlin.math.abs(live.center.y - phase.center.y) < 2f)
+            }
+        }
         rule.waitUntil(10_000) { vm.player.value?.onSale(System.currentTimeMillis()) == true }
         assertEquals(100, com.islandsurvival.app.domain.LiveOps.boost(vm.liveEvents, System.currentTimeMillis()).coinPercent)
         rule.onNodeWithTag("live-event").performClick()

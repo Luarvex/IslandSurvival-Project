@@ -415,9 +415,12 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                 }
             }
             // Pills wrap onto a new line when a long number would squeeze them.
+            // Centered in each row: the event pill is clickable, so it takes a 48dp touch box around
+            // its 32dp pill and would sit 8dp lower than the 清晨 pill next to it.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.testTag("hud-pills"),
             ) {
                 StatPill(Badge.COIN, vm.amount(p.coins), tr("金幣", "Coins"), container = game.mapScrim, content = Color.White)

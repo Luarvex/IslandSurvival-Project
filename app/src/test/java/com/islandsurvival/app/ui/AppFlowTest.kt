@@ -1115,7 +1115,14 @@ class SignOutFlowTest : FlowTestBase("signout_") {
         uploadedThen(action)
     }
 
+    @org.junit.After
+    fun realUploadsAgain() {
+        com.islandsurvival.app.platform.AutoSave.resultForTest = null
+    }
+
     private fun uploadedThen(action: () -> Unit) = rule.runOnUiThread {
+        // The cloud has it, whatever the game writes in the background meanwhile.
+        com.islandsurvival.app.platform.AutoSave.resultForTest = com.islandsurvival.app.platform.UploadResult.UNCHANGED
         kotlinx.coroutines.runBlocking { com.islandsurvival.app.platform.AutoSave(app).saveLocal() }
         val autosave = app.getSharedPreferences("autosave", Context.MODE_PRIVATE)
         autosave.edit().putString("uploaded_fp", autosave.getString("local_fp", null)).commit()

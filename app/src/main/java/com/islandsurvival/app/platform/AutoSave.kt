@@ -142,6 +142,7 @@ class AutoSave(context: Context) {
         // Another account's island never goes into this one (GameViewModel swaps in this
         // account's own island). This also stops the background job.
         if (com.islandsurvival.app.domain.SyncRules.foreign(store.islandOwner, store.userId)) return UploadResult.FOREIGN_ISLAND
+        resultForTest?.let { return it }
         val json = saveLocal()
         val fp = AutoSaveRules.fingerprint(json)
         val bytes = AutoSaveRules.serverBytes(json)
@@ -202,6 +203,15 @@ class AutoSave(context: Context) {
     }
 
     companion object {
+        /**
+         * Tests without a server: every upload ends with this instead (null: really upload). The
+         * game keeps writing in the background, so "already uploaded" can't be faked with the
+         * fingerprint alone.
+         */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        internal var resultForTest: UploadResult? = null
+
         private const val JOB_ID = 4_201
         private val lock = Mutex()
         private val uploadLock = Mutex()

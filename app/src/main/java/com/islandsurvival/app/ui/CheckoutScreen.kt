@@ -183,9 +183,9 @@ fun CheckoutScreen(vm: GameViewModel) {
             tr("副本", "Raid"),
         )
         Purchase.TeamCard -> Product(
-            tr("群島月卡（${com.islandsurvival.app.domain.Teams.CARD_DAYS} 天）", "Archipelago card (${com.islandsurvival.app.domain.Teams.CARD_DAYS} days)"),
+            tr("群島月卡（每月自動續訂）", "Archipelago card (renews monthly)"),
             listOf(tr("給「${vm.team?.name ?: "團隊"}」整個團隊", "For the whole team “${vm.team?.name ?: "team"}”")) + com.islandsurvival.app.domain.Teams.cardPerks() +
-                tr("還有月卡時再買，會接在後面", "Bought while one is on, it starts when that ends"),
+                tr("離開團隊會自動停止續訂，用到這期結束", "Leaving the team stops the renewals; it lasts to the end of the paid month"),
             vm.priceNow(purchase),
             Badge.PASS,
             tr("團隊", "Team"),

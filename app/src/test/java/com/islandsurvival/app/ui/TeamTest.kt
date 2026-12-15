@@ -99,7 +99,9 @@ class TeamRulesTest {
         assertEquals("團隊滿了（免費團隊最多 10 人，有群島月卡最多 20 人）", Teams.error("team_full"))
         // 群島月卡: NT$400, a one-time product like the rest.
         assertEquals(400, PlayProducts.catalog[Teams.CARD_PRODUCT])
-        assertTrue(PlayProducts.all().any { it.first == "team_card_off80" })
+        // 1.0.1: a monthly subscription, so no discounted copies.
+        assertTrue(PlayProducts.isSubscription(Teams.CARD_PRODUCT))
+        assertTrue(PlayProducts.all().none { it.first.startsWith("${Teams.CARD_PRODUCT}_off") })
         assertEquals(120, Teams.raidCoins(100, bonus = true))
         assertEquals(100, Teams.raidCoins(100, bonus = false))
         assertTrue(Teams.cardPerks().any { "20" in it } && Teams.cardPerks().any { "不含特殊通行證" in it })
@@ -578,7 +580,8 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitTag("team")
         teamTab("card")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
-        waitText("一次 30 天，一個人買，全隊都享有：")
+        waitText("每月自動續訂，一個人訂閱，全隊都享有：")
+        waitTag("team-card-buy")
         shot("card_offer")
         teamTab("members")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-focus"))
@@ -597,7 +600,7 @@ class TeamFlowTest : FlowTestBase("team_") {
         rule.onNodeWithText("取消").performClick()
         // With the card: 20 members, a notice, an emblem, 副隊長.
         val card = free.copy(
-            max = 20, notice = "週末衝副本", emblem = 3, card = com.islandsurvival.app.domain.TeamCardState(now + 20 * 86_400_000L, "Amy"),
+            max = 20, notice = "週末衝副本", emblem = 3, card = com.islandsurvival.app.domain.TeamCardState(now + 20 * 86_400_000L, "Amy", auto = true, renewsMs = now + 19 * 86_400_000L),
             passMonth = java.time.YearMonth.now().toString(),
             members = members.map { it.copy(focus = it.focus?.copy(month = it.focus!!.week * 3)) },
         )
@@ -611,7 +614,17 @@ class TeamFlowTest : FlowTestBase("team_") {
         waitText("本月專注排行")
         teamTab("card")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-card-offer"))
-        waitText("Amy 買的月卡：剩 19 天")
+        waitText("Amy 訂閱中・每月自動續訂")
+        // Someone else pays: nothing to buy; the payer manages it in Google Play instead.
+        assertTrue(rule.onAllNodesWithTag("team-card-buy").fetchSemanticsNodes().isEmpty())
+        rule.runOnUiThread { vm.setTeamForTest(card.copy(card = card.card!!.copy(payer = true))) }
+        waitTag("team-card-manage")
+        shot("card_payer")
+        // Not renewing any more (the payer left or cancelled): it runs out, and can be bought again.
+        rule.runOnUiThread { vm.setTeamForTest(card.copy(card = card.card!!.copy(auto = false, renewsMs = null))) }
+        waitText("Amy 的月卡：剩 19 天")
+        waitTag("team-card-buy")
+        rule.runOnUiThread { vm.setTeamForTest(card) }
         teamTab("members")
         rule.onNodeWithTag("team").performScrollToNode(hasTestTag("team-member-bob"))
         rule.onNodeWithTag("team-member-menu-bob").performClick()

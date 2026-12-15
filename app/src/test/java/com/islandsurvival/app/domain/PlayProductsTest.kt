@@ -56,10 +56,12 @@ class PlayProductsTest {
         appendLine("| --- | --- | --- | --- |")
         PlayProducts.SUBSCRIPTIONS.forEach { id ->
             val price = PlayProducts.catalog.getValue(id)
-            appendLine("| `$id` | `${PlayProducts.BASE_PLAN}`（每月自動續訂） | NT$$price / 月 | `${PlayProducts.WELCOME_OFFER}`：新訂閱者第一個月 NT$${PlayProducts.welcomePrice(price)}（資格：從未訂閱過） |")
+            val name = if (id == PlayProducts.MEMBERSHIP) "島主月卡" else "群島月卡"
+            val offer = if (id == PlayProducts.MEMBERSHIP) "`${PlayProducts.WELCOME_OFFER}`：新訂閱者第一個月 NT$${PlayProducts.welcomePrice(price)}（資格：從未訂閱過）" else "不用建優惠"
+            appendLine("| `$id`（$name） | `${PlayProducts.BASE_PLAN}`（每月自動續訂） | NT$$price / 月 | $offer |")
         }
         appendLine()
-        appendLine("詳細設定步驟見 [billing.md](billing.md) 的「島主月卡訂閱」。")
+        appendLine("詳細設定步驟見 [billing.md](billing.md) 的「島主月卡訂閱」和「群島月卡訂閱」。")
         appendLine()
         appendLine("## 應用程式內產品（Play Console → 營利 → 產品 → **應用程式內產品**）")
         appendLine()

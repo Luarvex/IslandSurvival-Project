@@ -1783,6 +1783,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         when {
             t == null -> message = tr("先建立或加入一個團隊", "Make or join a team first")
             t.suspended != null -> message = tr("這個團隊被停權了，暫時不能買群島月卡", "This team is suspended")
+            t.card?.auto == true -> message = if (t.card.payer) tr("你已經在訂閱群島月卡了，每月會自動續訂", "You already subscribe; it renews every month")
+                else tr("${t.card.by} 已經在訂閱群島月卡，全隊都享有，不用再買", "${t.card.by} already subscribes for the whole team")
             else -> requestPurchase(Purchase.TeamCard)
         }
     }
@@ -1812,7 +1814,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 cloud.activateTeamCard(token)
             } catch (e: com.islandsurvival.app.platform.CloudException) {
                 // Not a card the server knows (yet), or not in a team: try again next time, unless it's refused for good.
-                if ("no_team_card" in e.code) uiPrefs.teamCardQueue = uiPrefs.teamCardQueue.split(';').filter { it != token }.joinToString(";")
+                if ("no_team_card" in e.code || "team_card_left" in e.code) uiPrefs.teamCardQueue = uiPrefs.teamCardQueue.split(';').filter { it != token }.joinToString(";")
                 null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -2523,8 +2525,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Google Play's page to manage or cancel the subscription. */
-    fun manageSubscription(context: android.content.Context) {
-        val url = com.islandsurvival.app.domain.PlayProducts.manageUrl(com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP, context.packageName)
+    fun manageSubscription(context: android.content.Context, productId: String = com.islandsurvival.app.domain.PlayProducts.MEMBERSHIP) {
+        val url = com.islandsurvival.app.domain.PlayProducts.manageUrl(productId, context.packageName)
         runCatching {
             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { message = tr("打不開 Google Play，請到 Play 商店 → 付款和訂閱 → 訂閱", "Couldn't open Google Play; go to Play Store → Payments & subscriptions → Subscriptions") }
@@ -2551,6 +2553,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 val fresh = repo.subscribe("${s.token}#${s.orderId}", System.currentTimeMillis(), s.expiresAtMs)
                 if (!s.acknowledged || fresh) billing.finish(s.token)
                 if (fresh) got += tr("島主月卡續訂：會員到 ${java.text.SimpleDateFormat("M/d", java.util.Locale.TAIWAN).format(java.util.Date(s.expiresAtMs))}", "Membership renewed until ${java.text.SimpleDateFormat("MMM d", java.util.Locale.ENGLISH).format(java.util.Date(s.expiresAtMs))}")
+            }
+            // 群島月卡: the server picks up renewals by itself (team-cards); here a month whose
+            // delivery was interrupted is started, then acknowledged so Google doesn't refund it.
+            for (s in subs.filter { it.productId == com.islandsurvival.app.domain.Teams.CARD_PRODUCT }) {
+                val t = runCatching { cloud.activateTeamCard("${s.token}#${s.orderId}") }.getOrNull()
+                if (t != null) setTeam(t)
+                if (!s.acknowledged && t != null) billing.finish(s.token)
             }
             if (got.isNotEmpty()) {
                 message = got.joinToString(tr("、", ", ")) + tr("（已送續訂道具）", " (renewal items added)")
@@ -2586,7 +2595,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         Purchase.PassPremium -> chargeFor(MonthlyPass.PREMIUM_PRODUCT, MonthlyPass.PREMIUM_PRICE_TWD, false)
         is Purchase.SpecialPass -> chargeFor(PassSeasons.SPECIAL_PRODUCT, PassSeasons.SPECIAL_PRICE_TWD, false)
         Purchase.RaidTicket -> chargeFor(com.islandsurvival.app.domain.Teams.TICKET_PRODUCT, com.islandsurvival.app.domain.Teams.TICKET_PRICE_TWD, false)
-        Purchase.TeamCard -> chargeFor(com.islandsurvival.app.domain.Teams.CARD_PRODUCT, com.islandsurvival.app.domain.Teams.CARD_PRICE_TWD, false)
+        // A subscription: no first-purchase discount copies, Play's price as it is.
+        Purchase.TeamCard -> com.islandsurvival.app.domain.Teams.CARD_PRODUCT.let { it to (playPrices[it] ?: com.islandsurvival.app.domain.Teams.CARD_PRICE_TWD) }
         is Purchase.Gift -> chargeFor("gift_${p.kind.wire}", giftPrice(p.kind), false)
         is Purchase.GiftPack -> chargeFor(p.packId, p.listTwd, true)
     }
@@ -2649,8 +2659,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         Purchase.TeamCard -> {
             // Started on the server (it checks the purchase); kept to try again if that fails now.
-            val t = activateTeamCard(token)
-            listOf(tr("群島月卡 ${com.islandsurvival.app.domain.Teams.CARD_DAYS} 天", "Archipelago card, ${com.islandsurvival.app.domain.Teams.CARD_DAYS} days")) +
+            val t = activateTeamCard(if (orderId != null) "$token#$orderId" else token)
+            listOf(tr("群島月卡（每月自動續訂）", "Archipelago card (renews monthly)")) +
                 if (t != null) tr("「${t.name}」的月卡到 ${java.time.Instant.ofEpochMilli(t.card?.untilMs ?: now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}，全隊都有本月豪華通行證", "“${t.name}” has it until ${java.time.Instant.ofEpochMilli(t.card?.untilMs ?: now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}; everyone gets this month's deluxe pass")
                 else tr("還沒啟用（網路不穩或還不在團隊裡）；連上後會自動再試", "Not on yet (no connection, or not in a team); it will try again")
         }

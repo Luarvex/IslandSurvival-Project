@@ -11,6 +11,9 @@
 // recorded once as "<token>#<order>", and the reply is { ok, orderId, expiresAt } so the app
 // grants each paid month once.
 //
+// 1.0.1: the 群島月卡 (archipelago_card) is a subscription too; each order also records when its
+// month ends (purchases.expires_at, from team_card_sub.sql), which activate_team_card uses.
+//
 // Secrets (Supabase → Edge Functions → Secrets; never in the repo):
 //   GOOGLE_SERVICE_ACCOUNT_JSON  the service account's JSON key (with access to the app in Play Console)
 //   PLAY_PACKAGE_NAME            optional, defaults to com.islandsurvival.app
@@ -79,6 +82,7 @@ async function verifySubscription(
     store: "google_play",
     purchase_token: key,
     status: "granted",
+    expires_at: new Date(paid.expiresAt).toISOString(),
   });
   if (error && error.code !== "23505") return reply({ ok: false, error: "db" }, 500);
   return reply({ ok: true, orderId: paid.orderId, expiresAt: paid.expiresAt });

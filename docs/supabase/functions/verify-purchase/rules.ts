@@ -8,8 +8,8 @@ export const CATALOG: Record<string, number> = catalog;
 /** Diamond and coin top-ups: 島主月卡 members may buy them at 8 折. */
 export const TOP_UPS = new Set(Object.keys(CATALOG).filter((id) => id.startsWith("diamonds_") || id.startsWith("coins_")));
 
-/** Auto-renewing subscriptions (1.0.0: the 島主月卡); everything else is a one-time product. */
-export const SUBSCRIPTIONS = new Set(["island_membership"]);
+/** Auto-renewing subscriptions (1.0.0: the 島主月卡; 1.0.1: the 群島月卡); everything else is a one-time product. */
+export const SUBSCRIPTIONS = new Set(["island_membership", "archipelago_card"]);
 
 /** The subscription offer with the first month at 75 percent (new subscribers only; Play checks). */
 export const WELCOME_OFFER = "welcome";

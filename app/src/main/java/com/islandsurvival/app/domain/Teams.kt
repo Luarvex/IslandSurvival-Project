@@ -34,7 +34,16 @@ enum class RaidRule(val wire: String) {
 }
 
 /** The 群島月卡 on the team: until when, and who bought the last one. */
-data class TeamCardState(val untilMs: Long, val by: String)
+data class TeamCardState(
+    val untilMs: Long,
+    val by: String,
+    /** Renewing by itself every month (a subscription nobody cancelled). */
+    val auto: Boolean = false,
+    /** When it renews next (with [auto]). */
+    val renewsMs: Long? = null,
+    /** I'm the one paying for it. */
+    val payer: Boolean = false,
+)
 
 /** An admin stopped the team (停權). */
 data class TeamSuspension(val atMs: Long, val reason: String)
@@ -320,8 +329,12 @@ object Teams {
     /** With a 群島月卡. */
     const val CARD_MAX_MEMBERS = 20
 
-    /** 群島月卡: 30 days for the whole team, a one-time Google Play product. */
-    const val CARD_PRODUCT = "team_card"
+    /**
+     * 群島月卡 (1.0.1): an auto-renewing monthly Google Play subscription (base plan "monthly") for
+     * the whole team. It stops renewing when the payer leaves the team (the server cancels it) and
+     * lasts to the end of the paid month. 1.0.0's one-time "team_card" is no longer sold.
+     */
+    const val CARD_PRODUCT = "archipelago_card"
     const val CARD_PRICE_TWD = 400
     const val CARD_DAYS = 30
     const val CARD_COIN_BONUS = 20

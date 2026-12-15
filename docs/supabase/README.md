@@ -250,6 +250,19 @@ select created_at, app_version, android, device, left(report, 300) from public.c
             body := '{}'::jsonb) $$);
      ```
 
+- 群島月卡訂閱（1.0.1）：SQL Editor 執行 [`team_card_sub.sql`](team_card_sub.sql)（要先跑過 `teams.sql`；可重複執行，已在 PostgreSQL 16 實測）。群島月卡改成每月自動續訂的訂閱 `archipelago_card`：一個人訂閱全隊享有；付款的人離開、被踢或團隊解散時，資料庫把它排進 `team_card_cancels`，Edge Function [`functions/team-cards/`](functions/team-cards/index.ts) 每小時向 Google 取消續訂（不退款，月卡用到這期結束），也替還在續訂的月卡向 Google 查續訂（付款的人沒開 App 也會延長）。設定：
+  1. 重新部署 `verify-purchase`（它要認得 `archipelago_card`，並寫入 `purchases.expires_at`，所以要先跑上面的 SQL）。
+  2. 部署 `team-cards`：Edge Functions → Deploy a new function → Via Editor 貼上 `functions/team-cards/index.ts`，名稱 `team-cards`，部署後在 Details 把「Enforce JWT verification」關掉（CLI：`supabase functions deploy team-cards --no-verify-jwt`）。用的 Secrets 和 play-refunds 一樣（`GOOGLE_SERVICE_ACCOUNT_JSON`、`REFUNDS_CRON_SECRET`）。服務帳戶要有「管理訂單和訂閱」權限才能取消訂閱。
+  3. 排程（每小時）：
+     ```sql
+     select cron.schedule('team-cards', '23 * * * *',
+       $$ select net.http_post(
+            url := 'https://pwravxqccmfcrubshrhd.supabase.co/functions/v1/team-cards',
+            headers := jsonb_build_object('Content-Type', 'application/json',
+              'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'refunds_cron_secret')),
+            body := '{}'::jsonb) $$);
+     ```
+
 ## 10a. 公告用 Markdown（競賽版）
 
 SQL Editor 執行 [`announcements_md.sql`](announcements_md.sql)，把 `announcements.body` 的上限從 1000 字放寬到 10000 字。管理員在 App 裡上傳 .md 檔或直接寫 Markdown 發布，玩家端照格式顯示。

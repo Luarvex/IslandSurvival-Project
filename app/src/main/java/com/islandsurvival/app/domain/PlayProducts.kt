@@ -52,7 +52,7 @@ object PlayProducts {
     }
 
     /** Auto-renewing subscriptions (the rest are one-time products). */
-    val SUBSCRIPTIONS = setOf(MEMBERSHIP)
+    val SUBSCRIPTIONS = setOf(MEMBERSHIP, Teams.CARD_PRODUCT)
 
     fun isSubscription(productId: String): Boolean = productId in SUBSCRIPTIONS
 

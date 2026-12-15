@@ -1525,7 +1525,14 @@ class CloudClient(private val store: CloudStore) {
                 open = t.optBoolean("open", true),
                 raidRule = com.islandsurvival.app.domain.RaidRule.of(t.str("raid_rule")),
                 suspended = t.optJSONObject("suspended")?.let { com.islandsurvival.app.domain.TeamSuspension(it.optLong("at"), it.str("reason").orEmpty()) },
-                card = t.optJSONObject("card")?.let { com.islandsurvival.app.domain.TeamCardState(it.optLong("until"), it.str("by") ?: tr("島民", "Islander")) },
+                card = t.optJSONObject("card")?.let {
+                    com.islandsurvival.app.domain.TeamCardState(
+                        it.optLong("until"), it.str("by") ?: tr("島民", "Islander"),
+                        auto = it.optBoolean("auto", false),
+                        renewsMs = it.optLong("renews", 0L).takeIf { ms -> ms > 0 },
+                        payer = it.optBoolean("payer", false),
+                    )
+                },
                 passMonth = t.str("pass_month"),
             )
         }

@@ -337,25 +337,41 @@ private fun TeamCardOffer(vm: GameViewModel, t: Team, now: Long) {
     AppCard(Modifier.testTag("team-card-offer"), color = if (card != null) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
         SectionTitle(tr("群島月卡", "Archipelago card"))
         if (card != null) {
+            val renews = card.renewsMs?.let { java.text.SimpleDateFormat("M/d", java.util.Locale.US).format(java.util.Date(it)) }
             Text(
-                tr("${card.by} 買的月卡：${Teams.timeLeft(card.untilMs, now)}", "Bought by ${card.by}: ${Teams.timeLeft(card.untilMs, now)}"),
+                when {
+                    card.auto && card.payer -> tr("你訂閱中・每月自動續訂（下次 $renews）", "You subscribe · renews monthly (next $renews)")
+                    card.auto -> tr("${card.by} 訂閱中・每月自動續訂", "${card.by} subscribes · renews monthly")
+                    else -> tr("${card.by} 的月卡：${Teams.timeLeft(card.untilMs, now)}（不再續訂）", "From ${card.by}: ${Teams.timeLeft(card.untilMs, now)} (not renewing)")
+                },
                 fontWeight = FontWeight.Bold, modifier = Modifier.testTag("team-card-left"),
             )
             if (t.passMonth != null) HelpText(tr("你已經拿到 ${t.passMonth.substringAfter('-').toIntOrNull() ?: ""} 月豪華通行證", "You've got this month's deluxe pass"))
         } else {
-            HelpText(tr("一次 ${Teams.CARD_DAYS} 天，一個人買，全隊都享有：", "${Teams.CARD_DAYS} days; one buys, the whole team gets:"))
+            HelpText(tr("每月自動續訂，一個人訂閱，全隊都享有：", "Renews monthly; one subscribes, the whole team gets:"))
         }
         Teams.cardPerks().forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
+        HelpText(tr("付款的人離開團隊（或團隊解散）會自動停止續訂，月卡用到他最後付費的那一期結束。", "If the payer leaves the team (or it's disbanded), renewals stop and the card lasts to the end of the last paid month."))
         if (vm.payments && t.suspended == null) {
-            Button(
-                onClick = vm::buyTeamCard,
-                enabled = !vm.teamBusy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-buy"),
-            ) {
-                // On sale: the list price struck through, then what it costs now.
-                Text(if (card != null) tr("續 ${Teams.CARD_DAYS} 天", "Add ${Teams.CARD_DAYS} days") else tr("買群島月卡", "Buy an archipelago card"))
-                Spacer(Modifier.width(Spacing.sm))
-                PriceText(Teams.CARD_PRICE_TWD, vm.priceNow(Purchase.TeamCard))
+            if (card?.auto == true) {
+                if (card.payer) {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    OutlinedButton(
+                        onClick = { vm.manageSubscription(context, Teams.CARD_PRODUCT) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-manage"),
+                    ) { Text(tr("管理訂閱（Google Play）", "Manage subscription (Google Play)")) }
+                }
+            } else {
+                Button(
+                    onClick = vm::buyTeamCard,
+                    enabled = !vm.teamBusy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-card-buy"),
+                ) {
+                    Text(tr("訂閱群島月卡", "Subscribe"))
+                    Spacer(Modifier.width(Spacing.sm))
+                    PriceText(Teams.CARD_PRICE_TWD, vm.priceNow(Purchase.TeamCard))
+                    Text(tr(" / 月", " / month"))
+                }
             }
         }
     }

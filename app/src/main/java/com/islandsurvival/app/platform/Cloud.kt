@@ -599,6 +599,10 @@ class CloudClient(private val store: CloudStore) {
     /** Starts the raid I provided. */
     suspend fun beginTeamRaid(): com.islandsurvival.app.domain.Team? = parseTeam(rpc("begin_team_raid", JSONObject(), auth = true))
 
+    /** 1.0.11: 加入 ([join] true) or 不參加 the team's raid [raidId]. */
+    suspend fun joinTeamRaid(raidId: Long, join: Boolean): com.islandsurvival.app.domain.Team? =
+        parseTeam(rpc("join_team_raid", JSONObject().put("p_raid", raidId).put("p_in", join), auth = true))
+
     /** Takes back the raid I provided before it starts; the team and what it cost (to give back). */
     suspend fun cancelTeamRaid(): Pair<com.islandsurvival.app.domain.Team?, CancelledRaid?> {
         val body = rpc("cancel_team_raid", JSONObject(), auth = true)
@@ -616,7 +620,8 @@ class CloudClient(private val store: CloudStore) {
     suspend fun reportRaidFocus(sessionKey: String, startedMs: Long, minutes: Int, streak: Int): RaidHit? {
         val body = rpc("report_raid_focus", JSONObject().put("p_key", sessionKey).put("p_started_ms", startedMs).put("p_minutes", minutes).put("p_streak", streak), auth = true)
         val o = runCatching { JSONObject(body.trim()) }.getOrNull() ?: return null
-        return RaidHit(o.optInt("credited"), o.optInt("hp"), o.optInt("done"), o.optBoolean("won"), o.optInt("rage"), o.optInt("rage_max"), o.optInt("pct", 100))
+        return RaidHit(o.optInt("credited"), o.optInt("hp"), o.optInt("done"), o.optBoolean("won"), o.optInt("rage"), o.optInt("rage_max"), o.optInt("pct", 100),
+            joined = !o.has("joined") || o.optBoolean("joined"))
     }
 
     suspend fun claimRaidReward(raidId: Long): com.islandsurvival.app.domain.RaidClaim? =
@@ -650,7 +655,9 @@ class CloudClient(private val store: CloudStore) {
     /** This month's 豪華通行證 from the team's card: the month ("2026-12"). */
     suspend fun claimTeamPass(): String = rpc("claim_team_pass", JSONObject(), auth = true).trim().trim('"')
 
-    data class RaidHit(val credited: Int, val hp: Int, val done: Int, val won: Boolean, val rage: Int = 0, val rageMax: Int = 0, val pct: Int = 100)
+    data class RaidHit(val credited: Int, val hp: Int, val done: Int, val won: Boolean, val rage: Int = 0, val rageMax: Int = 0, val pct: Int = 100,
+                       /** 1.0.11: false when I haven't joined the raid (the session didn't hit it). */
+                       val joined: Boolean = true)
 
     // ---- 幫忙蓋要先經過同意 (docs/supabase/build_requests.sql, 競賽版 0.81.9) ----------------
 
@@ -1580,6 +1587,10 @@ class CloudClient(private val store: CloudStore) {
                         else if (r.optBoolean("over")) com.islandsurvival.app.domain.RaidState.LOST else com.islandsurvival.app.domain.RaidState.RUNNING,
                     rage = r.optInt("rage"), rageMax = r.optInt("rage_max"), events = events,
                     paid = com.islandsurvival.app.domain.RaidPay.of(r.str("paid")) ?: kind.pay,
+                    // 1.0.11 (raid_join.sql); an older server has no joining: everyone is in.
+                    joined = !r.has("joined") || r.optBoolean("joined"),
+                    declined = r.optBoolean("declined"),
+                    joinedCount = r.optInt("joined_n"),
                 )
             }
 

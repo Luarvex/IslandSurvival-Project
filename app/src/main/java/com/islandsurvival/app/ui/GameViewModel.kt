@@ -1350,13 +1350,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Last week's recap while it is shown (null: not this week, nothing focused, or put away). */
     var weeklyRecap by mutableStateOf<com.islandsurvival.app.domain.WeeklyRecap?>(null); private set
 
+    /** Tests: a recap given by [setRecapForTest] stays (a load on Monday to Wednesday would replace it). */
+    private var recapPinnedForTest = false
+
     private suspend fun loadRecap(today: LocalDate) {
+        if (recapPinnedForTest) return
         val week = com.islandsurvival.app.domain.WeeklyRecaps.lastWeek(today)
         weeklyRecap = if (!com.islandsurvival.app.domain.WeeklyRecaps.showing(today) || uiPrefs.recapDismissedWeek == week.toString()) null
         else com.islandsurvival.app.domain.WeeklyRecaps.build(week, repo.weekDigest(week), repo.weekDigest(week.minusDays(7)))
     }
 
     internal fun setRecapForTest(r: com.islandsurvival.app.domain.WeeklyRecap?) {
+        recapPinnedForTest = true
         weeklyRecap = r
     }
 
@@ -1978,6 +1983,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         Sounds.play(Sfx.CHEST)
     }
 
+    /** 1.0.11: 加入 or 不參加 the current team's raid. Only those who joined hit it and share its reward. */
+    fun joinRaid(join: Boolean) {
+        val raid = team?.raid ?: return
+        teamTask {
+            setTeam(cloud.joinTeamRaid(raid.id, join))
+            message = if (join) tr("加入「${raid.kind.label}」了！之後完成的專注都會打牠", "You joined “${raid.kind.label}”! Sessions you finish from now on hit it")
+            else tr("這次不參加「${raid.kind.label}」，之後還可以在團隊頁加入", "You're sitting out “${raid.kind.label}”; you can still join on the team page")
+        }
+    }
+
     /** Takes back the raid I provided before it starts; it goes back into the bag. */
     fun cancelRaid() = teamTask {
         val (t, c) = cloud.cancelTeamRaid()
@@ -2069,7 +2084,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (e: Exception) {
                         return // no network: try again later
                     }
-                    if (hit != null && hit.credited > 0 && hit.rageMax > 0 && !hit.won && hit.rage * 10 >= hit.rageMax * 8) {
+                    if (hit != null && !hit.joined) {
+                        message = tr("你還沒加入團隊的副本，這次專注沒有打到牠：到團隊頁按「加入」", "You haven't joined your team's raid, so this session didn't hit it: press Join on the team page")
+                    } else if (hit != null && hit.credited > 0 && hit.rageMax > 0 && !hit.won && hit.rage * 10 >= hit.rageMax * 8) {
                         message = tr("對魔王造成 ${hit.credited} 傷害${bonusText(hit.pct)}！Boss 怒氣快滿了", "${hit.credited} damage to the boss${bonusText(hit.pct)}! It's nearly enraged")
                     } else if (hit != null && hit.credited > 0) {
                         message = if (hit.won) tr("副本打倒了！到團隊頁領獎勵", "Raid beaten! Claim the reward on the team page")

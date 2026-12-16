@@ -96,6 +96,12 @@ data class Raid(
     val rageMax: Int = 0,
     val events: List<RaidEvent> = emptyList(),
     val paid: RaidPay = kind.pay,
+    /** 1.0.11: I pressed 加入 (or provided it). Only those who joined hit it and get its reward. */
+    val joined: Boolean = true,
+    /** 1.0.11: I pressed 不參加 (I can still join later). */
+    val declined: Boolean = false,
+    /** 1.0.11: how many joined (the HP follows it); 0 from an older server. */
+    val joinedCount: Int = 0,
 ) {
     val left: Int get() = (hp - done).coerceAtLeast(0)
     /** Damage I need for the full reward once it is beaten (1.0.6). */

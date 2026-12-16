@@ -29,6 +29,7 @@ FILES=(
   docs/supabase/google_only.sql
   docs/supabase/admin_no_limits.sql
   docs/supabase/focus_tags.sql
+  docs/supabase/raid_join.sql
 )
 {
   echo "-- ====================================================================================="

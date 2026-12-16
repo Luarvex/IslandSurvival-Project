@@ -602,10 +602,12 @@ private fun TeamRaidCard(vm: GameViewModel, t: Team, now: Long) {
         when {
             raid != null && raid.ready -> {
                 RaidHead(vm, raid.kind, if (raid.byMe) tr("你提供的・準備中", "Provided by you · ready") else tr("${raid.by} 提供的・準備中", "Provided by ${raid.by} · ready"))
+                val joinedN = if (raid.joinedCount > 0) raid.joinedCount else t.members.size
                 HelpText(tr(
-                    "HP 照開始時的人數算（現在 ${t.members.size} 人 = HP ${raid.kind.hp(t.members.size)}）。開始後 ${raid.kind.timeText} 內要打倒牠。當天在任何地方完成的專注都會自動攻擊，1 分鐘 = 1 傷害。",
-                    "HP follows the team size at the start (now ${t.members.size} = HP ${raid.kind.hp(t.members.size)}). Once started, beat it within ${raid.kind.timeText}. Focus finished anywhere that day hits it: 1 minute = 1 damage.",
+                    "HP 照加入的人數算（現在 $joinedN 人加入 = HP ${raid.kind.hp(joinedN)}，開始後每多一人加入再加一人份）。開始後 ${raid.kind.timeText} 內要打倒牠。加入的人之後完成的專注都會自動攻擊，1 分鐘 = 1 傷害。",
+                    "HP follows how many joined (now $joinedN = HP ${raid.kind.hp(joinedN)}; each later joiner adds one share). Once started, beat it within ${raid.kind.timeText}. Sessions joiners finish from then on hit it: 1 minute = 1 damage.",
                 ))
+                RaidJoinPrompt(vm, raid)
                 if (raid.byMe) {
                     Button(
                         onClick = vm::beginRaid,
@@ -634,7 +636,11 @@ private fun TeamRaidCard(vm: GameViewModel, t: Team, now: Long) {
             raid != null && running -> {
                 RaidHead(vm, raid.kind, tr("${raid.by} 提供的・${Teams.timeLeft(raid.endsMs ?: now, now)}", "Provided by ${raid.by} · ${Teams.timeLeft(raid.endsMs ?: now, now)}"))
                 RaidProgress(vm, raid, now)
-                HelpText(tr("今天完成的專注都會自動攻擊牠，專注越久傷害越高。", "Every session you finish today hits it; the longer, the harder."))
+                RaidJoinPrompt(vm, raid)
+                HelpText(
+                    if (raid.joined) tr("加入後完成的專注都會自動攻擊牠，專注越久傷害越高。", "Every session you finish after joining hits it; the longer, the harder.")
+                    else tr("要先加入，你的專注才會打牠、打贏才有獎勵。", "Join first: only then does your focus hit it and earn the reward."),
+                )
                 Button(
                     onClick = { vm.openFocusFromRoom() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("team-raid-focus"),
@@ -650,6 +656,35 @@ private fun TeamRaidCard(vm: GameViewModel, t: Team, now: Long) {
                 }
                 TeamRaidPicker(vm, t)
             }
+        }
+    }
+}
+
+/** 1.0.11: 加入 / 不參加 for a raid I haven't joined (whoever provided it is in already). */
+@Composable
+private fun RaidJoinPrompt(vm: GameViewModel, raid: Raid) {
+    if (raid.joined) {
+        if (raid.joinedCount > 0) HelpText(tr("你已加入・共 ${raid.joinedCount} 人加入", "You're in · ${raid.joinedCount} joined"), modifier = Modifier.testTag("raid-joined"))
+        return
+    }
+    Text(
+        if (raid.declined) tr("你這次沒參加。想加入的話隨時都可以，加入之後完成的專注才算。", "You're sitting this one out. Join any time; only sessions finished after joining count.")
+        else tr("${raid.by} 提供了「${raid.kind.label}」，要加入嗎？加入後你的專注才會打牠，打贏才有獎勵（加入後不能退出）。", "${raid.by} provided “${raid.kind.label}”. Join? Only then does your focus hit it and earn the reward (you can't leave once in)."),
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.testTag("raid-join-ask"),
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Button(
+            onClick = { vm.joinRaid(true) },
+            enabled = !vm.teamBusy,
+            modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("raid-join"),
+        ) { Text(tr("加入", "Join")) }
+        if (!raid.declined) {
+            OutlinedButton(
+                onClick = { vm.joinRaid(false) },
+                enabled = !vm.teamBusy,
+                modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("raid-decline"),
+            ) { Text(tr("不參加", "Sit out")) }
         }
     }
 }

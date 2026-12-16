@@ -220,7 +220,7 @@ private fun TeamSwitcher(vm: GameViewModel, t: Team) {
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("team-switch-${b.code}"),
             )
         }
-        if (t.canAddTeam) {
+        if (t.canAddTeam || vm.unlimited) {
             FilterChip(
                 selected = vm.teamAdding,
                 onClick = { vm.teamAdding = !vm.teamAdding },

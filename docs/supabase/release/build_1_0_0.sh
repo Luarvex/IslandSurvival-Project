@@ -27,6 +27,8 @@ FILES=(
   docs/supabase/gift_member_fix.sql
   docs/supabase/glory.sql
   docs/supabase/google_only.sql
+  docs/supabase/admin_no_limits.sql
+  docs/supabase/focus_tags.sql
 )
 {
   echo "-- ====================================================================================="

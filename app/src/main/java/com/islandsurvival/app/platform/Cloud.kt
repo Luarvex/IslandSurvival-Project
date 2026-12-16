@@ -517,6 +517,18 @@ class CloudClient(private val store: CloudStore) {
         rpc("share_focus_sessions", JSONObject().put("p_sessions", arr), auth = true)
     }
 
+    /** 1.0.10 免費取得 (admins): a 0-NT$ purchase the server can check, for gifts and raid tickets. */
+    suspend fun adminFreePurchase(productId: String, token: String) {
+        rpc("admin_free_purchase", JSONObject().put("p_product", productId).put("p_token", token), auth = true)
+    }
+
+    /** Admins only (1.0.10): what recent sessions were for, so the admin site can clear 其他・測試 focus. */
+    suspend fun tagFocusSessions(tags: List<Pair<Long, String>>) {
+        val arr = JSONArray()
+        tags.forEach { (s, t) -> arr.put(JSONObject().put("s", s).put("t", t)) }
+        rpc("tag_focus_sessions", JSONObject().put("p_sessions", arr), auth = true)
+    }
+
     /** Overlaps with friends in the last 2 days. */
     suspend fun myCofocus(): List<com.islandsurvival.app.domain.CoFocus> = parseCofocus(rpc("my_cofocus", JSONObject(), auth = true))
 

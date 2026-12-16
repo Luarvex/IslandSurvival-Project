@@ -1144,7 +1144,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 廣告禮包 a day today: the usual 3, plus any 限時活動「廣告寶箱加碼」 on now (1.0.0). */
     val adChestsPerDay: Int
-        get() = AdChestRules.PER_DAY + com.islandsurvival.app.domain.LiveOps.extraAdChests(liveEvents, System.currentTimeMillis())
+        get() = if (unlimited) com.islandsurvival.app.domain.AdminRules.NO_LIMIT // 1.0.10 免費取得
+                else AdChestRules.PER_DAY + com.islandsurvival.app.domain.LiveOps.extraAdChests(liveEvents, System.currentTimeMillis())
     /** The three chests on screen, after the ad. */
     var adChest by mutableStateOf<AdChestUi?>(null); private set
     var memberDailyClaimed by mutableStateOf(true); private set
@@ -2687,6 +2688,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val (id, price) = productFor(p)
         if (p is Purchase.Gift) uiPrefs.giftIntent = "${p.friend.userId}|${p.kind.name}|${p.friend.name}"
         if (p is Purchase.GiftPack) uiPrefs.giftIntent = "${p.friend.userId}|${giftPackKey(p.packId)}|${p.friend.name}"
+        if (unlimited) return freePurchase(p, id)
         return when (val r = billing.purchase(id, price)) {
             is PurchaseOutcome.Success -> {
                 Sounds.play(Sfx.PURCHASE)
@@ -2706,6 +2708,35 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun confirmPurchase() = viewModelScope.launch { confirmPurchaseNow() }
+
+    /**
+     * 1.0.10 免費取得 (an admin with the switch on): no Google Play; granted as if paid. What the
+     * server checks (gifts to friends, raid tickets) gets a 0-NT$ purchase there first.
+     */
+    private suspend fun freePurchase(p: Purchase, productId: String): Boolean {
+        val token = "admin-" + java.util.UUID.randomUUID()
+        val base = com.islandsurvival.app.domain.PlayProducts.parse(productId).first
+        val server = p is Purchase.Gift || p is Purchase.GiftPack || p == Purchase.RaidTicket
+        if (server && cloudConfigured) {
+            val ok = runCatching { cloud.adminFreePurchase(base, token) }
+            if (ok.isFailure) {
+                message = tr("免費取得失敗：伺服器還沒有 1.0.10 的 SQL，或開關已關閉", "Free grant failed: the server lacks the 1.0.10 SQL, or the switch is off")
+                uiPrefs.giftIntent = ""
+                return false
+            }
+        }
+        Sounds.play(Sfx.PURCHASE)
+        val now = System.currentTimeMillis()
+        checkoutResult = if (p == Purchase.TeamCard) {
+            // Admins' teams already have the card while the switch is on (admin_unlimited_card.sql).
+            listOf(tr("管理員免費取得：你所在的團隊都有群島月卡", "Free for admins: every team you're in has the archipelago card"))
+        } else {
+            listOf(tr("免費取得（管理員）", "Free (admin)")) + grant(p, token, now)
+        }
+        if (p is Purchase.Gift || p is Purchase.GiftPack) uiPrefs.giftIntent = ""
+        loadDaily()
+        return true
+    }
 
     /** Google Play purchases paid but never granted (the app closed half way): granted now. */
     private fun finishUnfinishedPurchases() {
@@ -3345,6 +3376,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (upload) {
                     val list = com.islandsurvival.app.domain.CoFocusRules.uploads(repo.sessionRecords.first(), System.currentTimeMillis())
                     if (list.isNotEmpty()) runCatching { cloud.shareFocusSessions(list) }
+                    if (role == com.islandsurvival.app.domain.Role.ADMIN) {
+                        val tags = com.islandsurvival.app.domain.CoFocusRules.tagUploads(repo.sessionRecords.first(), System.currentTimeMillis())
+                        if (tags.isNotEmpty()) runCatching { cloud.tagFocusSessions(tags) }
+                    }
                 }
                 val found = runCatching { cloud.myCofocus() }.getOrNull() ?: return@launch
                 applyCofocus(found) { c -> runCatching { cloud.claimCofocus(c.friendId, c.day) }.getOrDefault(0) }
@@ -3515,7 +3550,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         is com.islandsurvival.app.domain.Neighbor.BestFriend ->
             com.islandsurvival.app.domain.BondRules.helpPerDay(bonds[n.friend.userId]?.level ?: 1)
         else -> com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY
-    }
+    }.let { if (unlimited) com.islandsurvival.app.domain.AdminRules.NO_LIMIT else it }
 
     /** Tests: friendship levels given directly (no server). */
     @androidx.annotation.VisibleForTesting
@@ -3688,7 +3723,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         route = Route.Gift
         viewModelScope.launch {
             freeGiftLeft = null
-            freeGiftLeft = runCatching { cloud.freeGiftLeft() }.getOrDefault(true)
+            freeGiftLeft = unlimited || runCatching { cloud.freeGiftLeft() }.getOrDefault(true)
             retryPendingGifts()
         }
         refreshPrices()
@@ -3737,7 +3772,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (friendError(e) == com.islandsurvival.app.domain.FriendErrors.message("gift_limit")) freeGiftLeft = false
             throw e
         }
-        freeGiftLeft = false
+        freeGiftLeft = unlimited // 1.0.10 免費取得: no daily limit
         giftSent = g.lines()
         Sounds.play(Sfx.COIN)
         message = tr("已送給 ${f.name}", "Sent to ${f.name}")
@@ -4089,7 +4124,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             neighborHelpLeft = when (n) {
                 com.islandsurvival.app.domain.Neighbor.Npc -> com.islandsurvival.app.domain.BestFriendRules.HELP_PER_DAY - repo.npcHelpsToday(LocalDate.now())
                 is com.islandsurvival.app.domain.Neighbor.BestFriend -> runCatching { cloud.helpBuildLeft(n.friend.userId) }.getOrNull()
-            }
+            }.let { if (unlimited) com.islandsurvival.app.domain.AdminRules.NO_LIMIT else it }
             if (n is com.islandsurvival.app.domain.Neighbor.BestFriend) noteBondVisit(n.friend.userId)
             repo.noteNeighborVisit(System.currentTimeMillis())
             newbie = repo.newbieProgress()
@@ -4196,7 +4231,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val mapId = -5000L - island.buildings.size
                 neighborIslands = neighborIslands + (n.key to island.copy(buildings = island.buildings + PlacedBuilding(mapId, type, x, y)))
-                neighborHelpLeft = (neighborHelpLeft ?: helpLimit(n)) - 1
+                neighborHelpLeft = if (unlimited) com.islandsurvival.app.domain.AdminRules.NO_LIMIT else (neighborHelpLeft ?: helpLimit(n)) - 1
                 val coins = repo.helpReward(today, type, now)
                 helpUndo.addLast(HelpStep(n.key, contribution, type, x, y, mapId, today, coins))
                 canUndoHelp = true
@@ -4907,7 +4942,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 uiPrefs.unlimited = unlimitedNow
                 applyUnlimited()
                 refresh()
-                message = if (unlimited) tr("無限資源：開啟", "Unlimited resources: on") else tr("無限資源已關閉，回到原本的數量", "Unlimited resources off: back to your real amounts")
+                message = if (unlimited) tr("免費取得：開啟（付費按鈕直接拿到、沒有次數限制）", "Free mode on: paid buttons give it straight away, no limits") else tr("免費取得已關閉，回到原本的數量", "Free mode off: back to your real amounts")
             }
         }
         runCatching { cloud.mySurveys() }.onSuccess { surveys = it }

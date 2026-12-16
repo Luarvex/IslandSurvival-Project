@@ -33,6 +33,9 @@ object CoFocusRules {
     const val UPLOAD_HOURS = 48L
     /** At most this many in one upload (the server takes 30). */
     const val UPLOAD_MAX = 30
+    /** Admin tag uploads: the last week, so tests from before 1.0.10 can still be cleared. */
+    const val TAG_DAYS = 7L
+    const val TAG_MAX = 200
 
     /** The sessions to upload: (start in epoch ms, focused minutes) of completed ones, newest first. */
     fun uploads(records: List<SessionRecord>, nowMs: Long): List<Pair<Long, Int>> =
@@ -41,6 +44,15 @@ object CoFocusRules {
             .sortedByDescending { it.startMs }
             .take(UPLOAD_MAX)
             .map { it.startMs to it.minutes.coerceAtMost(240) }
+            .toList()
+
+    /** An admin's recent sessions with their label key ("OTHER/測試"), so the admin site can clear test focus (1.0.10). */
+    fun tagUploads(records: List<SessionRecord>, nowMs: Long): List<Pair<Long, String>> =
+        records.asSequence()
+            .filter { it.completed && it.minutes > 0 && it.tag != null && it.startMs >= nowMs - TAG_DAYS * 86_400_000L && it.startMs <= nowMs }
+            .sortedByDescending { it.startMs }
+            .take(TAG_MAX)
+            .map { it.startMs to FocusLabel(it.tag!!, it.sub).key }
             .toList()
 
     fun key(friendId: String, day: LocalDate) = "cofocus:$friendId:$day"

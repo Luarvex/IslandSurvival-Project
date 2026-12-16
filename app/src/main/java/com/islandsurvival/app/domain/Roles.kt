@@ -84,6 +84,9 @@ object AdminRules {
 
     const val AMOUNT = 999_999
     const val ITEMS = 99
+
+    /** 1.0.10 免費取得: daily counts (ad chests, help building…) that never run out. */
+    const val NO_LIMIT = 99
 }
 
 /**

@@ -1048,7 +1048,7 @@ class GameRepositoryTest {
         assertEquals(setOf(goal.name), repo.weeklyClaimed(today))
 
         // Top up to tier 3 and claim.
-        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 300 - repo.passPoints(month), reason = "TEST", sessionId = null,
+        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 3 * com.islandsurvival.app.domain.MonthlyPass.POINTS_PER_TIER - repo.passPoints(month), reason = "TEST", sessionId = null,
             idempotencyKey = "pass-pt:$month:test", createdAtMs = morning))
         assertEquals(3, com.islandsurvival.app.domain.MonthlyPass.tier(repo.passPoints(month)))
         assertNull(repo.claimPassTier(month, 4, false, morning)) // not reached
@@ -1072,7 +1072,7 @@ class GameRepositoryTest {
         assertTrue(repo.claimAllPass(month, morning).isEmpty())
 
         // Further tiers bring XP (with its level-up gifts), buildings and permanent bonuses.
-        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 1_200, reason = "TEST", sessionId = null,
+        db.dao().insertLedger(LedgerEntity(currency = "PASS", delta = 15 * com.islandsurvival.app.domain.MonthlyPass.POINTS_PER_TIER - repo.passPoints(month), reason = "TEST", sessionId = null,
             idempotencyKey = "pass-pt:$month:test2", createdAtMs = morning))
         val p0 = repo.player.first()
         val bag = repo.inventory.first().values.sum()

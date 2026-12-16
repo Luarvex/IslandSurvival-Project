@@ -11,11 +11,11 @@ import java.time.YearMonth
 class PassTest {
 
     @Test
-    fun `tiers open every 100 points and stop at 50`() {
-        assertEquals(0, MonthlyPass.tier(99))
-        assertEquals(1, MonthlyPass.tier(100))
-        assertEquals(12, MonthlyPass.tier(1_234))
-        assertEquals(34, MonthlyPass.pointsIntoTier(1_234))
+    fun `tiers open every 70 points and stop at 50`() {
+        assertEquals(0, MonthlyPass.tier(69))
+        assertEquals(1, MonthlyPass.tier(70))
+        assertEquals(17, MonthlyPass.tier(1_234))
+        assertEquals(44, MonthlyPass.pointsIntoTier(1_234))
         assertEquals(50, MonthlyPass.tier(9_999))
         assertEquals(0, MonthlyPass.pointsIntoTier(9_999))
     }

@@ -50,7 +50,8 @@ data class PassGift(
  */
 object MonthlyPass {
     const val TIERS = 50
-    const val POINTS_PER_TIER = 100
+    /** 1.0.13: 70 (was 100), so a player focusing about an hour a day finishes around the 20th. */
+    const val POINTS_PER_TIER = 70
     /** NT$150 (1.0.0; was 250). First-purchase discounts apply. */
     const val PREMIUM_PRICE_TWD = 150
     const val PREMIUM_PRODUCT = "pass_premium"

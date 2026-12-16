@@ -30,6 +30,7 @@ FILES=(
   docs/supabase/admin_no_limits.sql
   docs/supabase/focus_tags.sql
   docs/supabase/raid_join.sql
+  docs/supabase/team_close_raids.sql
 )
 {
   echo "-- ====================================================================================="

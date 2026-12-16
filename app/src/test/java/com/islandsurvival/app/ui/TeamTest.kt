@@ -1,5 +1,6 @@
 package com.islandsurvival.app.ui
 
+import com.islandsurvival.app.data.toDomain
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -314,13 +315,16 @@ class RaidRewardTest {
             while (repo.player.first().hp > 0 && id < 10) repo.raidSettle(day.plusDays(id), listOf(id++ to 50), now)
             assertEquals(0, repo.player.first().hp)
             assertNotNull(repo.takeGameOver())
-            // 防禦值: 1% off per 5 tiles of unburnt land, up to 60%.
-            assertEquals(5, com.islandsurvival.app.domain.Defense.percent(25))
-            assertEquals(60, com.islandsurvival.app.domain.Defense.percent(1000))
+            // 防禦值 (1.0.14: the 繁榮度): 1% off per 25, up to 60%.
+            assertEquals(1, com.islandsurvival.app.domain.Defense.percent(25))
+            assertEquals(5, com.islandsurvival.app.domain.Defense.percent(125))
+            assertEquals(40, com.islandsurvival.app.domain.Defense.percent(1000))
+            assertEquals(60, com.islandsurvival.app.domain.Defense.percent(1500))
+            assertEquals(60, com.islandsurvival.app.domain.Defense.percent(9000))
             assertEquals(8, com.islandsurvival.app.domain.Defense.reduce(10, 20))
             assertEquals(1, com.islandsurvival.app.domain.Defense.reduce(1, 60))
             assertEquals(0, com.islandsurvival.app.domain.Defense.reduce(0, 60))
-            assertEquals(db.dao().tiles().count { it.owned && !it.damaged }, repo.defense())
+            assertEquals(com.islandsurvival.app.domain.Prosperity.score(db.dao().buildings().mapNotNull { it.toDomain()?.type }, db.dao().tiles().count { it.owned }), repo.defense())
         } finally {
             db.close()
         }

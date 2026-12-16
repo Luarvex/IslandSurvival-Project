@@ -260,7 +260,7 @@ fun NeighborBar(vm: GameViewModel) {
                         Spacer(Modifier.width(Spacing.xs))
                         Text(
                             when {
-                                allowed -> tr("幫忙蓋", "Help build") + (vm.neighborHelpLeft?.let { tr("（剩 $it）", " ($it left)") } ?: "")
+                                allowed -> tr("幫忙蓋", "Help build") + (if (vm.unlimited) tr("（無限）", " (unlimited)") else vm.neighborHelpLeft?.let { tr("（剩 $it）", " ($it left)") } ?: "")
                                 asked -> tr("等對方同意", "Waiting for a yes")
                                 else -> tr("申請幫忙蓋", "Ask to help build")
                             },
@@ -306,7 +306,8 @@ fun NeighborBar(vm: GameViewModel) {
                 }
                 val limit = vm.helpLimit(n)
                 HelpText(
-                    tr("這座島今天還能幫 $limit 次，建築從你的背包扣，還有金幣謝禮。", "$limit a day on this island; it comes from your bag, with a coin thank-you."),
+                    if (vm.unlimited) tr("這座島今天還能幫：無限，建築從你的背包扣，還有金幣謝禮。", "Unlimited on this island today; it comes from your bag, with a coin thank-you.")
+                    else tr("這座島今天還能幫 $limit 次，建築從你的背包扣，還有金幣謝禮。", "$limit a day on this island; it comes from your bag, with a coin thank-you."),
                 )
             }
         }

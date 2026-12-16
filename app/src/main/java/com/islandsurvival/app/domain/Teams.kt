@@ -267,7 +267,7 @@ data class RaidKind(
             "Now and then it strikes the team with $attackName. Those who keep focusing get hurt less."),
         if (hasRage) tr("牠被打得越痛越生氣，怒氣滿了就會放出大招「$ultName」！",
             "The more it hurts, the angrier it gets; when its rage is full it unleashes $ultName!") else null,
-        tr("$timeText 內全隊一起專注 ${hp(members)} 分鐘打倒牠！", "Focus ${hp(members)} minutes together within $timeText to beat it!"),
+        tr("$timeText 內全隊一起專注打倒牠！", "Focus together within $timeText to beat it!"),
     )
 
     /**
@@ -331,12 +331,14 @@ object RaidItems {
 }
 
 /**
- * 1.0.0: 防禦值 = the owned land that isn't burnt. Every [PER_PERCENT] of it takes 1% off every HP
- * loss, up to [MAX_PERCENT]%: a raid boss's strikes and giving up a focus session cost less
- * ([reduce]), and starving ticks come less often ([slowed]).
+ * 防禦值 = the island's 繁榮度 ([Prosperity.score]; 1.0.14, before it was the land that wasn't
+ * burnt). Every [PER_PERCENT] of it takes 1% off every HP loss, up to [MAX_PERCENT]%: a raid
+ * boss's strikes and giving up a focus session cost less ([reduce]), and starving ticks come less
+ * often ([slowed]).
  */
 object Defense {
-    const val PER_PERCENT = 5
+    /** 25 繁榮度 = 1% (5 land, as before); 60% at 1,500 (市集小鎮). */
+    const val PER_PERCENT = 25
     const val MAX_PERCENT = 60
 
     fun percent(defense: Int): Int = (defense.coerceAtLeast(0) / PER_PERCENT).coerceAtMost(MAX_PERCENT)
@@ -345,8 +347,11 @@ object Defense {
     fun reduce(dmg: Int, percent: Int): Int =
         if (dmg <= 0) 0 else (dmg - dmg * percent.coerceIn(0, MAX_PERCENT) / 100).coerceAtLeast(1)
 
-    /** The land needed for [percent]% off. */
-    fun landFor(percent: Int): Int = percent.coerceIn(0, MAX_PERCENT) * PER_PERCENT
+    /** The 繁榮度 needed for [percent]% off. */
+    fun scoreFor(percent: Int): Int = percent.coerceIn(0, MAX_PERCENT) * PER_PERCENT
+
+    /** 防禦值 of an island: its 繁榮度. */
+    fun of(buildings: List<BuildingType>, ownedTiles: Int): Int = Prosperity.score(buildings, ownedTiles)
     /** For HP lost over time (hunger): the same loss, spread over a longer [intervalMs]. */
     fun slowed(intervalMs: Long, percent: Int): Long = intervalMs * 100 / (100 - percent.coerceIn(0, MAX_PERCENT))
 }

@@ -271,7 +271,7 @@ object Settlement {
         val afterSession = HungerRules.advance(hungerState, nowMs, levelBefore, p.restUntilMs, subscribed, p.hungerCapBonus, defense)
         p = p.copy(hunger = afterSession.state)
         val hungerHpLoss = beforeSession.hpLoss + afterSession.hpLoss
-        if (hungerHpLoss > 0) notes += tr("太久沒專注，土地貧瘠了：HP −$hungerHpLoss" + (if (defense > 0) "（防禦值讓扣血慢了 $defense%）" else ""), "No focus for too long, the land went barren: HP −$hungerHpLoss" + (if (defense > 0) " (defense slowed it by $defense%)" else ""))
+        if (hungerHpLoss > 0) notes += tr("太久沒專注，土地貧瘠了：HP −$hungerHpLoss", "No focus for too long, the land went barren: HP −$hungerHpLoss")
         if (fed && hungerBeforeFeed > hungerState.hunger) notes += tr("專注補充了土地養分：土地養分 +${hungerBeforeFeed - hungerState.hunger}", "Focus fed the soil: soil nutrients +${hungerBeforeFeed - hungerState.hunger}")
 
         var xp = 0
@@ -362,7 +362,6 @@ object Settlement {
                 } else {
                     tr("主動放棄（還剩 $remaining 分鐘）：HP −$hpCost、金幣 −$coinCost", "Gave up ($remaining min left): HP −$hpCost, coins −$coinCost")
                 }
-                if (defense > 0) notes += tr("防禦值讓扣的 HP 變少了", "Your defense softened the HP lost")
                 if (guard) notes += tr("守護盾生效：失敗扣分減少", "Guard shield: the failure cost less") else if (grit) notes += tr("堅毅徽章生效：放棄扣分減少", "Grit badge: giving up cost less")
             }
 

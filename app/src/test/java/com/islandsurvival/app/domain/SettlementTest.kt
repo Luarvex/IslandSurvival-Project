@@ -141,9 +141,9 @@ class SettlementTest {
             IslandRules.allTiles(), Random(1), zone = neutralZone, defenseLand = land,
         )
         assertEquals(-13, quit(0).hpDelta)
-        assertEquals(-11, quit(100).hpDelta) // 20% off: 13 − 2
-        assertEquals(-6, quit(1_000).hpDelta) // at most 60% off: 13 − 7
-        assertTrue(quit(100).notes.any { it.contains("防禦值讓扣的 HP 變少了") })
+        assertEquals(-11, quit(500).hpDelta) // 繁榮度 500 = 20% off: 13 − 2
+        assertEquals(-6, quit(5_000).hpDelta) // at most 60% off: 13 − 7
+        assertTrue(quit(500).notes.none { it.contains("防禦") }) // 1.0.14: works quietly, never shown
     }
 
     @Test

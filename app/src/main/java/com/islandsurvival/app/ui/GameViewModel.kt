@@ -1144,8 +1144,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 廣告禮包 a day today: the usual 3, plus any 限時活動「廣告寶箱加碼」 on now (1.0.0). */
     val adChestsPerDay: Int
-        get() = if (unlimited) com.islandsurvival.app.domain.AdminRules.NO_LIMIT // 1.0.10 免費取得
-                else AdChestRules.PER_DAY + com.islandsurvival.app.domain.LiveOps.extraAdChests(liveEvents, System.currentTimeMillis())
+        get() = AdChestRules.PER_DAY + com.islandsurvival.app.domain.LiveOps.extraAdChests(liveEvents, System.currentTimeMillis())
     /** The three chests on screen, after the ad. */
     var adChest by mutableStateOf<AdChestUi?>(null); private set
     var memberDailyClaimed by mutableStateOf(true); private set
@@ -1311,15 +1310,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, "Game Over", com.islandsurvival.app.domain.GameOverRules.note(it))
         }
         if (r.hpLoss > 0) {
-            message = tr("土地貧瘠了：HP −${r.hpLoss}。完成專注就能補充土地養分" + defenseNote(), "Your land is barren: HP −${r.hpLoss}. Finish a focus session to feed the soil" + defenseNote())
+            message = tr("土地貧瘠了：HP −${r.hpLoss}。完成專注就能補充土地養分", "Your land is barren: HP −${r.hpLoss}. Finish a focus session to feed the soil")
             note(com.islandsurvival.app.domain.InboxKind.REMINDER, tr("土地貧瘠了", "Your land is barren"), tr("HP −${r.hpLoss}。完成專注就能補充土地養分", "HP −${r.hpLoss}. Finish a focus session to feed it"))
         }
         Reminders.rescheduleHunger(getApplication())
     }
 
-    private fun defenseNote(): String = com.islandsurvival.app.domain.Defense.percent(defense).let {
-        if (it > 0) tr("（防禦值讓扣血慢了 $it%）", " (defense slowed it by $it%)") else ""
-    }
 
     /** The app went to the background: plan the island's reminders from the latest state. */
     fun onStop() {
@@ -4885,18 +4881,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val unlimited: Boolean get() = role == com.islandsurvival.app.domain.Role.ADMIN && unlimitedOn
 
     /**
-     * On: note the real balances once, then keep everything topped up. Off (or no longer an
-     * admin): put the noted balances back.
+     * 1.0.14: 免費取得 no longer tops the island up; the repository only lets spending leave the
+     * real numbers alone ([GameRepository.free]). Balances an older version topped up (it noted
+     * the real ones first) are put back once.
      */
     private suspend fun applyUnlimited() {
         val noted = com.islandsurvival.app.domain.UnlimitedSnapshot.decode(uiPrefs.unlimitedSnapshot)
-        if (unlimited) {
-            if (noted == null) uiPrefs.unlimitedSnapshot = repo.unlimitedSnapshot().encode()
-            repo.adminTopUp()
-        } else if (noted != null) {
+        if (noted != null) {
+            repo.free = false
             repo.restoreUnlimited(noted)
             uiPrefs.unlimitedSnapshot = ""
         }
+        repo.free = unlimited
     }
 
     /** Tests: 無限資源 switched on or off as if read from the server. */

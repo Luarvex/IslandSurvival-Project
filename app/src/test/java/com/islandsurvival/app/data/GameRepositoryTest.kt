@@ -846,7 +846,7 @@ class GameRepositoryTest {
     fun `starving long enough burns the island`() = runBlocking {
         val hour = 3_600_000L
         // 48 h to reach the Lv1 cap, then a tick every 20 minutes at Lv1, a little slower with the
-        // starting island's 25 tiles of 防禦值 (5%: about 21 minutes).
+        // starting island's 防禦值 (25 tiles: 繁榮度 125, 5%: about 21 minutes).
         assertEquals(5, com.islandsurvival.app.domain.Defense.percent(repo.defense()))
         val r1 = repo.applyHunger(t0.wallMs + 48 * hour + 43 * 60_000L)
         assertEquals(20, r1.hpLoss)
@@ -1155,20 +1155,30 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `admins are topped up and admin or glory accounts get the premium pass`() = runBlocking {
-        repo.adminTopUp()
+    fun `free mode reads plenty but leaves the real numbers, and admin or glory accounts get the premium pass`() = runBlocking {
+        val real = repo.player.first()
+        val realPotions = repo.items.first()[ShopItem.POTION_SMALL] ?: 0
+        repo.free = true
         val p = repo.player.first()
-        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.coins)
-        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.diamonds)
-        assertEquals(com.islandsurvival.app.domain.AdminRules.AMOUNT, p.flags)
-        assertEquals(com.islandsurvival.app.domain.StreakRules.MAX_TICKETS, p.streak.restTickets) // kept full
-        assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
-        // Topping up again changes nothing (it only fills what was spent).
-        repo.adminTopUp()
-        assertEquals(com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
-        // 1.0.8: and the 島主月卡, which goes back to its real end when 無限資源 is switched off.
-        val fresh = repo.player.first()
-        assertTrue(fresh.subscribed(System.currentTimeMillis() + 29L * 86_400_000L))
+        assertEquals(real.coins + com.islandsurvival.app.domain.AdminRules.AMOUNT, p.coins)
+        assertEquals(real.diamonds + com.islandsurvival.app.domain.AdminRules.AMOUNT, p.diamonds)
+        assertEquals(real.flags + com.islandsurvival.app.domain.AdminRules.AMOUNT, p.flags)
+        assertEquals(com.islandsurvival.app.domain.StreakRules.MAX_TICKETS, p.streak.restTickets)
+        assertEquals(realPotions + com.islandsurvival.app.domain.AdminRules.ITEMS, repo.items.first()[ShopItem.POTION_SMALL])
+        assertTrue(p.subscribed(System.currentTimeMillis() + 29L * 86_400_000L))
+        // Buying and using things takes nothing from the real island.
+        assertEquals(com.islandsurvival.app.domain.ItemCheck.OK, repo.buyItem(ShopItem.POTION_SMALL, t0.wallMs, 3))
+        // Gains still count.
+        assertTrue(repo.grantCoins(40, "tok-free", t0.wallMs))
+        repo.free = false
+        val after = repo.player.first()
+        assertEquals(real.coins + 40, after.coins)
+        assertEquals(real.diamonds, after.diamonds)
+        assertEquals(real.flags, after.flags)
+        assertEquals(real.streak.restTickets, after.streak.restTickets)
+        assertEquals(realPotions + 3, repo.items.first()[ShopItem.POTION_SMALL] ?: 0) // bought ones are kept
+        assertEquals(real.subscribed(System.currentTimeMillis()), after.subscribed(System.currentTimeMillis()))
+        // Balances an older version topped up come back from the noted snapshot.
         val before = com.islandsurvival.app.domain.UnlimitedSnapshot(1, 2, 3, 1, emptyMap(), memberUntilMs = 0)
         assertEquals(before, com.islandsurvival.app.domain.UnlimitedSnapshot.decode(before.encode()))
         assertEquals(-1L, com.islandsurvival.app.domain.UnlimitedSnapshot.decode("1|2|3|1|")!!.memberUntilMs) // 1.0.7 and before

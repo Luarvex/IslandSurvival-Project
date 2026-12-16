@@ -2406,12 +2406,12 @@ class OpsFlowTest : FlowTestBase("ops_") {
         repeat(10) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.waitForIdle() }
         assertFalse(vm.unlimited)
         assertEquals(coins, vm.player.value!!.coins)
-        // An admin with it on: everything topped up, and the HUD says 無限.
+        // An admin with it on: plenty to spend (the real number stays), and the HUD says 無限.
         rule.runOnUiThread {
             vm.setRoleForTest(com.islandsurvival.app.domain.Role.ADMIN)
             vm.unlimitedForTest(true)
         }
-        idle { vm.player.value?.coins == com.islandsurvival.app.domain.AdminRules.AMOUNT }
+        idle { vm.player.value?.coins == coins + com.islandsurvival.app.domain.AdminRules.AMOUNT }
         assertTrue(vm.unlimited)
         waitText("無限")
         shot("63_unlimited_on")

@@ -173,10 +173,6 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                             HelpText(tr("每日任務：做完一個，連續天數 +1", "Daily quests: finish one, streak +1"))
                             HelpText(tr("土地養分：不專注會流失，土地貧瘠時扣 HP", "Soil nutrients: they drain without focus; barren land costs HP"))
                             HelpText(tr("放棄會扣分；緊急退出不扣分也沒獎勵", "Giving up costs HP; an emergency exit costs nothing and gives nothing"))
-                            HelpText(
-                                tr("防禦值 ${vm.defense}：完好的土地越多，扣 HP 越少", "Defense ${vm.defense}: the more healthy land, the less HP you lose"),
-                                Modifier.testTag("defense-help"),
-                            )
                         }
                     }
                 }

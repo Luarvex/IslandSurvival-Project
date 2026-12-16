@@ -280,7 +280,7 @@ private fun RaidAboutCard() {
     AppCard {
         SectionTitle(tr("副本是什麼？", "What are raids?"))
         HelpText(tr(
-            "到商店的「副本」挑一隻魔王，全隊當天在任何地方完成的專注都會自動攻擊牠（1 分鐘 = 1 傷害，不用特地從副本開始）。時間內打倒牠，每個有出力的隊員都拿到獎勵和只有副本才有的建築。",
+            "到商店的「副本」挑一隻魔王，全隊當天在任何地方完成的專注都會自動攻擊牠（不用特地從副本開始）。時間內打倒牠，每個有出力的隊員都拿到獎勵和只有副本才有的建築。",
             "Pick a boss under 副本 (Raids) in the shop. Every minute the team focuses that day hits it, wherever it starts. Beat it in time: everyone who helped gets rewards and a building found only there.",
         ))
     }
@@ -604,7 +604,7 @@ private fun TeamRaidCard(vm: GameViewModel, t: Team, now: Long) {
                 RaidHead(vm, raid.kind, if (raid.byMe) tr("你提供的・準備中", "Provided by you · ready") else tr("${raid.by} 提供的・準備中", "Provided by ${raid.by} · ready"))
                 val joinedN = if (raid.joinedCount > 0) raid.joinedCount else t.members.size
                 HelpText(tr(
-                    "HP 照加入的人數算（現在 $joinedN 人加入 = HP ${raid.kind.hp(joinedN)}，開始後每多一人加入再加一人份）。開始後 ${raid.kind.timeText} 內要打倒牠。加入的人之後完成的專注都會自動攻擊，1 分鐘 = 1 傷害。",
+                    "HP 照加入的人數算（現在 $joinedN 人加入 = HP ${raid.kind.hp(joinedN)}，開始後每多一人加入再加一人份）。開始後 ${raid.kind.timeText} 內要打倒牠。加入的人之後完成的專注都會自動攻擊。",
                     "HP follows how many joined (now $joinedN = HP ${raid.kind.hp(joinedN)}; each later joiner adds one share). Once started, beat it within ${raid.kind.timeText}. Sessions joiners finish from then on hit it: 1 minute = 1 damage.",
                 ))
                 RaidJoinPrompt(vm, raid)
@@ -1309,7 +1309,6 @@ fun RaidDetailDialog(vm: GameViewModel) {
                 val have = vm.raidStock.collectAsStateWithLifecycle().value[k] ?: 0
                 RaidFact(tr("背包", "Bag"), tr("有 $have 個", "$have"))
                 RaidFact(tr("打倒獎勵", "Reward"), tr("金幣 ${k.reward.coins}、鑽石 ${k.reward.diamonds}、${k.reward.building.label}", "Coins ${k.reward.coins}, diamonds ${k.reward.diamonds}, ${k.reward.building.label}"))
-                RaidFact(tr("防禦", "Defense"), tr("防禦值 ${vm.defense}：完好的土地越多，受的傷越少", "Defense ${vm.defense}: more healthy land, less damage"))
                 RaidFact(tr("領獎門檻", "To qualify"), tr("自己打出總血量 ${Teams.FULL_REWARD_PERCENT}%（${Teams.fullRewardNeed(k.hp(members))} 傷害）", "Deal ${Teams.FULL_REWARD_PERCENT}% of its HP yourself (${Teams.fullRewardNeed(k.hp(members))})"))
                 HelpText(tr("反擊隔天才扣 HP。沒打倒、或打倒了但自己沒到門檻，都有安慰獎。", "Strikes come off your HP the next day. A raid that gets away, or one you dealt too little in, still pays a little."))
                 if (current?.kind == k) {

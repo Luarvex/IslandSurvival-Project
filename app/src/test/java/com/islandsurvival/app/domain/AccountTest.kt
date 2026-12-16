@@ -96,4 +96,13 @@ class AccountTest {
         assertFalse(SyncRules.foreign(islandOwner = null, me = "B"))
         assertFalse(SyncRules.foreign(islandOwner = "A", me = null)) // signed out: nothing to protect from
     }
+
+    @Test
+    fun aSaveAnAdminWroteIsTakenOnlyOnce() {
+        // 1.0.12: an admin adjusted the save (revision 8) after this phone synced 7.
+        assertTrue(SyncRules.adminSaveWaiting(8, SyncRules.ADMIN_RESTORE, 7))
+        assertFalse(SyncRules.adminSaveWaiting(8, SyncRules.ADMIN_RESTORE, 8)) // already taken
+        assertFalse(SyncRules.adminSaveWaiting(8, "other-phone", 7)) // another phone: the usual choice
+        assertFalse(SyncRules.adminSaveWaiting(8, null, 7))
+    }
 }

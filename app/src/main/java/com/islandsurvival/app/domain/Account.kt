@@ -104,6 +104,13 @@ object SyncRules {
     const val ADMIN_RESTORE = "admin-restore"
 
     /**
+     * 1.0.12: the cloud's newest save ([cloudRevision], written by [cloudDevice]) is one an admin
+     * wrote (回復 or 手動調整) that this phone ([syncedRevision]) hasn't taken yet.
+     */
+    fun adminSaveWaiting(cloudRevision: Long, cloudDevice: String?, syncedRevision: Long): Boolean =
+        cloudDevice == ADMIN_RESTORE && cloudRevision != syncedRevision
+
+    /**
      * [localRevision]: the cloud revision this phone last synced (0 = never), [cloud]: the cloud
      * save or null. The player always chooses when the account already has a different island.
      * [islandOwner]: the account this phone's island belongs to (null: never signed in with it);

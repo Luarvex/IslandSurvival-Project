@@ -2914,6 +2914,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         collectFromFriends()
         checkSocialNews()
         checkUploadConflict()
+        checkAdminSave(force = true)
         checkForeignIsland()
     }
 
@@ -5602,6 +5603,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun autoSaveTick() {
         if (!ready) return
         runCatching { autoSave.saveLocal() }
+        checkAdminSave()
         autoSaveTicks++
         if (autoSaveTicks % com.islandsurvival.app.platform.AutoSaveRules.UPLOAD_EVERY_TICKS == 0) quietUpload()
         refreshCloudState()
@@ -5669,6 +5671,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 cloudConflict = save
             }
+        }
+    }
+
+    private var adminSaveCheckMs = 0L
+
+    /**
+     * 1.0.12: a save an admin wrote (回復 or 手動調整 on the admin site) is taken as soon as the app
+     * is back in front or within 5 minutes. Before, it was only found when this phone uploaded a
+     * changed island, so an island left as it was never got the admin's change.
+     */
+    private fun checkAdminSave(force: Boolean = false) {
+        if (!ready || !cloudConfigured || !cloudStore.signedIn || islandIsForeign || cloudBusy || cloudConflict != null) return
+        val now = System.currentTimeMillis()
+        if (!force && now - adminSaveCheckMs < 60_000L) return
+        adminSaveCheckMs = now
+        viewModelScope.launch {
+            val head = runCatching { cloud.fetchSaveHead() }.getOrNull() ?: return@launch
+            if (!com.islandsurvival.app.domain.SyncRules.adminSaveWaiting(head.first, head.second, cloudStore.syncedRevision)) return@launch
+            val save = runCatching { cloud.fetchSave() }.getOrNull() ?: return@launch
+            cloudTask { takeAdminRestore(save) }
         }
     }
 
@@ -5884,7 +5906,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun takeAdminRestore(save: com.islandsurvival.app.domain.CloudSave): Boolean {
         if (islandIsForeign || save.deviceId != com.islandsurvival.app.domain.SyncRules.ADMIN_RESTORE) return false
         download(save)
-        message = tr("管理員已經幫你把島嶼回復到之前的存檔", "An admin restored your island to an earlier save")
+        message = tr("管理員更新了你的島嶼存檔（回復或調整），已經套用", "An admin updated your island's save (restored or adjusted); it's applied")
         return true
     }
 

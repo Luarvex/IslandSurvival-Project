@@ -75,3 +75,37 @@ class NewYearFlowTest : FlowTestBase("newyear_") {
         assertTrue(rule.onAllNodesWithTag("new-year").fetchSemanticsNodes().isEmpty())
     }
 }
+
+/**
+ * Not a check: with NEW_YEAR_FRAMES_OUT set, saves the whole animation as frames
+ * (frame_0000.png …, 25 a second, no skip) to make a video of it.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class NewYearFramesExport : FlowTestBase("newyear_frames_") {
+    @Test
+    fun exportFrames() {
+        val out = System.getenv("NEW_YEAR_FRAMES_OUT")
+        org.junit.Assume.assumeTrue("set NEW_YEAR_FRAMES_OUT to export the frames", out != null)
+        val dir = java.io.File(out!!).apply { mkdirs() }
+        waitTag("island-map")
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.activity.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE).edit().putBoolean("new_year_2027_seen", false).commit()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            vm.checkNewYear(NewYear2027.DAY)
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val frames = (System.getenv("NEW_YEAR_FRAMES_SECONDS")?.toIntOrNull() ?: 9) * 25
+        repeat(frames) { i ->
+            rule.mainClock.advanceTimeBy(40)
+            rule.waitForIdle()
+            val bmp = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            rule.runOnUiThread { view.draw(android.graphics.Canvas(bmp)) }
+            java.io.File(dir, "frame_%04d.png".format(i)).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
+    }
+}

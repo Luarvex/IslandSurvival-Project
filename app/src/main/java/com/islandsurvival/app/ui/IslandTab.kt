@@ -280,6 +280,9 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
         )
         // 天氣 (0.82.4): the chosen city's weather over the map; taps go through to it.
         WeatherLayer(vm.weather, animate = !reduced)
+        // 1.0.15: fireworks all of 2027-01-01 (not under the 2027 animation, which has its own);
+        // taps go through to the map.
+        FireworksLayer(vm.newYearFireworks && !vm.newYearOpen, animate = !reduced)
         // The tour's place step points at a free tile near the middle (0.80.9). The mark has no
         // tap handling of its own, so a tap on it lands on the map underneath.
         if (shown == null && vm.buildMode && vm.coach()?.key == "tile") {

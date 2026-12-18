@@ -2196,9 +2196,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The 2027 animation is up (or waiting for the focus, level-up or story in front of it). */
     var newYearOpen by mutableStateOf(false); private set
 
+    /** Fireworks over the island: all of 2027-01-01 (they stop within a minute of midnight). */
+    var newYearFireworks by mutableStateOf(false); private set
+
+    /** Set by tests: the day [checkNewYear] goes by, whatever the clock says. */
+    internal var newYearDayForTest: LocalDate? = null
+
     /** On resume and every minute (so it also plays at midnight with the game open). */
     fun checkNewYear(today: LocalDate = LocalDate.now()) {
-        if (!newYearOpen && com.islandsurvival.app.domain.NewYear2027.show(today, uiPrefs.newYear2027Seen)) newYearOpen = true
+        val day = newYearDayForTest ?: today
+        newYearFireworks = com.islandsurvival.app.domain.NewYear2027.fireworks(day)
+        if (!newYearOpen && com.islandsurvival.app.domain.NewYear2027.show(day, uiPrefs.newYear2027Seen)) newYearOpen = true
     }
 
     /** It's on screen: from now on it never comes back, even if the app is closed halfway. */

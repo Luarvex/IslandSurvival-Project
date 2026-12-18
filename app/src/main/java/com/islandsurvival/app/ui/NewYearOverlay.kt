@@ -42,7 +42,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -62,9 +61,6 @@ import com.islandsurvival.app.platform.Sounds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -155,45 +151,30 @@ fun NewYearOverlay(onSeen: () -> Unit, onDismiss: () -> Unit) {
             drawRect(Brush.verticalGradient(listOf(NightTop.copy(alpha = 0.96f * a), NightBottom.copy(alpha = 0.92f * a))))
             // Stars: fixed places, a slow twinkle.
             for (i in 0 until 48) {
-                val x = hash(i, 1) * size.width
-                val y = hash(i, 2) * size.height * 0.75f
+                val x = fireworkHash(i, 1) * size.width
+                val y = fireworkHash(i, 2) * size.height * 0.75f
                 val tw = if (reduced) 0.7f else 0.45f + 0.55f * ((sin(now / 600.0 + i * 1.7) + 1) / 2).toFloat()
-                drawCircle(Color.White.copy(alpha = a * tw * (0.35f + 0.5f * hash(i, 3))), radius = (0.8f + 1.6f * hash(i, 4)).dp.toPx(), center = Offset(x, y))
+                drawCircle(Color.White.copy(alpha = a * tw * (0.35f + 0.5f * fireworkHash(i, 3))), radius = (0.8f + 1.6f * fireworkHash(i, 4)).dp.toPx(), center = Offset(x, y))
             }
             if (fireStart < 0 || reduced) return@Canvas
-            val t = now - fireStart
-            for (shell in 0 until SHELLS) {
-                val local = t - shell * 330L
-                if (local < 0) continue
-                val cycle = (local / PERIOD).toInt()
-                val phase = (local % PERIOD).toFloat() / PERIOD
-                val seed = shell * 31 + cycle * 7
-                val x = (0.12f + 0.76f * hash(seed, 5)) * size.width
-                val top = (0.10f + 0.30f * hash(seed, 6)) * size.height
-                val color = Sparks[(seed % Sparks.size + Sparks.size) % Sparks.size]
-                if (phase < RISE) {
-                    // The rocket going up, with a short trail.
-                    val q = phase / RISE
-                    val y = size.height - (size.height - top) * (1 - (1 - q).pow(2))
-                    drawLine(color.copy(alpha = 0.5f), Offset(x, y), Offset(x, y + 22.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                    drawCircle(Color.White, radius = 2.5.dp.toPx(), center = Offset(x, y))
-                } else {
-                    val q = (phase - RISE) / (1 - RISE)
-                    val c = Offset(x, top)
-                    val reach = size.minDimension * (0.14f + 0.08f * hash(seed, 7)) * (1 - (1 - q).pow(3))
-                    val fall = q * q * 48.dp.toPx()
-                    val alpha = (1 - q).pow(1.3f)
-                    // A short white flash where it bursts.
-                    if (q < 0.12f) drawCircle(Color.White.copy(alpha = 0.5f * (1 - q / 0.12f)), radius = 6.dp.toPx() + reach * 0.3f, center = c)
-                    for (k in 0 until 36) {
-                        val ang = (2 * PI * k / 36 + hash(seed, k) * 0.25).toFloat()
-                        // Three shells of sparks, so it fills out instead of reading as a ring.
-                        val d = reach * (when (k % 3) { 0 -> 1f; 1 -> 0.68f; else -> 0.4f }) * (0.88f + 0.12f * hash(seed + k, 8))
-                        val p = c + Offset(cos(ang) * d, sin(ang) * d + fall)
-                        drawCircle((if (k % 5 == 0) Color.White else color).copy(alpha = alpha), radius = (2.6f - 1.2f * q).dp.toPx(), center = p)
-                    }
-                }
-            }
+            drawFireworks(FireworksShow.Celebration, now - fireStart)
+        }
+
+        // 3‧2‧1, outside the column: each is laid out at its biggest and shrinks as it lands,
+        // so it never grows past its own box (that cut the edges off).
+        if (count > 0) {
+            val p = countPulse.value
+            Text(
+                "$count",
+                fontSize = 192.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+                modifier = Modifier.testTag("new-year-count").graphicsLayer {
+                    val s = 1f - 0.375f * (p * 2).coerceAtMost(1f)
+                    scaleX = s; scaleY = s
+                    alpha = if (p < 0.7f) (p / 0.15f).coerceAtMost(1f) else (1 - p) / 0.3f
+                },
+            )
         }
 
         Column(
@@ -201,23 +182,7 @@ fun NewYearOverlay(onSeen: () -> Unit, onDismiss: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.heightIn(min = 140.dp), contentAlignment = Alignment.Center) {
-                if (count > 0) {
-                    // 3‧2‧1: each lands big and fades.
-                    val p = countPulse.value
-                    Text(
-                        "$count",
-                        fontSize = 120.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        modifier = Modifier.testTag("new-year-count").graphicsLayer {
-                            val s = 1.6f - 0.6f * p.coerceAtMost(0.5f) * 2
-                            scaleX = s; scaleY = s
-                            alpha = if (p < 0.7f) (p / 0.15f).coerceAtMost(1f) else (1 - p) / 0.3f
-                        },
-                    )
-                } else {
-                    YearRoll(year.value, roll.value)
-                }
+                if (count == 0) YearRoll(year.value, roll.value)
             }
             Column(
                 Modifier.graphicsLayer {
@@ -295,20 +260,6 @@ private fun YearRoll(shown: Float, roll: Float) {
     }
 }
 
-/** A steady 0..1 for (a, b): the same stars and shells every time. */
-private fun hash(a: Int, b: Int): Float {
-    var h = a * 374_761_393 + b * 668_265_263
-    h = (h xor (h ushr 13)) * 1_274_126_177
-    h = h xor (h ushr 16)
-    return (h and 0xFFFFFF) / 16_777_215f
-}
-
-private const val SHELLS = 7
-private const val PERIOD = 2_300L
-/** The share of a shell's period spent going up. */
-private const val RISE = 0.24f
-
 private val Gold = Color(0xFFFFCF4D)
 private val NightTop = Color(0xFF0B1033)
 private val NightBottom = Color(0xFF231A52)
-private val Sparks = listOf(Gold, Color(0xFFFF7A7A), Color(0xFF7AE0FF), Color(0xFFFF9BE0), Color(0xFF9BFFB0), Color(0xFFFFB86B))

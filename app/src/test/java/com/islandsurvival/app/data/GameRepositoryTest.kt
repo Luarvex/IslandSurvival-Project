@@ -1155,6 +1155,21 @@ class GameRepositoryTest {
     }
 
     @Test
+    fun `free mode never writes its free membership into the real row, however long a save takes`() = runBlocking {
+        val real = repo.player.first()
+        assertFalse(real.subscribed(System.currentTimeMillis()))
+        repo.free = true
+        // Each grant reads the player and saves it; the clock moves on in between. Before 1.0.15
+        // the free card's end (read time + 30 days) had to match to the millisecond, so a save
+        // that straddled a tick wrote the free card into the real row (flaky on slow CI).
+        repeat(300) { assertTrue(repo.grantCoins(1, "tok-tick-$it", t0.wallMs)) }
+        repo.free = false
+        val after = repo.player.first()
+        assertEquals(real.coins + 300, after.coins)
+        assertFalse(after.subscribed(System.currentTimeMillis()))
+    }
+
+    @Test
     fun `free mode reads plenty but leaves the real numbers, and admin or glory accounts get the premium pass`() = runBlocking {
         val real = repo.player.first()
         val realPotions = repo.items.first()[ShopItem.POTION_SMALL] ?: 0

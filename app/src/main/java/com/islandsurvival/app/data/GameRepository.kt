@@ -95,6 +95,9 @@ import java.util.UUID
 import kotlin.random.Random
 
 
+/** How far apart two reads of 免費取得's free 島主月卡 end may be and still be the same card. */
+private const val FREE_CARD_SLACK_MS = 60 * 60_000L
+
 class GameRepository(private val db: GameDatabase) {
     private val dao = db.dao()
 
@@ -129,7 +132,11 @@ class GameRepository(private val db: GameDatabase) {
                 diamonds = gained(e.diamonds, v.diamonds, real.diamonds),
                 expansionFlags = gained(e.expansionFlags, v.expansionFlags, real.expansionFlags),
                 restTickets = gained(e.restTickets, v.restTickets, real.restTickets).coerceAtMost(StreakRules.MAX_TICKETS),
-                subscriptionUntilMs = if (e.subscriptionUntilMs == v.subscriptionUntilMs) real.subscriptionUntilMs else e.subscriptionUntilMs,
+                // 1.0.15: the free card's end moves with the clock (read time + 30 days), so the one
+                // read a moment ago is a few ms off this one; it counts as untouched within an hour
+                // (real changes are whole days). Comparing exactly wrote the free card into the real
+                // row whenever a millisecond passed between reading and saving.
+                subscriptionUntilMs = if (kotlin.math.abs(e.subscriptionUntilMs - v.subscriptionUntilMs) < FREE_CARD_SLACK_MS) real.subscriptionUntilMs else e.subscriptionUntilMs,
             ),
         )
     }

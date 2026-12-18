@@ -197,6 +197,7 @@ private fun AppRoot(vm: GameViewModel) {
         while (true) {
             kotlinx.coroutines.delay(60_000)
             value = vm.dayPhase()
+            vm.checkNewYear() // 1.0.15: midnight on 2027-01-01 with the game open
         }
     }
     val me by vm.player.collectAsStateWithLifecycle()
@@ -223,8 +224,8 @@ private fun AppRoot(vm: GameViewModel) {
     androidx.compose.runtime.LaunchedEffect(vm.playFlow) { if (vm.playFlow != null) vm.launchPlayFlow(updateLauncher) }
     // 1.0.0: after a good focus session, Google Play's rating card (at most once a week), only
     // once the player is back on the tabs with no result, level-up or story over them.
-    androidx.compose.runtime.LaunchedEffect(vm.route, vm.levelUp, vm.gameOver, vm.story) {
-        if (vm.route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null) vm.maybeAskReview()
+    androidx.compose.runtime.LaunchedEffect(vm.route, vm.levelUp, vm.gameOver, vm.story, vm.newYearOpen) {
+        if (vm.route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null && !vm.newYearOpen) vm.maybeAskReview()
     }
     vm.requiredUpdate?.let { policy ->
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -324,33 +325,38 @@ private fun AppRoot(vm: GameViewModel) {
         if (vm.gameOver == null) vm.comeback?.let { com.islandsurvival.app.ui.WelcomeBackOverlay(it, onDismiss = vm::dismissComeback) }
         // A story chapter waits until the level-up celebration is closed.
         if (vm.levelUp == null && vm.gameOver == null) vm.story?.let { com.islandsurvival.app.ui.StoryOverlay(vm, it) }
+        // 1.0.15: the 2027 animation, once on the island tabs with nothing else celebrating;
+        // the raid stories, announcements, the wheel, the other asks and the tour wait for it.
+        val newYear = vm.newYearOpen && active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null &&
+            vm.story == null && vm.comeback == null
         // 副本: its story (when it begins, or from its details), and its details from anywhere a raid shows.
-        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null) {
+        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && !newYear) {
             val raidStory = vm.raidStory
             if (raidStory != null) com.islandsurvival.app.ui.RaidStoryOverlay(vm, raidStory) else com.islandsurvival.app.ui.RaidDetailDialog(vm)
             com.islandsurvival.app.ui.RaidStartDialog(vm)
             com.islandsurvival.app.ui.RaidBuyDialog(vm)
         }
         // New announcements pop up once nothing else is celebrating; confirmed ones stay in the 信箱.
-        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && vm.raidStory == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
+        if (active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && !newYear && vm.raidStory == null) vm.popupAnnouncement?.let { com.islandsurvival.app.ui.AnnouncementPopup(vm, it) }
         // The daily wheel waits for the announcements and the tour.
-        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null && !newYear &&
             vm.popupAnnouncement == null && (vm.tutorialStep == null || vm.tutorialStep == com.islandsurvival.app.ui.TutorialStep.WHEEL) &&
             vm.tutorialChapterDone == null
         ) vm.wheel?.let { com.islandsurvival.app.ui.DailyWheelDialog(vm, it) }
         // 「鬧鐘與提醒」 for sleep mode (0.80.11): after the celebrations, the news, the tour and the wheel.
-        if (vm.sleepAlarmAsk && vm.onboarded && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+        if (vm.sleepAlarmAsk && vm.onboarded && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && !newYear &&
             vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null
         ) com.islandsurvival.app.ui.SleepAlarmDialog(vm)
         // 一起專注 (0.81.7): after the celebrations, the news, the tour and the wheel.
-        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+        if (active == null && route == Route.Tabs && vm.levelUp == null && vm.gameOver == null && vm.story == null && !newYear &&
             vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null
         ) vm.cofocusNews.firstOrNull()?.let { com.islandsurvival.app.ui.CoFocusDialog(vm, it) }
         // 天氣 (0.82.4): asked once, after everything else that pops up.
-        if (vm.weatherAsk && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null &&
+        if (vm.weatherAsk && route == Route.Tabs && active == null && vm.levelUp == null && vm.gameOver == null && vm.story == null && !newYear &&
             vm.popupAnnouncement == null && vm.tutorialStep == null && vm.wheel == null && !vm.sleepAlarmAsk && vm.cofocusNews.isEmpty()
         ) com.islandsurvival.app.ui.WeatherAskDialog(vm)
-        if (active == null && route == Route.Tabs) com.islandsurvival.app.ui.TutorialOverlay(vm)
+        if (active == null && route == Route.Tabs && !newYear) com.islandsurvival.app.ui.TutorialOverlay(vm)
+        if (newYear) com.islandsurvival.app.ui.NewYearOverlay(onSeen = vm::newYearSeen, onDismiss = vm::dismissNewYear)
         Toast(vm)
     }
 }

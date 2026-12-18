@@ -2191,6 +2191,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         holiday = null
     }
 
+    // ---- 1.0.15: the 2027 new-year animation (NewYear2027) ---------------------------------------
+
+    /** The 2027 animation is up (or waiting for the focus, level-up or story in front of it). */
+    var newYearOpen by mutableStateOf(false); private set
+
+    /** On resume and every minute (so it also plays at midnight with the game open). */
+    fun checkNewYear(today: LocalDate = LocalDate.now()) {
+        if (!newYearOpen && com.islandsurvival.app.domain.NewYear2027.show(today, uiPrefs.newYear2027Seen)) newYearOpen = true
+    }
+
+    /** It's on screen: from now on it never comes back, even if the app is closed halfway. */
+    fun newYearSeen() {
+        uiPrefs.newYear2027Seen = true
+    }
+
+    fun dismissNewYear() {
+        uiPrefs.newYear2027Seen = true
+        newYearOpen = false
+    }
+
     // ---- 1.0.0: sign-in reminder for guests -----------------------------------------------------
 
     /** 1.0.0: 今日's sign-in reminder for players without an account (GuestBackupRules). */
@@ -6651,6 +6671,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loadVillage(today)
         loadRecap(today)
         loadHoliday(today)
+        checkNewYear(today)
         loadHeavyApps()
         repo.awardDailyOpen(System.currentTimeMillis())
         loadPass(today)

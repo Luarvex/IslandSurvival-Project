@@ -68,7 +68,8 @@ abstract class FlowTestBase(
             ctx.getSharedPreferences("cloud", Context.MODE_PRIVATE).edit().clear().commit() // signed out
             ctx.getSharedPreferences(com.islandsurvival.app.platform.CloudStore.ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit() // nobody's island
             // Most flows start on the island; OnboardingFlowTest covers the first-launch setup.
-            ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).putBoolean("tutorial_done", onboarded).commit()
+            ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().putBoolean("onboarded", onboarded).putBoolean("tutorial_done", onboarded)
+                .putBoolean("new_year_2027_seen", true).commit() // a run on 2027-01-01 mustn't get the animation over every test
             org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
         }
     }

@@ -388,6 +388,11 @@ class UiPrefs(context: Context) {
         get() = prefs.getString("holiday_dismissed", "") ?: ""
         set(v) = prefs.edit().putString("holiday_dismissed", v).apply()
 
+    /** 1.0.15: the 2027 new-year animation has been on screen ([com.islandsurvival.app.domain.NewYear2027]). */
+    var newYear2027Seen: Boolean
+        get() = prefs.getBoolean("new_year_2027_seen", false)
+        set(v) = prefs.edit().putBoolean("new_year_2027_seen", v).apply()
+
     /** 1.0.0: the Monday (yyyy-mm-dd) of the week whose recap card was put away on 今日. */
     var recapDismissedWeek: String
         get() = prefs.getString("recap_dismissed", "") ?: ""

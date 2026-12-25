@@ -294,6 +294,6 @@ class ExpFlowTest {
         rule.onNodeWithTag("exp-result-done").performScrollTo().performClick()
         rule.runOnUiThread { vm.expLeave() }
         waitTag("exp-withdrawn")
-        assertNotNull(rule.onNodeWithText("你已經退出研究").fetchSemanticsNode())
+        assertNotNull(rule.onNodeWithText("你已經退出實驗").fetchSemanticsNode())
     }
 }

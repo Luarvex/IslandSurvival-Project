@@ -73,15 +73,15 @@ fun ExpRoot(vm: GameViewModel, toast: @Composable () -> Unit) {
             route is Route.Result -> Page { ExpResult(vm, route.sessionId) }
             vm.expPicking -> Page { ExpPick(vm) }
             exp.phase == ExpPhase.NOT_JOINED || vm.expChangingCode -> Page { ExpJoin(vm) }
-            exp.phase == ExpPhase.WITHDRAWN -> Page { ExpNotice("exp-withdrawn", tr("你已經退出研究", "You’ve left the study"), tr("之後不會再記錄你的專注。可以移除這個版本，改回正式版。", "Nothing more is recorded. You can remove this version and go back to the normal app."), vm) }
-            exp.phase == ExpPhase.ENDED -> Page { ExpNotice("exp-ended", tr("研究結束了，謝謝你！", "The study is over. Thank you!"), tr("請依照研究人員的通知填寫問卷，再改回正式版。", "Please fill in the questionnaire the researchers send you, then go back to the normal app."), vm) }
+            exp.phase == ExpPhase.WITHDRAWN -> Page { ExpNotice("exp-withdrawn", tr("你已經退出實驗", "You’ve left the study"), tr("之後不會再記錄你的專注。可以移除這個版本，改回正式版。", "Nothing more is recorded. You can remove this version and go back to the normal app."), vm) }
+            exp.phase == ExpPhase.ENDED -> Page { ExpNotice("exp-ended", tr("實驗結束了，謝謝你！", "The study is over. Thank you!"), tr("請依照實驗人員的通知填寫問卷，再改回正式版。", "Please fill in the questionnaire the researchers send you, then go back to the normal app."), vm) }
             !vm.onboarded -> Page { OnboardingScreen(vm) }
             exp.phase == ExpPhase.WAITING -> Page {
                 val at = exp.state.baselineMs
                 ExpNotice(
                     "exp-waiting", tr("加入成功", "You’re in"),
-                    if (at == null) tr("研究還沒開始，開始前會通知你。", "The study hasn’t started yet; you’ll be told before it does.")
-                    else tr("研究從 ${formatDate(at)} 開始，到時候打開這個 App 就可以了。", "The study starts on ${formatDate(at)}. Just open this app then."),
+                    if (at == null) tr("實驗還沒開始，開始前會通知你。", "The study hasn’t started yet; you’ll be told before it does.")
+                    else tr("實驗從 ${formatDate(at)} 開始，到時候打開這個 App 就可以了。", "The study starts on ${formatDate(at)}. Just open this app then."),
                     vm,
                 )
             }
@@ -183,7 +183,7 @@ private fun ExpJoin(vm: GameViewModel) {
         Button(
             onClick = { vm.expJoin(code) }, enabled = code.length == 6 && !vm.expBusy,
             modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp).testTag("exp-join-go"),
-        ) { Text(tr("加入研究", "Join the study"), style = MaterialTheme.typography.titleMedium) }
+        ) { Text(tr("加入實驗", "Join the study"), style = MaterialTheme.typography.titleMedium) }
         if (vm.expChangingCode) TextButton(onClick = { vm.expChangingCode = false }) { Text(tr("取消", "Cancel")) }
     }
 }
@@ -194,7 +194,7 @@ private fun ExpPick(vm: GameViewModel) {
     BackHandler { vm.expPickCancel() }
     Centered(
         "exp-pick", tr("選擇要體驗的組別", "Choose a group to try"),
-        tr("只在這支手機上體驗，紀錄不會上傳，也不算進研究。", "Only on this phone: nothing is uploaded or counted in the study."),
+        tr("只在這支手機上體驗，紀錄不會上傳，也不算進實驗。", "Only on this phone: nothing is uploaded or counted in the study."),
     ) {
         listOf(
             ExpUi.A to tr("A 組・純計時", "A · Timer only"),
@@ -330,14 +330,14 @@ private fun ExpRecords(vm: GameViewModel) {
                 }
                 HelpText(tr("上傳的只有每場專注的時間、是否完成、封印和擋下的次數、權限有沒有開，以及你的 1～5 分，不會上傳 App 名稱。", "Only each session’s times, whether it was finished, the counts of sealed and blocked apps, whether the permissions were on, and your 1–5 rating are uploaded; never app names."))
                 if (vm.exp.state.test) OutlinedButton(onClick = { vm.expChangingCode = true }, modifier = Modifier.fillMaxWidth().testTag("exp-change-code")) { Text(tr("換一組測試代碼", "Use another test code")) }
-                TextButton(onClick = { askLeave = true }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-leave")) { Text(tr("退出研究", "Leave the study"), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { askLeave = true }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-leave")) { Text(tr("退出實驗", "Leave the study"), color = MaterialTheme.colorScheme.error) }
             }
         }
     }
     if (askLeave) AlertDialog(
         onDismissRequest = { askLeave = false },
-        title = { Text(tr("確定要退出研究嗎？", "Leave the study?")) },
-        text = { Text(tr("退出後不會再記錄你的專注，也不能再加入。要刪除已經上傳的資料，請聯絡研究人員。", "Nothing more is recorded and you can’t join again. To have uploaded data deleted, contact the researchers.")) },
+        title = { Text(tr("確定要退出實驗嗎？", "Leave the study?")) },
+        text = { Text(tr("退出後不會再記錄你的專注，也不能再加入。要刪除已經上傳的資料，請聯絡實驗人員。", "Nothing more is recorded and you can’t join again. To have uploaded data deleted, contact the researchers.")) },
         confirmButton = { TextButton(onClick = { askLeave = false; vm.expLeave() }, modifier = Modifier.testTag("exp-leave-ok")) { Text(tr("退出", "Leave"), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { askLeave = false }) { Text(tr("取消", "Cancel")) } },
     )

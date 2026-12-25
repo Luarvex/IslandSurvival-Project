@@ -163,7 +163,7 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
     companion object {
         fun errorText(code: String): String = when (code) {
             "exp_bad_code" -> tr("沒有這組代碼，請再檢查一次", "That code doesn’t exist. Please check it")
-            "exp_code_used" -> tr("這組代碼已經用過了。如果是換手機或重裝，請聯絡研究人員", "That code has already been used. Please contact the researchers")
+            "exp_code_used" -> tr("這組代碼已經用過了。如果是換手機或重裝，請聯絡實驗人員", "That code has already been used. Please contact the researchers")
             "exp_too_many_tries" -> tr("試太多次了，請一小時後再試", "Too many tries. Please wait an hour")
             "exp_join_closed" -> tr("已經開始分組，現在不能再加入了", "The groups have started; joining is closed")
             else -> tr("發生錯誤，請稍後再試", "Something went wrong. Please try again later")

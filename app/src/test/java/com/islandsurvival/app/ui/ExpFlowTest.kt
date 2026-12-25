@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,7 +19,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.islandsurvival.app.MainActivity
 import com.islandsurvival.app.domain.Exp
+import com.islandsurvival.app.domain.ExpAsk
+import com.islandsurvival.app.platform.Reminders
+import org.junit.Assert.assertNull
+import org.robolectric.Shadows.shadowOf
 import com.islandsurvival.app.domain.ExpRecord
+import com.islandsurvival.app.domain.ExpSurvey
+import com.islandsurvival.app.domain.ExpSurveyKind
 import com.islandsurvival.app.domain.ExpUi
 import com.islandsurvival.app.platform.CloudException
 import com.islandsurvival.app.platform.ExpApi
@@ -48,9 +55,11 @@ class ExpFlowTest {
         var left = false
         val devices = mutableSetOf<String>()
         val log = LinkedHashMap<Long, ExpRecord>()
+        val answers = mutableMapOf<ExpSurveyKind, org.json.JSONObject>()
+        var ended = false
         private fun day(n: Long) = System.currentTimeMillis() + n * 86_400_000L
         private fun json() = if (!joined) """{"joined":false}""" else
-            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"baseline_ms":${day(-8)},"treatment_ms":${day(treatmentIn)},"end_ms":${day(20)}}"""
+            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"pre_done":${ExpSurveyKind.PRE in answers},"post_done":${ExpSurveyKind.POST in answers},"gift":${if (ExpSurveyKind.POST in answers) "\"tksexp666\"" else "null"},"start_ms":${if (ExpSurveyKind.PRE !in answers) "null" else day(if (ended) -28 else treatmentIn - 7)}}"""
         private fun net(device: String) { if (offline) throw CloudException("network: off"); devices += device }
         override suspend fun expState(device: String): String { net(device); return json() }
         override suspend fun expJoin(device: String, code: String): String {
@@ -61,6 +70,7 @@ class ExpFlowTest {
         }
         override suspend fun expLog(device: String, records: List<ExpRecord>) { net(device); records.forEach { log[it.startMs] = it } }
         override suspend fun expLeave(device: String): String { net(device); left = true; return json() }
+        override suspend fun expAnswer(device: String, kind: ExpSurveyKind, answers: org.json.JSONObject, atMs: Long) { net(device); this.answers.putIfAbsent(kind, answers) }
     }
 
     private val server = Server()
@@ -115,7 +125,10 @@ class ExpFlowTest {
         until { vm.expError != null }
         assertTrue("沒有這組代碼" in words())
         rule.runOnUiThread { vm.expJoin("123456") }
+        waitTag("exp-survey")
+        rule.runOnUiThread { vm.expAnswer(ExpSurveyKind.PRE, org.json.JSONObject().put("grade", "高一")) }
         waitTag("onboarding")
+        until { rule.runOnUiThread { vm.expSync() }; vm.exp.state.startMs != null }
         shot("1_permissions")
         rule.onNodeWithTag("onboarding-done").performClick()
         waitTag("tab-bar")
@@ -179,6 +192,7 @@ class ExpFlowTest {
     private fun game(group: String, before: String, running: String, giveUp: String, won: String, lost: String) {
         server.group = group
         join()
+        rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
         waitTag("island-map")
         shot("${group}_1_island")
         listOf("HP", "鑽石", "朋友", "信箱", "土地養分", "留言板").forEach { assertTrue("island shows $it", it !in words()) }
@@ -254,6 +268,15 @@ class ExpFlowTest {
         assertEquals(0, vm.exp.waiting)
         assertEquals(0, server.log.size)
         assertEquals(0, server.devices.size)
+        // The questionnaires can be looked at; nothing is sent.
+        rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.SETTINGS) }
+        waitTag("exp-preview-post")
+        rule.onNodeWithTag("exp-preview-post").performScrollTo().performClick()
+        ExpSurvey.post.forEach { fillPage(it) }
+        waitTag("exp-ended")
+        rule.onNodeWithTag("exp-ended-close").performScrollTo().performClick()
+        waitTag("exp-try-end")
+        assertEquals(0, server.answers.size)
         // A real code on the same phone afterwards starts with a fresh island.
         rule.runOnUiThread { vm.expEndTry() }
         waitTag("exp-pick")
@@ -264,6 +287,75 @@ class ExpFlowTest {
         rule.runOnUiThread { vm.expJoin("123456") }
         until { vm.exp.state.no == 12 && !vm.exp.tried && vm.player.value?.coins == coins }
         assertEquals(0, server.log.size)
+    }
+
+    /** Answers every question on the screen (the first option, 4 on the scales) and goes on. */
+    private fun fillPage(page: com.islandsurvival.app.domain.ExpSurveyPage) {
+        waitTag("exp-q-${page.questions.first().id}-1")
+        page.questions.forEach { q ->
+            when (q.ask) {
+                ExpAsk.TEXT -> rule.onNodeWithTag("exp-q-${q.id}").performScrollTo().performTextInput("不知道")
+                ExpAsk.SCALE -> rule.onNodeWithTag("exp-q-${q.id}-4").performScrollTo().performClick()
+                else -> rule.onNodeWithTag("exp-q-${q.id}-0").performScrollTo().performClick()
+            }
+        }
+        rule.onNodeWithTag("exp-survey-next").performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun theQuestionnairesComeByThemselvesBeforeAndAfter() {
+        server.treatmentIn = 3
+        waitTag("exp-join")
+        rule.runOnUiThread { vm.expJoin("123456") }
+        waitTag("exp-survey")
+        rule.onNodeWithTag("exp-survey-next").assertIsNotEnabled()
+        shot("survey_1")
+        server.offline = true // the answers wait for a network
+        ExpSurvey.pre.forEachIndexed { i, p -> if (i > 0) shot("survey_${i + 1}"); fillPage(p) }
+        waitTag("onboarding")
+        assertTrue(vm.exp.surveyWaiting)
+        server.offline = false
+        until { rule.runOnUiThread { vm.expSync() }; !vm.exp.surveyWaiting }
+        val pre = server.answers.getValue(ExpSurveyKind.PRE)
+        assertEquals("國一", pre.getString("grade"))
+        assertEquals("手機內建的專注模式", pre.getJSONArray("tools").getString(0))
+        assertEquals(4, pre.getInt("f6"))
+        rule.onNodeWithTag("onboarding-done").performClick()
+        waitTag("tab-bar")
+
+        // The notification waits for the end of this participant's own 28 days.
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        fun alarm() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
+            .singleOrNull { shadowOf(it.operation).savedIntent.action == Reminders.ACTION_STUDY_END }
+        val notes = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        until { vm.exp.state.startMs != null }
+        assertEquals(vm.exp.state.startMs!! + 672 * 3_600_000L, alarm()!!.triggerAtMs)
+        kotlinx.coroutines.runBlocking { Reminders.onAlarm(app, Reminders.ACTION_STUDY_END) }
+        assertNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_END)) // too early
+
+        server.ended = true
+        rule.runOnUiThread { vm.expSync() }
+        waitTag("exp-survey")
+        kotlinx.coroutines.runBlocking { Reminders.onAlarm(app, Reminders.ACTION_STUDY_END) }
+        assertNotNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_END))
+        assertTrue(alarm()!!.triggerAtMs > System.currentTimeMillis()) // again tomorrow
+        shot("post_1")
+        server.offline = true
+        ExpSurvey.post.forEach { fillPage(it) }
+        waitTag("exp-ended")
+        waitTag("exp-gift-wait") // the code only comes once the answers have arrived
+        server.offline = false
+        until { rule.runOnUiThread { vm.expSync() }; rule.onAllNodesWithTag("exp-gift").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("tksexp666" in words())
+        assertNull(alarm())
+        assertNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_END))
+        shot("ended")
+        until { ExpSurveyKind.POST in server.answers }
+        val post = server.answers.getValue(ExpSurveyKind.POST)
+        assertEquals("完成專注後，才會得到金幣", post.getString("coin_say")) // no. 12: not swapped
+        assertEquals("不知道", post.getString("guess"))
     }
 
     private fun lastStart(): Long = ExpRecord.list(

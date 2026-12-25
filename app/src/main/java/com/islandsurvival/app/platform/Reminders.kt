@@ -52,6 +52,11 @@ object Reminders {
     internal const val ACTION_DAY2 = "com.islandsurvival.app.reminder.DAY2"
     private const val NOTIFICATION_DAY2 = 1103
     private const val RC_DAY2 = 2105
+    internal const val ACTION_STUDY_END = "com.islandsurvival.app.reminder.STUDY_END"
+    internal const val NOTIFICATION_STUDY_END = 1104
+    private const val RC_STUDY_END = 2106
+    /** In the prefs "study" (ExpStore): when the last questionnaire is due; 0 = none, or answered. */
+    const val KEY_STUDY_END = "post_due"
 
     /** The second hunger reminder comes this long before HP would run out. */
     const val DANGER_LEAD_MS = 30 * 60_000L
@@ -64,7 +69,8 @@ object Reminders {
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, tr("島嶼提醒", "Island reminders"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            if (com.islandsurvival.app.domain.Exp.on) NotificationChannel(CHANNEL_ID, tr("實驗通知", "Study"), NotificationManager.IMPORTANCE_DEFAULT)
+            else NotificationChannel(CHANNEL_ID, tr("島嶼提醒", "Island reminders"), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = tr("土地貧瘠、晚間目標的提醒；可以在設定裡關掉", "When the land goes barren, and the evening goal reminder. Can be turned off in Settings")
             },
         )
@@ -136,6 +142,31 @@ object Reminders {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
+    /** The study's last questionnaire: a notification when the 28 days are over, then daily until it's answered. */
+    fun scheduleStudyEnd(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val pi = pending(context, ACTION_STUDY_END, RC_STUDY_END)
+        am.cancel(pi)
+        val due = if (com.islandsurvival.app.domain.Exp.on) studyEnd(context) else 0L
+        if (due == 0L) {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_STUDY_END)
+            return
+        }
+        com.islandsurvival.app.domain.Exp.remindAt(due, nowMs)?.let { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it, pi) }
+    }
+
+    private fun studyEnd(context: Context): Long = context.getSharedPreferences("study", Context.MODE_PRIVATE).getLong(KEY_STUDY_END, 0L)
+
+    private suspend fun onStudyEnd(context: Context, nowMs: Long) {
+        val due = studyEnd(context)
+        // Not in the middle of a session; the questionnaire opens by itself after it.
+        val focusing = withContext(Dispatchers.IO) { GameDatabase.get(context).dao().activeSession() != null }
+        if (due != 0L && nowMs >= due && !focusing) {
+            show(context, tr("28 天的實驗結束了", "The 28 days are over"), tr("請點這裡填寫最後一份問卷，大約 5 分鐘", "Tap to fill in the last questionnaire, about 5 minutes"), NOTIFICATION_STUDY_END)
+        }
+        scheduleStudyEnd(context, nowMs)
+    }
+
     private suspend fun onDay2(context: Context, nowMs: Long) {
         val prefs = UiPrefs(context)
         if (prefs.day2Done) return
@@ -175,8 +206,11 @@ object Reminders {
     }
 
     internal suspend fun onAlarm(context: Context, action: String?) {
-        if (com.islandsurvival.app.domain.Exp.on) return // the same for every group: no reminders
         val now = System.currentTimeMillis()
+        if (com.islandsurvival.app.domain.Exp.on) { // the same for every group: only the last questionnaire
+            if (action == ACTION_STUDY_END) onStudyEnd(context, now)
+            return
+        }
         when (action) {
             ACTION_EVENING -> {
                 if (UiPrefs(context).eveningReminder) onEvening(context, now)
@@ -239,6 +273,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         Reminders.rescheduleHunger(app)
                         Reminders.rescheduleEvening(app)
                         Reminders.scheduleDay2(app)
+                        Reminders.scheduleStudyEnd(app)
                         IslandWidget.updateAll(app)
                     }
                     else -> Reminders.onAlarm(app, intent?.action)

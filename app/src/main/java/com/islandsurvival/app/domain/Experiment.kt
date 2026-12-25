@@ -28,6 +28,21 @@ object Exp {
      */
     const val FREE_CODE = "010090"
 
+    // Everyone has their own clock: it starts when they send the first questionnaire (experiment.sql has the same numbers).
+    /** The plain timer for everybody. */
+    const val BASELINE_MS = 7 * 24 * 3_600_000L
+    /** 672 hours: then the last questionnaire comes. */
+    const val STUDY_MS = 28 * 24 * 3_600_000L
+    /** The notification for the last questionnaire: once a day at the same time until it's answered, this many days. */
+    const val REMIND_DAYS = 7
+
+    /** When the next notification for a questionnaire due at [dueMs] comes; null after the last one. */
+    fun remindAt(dueMs: Long, nowMs: Long): Long? {
+        val day = 24 * 3_600_000L
+        val n = if (nowMs < dueMs) 0 else (nowMs - dueMs) / day + 1
+        return if (n < REMIND_DAYS) dueMs + n * day else null
+    }
+
     const val COINS_PER_MINUTE = 2
     const val XP_PER_MINUTE = 2
 
@@ -35,11 +50,12 @@ object Exp {
     fun coins(minutes: Int): Int = minutes * COINS_PER_MINUTE
 }
 
-/** The three screens. The first week everybody gets [A]. */
+/** The three screens. In their first week everybody gets [A]. */
 enum class ExpUi { A, B, C;
     val game: Boolean get() = this != A
 }
 
+/** WAITING: joined, the first questionnaire not sent yet. */
 enum class ExpPhase { NOT_JOINED, WAITING, BASELINE, TREATMENT, ENDED, WITHDRAWN }
 
 /** This phone in the study, as the server last said (exp_state). */
@@ -50,19 +66,25 @@ data class ExpState(
     val withdrawn: Boolean = false,
     /** Null until the groups start: the phone isn't told before that. */
     val group: ExpUi? = null,
-    val baselineMs: Long? = null,
-    val treatmentMs: Long? = null,
-    val endMs: Long? = null,
+    /** When this participant sent the first questionnaire: the study starts then. */
+    val startMs: Long? = null,
     /** Trying a group out with [Exp.FREE_CODE]. */
     val free: Boolean = false,
+    /** The questionnaires the server has. */
+    val preDone: Boolean = false,
+    val postDone: Boolean = false,
+    /** The thank-you gift code for the normal app; only told once the last questionnaire has arrived (or to a test code). */
+    val gift: String? = null,
 ) {
+    val endMs: Long? get() = startMs?.plus(Exp.STUDY_MS)
+
     fun phase(nowMs: Long): ExpPhase = when {
         !joined -> ExpPhase.NOT_JOINED
         withdrawn -> ExpPhase.WITHDRAWN
         test -> ExpPhase.TREATMENT
-        baselineMs == null || treatmentMs == null || endMs == null || nowMs < baselineMs -> ExpPhase.WAITING
-        nowMs >= endMs -> ExpPhase.ENDED
-        nowMs >= treatmentMs -> ExpPhase.TREATMENT
+        startMs == null -> ExpPhase.WAITING
+        nowMs >= startMs + Exp.STUDY_MS -> ExpPhase.ENDED
+        nowMs >= startMs + Exp.BASELINE_MS -> ExpPhase.TREATMENT
         else -> ExpPhase.BASELINE
     }
 
@@ -76,8 +98,9 @@ data class ExpState(
             return ExpState(
                 joined = o.optBoolean("joined"), no = o.optInt("no"), test = o.optBoolean("test"), withdrawn = o.optBoolean("withdrawn"),
                 group = if (o.isNull("group")) null else ExpUi.entries.firstOrNull { it.name == o.optString("group") },
-                baselineMs = ms("baseline_ms"), treatmentMs = ms("treatment_ms"), endMs = ms("end_ms"),
-                free = o.optBoolean("free"),
+                startMs = ms("start_ms"),
+                free = o.optBoolean("free"), preDone = o.optBoolean("pre_done"), postDone = o.optBoolean("post_done"),
+                gift = if (o.isNull("gift")) null else o.optString("gift").ifBlank { null },
             )
         }
 

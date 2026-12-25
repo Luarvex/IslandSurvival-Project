@@ -8,6 +8,8 @@ import com.islandsurvival.app.domain.Exp
 import com.islandsurvival.app.domain.ExpPhase
 import com.islandsurvival.app.domain.ExpRecord
 import com.islandsurvival.app.domain.ExpState
+import com.islandsurvival.app.domain.ExpSurvey
+import com.islandsurvival.app.domain.ExpSurveyKind
 import com.islandsurvival.app.domain.ExpUi
 import com.islandsurvival.app.domain.tr
 import org.json.JSONObject
@@ -18,13 +20,14 @@ interface ExpApi {
     suspend fun expJoin(device: String, code: String): String
     suspend fun expLog(device: String, records: List<ExpRecord>)
     suspend fun expLeave(device: String): String
+    suspend fun expAnswer(device: String, kind: ExpSurveyKind, answers: JSONObject, atMs: Long)
 }
 
 /**
  * This phone's side of the study: which phase and screen it is, and the finished sessions still
  * to be sent. Everything is kept on the phone first, so a session without a network isn't lost.
  */
-class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () -> Long = System::currentTimeMillis) {
+class ExpStore(private val context: Context, private val api: ExpApi, private val nowMs: () -> Long = System::currentTimeMillis) {
     private val prefs = context.applicationContext.getSharedPreferences("study", Context.MODE_PRIVATE)
     private val sending = kotlinx.coroutines.sync.Mutex()
 
@@ -32,6 +35,13 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
     var phase by mutableStateOf(ExpPhase.NOT_JOINED); private set
     var ui by mutableStateOf(ExpUi.A); private set
     var waiting by mutableStateOf(pending().size); private set
+
+    /** The questionnaire to fill in now, if any. */
+    var survey by mutableStateOf<ExpSurveyKind?>(null); private set
+    /** Answers that haven't reached the server. */
+    var surveyWaiting by mutableStateOf(false); private set
+
+    private var planned = -1L
 
     init { touch() }
 
@@ -41,12 +51,61 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
             .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }.also { prefs.edit().putString("device", it).commit() }
     }
 
-    /** Works out the phase again (the dates pass while the app is open). */
+    /** The state with the start this phone knows of, before the server has heard about it. */
+    private fun own(): ExpState = state.copy(startMs = state.startMs ?: answers(ExpSurveyKind.PRE)?.optLong("at"))
+
+    /** When the last questionnaire comes; null for tests. */
+    val endMs: Long? get() = own().endMs.takeUnless { state.test }
+
+    /** Works out the phase again (time passes while the app is open). */
     fun touch() {
         val now = nowMs()
-        phase = state.phase(now)
-        ui = state.ui(now)
+        val s = own()
+        phase = s.phase(now)
+        ui = s.ui(now)
         Exp.ui = ui
+        survey = when {
+            !state.joined || state.free || state.withdrawn -> null
+            phase == ExpPhase.ENDED -> ExpSurveyKind.POST.takeUnless { state.postDone || answers(it) != null }
+            state.test || phase == ExpPhase.WAITING -> ExpSurveyKind.PRE.takeUnless { state.preDone || answers(it) != null }
+            else -> null
+        }
+        surveyWaiting = ExpSurveyKind.entries.any { answers(it)?.optBoolean("sent") == false }
+        val due = endMs?.takeIf { state.joined && !state.withdrawn && !state.postDone && answers(ExpSurveyKind.POST) == null } ?: 0L
+        if (due != planned) {
+            planned = due
+            prefs.edit().putLong(Reminders.KEY_STUDY_END, due).commit()
+            Reminders.scheduleStudyEnd(context, now)
+        }
+    }
+
+    // ---- The questionnaires (domain/ExpSurvey.kt) ---------------------------------------
+
+    private fun answers(kind: ExpSurveyKind): JSONObject? = prefs.getString("survey_$kind", null)?.let { JSONObject(it) }
+
+    fun draft(kind: ExpSurveyKind): String = prefs.getString("draft_$kind", null) ?: "{}"
+
+    fun saveDraft(kind: ExpSurveyKind, json: String) = prefs.edit().putString("draft_$kind", json).apply()
+
+    /** Kept here first; [sync] sends it. */
+    fun answer(kind: ExpSurveyKind, a: JSONObject) {
+        prefs.edit().putString("survey_$kind", JSONObject().put("at", nowMs()).put("sent", false).put("answers", ExpSurvey.final(kind, a)).toString())
+            .remove("draft_$kind").commit()
+        touch()
+    }
+
+    private suspend fun sendAnswers() {
+        for (kind in ExpSurveyKind.entries) {
+            val a = answers(kind)?.takeUnless { it.optBoolean("sent") } ?: continue
+            try {
+                api.expAnswer(device, kind, a.getJSONObject("answers"), a.getLong("at"))
+            } catch (e: CloudException) {
+                if (e.code.startsWith("network")) throw e
+                continue // e.g. the server's SQL is older: the sessions still go, this one tries again later
+            }
+            prefs.edit().putString("survey_$kind", a.put("sent", true).toString()).apply()
+        }
+        touch()
     }
 
     private fun keep(json: String) {
@@ -60,6 +119,7 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
         touch()
         if (!state.joined || state.free) return
         flush()
+        sendAnswers()
         val before = state
         val json = api.expState(device)
         if (state == before) keep(json) // another code may have been entered meanwhile
@@ -71,8 +131,12 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
         val error = JSONObject(json).optString("error")
         if (error.isNotEmpty()) return errorText(error)
         // Sessions that still wait belong to the participant they were made as.
-        val no = ExpState.parse(json).no
+        val joined = ExpState.parse(json)
+        val no = joined.no
         if (prefs.getInt("no", no) != no) savePending(emptyList())
+        if (prefs.getInt("no", no) != no || joined.test) {
+            prefs.edit().apply { ExpSurveyKind.entries.forEach { remove("survey_$it").remove("draft_$it") } }.commit()
+        }
         prefs.edit().putInt("no", no).apply()
         keep(json)
         if (state.test) tried = true
@@ -94,6 +158,7 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
 
     suspend fun leave() {
         flush()
+        sendAnswers()
         keep(api.expLeave(device))
     }
 
@@ -165,7 +230,6 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
             "exp_bad_code" -> tr("沒有這組代碼，請再檢查一次", "That code doesn’t exist. Please check it")
             "exp_code_used" -> tr("這組代碼已經用過了。如果是換手機或重裝，請聯絡實驗人員", "That code has already been used. Please contact the researchers")
             "exp_too_many_tries" -> tr("試太多次了，請一小時後再試", "Too many tries. Please wait an hour")
-            "exp_join_closed" -> tr("已經開始分組，現在不能再加入了", "The groups have started; joining is closed")
             else -> tr("發生錯誤，請稍後再試", "Something went wrong. Please try again later")
         }
     }

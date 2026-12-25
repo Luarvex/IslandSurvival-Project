@@ -327,6 +327,10 @@ class CloudClient(private val store: CloudStore) : ExpApi {
 
     override suspend fun expLeave(device: String): String = rpc("exp_leave", JSONObject().put("p_device", device), auth = false)
 
+    override suspend fun expAnswer(device: String, kind: com.islandsurvival.app.domain.ExpSurveyKind, answers: JSONObject, atMs: Long) {
+        rpc("exp_answer", JSONObject().put("p_device", device).put("p_kind", kind.name).put("p_answers", answers).put("p_at", atMs), auth = false)
+    }
+
     override suspend fun expLog(device: String, records: List<com.islandsurvival.app.domain.ExpRecord>) {
         rpc("exp_log", JSONObject().put("p_device", device).put("p_sessions", JSONArray(com.islandsurvival.app.domain.ExpRecord.encode(records))), auth = false)
     }

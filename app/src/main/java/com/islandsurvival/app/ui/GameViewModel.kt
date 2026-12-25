@@ -6242,7 +6242,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         expFreshStart() // when the app was closed before it finished
         refresh()
         refreshDaily()
-        // The dates pass, and sessions get sent, while the app stays open.
+        // Time passes, and sessions get sent, while the app stays open.
         while (true) {
             expSync()
             delay(60_000)
@@ -6336,6 +6336,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun expLeave() = expTask { exp.leave() }
+
+    /** The researchers look at a questionnaire (records page of a test code or [com.islandsurvival.app.domain.Exp.FREE_CODE]). */
+    var expPreview by mutableStateOf<com.islandsurvival.app.domain.ExpSurveyKind?>(null)
+    /** ... and at the page after the last one. */
+    var expPreviewEnd by mutableStateOf(false)
+
+    fun expAnswer(kind: com.islandsurvival.app.domain.ExpSurveyKind, answers: org.json.JSONObject) {
+        exp.answer(kind, answers)
+        viewModelScope.launch {
+            expSyncJob?.join() // one that started before the answers were there
+            expSync()
+        }
+    }
 
     fun expRate(startMs: Long, rating: Int) {
         exp.rate(startMs, rating)

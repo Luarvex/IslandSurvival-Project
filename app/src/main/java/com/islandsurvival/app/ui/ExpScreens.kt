@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandsurvival.app.domain.ExpPhase
+import com.islandsurvival.app.domain.ExpSurveyKind
 import com.islandsurvival.app.domain.ExpText
 import com.islandsurvival.app.domain.ExpUi
 import com.islandsurvival.app.domain.FocusStatus
@@ -74,17 +76,11 @@ fun ExpRoot(vm: GameViewModel, toast: @Composable () -> Unit) {
             vm.expPicking -> Page { ExpPick(vm) }
             exp.phase == ExpPhase.NOT_JOINED || vm.expChangingCode -> Page { ExpJoin(vm) }
             exp.phase == ExpPhase.WITHDRAWN -> Page { ExpNotice("exp-withdrawn", tr("你已經退出實驗", "You’ve left the study"), tr("之後不會再記錄你的專注。可以移除這個版本，改回正式版。", "Nothing more is recorded. You can remove this version and go back to the normal app."), vm) }
-            exp.phase == ExpPhase.ENDED -> Page { ExpNotice("exp-ended", tr("實驗結束了，謝謝你！", "The study is over. Thank you!"), tr("請依照實驗人員的通知填寫問卷，再改回正式版。", "Please fill in the questionnaire the researchers send you, then go back to the normal app."), vm) }
+            vm.expPreview != null -> Page { ExpSurveyScreen(vm, vm.expPreview!!, preview = true) }
+            exp.survey != null -> Page { ExpSurveyScreen(vm, exp.survey!!, preview = false) }
+            vm.expPreviewEnd -> Page { ExpEnded(vm, preview = true) }
+            exp.phase == ExpPhase.ENDED -> Page { ExpEnded(vm, preview = false) }
             !vm.onboarded -> Page { OnboardingScreen(vm) }
-            exp.phase == ExpPhase.WAITING -> Page {
-                val at = exp.state.baselineMs
-                ExpNotice(
-                    "exp-waiting", tr("加入成功", "You’re in"),
-                    if (at == null) tr("實驗還沒開始，開始前會通知你。", "The study hasn’t started yet; you’ll be told before it does.")
-                    else tr("實驗從 ${formatDate(at)} 開始，到時候打開這個 App 就可以了。", "The study starts on ${formatDate(at)}. Just open this app then."),
-                    vm,
-                )
-            }
             route is Route.AppPicker -> Page { AppPickerScreen(vm) }
             else -> ExpTabs(vm)
         }
@@ -210,6 +206,35 @@ private fun ExpPick(vm: GameViewModel) {
     }
 }
 
+/** After the last questionnaire: the thank-you code, once everything has been uploaded. */
+@Composable
+private fun ExpEnded(vm: GameViewModel, preview: Boolean) {
+    val exp = vm.exp
+    val context = LocalContext.current
+    if (preview) BackHandler { vm.expPreviewEnd = false }
+    Centered("exp-ended", tr("實驗結束了，謝謝你！", "The study is over. Thank you!"), tr("你的問卷和專注紀錄幫了我們很大的忙。", "Your answers and sessions help us a lot.")) {
+        val gift = exp.state.gift ?: tr("正式的代碼會顯示在這裡", "The code shows here").takeIf { exp.state.free }
+        if (gift != null && exp.waiting == 0) AppCard {
+            Text(tr("送你一組禮包碼", "A gift code for you"), style = MaterialTheme.typography.titleMedium)
+            Text(gift, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("exp-gift"))
+            Text(tr("回到正式版後，到「商店」右上角的「禮包碼」輸入，就能領取獎勵。每個帳號可以領一次。", "Back in the normal app, enter it in Shop → Gift code (top right) for your reward. Once per account."), style = MaterialTheme.typography.bodyMedium)
+            FilledTonalButton(
+                onClick = {
+                    context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("code", gift))
+                    vm.message = tr("已複製禮包碼", "Gift code copied")
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-gift-copy"),
+            ) { Text(tr("複製禮包碼", "Copy the code")) }
+            HelpText(tr("改回正式版後就看不到這一頁，請先截圖。", "This page is gone once you change back, so take a screenshot first."))
+        } else HelpText(tr("紀錄和問卷上傳後，這裡會顯示禮包碼。", "Your gift code shows here once everything is uploaded."), Modifier.testTag("exp-gift-wait"))
+        if (preview) TextButton(onClick = { vm.expPreviewEnd = false }, modifier = Modifier.heightIn(min = TouchTarget).testTag("exp-ended-close")) { Text(tr("關閉預覽", "Close the preview")) }
+        else {
+            Text(tr("參加者編號 ${exp.state.no}", "Participant no. ${exp.state.no}"), style = MaterialTheme.typography.titleMedium)
+            ExpUploadLine(vm)
+        }
+    }
+}
+
 @Composable
 private fun ExpNotice(tag: String, title: String, body: String, vm: GameViewModel) {
     Centered(tag, title, body) {
@@ -222,7 +247,10 @@ private fun ExpNotice(tag: String, title: String, body: String, vm: GameViewMode
 @Composable
 private fun ExpUploadLine(vm: GameViewModel) {
     val n = vm.exp.waiting
-    if (n == 0) {
+    if (n == 0 && vm.exp.surveyWaiting) {
+        HelpText(tr("問卷還沒上傳，請連上網路", "The questionnaire isn’t uploaded yet; please connect to the internet"), Modifier.testTag("exp-not-uploaded"), color = MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = vm::expSync, enabled = !vm.expBusy, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("現在上傳", "Upload now")) }
+    } else if (n == 0) {
         HelpText(tr("紀錄都已上傳", "All sessions uploaded"), Modifier.testTag("exp-uploaded"))
     } else {
         HelpText(tr("還有 $n 場紀錄沒上傳，請連上網路", "$n sessions not uploaded yet; please connect to the internet"), Modifier.testTag("exp-not-uploaded"), color = MaterialTheme.colorScheme.error)
@@ -311,6 +339,7 @@ private fun ExpRecords(vm: GameViewModel) {
     LazyColumn(Modifier.fillMaxSize().testTag("exp-records"), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         item { ScreenHeader(tr("紀錄", "Records"), if (vm.exp.state.free) tr("體驗中・${vm.exp.ui.name} 組", "Trying group ${vm.exp.ui.name}") else tr("參加者編號 ${vm.exp.state.no}", "Participant no. ${vm.exp.state.no}") + if (vm.exp.state.test) tr("（測試・${vm.exp.ui.name} 組）", " (test, group ${vm.exp.ui.name})") else "") }
         item { AppCard { if (vm.exp.state.free) HelpText(tr("體驗模式的紀錄不會上傳", "Sessions aren’t uploaded while trying the app")) else ExpUploadLine(vm) } }
+        vm.exp.endMs?.let { end -> item { HelpText(tr("你的實驗到 ${formatDate(end)} 結束，那天會跳出最後一份問卷。", "Your study ends on ${formatDate(end)}; the last questionnaire opens that day."), Modifier.testTag("exp-ends")) } }
         val done = sessions.filter { it.settled }
         if (done.isEmpty()) item { HelpText(tr("還沒有專注紀錄", "No sessions yet")) }
         items(done, key = { it.id }) { s ->
@@ -324,11 +353,15 @@ private fun ExpRecords(vm: GameViewModel) {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (vm.exp.state.test) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    OutlinedButton(onClick = { vm.expPreview = ExpSurveyKind.PRE }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-pre")) { Text(tr("看前測問卷", "Before form")) }
+                    OutlinedButton(onClick = { vm.expPreview = ExpSurveyKind.POST }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-post")) { Text(tr("看後測問卷", "After form")) }
+                }
                 if (vm.exp.state.free) {
                     Button(onClick = vm::expEndTry, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("exp-try-end")) { Text(tr("退出，選其他組", "Leave and pick another group")) }
                     return@Column
                 }
-                HelpText(tr("上傳的只有每場專注的時間、是否完成、封印和擋下的次數、權限有沒有開，以及你的 1～5 分，不會上傳 App 名稱。", "Only each session’s times, whether it was finished, the counts of sealed and blocked apps, whether the permissions were on, and your 1–5 rating are uploaded; never app names."))
+                HelpText(tr("上傳的只有每場專注的時間、是否完成、封印和擋下的次數、權限有沒有開，你的 1～5 分，以及問卷答案，不會上傳 App 名稱。", "Only each session’s times, whether it was finished, the counts of sealed and blocked apps, whether the permissions were on, your 1–5 rating and the questionnaires are uploaded; never app names."))
                 if (vm.exp.state.test) OutlinedButton(onClick = { vm.expChangingCode = true }, modifier = Modifier.fillMaxWidth().testTag("exp-change-code")) { Text(tr("換一組測試代碼", "Use another test code")) }
                 TextButton(onClick = { askLeave = true }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-leave")) { Text(tr("退出實驗", "Leave the study"), color = MaterialTheme.colorScheme.error) }
             }

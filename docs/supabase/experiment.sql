@@ -52,12 +52,13 @@ create table if not exists public.exp_answers (
   primary key (person, kind)
 );
 
--- 謝禮的禮包碼（只有一列）：填完後測才告訴手機。在管理後台「科展專區」改；獎勵內容在後台「禮包碼」建立同一個碼。
+-- 謝禮的禮包碼（只有一列）：預設沒有；有設定的話，填完後測才告訴手機。在管理後台「科展專區」改；獎勵內容在後台「禮包碼」建立同一個碼。
 create table if not exists public.exp_settings (
   id   int primary key default 1 check (id = 1),
   gift text check (gift ~ '^[A-Za-z0-9_-]{4,32}$')
 );
-insert into public.exp_settings (id, gift) values (1, 'tksexp666') on conflict do nothing;
+insert into public.exp_settings (id, gift) values (1, null) on conflict do nothing;
+update public.exp_settings set gift = null where gift = 'tksexp666';  -- 1.2.1 以前的佔位碼，已經不送
 
 create table if not exists public.exp_tries (
   device bytea not null,

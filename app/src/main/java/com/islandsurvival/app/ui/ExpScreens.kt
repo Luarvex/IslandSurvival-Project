@@ -213,7 +213,12 @@ private fun ExpEnded(vm: GameViewModel, preview: Boolean) {
     val context = LocalContext.current
     if (preview) BackHandler { vm.expPreviewEnd = false }
     Centered("exp-ended", tr("實驗結束了，謝謝你！", "The study is over. Thank you!"), tr("你的問卷和專注紀錄幫了我們很大的忙。", "Your answers and sessions help us a lot.")) {
-        val gift = exp.state.gift ?: tr("正式的代碼會顯示在這裡", "The code shows here").takeIf { exp.state.free }
+        val done = preview || (exp.waiting == 0 && !exp.surveyWaiting)
+        if (done) AppCard {
+            Text(tr("全部完成", "All done"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("exp-all-done"))
+            Text(tr("問卷和專注紀錄都收到了，不用再做其他事。", "We have your answers and sessions. There’s nothing else to do."), style = MaterialTheme.typography.bodyMedium)
+        }
+        val gift = exp.state.gift // none unless the admin site sets a code
         if (gift != null && exp.waiting == 0) AppCard {
             Text(tr("送你一組禮包碼", "A gift code for you"), style = MaterialTheme.typography.titleMedium)
             Text(gift, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("exp-gift"))
@@ -226,11 +231,11 @@ private fun ExpEnded(vm: GameViewModel, preview: Boolean) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-gift-copy"),
             ) { Text(tr("複製禮包碼", "Copy the code")) }
             HelpText(tr("改回正式版後就看不到這一頁，請先截圖。", "This page is gone once you change back, so take a screenshot first."))
-        } else HelpText(tr("紀錄和問卷上傳後，這裡會顯示禮包碼。", "Your gift code shows here once everything is uploaded."), Modifier.testTag("exp-gift-wait"))
+        }
         if (preview) TextButton(onClick = { vm.expPreviewEnd = false }, modifier = Modifier.heightIn(min = TouchTarget).testTag("exp-ended-close")) { Text(tr("關閉預覽", "Close the preview")) }
         else {
             Text(tr("參加者編號 ${exp.state.no}", "Participant no. ${exp.state.no}"), style = MaterialTheme.typography.titleMedium)
-            ExpUploadLine(vm)
+            if (!done) ExpUploadLine(vm)
         }
     }
 }

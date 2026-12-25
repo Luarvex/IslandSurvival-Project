@@ -57,9 +57,10 @@ class ExpFlowTest {
         val log = LinkedHashMap<Long, ExpRecord>()
         val answers = mutableMapOf<ExpSurveyKind, org.json.JSONObject>()
         var ended = false
+        var gift: String? = null
         private fun day(n: Long) = System.currentTimeMillis() + n * 86_400_000L
         private fun json() = if (!joined) """{"joined":false}""" else
-            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"pre_done":${ExpSurveyKind.PRE in answers},"post_done":${ExpSurveyKind.POST in answers},"gift":${if (ExpSurveyKind.POST in answers) "\"tksexp666\"" else "null"},"start_ms":${if (ExpSurveyKind.PRE !in answers) "null" else day(if (ended) -21 else treatmentIn - 7)}}"""
+            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"pre_done":${ExpSurveyKind.PRE in answers},"post_done":${ExpSurveyKind.POST in answers},"gift":${if (gift != null && ExpSurveyKind.POST in answers) "\"$gift\"" else "null"},"start_ms":${if (ExpSurveyKind.PRE !in answers) "null" else day(if (ended) -21 else treatmentIn - 7)}}"""
         private fun net(device: String) { if (offline) throw CloudException("network: off"); devices += device }
         override suspend fun expState(device: String): String { net(device); return json() }
         override suspend fun expJoin(device: String, code: String): String {
@@ -345,10 +346,16 @@ class ExpFlowTest {
         server.offline = true
         ExpSurvey.post.forEach { fillPage(it) }
         waitTag("exp-ended")
-        waitTag("exp-gift-wait") // the code only comes once the answers have arrived
+        waitTag("exp-not-uploaded")
+        rule.onNodeWithTag("exp-all-done").assertDoesNotExist()
         server.offline = false
+        until { rule.runOnUiThread { vm.expSync() }; rule.onAllNodesWithTag("exp-all-done").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("no gift code unless one is set", "禮包碼" !in words())
+        server.gift = "thanks-2027"
         until { rule.runOnUiThread { vm.expSync() }; rule.onAllNodesWithTag("exp-gift").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("tksexp666" in words())
+        assertTrue("thanks-2027" in words())
+        server.gift = null
+        until { rule.runOnUiThread { vm.expSync() }; rule.onAllNodesWithTag("exp-gift").fetchSemanticsNodes().isEmpty() }
         assertNull(alarm())
         assertNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_END))
         shot("ended")

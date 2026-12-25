@@ -103,7 +103,7 @@ object Reminders {
     /** Re-plans the hunger alarms from the saved state (call after anything that changes hunger). */
     suspend fun rescheduleHunger(context: Context, nowMs: Long = System.currentTimeMillis()) {
         cancelHunger(context)
-        if (!UiPrefs(context).hungerReminder) return
+        if (com.islandsurvival.app.domain.Exp.on || !UiPrefs(context).hungerReminder) return
         val (o, hp) = outlook(context, nowMs) ?: return
         val am = context.getSystemService(AlarmManager::class.java)
         if (o.fullAtMs > nowMs + 60_000L) {
@@ -129,7 +129,7 @@ object Reminders {
         val am = context.getSystemService(AlarmManager::class.java)
         val pi = pending(context, ACTION_DAY2, RC_DAY2)
         am.cancel(pi)
-        if (prefs.day2Done) return
+        if (com.islandsurvival.app.domain.Exp.on || prefs.day2Done) return
         val created = withContext(Dispatchers.IO) { GameDatabase.get(context).dao().player()?.toDomain()?.createdAtMs } ?: return
         val at = com.islandsurvival.app.domain.Day2Reminder.at(created, ZoneId.systemDefault())
         if (at <= nowMs) { prefs.day2Done = true; return }
@@ -156,7 +156,7 @@ object Reminders {
         val pi = pending(context, ACTION_EVENING, RC_EVENING)
         am.cancel(pi)
         val prefs = UiPrefs(context)
-        if (!prefs.eveningReminder) return
+        if (com.islandsurvival.app.domain.Exp.on || !prefs.eveningReminder) return
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, EveningReminder.nextAt(nowMs, prefs.eveningMinute, ZoneId.systemDefault()), pi)
     }
 
@@ -175,6 +175,7 @@ object Reminders {
     }
 
     internal suspend fun onAlarm(context: Context, action: String?) {
+        if (com.islandsurvival.app.domain.Exp.on) return // the same for every group: no reminders
         val now = System.currentTimeMillis()
         when (action) {
             ACTION_EVENING -> {

@@ -154,7 +154,7 @@ object CloudErrors {
  * The few Supabase calls the game needs, over plain HTTPS (Auth and PostgREST REST APIs), so the
  * app carries no extra SDK. Everything runs on the IO dispatcher.
  */
-class CloudClient(private val store: CloudStore) {
+class CloudClient(private val store: CloudStore) : ExpApi {
 
     // ---- Auth -----------------------------------------------------------------------
 
@@ -315,6 +315,20 @@ class CloudClient(private val store: CloudStore) {
         }
         keepSession(json, store.provider ?: "email")
         return store.accessToken!!
+    }
+
+    // ---- The study (docs/supabase/experiment.sql) ---------------------------------------
+
+    // No sign-in: the phone's own random key says who it is.
+
+    override suspend fun expState(device: String): String = rpc("exp_state", JSONObject().put("p_device", device), auth = false)
+
+    override suspend fun expJoin(device: String, code: String): String = rpc("exp_join", JSONObject().put("p_device", device).put("p_code", code), auth = false)
+
+    override suspend fun expLeave(device: String): String = rpc("exp_leave", JSONObject().put("p_device", device), auth = false)
+
+    override suspend fun expLog(device: String, records: List<com.islandsurvival.app.domain.ExpRecord>) {
+        rpc("exp_log", JSONObject().put("p_device", device).put("p_sessions", JSONArray(com.islandsurvival.app.domain.ExpRecord.encode(records))), auth = false)
     }
 
     // ---- Saves ----------------------------------------------------------------------
@@ -867,6 +881,8 @@ class CloudClient(private val store: CloudStore) {
     /** [bearer]: a token to send instead of the signed-in one (the sign-out, after it's forgotten here). */
     private suspend fun call(method: String, path: String, body: String?, auth: Boolean, bearer: String? = null): String = withContext(Dispatchers.IO) {
         if (!CloudConfig.configured) throw CloudException("not_configured")
+        // The research build talks to its own functions only, never to the game's data.
+        if (com.islandsurvival.app.domain.Exp.on && !com.islandsurvival.app.domain.Exp.mayCall(path)) throw CloudException("off_in_study")
         // Signed-in calls carry the user's token; the rest only the project key (new
         // sb_publishable_ keys are not JWTs and must not go in Authorization).
         val bearer = bearer ?: if (auth) token() else null

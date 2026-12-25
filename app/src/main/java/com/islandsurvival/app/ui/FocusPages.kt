@@ -167,6 +167,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             )
         } else Text(
             if (paused) tr("暫停額度還剩 ${formatMs(FocusEngine.pauseBudgetLeftMs(session) - FocusEngine.openPauseMs(session, now))}，用完會自動繼續", "Pause time left: ${formatMs(FocusEngine.pauseBudgetLeftMs(session) - FocusEngine.openPauseMs(session, now))}; it resumes by itself when used up")
+            else if (com.islandsurvival.app.domain.Exp.on) tr("放下手機吧", "Put the phone down")
             else tr("放下手機吧，島民正在等你回來", "Put the phone down; the islanders are waiting for you"),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
@@ -179,11 +180,11 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
                 )
                 Text(
                     "  " + when {
-                        blocked.isEmpty() -> tr("沒有封印 App（只計時，不會扣 HP）", "No sealed apps (timer only, no HP lost)")
+                        blocked.isEmpty() -> if (com.islandsurvival.app.domain.Exp.on) tr("沒有封印 App（只計時）", "No sealed apps (timer only)") else tr("沒有封印 App（只計時，不會扣 HP）", "No sealed apps (timer only, no HP lost)")
                         vm.blockerEnabled && !paused -> tr("已封印 ${blocked.size} 個 App，打開會看到封印畫面", "${blocked.size} apps sealed: opening one shows the seal screen")
                         vm.blockerEnabled && paused -> tr("暫停中：封印的 App 暫時可以使用", "Paused: sealed apps can be used for now")
                         vm.hasUsageAccess -> tr("已封印 ${blocked.size} 個 App，結束時會檢查", "${blocked.size} apps sealed: checked at the end")
-                        else -> tr("未監測封印 App（只計時，不會扣 HP）", "Sealed apps aren’t watched (timer only, no HP lost)")
+                        else -> if (com.islandsurvival.app.domain.Exp.on) tr("未監測封印 App（只計時）", "Sealed apps aren’t watched (timer only)") else tr("未監測封印 App（只計時，不會扣 HP）", "Sealed apps aren’t watched (timer only, no HP lost)")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,6 +194,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         if (session.crossedReboot) HelpText(tr("偵測到裝置重開機，本場將以保守方式結算", "The phone restarted: this session settles conservatively"), color = game.hpWarn)
         if (session.clockChanged) HelpText(tr("偵測到系統時間被更改，計時以開機時鐘為準", "The system clock changed: time is taken from the boot clock"), color = game.hpWarn)
 
+        if (com.islandsurvival.app.domain.Exp.on) ExpFrame(com.islandsurvival.app.domain.ExpText.running(vm.exp.uiOf(session.id), session.targetMinutes), "exp-frame-running")
         Spacer(Modifier.weight(1f))
 
         if (mine) {
@@ -257,7 +259,9 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
             text = {
                 val remaining = FocusRewards.remainingMinutes(FocusEngine.activeMs(session, vm.now()), session.targetMs)
                 Text(
-                    tr("還剩 $remaining 分鐘，放棄會扣 HP 和金幣。\n真的有急事請用「緊急退出」。", "$remaining minutes to go: giving up costs HP and coins.\nFor a real emergency, use “Emergency exit”."),
+                    if (com.islandsurvival.app.domain.Exp.on) tr("還剩 $remaining 分鐘。", "$remaining minutes to go.") +
+                        (com.islandsurvival.app.domain.ExpText.giveUp(vm.exp.uiOf(session.id), session.targetMinutes)?.let { "\n$it" } ?: "")
+                    else tr("還剩 $remaining 分鐘，放棄會扣 HP 和金幣。\n真的有急事請用「緊急退出」。", "$remaining minutes to go: giving up costs HP and coins.\nFor a real emergency, use “Emergency exit”."),
                 )
             },
             confirmButton = {
@@ -284,6 +288,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
                     } else {
                         Text(
                             if (mine) tr("結束挖礦，結算目前挖到的 $dug 顆鑽石（不扣分，沒有其他獎勵），今天剩 $emergencyLeft 次。原因：", "Ends the run and pays the $dug diamonds dug (no cost, no other reward); $emergencyLeft left today. Reason:")
+                            else if (com.islandsurvival.app.domain.Exp.on) tr("真的有急事才用，今天剩 $emergencyLeft 次。原因：", "For real emergencies; $emergencyLeft left today. Reason:")
                             else tr("不扣分也沒獎勵，今天剩 $emergencyLeft 次。原因：", "No cost and no reward; $emergencyLeft left today. Reason:"),
                         )
                         Spacer(Modifier.size(Spacing.sm))

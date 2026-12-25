@@ -255,6 +255,7 @@ class GameRepository(private val db: GameDatabase) {
         live: com.islandsurvival.app.domain.LiveBoost = com.islandsurvival.app.domain.LiveBoost(),
         seal: com.islandsurvival.app.domain.SealBoost = com.islandsurvival.app.domain.SealBoost(),
         studyRoom: Boolean = false,
+        expUi: com.islandsurvival.app.domain.ExpUi? = null,
     ): FocusSessionEntity = db.withTransaction {
         val entity = dao.session(sessionId) ?: error("session $sessionId missing")
         if (entity.settled) return@withTransaction entity
@@ -271,7 +272,9 @@ class GameRepository(private val db: GameDatabase) {
         val storedEvents = dao.events(sessionId).filter { it.type == "VIOLATION" }
         val player = player().toDomain()
         val tiles = dao.tiles()
-        val result = Settlement.compute(
+        val result = if (com.islandsurvival.app.domain.Exp.on) com.islandsurvival.app.domain.ExpSettlement.compute(
+            session, storedEvents.map { it.toViolation() }, monitoringAvailable, player, today, nowMs, expUi ?: com.islandsurvival.app.domain.Exp.ui,
+        ) else Settlement.compute(
             session = session,
             violations = storedEvents.map { it.toViolation() },
             monitoringAvailable = monitoringAvailable,
@@ -314,7 +317,7 @@ class GameRepository(private val db: GameDatabase) {
         savePlayer(np.toEntity())
         // Level-up gifts, once per level ever.
         val levelNotes = grantLevelUps(player.xp, np.xp, player.createdAtMs, nowMs) +
-            listOfNotNull(awardPassFocus(today, session.wallStartMs, (np.focusMinutesToday - player.rolledTo(today).focusMinutesToday).coerceAtLeast(0), np.focusMinutesToday, sessionId, nowMs, live.passPercent, zone).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
+            if (com.islandsurvival.app.domain.Exp.on) emptyList() else listOfNotNull(awardPassFocus(today, session.wallStartMs, (np.focusMinutesToday - player.rolledTo(today).focusMinutesToday).coerceAtLeast(0), np.focusMinutesToday, sessionId, nowMs, live.passPercent, zone).takeIf { it > 0 }?.let { tr("通行證點數 +$it", "Pass points +$it") })
         if (result.charmUsed) addItem(ShopItem.FIRE_CHARM, -1)
         result.repaired.forEach { dao.setTileDamaged(it.x, it.y, false) }
         result.scorched.forEach { dao.setTileDamaged(it.x, it.y, true) }
@@ -352,7 +355,8 @@ class GameRepository(private val db: GameDatabase) {
         // 島主月卡 members get a little more of everything.
         val member = player().toDomain().subscribed(nowMs)
         for (level in LevelRewards.reached(fromXp, toXp)) {
-            val g = LevelRewards.gift(level, createdAtMs, member)
+            // The research build: flags only, so coins come only from focusing.
+            val g = LevelRewards.gift(level, createdAtMs, member).let { if (com.islandsurvival.app.domain.Exp.on) it.copy(coins = 0, items = emptyList(), diamonds = 0, maxHp = 0, hungerCap = 0) else it }
             if (addCoins(g.coins, "LEVEL_UP", LevelRewards.key(level), nowMs)) {
                 addFlags(g.flags, "LEVEL_UP", "${LevelRewards.key(level)}:flag", nowMs)
                 note("DIAMONDS", g.diamonds, "LEVEL_UP", "${LevelRewards.key(level)}:d", nowMs)
@@ -1565,7 +1569,7 @@ class GameRepository(private val db: GameDatabase) {
         if (type !in DailyQuests.forDate(today)) return@withTransaction false
         if (!DailyQuests.progress(type, dayDigest(today)).done) return@withTransaction false
         val level = Progression.levelFor(player().xp)
-        val ok = addCoins(LevelScale.coins(type.reward, level), "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
+        val ok = addCoins(if (com.islandsurvival.app.domain.Exp.on) 0 else LevelScale.coins(type.reward, level), "QUEST_${type.name}", "quest:$today:${type.name}", nowMs)
         val mult = if (player().toDomain().buff(BuffType.FLAG_COUPON, nowMs)) 2 else 1
         if (ok) addFlags(Territory.FLAGS_PER_QUEST * mult, "QUEST_${type.name}", "quest-flag:$today:${type.name}", nowMs)
         if (ok) awardPassEvent(PassRuleKind.QUEST, today, today, type.name, nowMs)

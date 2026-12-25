@@ -138,7 +138,7 @@ class AutoSave(context: Context) {
      * phones are a real conflict for the player to settle (0.80.11).
      */
     suspend fun upload(expectedRevision: Long? = null, force: Boolean = false, retryJob: Boolean = true): UploadResult {
-        if (!CloudConfig.configured || !store.signedIn) return UploadResult.SIGNED_OUT
+        if (com.islandsurvival.app.domain.Exp.on || !CloudConfig.configured || !store.signedIn) return UploadResult.SIGNED_OUT
         // Another account's island never goes into this one (GameViewModel swaps in this
         // account's own island). This also stops the background job.
         if (com.islandsurvival.app.domain.SyncRules.foreign(store.islandOwner, store.userId)) return UploadResult.FOREIGN_ISLAND

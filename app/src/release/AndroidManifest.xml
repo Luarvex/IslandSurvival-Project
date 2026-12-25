@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The research build has no home-screen widgets: the plain-timer group would see the island there. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver android:name=".platform.IslandWidgetProvider" android:enabled="false" tools:node="merge" />
+        <receiver android:name=".platform.ProgressWidgetProvider" android:enabled="false" tools:node="merge" />
+        <receiver android:name=".platform.FocusButtonWidgetProvider" android:enabled="false" tools:node="merge" />
+    </application>
+</manifest>

@@ -91,6 +91,10 @@ import com.islandsurvival.app.ui.TodayTab
 import com.islandsurvival.app.ui.buttonSounds
 
 class IslandApp : Application() {
+    /** The research build keeps its own settings and sign-in, apart from the normal app's on the same phone. */
+    override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
+        super.getSharedPreferences(if (com.islandsurvival.app.domain.Exp.on && name != null) "exp_$name" else name, mode)
+
     override fun onCreate() {
         super.onCreate()
         // The language first: everything after shows text.
@@ -210,10 +214,17 @@ private fun AppRoot(vm: GameViewModel) {
         phase = phase,
         vacation = onVacation,
     )
-    androidx.compose.runtime.LaunchedEffect(track) { com.islandsurvival.app.platform.Music.want(track) }
+    // The plain timer has no music (the game's groups do).
+    val wanted = if (com.islandsurvival.app.domain.Exp.on && !vm.exp.ui.game) null else track
+    androidx.compose.runtime.LaunchedEffect(wanted) { com.islandsurvival.app.platform.Music.want(wanted) }
 
     if (!vm.ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }
+        return
+    }
+
+    if (com.islandsurvival.app.domain.Exp.on) {
+        com.islandsurvival.app.ui.ExpRoot(vm) { Toast(vm) }
         return
     }
 

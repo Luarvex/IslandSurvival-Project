@@ -1012,18 +1012,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val devToolsForTests = dev.toolsVisible
 
     /** Real-money purchases are offered (test builds: the simulated payment page). */
-    val payments: Boolean get() = com.islandsurvival.app.BuildConfig.PAYMENTS
+    val payments: Boolean get() = com.islandsurvival.app.BuildConfig.PAYMENTS && !com.islandsurvival.app.domain.Exp.on
 
     /** The rewarded ad is offered (test builds only, simulated). */
-    val ads: Boolean get() = com.islandsurvival.app.BuildConfig.ADS
+    val ads: Boolean get() = com.islandsurvival.app.BuildConfig.ADS && !com.islandsurvival.app.domain.Exp.on
 
     /** Shop tabs: 儲值 and 月卡 only where purchases are offered. */
     val shopSections: List<ShopSection>
-        get() = ShopSection.entries.filter { payments || (it != ShopSection.DIAMONDS && it != ShopSection.MEMBERSHIP) }
+        get() = if (com.islandsurvival.app.domain.Exp.on) listOf(ShopSection.BUILDINGS) else ShopSection.entries.filter { payments || (it != ShopSection.DIAMONDS && it != ShopSection.MEMBERSHIP) }
 
     /** Building filters: 會員限定 only where the membership can be bought. */
     val buildingFilters: List<BuildingFilter>
         get() = BuildingFilter.ALL.filter { payments || it != BuildingFilter.Member }
+            .filter { !com.islandsurvival.app.domain.Exp.on || (it != BuildingFilter.Diamond && it != BuildingFilter.Category(BuildingCategory.STALL)) }
     private var shortSessionsOn by mutableStateOf(dev.shortSessions)
     /** The 1-minute session (a test tool). */
     val shortSessions: Boolean get() = devTools && shortSessionsOn
@@ -1236,6 +1237,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.blockedApps.collect { syncBlocker() } }
         viewModelScope.launch {
             repo.ensureInitialized(System.currentTimeMillis())
+            if (com.islandsurvival.app.domain.Exp.on) {
+                startStudy()
+                return@launch
+            }
             runCatching { Reminders.scheduleDay2(getApplication()) }
             // 回歸獎勵: this phone's last open, before hunger catches up on the time away.
             lastOpenBefore = uiPrefs.lastOpenDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -1323,6 +1328,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         stopRoomLoop()
         IslandWidget.updateAll(getApplication())
         if (!ready) return
+        if (com.islandsurvival.app.domain.Exp.on) {
+            expSync()
+            return
+        }
         saveAndUpload()
         viewModelScope.launch { if (active == null) Reminders.rescheduleHunger(getApplication()) else Reminders.cancelHunger(getApplication()) }
     }
@@ -1336,7 +1345,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Shop, bag and paid products -------------------------------------------------------
 
     /** Real Google Play Billing (store build with playBilling=true); otherwise the simulated payment. */
-    val playBilling: Boolean get() = com.islandsurvival.app.BuildConfig.PLAY_BILLING
+    val playBilling: Boolean get() = com.islandsurvival.app.BuildConfig.PLAY_BILLING && !com.islandsurvival.app.domain.Exp.on
 
     /** The activity on screen, for Google Play's payment sheet (held weakly). */
     private var host: java.lang.ref.WeakReference<android.app.Activity>? = null
@@ -2920,6 +2929,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         appForeground = true
+        if (com.islandsurvival.app.domain.Exp.on) {
+            refreshPermissions()
+            onboarded = uiPrefs.onboarded
+            if (ready) {
+                refresh()
+                refreshDaily()
+                expSync()
+            }
+            return
+        }
         startRoomLoop()
         if (ready) syncSubscriptions()
         if (ready && uiPrefs.inTeam) refreshTeam()
@@ -2982,6 +3001,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         uiPrefs.onboarded = true
         onboarded = true
         refreshPermissions()
+        if (com.islandsurvival.app.domain.Exp.on) return
         // A brand-new island opens with the story (ending in naming it), then the tour.
         val fresh = (player.value?.xp ?: 0) == 0 && com.islandsurvival.app.domain.StoryChapter.INTRO.name !in uiPrefs.storySeen
         if (fresh) {
@@ -5544,6 +5564,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Reads the role and the announcements from the server; offline keeps the saved ones. */
     fun refreshRoleAndNews() = viewModelScope.launch {
+        if (com.islandsurvival.app.domain.Exp.on) return@launch
         if (!cloudConfigured) return@launch
         runCatching { cloud.fetchAnnouncements() }.onSuccess {
             cloudStore.announcements = it
@@ -5651,7 +5672,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** An upload in the background of play: no message; a conflict opens the usual choice. */
     private suspend fun quietUpload() {
-        if (!ready || !cloudConfigured || !cloudStore.signedIn || cloudConflict != null || autoSave.conflict || cloudBusy) return
+        if (com.islandsurvival.app.domain.Exp.on || !ready || !cloudConfigured || !cloudStore.signedIn || cloudConflict != null || autoSave.conflict || cloudBusy) return
         val r = runCatching { autoSave.upload() }.getOrNull()
         if (r == com.islandsurvival.app.platform.UploadResult.CONFLICT) checkUploadConflict()
         refreshCloudState()
@@ -5659,6 +5680,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Leaving the app: save once more and upload; without a network the upload waits for one. */
     private fun saveAndUpload() {
+        if (com.islandsurvival.app.domain.Exp.on) return // the island stays on this phone
         viewModelScope.launch {
             runCatching { autoSave.saveLocal() }
             if (cloudConfigured && cloudStore.signedIn && cloudConflict == null && !autoSave.conflict) {
@@ -6070,6 +6092,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val id = repo.insertSession(s, focusLabel)
             loadHeavyApps()
             uiPrefs.sealBoost = "$id:" + sealBoost(repo.blockedPackages()).encode()
+            if (com.islandsurvival.app.domain.Exp.on) exp.started(id)
             publish(s.copy(id = id))
             Reminders.cancelHunger(getApplication())
             Sounds.play(Sfx.FOCUS_START)
@@ -6156,17 +6179,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val xpBefore = player.value?.xp
         val settled = repo.settle(s.id, violations, monitoring, LocalDate.now(), now.wallMs, bondLevel = bestBondLevel, live = com.islandsurvival.app.domain.LiveOps.boost(liveEvents, now.wallMs),
             seal = if (s.id == mineSessionId) com.islandsurvival.app.domain.SealBoost() else sealBoostAtEnd(s.id, blocked),
-            studyRoom = roomBonus(s))
+            studyRoom = !com.islandsurvival.app.domain.Exp.on && roomBonus(s), expUi = if (com.islandsurvival.app.domain.Exp.on) exp.uiOf(s.id) else null)
         val status = runCatching { FocusStatus.valueOf(settled.status) }.getOrNull()
         val levelGifts = repo.takeLevelUps()
         val lost = repo.takeGameOver()
         // A Game Over in this session wins over any level the session's XP would have reached.
         val levelUpUi = if (lost != null) null else xpBefore?.let { LevelUpUi.of(it, it + (settled.xpGained ?: 0)) }?.with(levelGifts)
+            ?.let { if (com.islandsurvival.app.domain.Exp.on) it.copy(coins = 0, maxHpGain = 0, hungerGain = 0) else it }
         val leveledUp = levelUpUi != null
         if (lost != null) gameOver = lost
         if (levelUpUi != null) {
             levelUp = levelUpUi
-            queueStories(com.islandsurvival.app.domain.StoryChapter.reached(levelUpUi.from, levelUpUi.to))
+            if (!com.islandsurvival.app.domain.Exp.on) queueStories(com.islandsurvival.app.domain.StoryChapter.reached(levelUpUi.from, levelUpUi.to))
         }
         Sounds.play(
             when {
@@ -6187,7 +6211,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         Reminders.rescheduleHunger(getApplication())
         IslandWidget.updateAll(getApplication())
         loadDaily() // before showing the result, so "today's progress" is already up to date
+        if (com.islandsurvival.app.domain.Exp.on) expRecord(s, blocked.size)
         if (showResult) route = Route.Result(s.id)
+        if (com.islandsurvival.app.domain.Exp.on) return
         if (status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED) {
             queueRaidHit(s)
             if (lost == null) reviewPending = true
@@ -6200,6 +6226,93 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             // Given up or the emergency exit: HP and coins changed too (0.84.2).
             uploadSoon()
         }
+    }
+
+    // ---- The research build (domain/Experiment.kt) ---------------------------------------
+
+    val exp: com.islandsurvival.app.platform.ExpStore by lazy { com.islandsurvival.app.platform.ExpStore(getApplication(), expApiForTest ?: cloud) }
+    val expSessions = repo.recentSessions(200)
+    var expBusy by mutableStateOf(false); private set
+    var expError by mutableStateOf<String?>(null); private set
+    /** A tester is entering another test code. */
+    var expChangingCode by mutableStateOf(false)
+
+    private suspend fun startStudy() {
+        ready = true
+        refresh()
+        refreshDaily()
+        // The dates pass, and sessions get sent, while the app stays open.
+        while (true) {
+            expSync()
+            delay(60_000)
+        }
+    }
+
+    private var expSyncJob: kotlinx.coroutines.Job? = null
+
+    /** Sends the sessions that wait and reads the phase; offline it just tries again later. */
+    fun expSync() {
+        if (expSyncJob?.isActive == true) return
+        expSyncJob = viewModelScope.launch {
+            exp.touch()
+            try {
+                exp.sync()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // No network: the sessions stay on the phone and go next time.
+            }
+        }
+    }
+
+    private fun expTask(block: suspend () -> Unit) {
+        if (expBusy) return
+        expBusy = true
+        expError = null
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val code = (e as? com.islandsurvival.app.platform.CloudException)?.code.orEmpty()
+                expError = if (code.startsWith("network")) tr("沒有網路，請連上網路再試一次", "No connection. Please try again online")
+                else com.islandsurvival.app.platform.ExpStore.errorText(code)
+                message = expError
+            } finally {
+                expBusy = false
+            }
+        }
+    }
+
+    fun expJoin(code: String) = expTask {
+        expError = exp.join(code)
+        if (expError == null) {
+            expChangingCode = false
+            route = Route.Tabs
+            tab = if (exp.ui.game) Tab.ISLAND else Tab.FOCUS
+        }
+    }
+
+    fun expLeave() = expTask { exp.leave() }
+
+    fun expRate(startMs: Long, rating: Int) {
+        exp.rate(startMs, rating)
+        expSync()
+    }
+
+    private suspend fun expRecord(s: FocusSession, sealed: Int) {
+        val events = repo.observeEvents(s.id).first()
+        exp.record(
+            com.islandsurvival.app.domain.ExpRecord(
+                startMs = s.wallStartMs, endMs = s.endWallMs, targetMin = s.targetMinutes,
+                activeSec = ((s.activeMsAtEnd ?: 0) / 1000).toInt().coerceIn(0, 36_000), status = s.status.name,
+                sealed = sealed, blocked = events.count { it.type == "BLOCKED" }, used = events.count { it.type == "VIOLATION" },
+                forced = com.islandsurvival.app.domain.FocusRules.sealedAppLabel(s) != null, pauses = s.pauseCount,
+                rating = null, ui = exp.uiOf(s.id), version = com.islandsurvival.app.BuildConfig.VERSION_NAME,
+            ),
+        )
+        expSync()
     }
 
     fun observeSession(id: Long) = repo.observeSession(id)
@@ -6636,6 +6749,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshDaily() = viewModelScope.launch { loadDaily() }
 
     private suspend fun loadDaily() {
+        if (com.islandsurvival.app.domain.Exp.on) {
+            val today = LocalDate.now()
+            val p = repo.rolloverDaily(today)
+            val digest = repo.dayDigest(today)
+            val claimed = repo.claimedToday(today)
+            daily = DailyUi(
+                today = today, goal = p.dailyGoalMinutes, minutes = p.focusMinutesToday, streak = p.streak, chestOpened = true,
+                quests = DailyQuests.forDate(today).map { QuestUi(DailyQuests.progress(it, digest), "quest:$today:${it.name}" in claimed) },
+                bonusClaimed = true,
+            )
+            return
+        }
         applyUnlimited()
         bundlesBought = BundleShop.BUNDLES.associate { it.id to repo.bundlesBought(it) }
         // With Google Play, the server's count wins (reinstalling doesn't bring the first-purchase price back).
@@ -6800,7 +6925,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val d = daily ?: return@launch
         if (repo.claimQuest(type, d.today, System.currentTimeMillis())) {
             Sounds.play(Sfx.COIN)
-            message = tr("任務完成！+${type.reward} 金幣", "Quest complete! +${type.reward} coins")
+            message = if (com.islandsurvival.app.domain.Exp.on) tr("任務完成！開拓旗 +1", "Quest complete! Flag +1") else tr("任務完成！+${type.reward} 金幣", "Quest complete! +${type.reward} coins")
         }
         refreshDaily()
     }
@@ -6855,3 +6980,7 @@ private val AUTO_WEATHER_ASK: Boolean get() = android.os.Build.FINGERPRINT != "r
 
 /** The daily wheel pops up by itself; not in unit tests, where it would cover every screen. */
 private val AUTO_WHEEL: Boolean get() = android.os.Build.FINGERPRINT != "robolectric"
+
+/** Tests of the research build: stands in for the server. */
+@Volatile
+internal var expApiForTest: com.islandsurvival.app.platform.ExpApi? = null

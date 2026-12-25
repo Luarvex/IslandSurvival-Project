@@ -73,14 +73,14 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            item { ScreenHeader(tr("專注", "Focus"), if (d != null) tr("今天已專注 ${d.minutes} / ${d.goal} 分鐘", "${d.minutes} / ${d.goal} minutes today") else null, modifier = Modifier.bleed(Spacing.lg)) }
+            item { ScreenHeader(tr("專注", "Focus"), if (d != null && com.islandsurvival.app.domain.Exp.on) tr("今天已專注 ${d.minutes} 分鐘", "${d.minutes} minutes today") else if (d != null) tr("今天已專注 ${d.minutes} / ${d.goal} 分鐘", "${d.minutes} / ${d.goal} minutes today") else null, modifier = Modifier.bleed(Spacing.lg)) }
 
             item(key = "duration") {
                 AppCard {
                     SectionTitle(tr("專注時長", "Length")) {
                         Text(tr("$minutes 分鐘", "$minutes minutes"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     }
-                    val presets = (if (vm.shortSessions) listOf(1) else emptyList()) + FocusRules.PRESET_MINUTES
+                    val presets = (if (vm.shortSessions || (com.islandsurvival.app.domain.Exp.on && vm.exp.state.test)) listOf(1) else emptyList()) + FocusRules.PRESET_MINUTES
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         presets.forEach { m ->
                             ToggleButton(
@@ -111,7 +111,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                         else blocked.joinToString(tr("、", ", ")) { it.label },
                         color = if (blocked.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
-                    SealBonusLine(vm, blocked.map { it.packageName }.toSet())
+                    if (!com.islandsurvival.app.domain.Exp.on) SealBonusLine(vm, blocked.map { it.packageName }.toSet())
                     OutlinedButton(
                         onClick = { vm.route = Route.AppPicker(Tab.FOCUS) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
@@ -155,7 +155,7 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
                 }
             }
 
-            item(key = "rules") {
+            if (!com.islandsurvival.app.domain.Exp.on) item(key = "rules") {
                 AppCard {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = TouchTarget)
@@ -180,6 +180,9 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
 
         // Sticky primary action
+        if (com.islandsurvival.app.domain.Exp.on) com.islandsurvival.app.domain.ExpText.before(vm.exp.ui, minutes)?.let {
+            androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = Spacing.lg)) { ExpFrame(it, "exp-frame-before") }
+        }
         Surface(color = MaterialTheme.colorScheme.surface) {
             Button(
                 onClick = { vm.startFocus(minutes) },

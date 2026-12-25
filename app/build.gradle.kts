@@ -14,7 +14,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "1.0.15"
+        versionName = "1.0.90"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so 管理後台 → App 設定 can take a version name for the forced-update minimum. Only that
         // minimum forces an update (domain/AppUpdate.kt). 0.60.6 → 6006.
@@ -27,6 +27,8 @@ android {
         buildConfigField("boolean", "DEV_TOOLS", "true")
         // Debug builds: the simulated payment page and the simulated ad. The release build (the
         // one Google Play gets) uses real Play Billing and real ads; see buildTypes below.
+        // The research build (branch exp-version only; domain/Experiment.kt).
+        buildConfigField("boolean", "EXPERIMENT", "true")
         buildConfigField("boolean", "PAYMENTS", "true")
         buildConfigField("boolean", "ADS", "true")
         buildConfigField("boolean", "PLAY_BILLING", "false")
@@ -88,12 +90,13 @@ android {
             // 1.0.0: the release build is the Google Play build. Real purchases go through Play
             // Billing once the products exist in Play Console (gradle.properties playBilling=true;
             // docs/play/billing.md); until then it sells nothing rather than simulate a payment.
-            val playBilling = (project.findProperty("playBilling") as String?)?.trim() == "true"
+            // The research build sells nothing and shows no ads.
+            val playBilling = false
             buildConfigField("boolean", "PAYMENTS", playBilling.toString())
             buildConfigField("boolean", "PLAY_BILLING", playBilling.toString())
             // Real rewarded ads once the AdMob app and ad unit are in gradle.properties
             // (admobAppId, admobRewardedId); without them the release build shows no ad card.
-            val adUnit = (project.findProperty("admobRewardedId") as String?).orEmpty().trim()
+            val adUnit = ""
             buildConfigField("boolean", "ADS", adUnit.isNotEmpty().toString())
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"$adUnit\"")
             buildConfigField("boolean", "DEV_TOOLS", "true")
@@ -135,6 +138,8 @@ android {
             System.getenv("SCREENSHOT_DIR")?.let { test.environment("SCREENSHOT_DIR", it) }
             // The tests were written against the Chinese text; "跟隨系統" stays Chinese here.
             test.systemProperty("islandsurvival.lang", "zh")
+            // The normal app's tests keep testing the normal app; ExpFlowTest turns the study on.
+            test.systemProperty("islandsurvival.exp", "off")
             // Optional: where TownSaveGenerator writes the showcase save (skipped when unset).
             System.getenv("TOWN_SAVE_OUT")?.let { test.environment("TOWN_SAVE_OUT", it) }
         }

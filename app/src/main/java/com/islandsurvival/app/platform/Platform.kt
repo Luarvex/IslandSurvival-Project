@@ -240,7 +240,7 @@ object FocusNotifications {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, tr("專注完成提醒", "Focus complete"), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = tr("專注時間結束時提醒你回島上結算（只有這一種通知）", "Tells you when a focus session ends so you can collect the rewards (the only notification of this kind)")
+                description = if (com.islandsurvival.app.domain.Exp.on) tr("專注時間結束時提醒你", "Tells you when a focus session ends") else tr("專注時間結束時提醒你回島上結算（只有這一種通知）", "Tells you when a focus session ends so you can collect the rewards (the only notification of this kind)")
             },
         )
     }
@@ -280,7 +280,7 @@ object FocusNotifications {
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(tr("專注完成！", "Focus complete!"))
-            .setContentText(tr("回到島上領取這次的獎勵吧", "Head back to your island for this session’s rewards"))
+            .setContentText(if (com.islandsurvival.app.domain.Exp.on) tr("打開 App 看這次的結果", "Open the app to see how it went") else tr("回到島上領取這次的獎勵吧", "Head back to your island for this session’s rewards"))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

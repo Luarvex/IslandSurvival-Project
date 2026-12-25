@@ -189,7 +189,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
             if (shown == null || focused == null) buildings else com.islandsurvival.app.domain.NeighborMap.shiftBuildings(focused.island, focused.off, 0)
         }
         // 阿潮 keeps pace with the player.
-        LaunchedEffect(owned.size, buildings.size, level) { vm.refreshNpcIsland() }
+        if (!com.islandsurvival.app.domain.Exp.on) LaunchedEffect(owned.size, buildings.size, level) { vm.refreshNpcIsland() }
         // The crossing: the sea covers the map, the island is swapped and the camera put on it,
         // then the sea clears.
         val cover = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -327,7 +327,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
         }
 
         // The round buttons on the right (0.82.6: zoom, recentre and share are gone; pinch and drag the map).
-        Column(
+        if (!com.islandsurvival.app.domain.Exp.on) Column(
             Modifier.align(Alignment.TopEnd).padding(top = statusBar + 152.dp, end = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
@@ -380,7 +380,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                             }
                             LinearMeter(Progression.progress(p.xp), IslandColors.Sand, height = 6.dp)
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        // HP and soil stand still in the research build: not shown.
+                        if (!com.islandsurvival.app.domain.Exp.on) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 BadgeIcon(Badge.HEART, contentDescription = tr("HP", "HP"), size = IconSize.sm)
                                 Spacer(Modifier.width(Spacing.xs))
@@ -396,7 +397,8 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                                 height = 6.dp,
                             )
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        // HP and soil stand still in the research build: not shown.
+                        if (!com.islandsurvival.app.domain.Exp.on) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 BadgeIcon(Badge.SPROUT, contentDescription = tr("土地養分", "Soil nutrients"), size = IconSize.sm)
                                 Spacer(Modifier.width(Spacing.xs))
@@ -427,13 +429,13 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                 modifier = Modifier.testTag("hud-pills"),
             ) {
                 StatPill(Badge.COIN, vm.amount(p.coins), tr("金幣", "Coins"), container = game.mapScrim, content = Color.White)
-                StatPill(
+                if (!com.islandsurvival.app.domain.Exp.on) StatPill(
                     Badge.DIAMOND, vm.amount(p.diamonds), tr("鑽石，點一下開啟鑽石商店", "Diamonds; tap to open the diamond shop"),
                     modifier = Modifier.clickable(onClick = vm::openDiamondShop).testTag("pill-diamonds"),
                     container = game.mapScrim, content = Color.White,
                 )
                 StatPill(Badge.FLAG, vm.amount(p.flags), tr("開拓旗", "Flags"), container = game.mapScrim, content = Color.White)
-                StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0}", tr("連續天數", "Streak"), container = game.mapScrim, content = Color.White)
+                if (!com.islandsurvival.app.domain.Exp.on) StatPill(Badge.FLAME, "${vm.daily?.streak?.count ?: 0}", tr("連續天數", "Streak"), container = game.mapScrim, content = Color.White)
                 Surface(color = game.mapScrim, shape = RoundedCornerShape(50), modifier = Modifier.testTag("day-phase")) {
                     Text(
                         phase.label,
@@ -443,11 +445,11 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                     )
                 }
                 // 限時活動 (0.85.2): the admins' event on now.
-                vm.livePill(minute * 60_000)?.let { LiveEventPill(it, onClick = vm::showLiveEvents) }
+                if (!com.islandsurvival.app.domain.Exp.on) vm.livePill(minute * 60_000)?.let { LiveEventPill(it, onClick = vm::showLiveEvents) }
             }
             // Today's events (0.80.18: 3–5 a day at random times): re-checked every minute.
             LaunchedEffect(minute) { vm.refreshEvents() }
-            val waitingEvent = vm.eventSlot
+            val waitingEvent = vm.eventSlot.takeIf { !com.islandsurvival.app.domain.Exp.on }
             // 0.81.6: played or its time over, the chip just goes (no word on the next one).
             if (waitingEvent != null && !vm.buildMode && !vm.expandMode) {
                 // Today's event: its picture and a word or two, never wider than the chip.

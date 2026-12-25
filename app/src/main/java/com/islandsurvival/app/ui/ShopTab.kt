@@ -104,7 +104,7 @@ fun ShopTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         ShopHeader(vm, p, level, vm.subscribed())
         val sections = vm.shopSections
         if (vm.shopSection !in sections) vm.shopSection = ShopSection.BUILDINGS
-        PrimaryTabRow(selectedTabIndex = sections.indexOf(vm.shopSection).coerceAtLeast(0), modifier = Modifier.testTag("shop-sections")) {
+        if (sections.size > 1) PrimaryTabRow(selectedTabIndex = sections.indexOf(vm.shopSection).coerceAtLeast(0), modifier = Modifier.testTag("shop-sections")) {
             sections.forEach { s ->
                 M3Tab(
                     selected = vm.shopSection == s,
@@ -143,7 +143,7 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int, member: Bo
             Text("Lv $level", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(Spacing.sm))
             var giftCode by remember { mutableStateOf(false) }
-            OutlinedButton(
+            if (!com.islandsurvival.app.domain.Exp.on) OutlinedButton(
                 onClick = { giftCode = true },
                 modifier = Modifier.heightIn(min = TouchTarget).testTag("open-gift-code"),
             ) {
@@ -171,7 +171,7 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int, member: Bo
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             StatPill(Badge.COIN, vm.amount(p.coins), tr("金幣", "Coins"))
-            StatPill(Badge.DIAMOND, vm.amount(p.diamonds), tr("鑽石", "Diamonds"))
+            if (!com.islandsurvival.app.domain.Exp.on) StatPill(Badge.DIAMOND, vm.amount(p.diamonds), tr("鑽石", "Diamonds"))
             StatPill(Badge.FLAG, vm.amount(p.flags), tr("開拓旗", "Flags"))
         }
     }
@@ -203,6 +203,8 @@ private fun BuildingsSection(vm: GameViewModel, p: PlayerState, level: Int) {
     val list = remember(filter, vm.onlyAffordable, vm.onlyNotOwned, level, p.coins, p.diamonds, inventory, placed) {
         BuildingType.entries
             .filter { it != BuildingType.HUT && filter.matches(it) }
+            // The research build: coins only, and no stalls (they would pay coins of their own).
+            .filter { !com.islandsurvival.app.domain.Exp.on || (!it.premium && !it.subscriberOnly && BuildingCategory.of(it) != BuildingCategory.STALL) }
             // A later month's pass building stays hidden until its month (unless it's owned).
             .filter { owned(it) > 0 || com.islandsurvival.app.domain.Reveal.building(it) }
             .filter { !vm.onlyAffordable || (it.purchasable && level >= it.unlockLevel && canAfford(it, p) && IslandRules.inSeason(it, java.time.LocalDate.now(), level)) }
@@ -435,7 +437,7 @@ private fun BuildingDetailSheet(vm: GameViewModel, t: BuildingType, p: PlayerSta
                 t.season?.let { InfoChip(tr("${it.label}限定", "${it.label} only")) }
             }
             // 0.84.0: what it adds to the island's 繁榮度 once placed.
-            if (t != BuildingType.HUT) Text(
+            if (t != BuildingType.HUT && !com.islandsurvival.app.domain.Exp.on) Text(
                 tr("放到島上可以提高繁榮度", "Raises prosperity once placed"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,

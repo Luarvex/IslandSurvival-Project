@@ -76,15 +76,15 @@ fun OnboardingScreen(vm: GameViewModel) {
                     Box(
                         Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
-                    ) { GlyphIcon(Glyph.ISLAND, contentDescription = null, size = 48.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    ) { GlyphIcon(if (com.islandsurvival.app.domain.Exp.on) Glyph.HOURGLASS else Glyph.ISLAND, contentDescription = null, size = 48.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(
-                        tr("歡迎來到孤島求生", "Welcome to Island Survival"),
+                        if (com.islandsurvival.app.domain.Exp.on) tr("開好這三個權限", "Turn on these three") else tr("歡迎來到孤島求生", "Welcome to Island Survival"),
                         style = MaterialTheme.typography.headlineMediumEmphasized,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        tr("開好三個權限，App 才能提醒你、擋住分心 App。之後也能在設定改。", "Turn on three permissions so the app can remind you and block distracting apps. You can change them later in Settings."),
+                        if (com.islandsurvival.app.domain.Exp.on) tr("有了權限，App 才能提醒你、擋住分心 App。沒開的話紀錄會不完整。", "The app needs them to remind you and block distracting apps. Without them the records are incomplete.") else tr("開好三個權限，App 才能提醒你、擋住分心 App。之後也能在設定改。", "Turn on three permissions so the app can remind you and block distracting apps. You can change them later in Settings."),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -128,7 +128,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                     step = 3,
                     glyph = Glyph.SHIELD,
                     title = tr("封印守護", "Seal guard"),
-                    body = tr("專注和睡覺時，打開封印的 App 會被封印畫面蓋住。需要「顯示在其他應用程式上層」。", "During focus and bedtime, a sealed app you open is covered by the seal screen. Needs “Display over other apps”."),
+                    body = if (com.islandsurvival.app.domain.Exp.on) tr("專注時，打開封印的 App 會被封印畫面蓋住。需要「顯示在其他應用程式上層」。", "During focus, a sealed app you open is covered by the seal screen. Needs “Display over other apps”.") else tr("專注和睡覺時，打開封印的 App 會被封印畫面蓋住。需要「顯示在其他應用程式上層」。", "During focus and bedtime, a sealed app you open is covered by the seal screen. Needs “Display over other apps”."),
                     granted = overlayOn,
                     action = tr("開啟", "Turn on"),
                     tag = "perm-blocker",
@@ -141,7 +141,7 @@ fun OnboardingScreen(vm: GameViewModel) {
                 ) {
                     GlyphIcon(Glyph.LOCK, contentDescription = null, size = IconSize.md, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(Spacing.sm))
-                    HelpText(tr("資料存在手機上，登入後才備份到雲端", "Your data stays on the phone; it’s backed up only after you sign in"))
+                    HelpText(if (com.islandsurvival.app.domain.Exp.on) tr("只上傳專注的時間和次數，不會上傳 App 名稱", "Only focus times and counts are uploaded, never app names") else tr("資料存在手機上，登入後才備份到雲端", "Your data stays on the phone; it’s backed up only after you sign in"))
                 }
             }
         }
@@ -157,10 +157,10 @@ fun OnboardingScreen(vm: GameViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
-                    onClick = { askCrash = true },
+                    onClick = { if (com.islandsurvival.app.domain.Exp.on) vm.finishOnboarding() else askCrash = true },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("onboarding-done"),
-                ) { Text(if (granted == 3) tr("開始專注", "Start focus") else tr("先這樣，進入小島", "That’s enough, to the island"), style = MaterialTheme.typography.titleMedium) }
+                ) { Text(if (granted == 3) tr("開始專注", "Start focus") else if (com.islandsurvival.app.domain.Exp.on) tr("先這樣", "That’s enough for now") else tr("先這樣，進入小島", "That’s enough, to the island"), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }

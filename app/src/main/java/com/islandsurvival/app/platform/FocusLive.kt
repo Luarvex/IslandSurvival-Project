@@ -139,7 +139,7 @@ object FocusLive {
             .setColor(AMBER)
         // The island as it looks now (the widgets' picture), else just the app icon. Not on One UI,
         // which shows it stuck in the card's top corner, apart from the text.
-        if (rom != com.islandsurvival.app.domain.RomFamily.SAMSUNG) {
+        if (!com.islandsurvival.app.domain.Exp.on && rom != com.islandsurvival.app.domain.RomFamily.SAMSUNG) {
             b.setLargeIcon(runCatching { WidgetSnapshot.badge(context) }.getOrNull())
         }
         // 暫停 while a pause is left, 繼續專注 during one, and always 回到島上.
@@ -147,7 +147,7 @@ object FocusLive {
             snap.paused -> b.addAction(0, tr("繼續專注", "Resume focus"), action(context, ACTION_RESUME))
             snap.canPause -> b.addAction(0, tr("暫停", "Pause"), action(context, ACTION_PAUSE))
         }
-        b.addAction(0, tr("回到島上", "Back to the island"), open)
+        b.addAction(0, if (com.islandsurvival.app.domain.Exp.on) tr("打開 App", "Open the app") else tr("回到島上", "Back to the island"), open)
         if (timeoutMs > 0) b.setTimeoutAfter(timeoutMs)
         // Always a countdown to the end (a pause's rest included), so it stays right even when
         // a pause runs out on its own while nothing redraws the notification.

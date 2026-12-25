@@ -150,7 +150,7 @@ fun ShieldScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    tr("專注結束前，先讓它休息一下。\n你的小島正在等你。", "Give it a rest until the session ends.\nYour island is waiting for you."),
+                    if (com.islandsurvival.app.domain.Exp.on) tr("專注結束前，先讓它休息一下。", "Give it a rest until the session ends.") else tr("專注結束前，先讓它休息一下。\n你的小島正在等你。", "Give it a rest until the session ends.\nYour island is waiting for you."),
                     fontSize = 15.sp,
                     lineHeight = 22.sp,
                     color = Color.White.copy(alpha = 0.72f),
@@ -202,7 +202,7 @@ fun ShieldScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
                     ) { Text(tr("一定要使用", "I need it"), fontSize = 15.sp) }
                     Text(
-                        tr("打開不扣分；一定要用，這場專注就失敗", "Opening it costs nothing; using it fails this session"),
+                        if (com.islandsurvival.app.domain.Exp.on) tr("一定要用，這場專注就失敗", "Using it fails this session") else tr("打開不扣分；一定要用，這場專注就失敗", "Opening it costs nothing; using it fails this session"),
                         fontSize = 12.sp,
                         color = Color.White.copy(alpha = 0.5f),
                         textAlign = TextAlign.Center,
@@ -210,7 +210,7 @@ fun ShieldScreen(
                     )
                 } else {
                     Text(
-                        tr("使用 ${state.appLabel}？這場專注會失敗並扣分。", "Use ${state.appLabel}? This session will fail and cost HP."),
+                        if (com.islandsurvival.app.domain.Exp.on) tr("使用 ${state.appLabel}？這場專注會失敗。", "Use ${state.appLabel}? This session will fail.") else tr("使用 ${state.appLabel}？這場專注會失敗並扣分。", "Use ${state.appLabel}? This session will fail and cost HP."),
                         fontSize = 14.sp,
                         color = Color.White,
                         textAlign = TextAlign.Center,

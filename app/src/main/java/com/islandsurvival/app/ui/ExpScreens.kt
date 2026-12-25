@@ -1,0 +1,319 @@
+package com.islandsurvival.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.islandsurvival.app.domain.ExpPhase
+import com.islandsurvival.app.domain.ExpText
+import com.islandsurvival.app.domain.ExpUi
+import com.islandsurvival.app.domain.FocusStatus
+import com.islandsurvival.app.domain.Territory
+import com.islandsurvival.app.domain.tr
+
+/**
+ * The research build's whole app ([com.islandsurvival.app.domain.Exp]): the code, the
+ * permissions, then the timer. Groups B and C also get the island, its shop and the quests; nothing else of the
+ * game (friends, teams, events, passes, purchases, ads) is reachable from here.
+ */
+@Composable
+fun ExpRoot(vm: GameViewModel, toast: @Composable () -> Unit) {
+    val exp = vm.exp
+    val active = vm.active
+    val route = vm.route
+    Box(Modifier.fillMaxSize()) {
+        when {
+            active != null -> Page { RunningScreen(vm, active) }
+            route is Route.Result -> Page { ExpResult(vm, route.sessionId) }
+            exp.phase == ExpPhase.NOT_JOINED || vm.expChangingCode -> Page { ExpJoin(vm) }
+            exp.phase == ExpPhase.WITHDRAWN -> Page { ExpNotice("exp-withdrawn", tr("你已經退出研究", "You’ve left the study"), tr("之後不會再記錄你的專注。可以移除這個版本，改回正式版。", "Nothing more is recorded. You can remove this version and go back to the normal app."), vm) }
+            exp.phase == ExpPhase.ENDED -> Page { ExpNotice("exp-ended", tr("研究結束了，謝謝你！", "The study is over. Thank you!"), tr("請依照研究人員的通知填寫問卷，再改回正式版。", "Please fill in the questionnaire the researchers send you, then go back to the normal app."), vm) }
+            !vm.onboarded -> Page { OnboardingScreen(vm) }
+            exp.phase == ExpPhase.WAITING -> Page {
+                val at = exp.state.baselineMs
+                ExpNotice(
+                    "exp-waiting", tr("加入成功", "You’re in"),
+                    if (at == null) tr("研究還沒開始，開始前會通知你。", "The study hasn’t started yet; you’ll be told before it does.")
+                    else tr("研究從 ${formatDate(at)} 開始，到時候打開這個 App 就可以了。", "The study starts on ${formatDate(at)}. Just open this app then."),
+                    vm,
+                )
+            }
+            route is Route.AppPicker -> Page { AppPickerScreen(vm) }
+            else -> ExpTabs(vm)
+        }
+        if (exp.ui.game && active == null) vm.levelUp?.let { LevelUpOverlay(it, onDismiss = vm::dismissLevelUp) }
+        toast()
+    }
+}
+
+@Composable
+private fun Page(content: @Composable () -> Unit) {
+    Box(Modifier.safeDrawingPadding()) { ReadableWidth { content() } }
+}
+
+/** The bottom bar: the plain timer has 專注 and 紀錄 only. */
+internal fun expTabs(ui: ExpUi): List<Tab> =
+    if (ui.game) listOf(Tab.ISLAND, Tab.TODAY, Tab.FOCUS, Tab.SHOP, Tab.SETTINGS) else listOf(Tab.FOCUS, Tab.SETTINGS)
+
+@Composable
+private fun ExpTabs(vm: GameViewModel) {
+    val ui = vm.exp.ui
+    val tabs = expTabs(ui)
+    val tab = vm.tab.takeIf { it in tabs } ?: Tab.FOCUS
+    BackHandler(enabled = tab != tabs.first() || vm.buildMode || vm.detailBuilding != null) {
+        when {
+            vm.detailBuilding != null -> vm.detailBuilding = null
+            vm.buildMode -> vm.exitBuildMode()
+            else -> vm.selectTab(tabs.first())
+        }
+    }
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = {
+            ShortNavigationBar(Modifier.testTag("tab-bar")) {
+                tabs.forEach { t ->
+                    ShortNavigationBarItem(
+                        selected = tab == t,
+                        onClick = { vm.selectTab(t) },
+                        icon = { GlyphIcon(t.glyph, contentDescription = null, size = IconSize.lg) },
+                        label = { Text(if (t == Tab.SETTINGS) tr("紀錄", "Records") else t.label) },
+                        modifier = Modifier.testTag("tab-${t.name.lowercase()}"),
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        if (tab == Tab.ISLAND) {
+            val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+            IslandTab(
+                vm,
+                Modifier.padding(start = padding.calculateLeftPadding(dir), end = padding.calculateRightPadding(dir), bottom = padding.calculateBottomPadding()),
+                statusBar = padding.calculateTopPadding(),
+            )
+        } else {
+            Box(Modifier.padding(padding)) {
+                when (tab) {
+                    Tab.TODAY -> ReadableWidth { ExpQuests(vm) }
+                    Tab.SHOP -> ShopTab(vm)
+                    Tab.SETTINGS -> ReadableWidth { ExpRecords(vm) }
+                    else -> ReadableWidth { FocusTab(vm) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Centered(tag: String, title: String, body: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.xl).testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg, Alignment.CenterVertically),
+    ) {
+        GlyphIcon(Glyph.HOURGLASS, contentDescription = null, size = 56.dp, tint = MaterialTheme.colorScheme.primary)
+        Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(body, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        content()
+    }
+}
+
+@Composable
+private fun ExpJoin(vm: GameViewModel) {
+    var code by rememberSaveable { mutableStateOf("") }
+    Centered(
+        "exp-join", tr("輸入參加代碼", "Enter your code"),
+        tr("請先繳回同意書，再輸入你收到的 6 位數代碼。一組代碼只能用在一支手機，加入後請不要移除 App。", "Hand in the consent form first, then enter the 6-digit code you were given. Each code works on one phone; please don’t uninstall the app after joining."),
+    ) {
+        OutlinedTextField(
+            value = code, onValueChange = { v -> code = v.filter { it in '0'..'9' }.take(6) }, singleLine = true,
+            label = { Text(tr("6 位數代碼", "6-digit code")) },
+            textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center, fontFamily = FontFamily.Monospace),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            isError = vm.expError != null,
+            supportingText = vm.expError?.let { e -> { Text(e) } },
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().testTag("exp-code"),
+        )
+        Button(
+            onClick = { vm.expJoin(code) }, enabled = code.length == 6 && !vm.expBusy,
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp).testTag("exp-join-go"),
+        ) { Text(tr("加入研究", "Join the study"), style = MaterialTheme.typography.titleMedium) }
+        if (vm.expChangingCode) TextButton(onClick = { vm.expChangingCode = false }) { Text(tr("取消", "Cancel")) }
+    }
+}
+
+@Composable
+private fun ExpNotice(tag: String, title: String, body: String, vm: GameViewModel) {
+    Centered(tag, title, body) {
+        Text(tr("參加者編號 ${vm.exp.state.no}", "Participant no. ${vm.exp.state.no}"), style = MaterialTheme.typography.titleMedium)
+        ExpUploadLine(vm)
+    }
+}
+
+/** Whether every session has reached the server, with a button to send the rest. */
+@Composable
+private fun ExpUploadLine(vm: GameViewModel) {
+    val n = vm.exp.waiting
+    if (n == 0) {
+        HelpText(tr("紀錄都已上傳", "All sessions uploaded"), Modifier.testTag("exp-uploaded"))
+    } else {
+        HelpText(tr("還有 $n 場紀錄沒上傳，請連上網路", "$n sessions not uploaded yet; please connect to the internet"), Modifier.testTag("exp-not-uploaded"), color = MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = vm::expSync, enabled = !vm.expBusy, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("現在上傳", "Upload now")) }
+    }
+}
+
+/** What the session's coins are, in the group's own words; nothing for the plain timer. */
+@Composable
+internal fun ExpFrame(text: String?, tag: String) {
+    if (text == null) return
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+        Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            BadgeIcon(Badge.COIN, contentDescription = null, size = IconSize.lg)
+            Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        }
+    }
+}
+
+@Composable
+private fun ExpResult(vm: GameViewModel, sessionId: Long) {
+    val session by vm.observeSession(sessionId).collectAsStateWithLifecycle(initialValue = null)
+    val s = session ?: return
+    val status = FocusStatus.valueOf(s.status)
+    val finished = status == FocusStatus.COMPLETED || status == FocusStatus.UNVERIFIED
+    val ui = remember(sessionId) { vm.exp.uiOf(sessionId) }
+    var rating by remember(sessionId) { mutableStateOf(vm.exp.ratingOf(s.wallStartMs)) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.xl).testTag("exp-result"), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        Text(
+            when {
+                finished -> tr("專注完成", "Focus complete")
+                status == FocusStatus.EMERGENCY -> tr("緊急退出", "Emergency exit")
+                else -> tr("這場沒有完成", "Session not finished")
+            },
+            style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() },
+        )
+        Text(tr("專注 ${s.effectiveMinutes ?: 0} 分鐘，目標 ${s.targetMinutes} 分鐘", "${s.effectiveMinutes ?: 0} minutes focused; goal ${s.targetMinutes}"), style = MaterialTheme.typography.bodyLarge)
+        ExpFrame(ExpText.result(ui, s.targetMinutes, finished), "exp-frame-result")
+        AppCard {
+            SectionTitle(tr("這一場你有多專心？", "How focused were you?"))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                (1..5).forEach { n ->
+                    ToggleButton(
+                        checked = rating == n, onCheckedChange = { rating = n; vm.expRate(s.wallStartMs, n) },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("exp-rate-$n"),
+                    ) { Text("$n") }
+                }
+            }
+            Row { HelpText(tr("1 很不專心", "1 not at all"), Modifier.weight(1f)); HelpText(tr("5 非常專心", "5 very")) }
+        }
+        Button(
+            onClick = { vm.route = Route.Tabs; vm.selectTab(if (vm.exp.ui.game) Tab.ISLAND else Tab.FOCUS) },
+            enabled = rating != null,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("exp-result-done"),
+        ) { Text(if (rating == null) tr("請先選 1～5", "Pick 1–5 first") else tr("完成", "Done"), style = MaterialTheme.typography.titleMedium) }
+    }
+}
+
+/** 任務 for B and C: the three daily quests, paid in expansion flags only (coins come only from focusing). */
+@Composable
+private fun ExpQuests(vm: GameViewModel) {
+    val d = vm.daily ?: return
+    LazyColumn(Modifier.fillMaxSize().testTag("exp-quests"), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        item { ScreenHeader(tr("今日任務", "Today’s quests"), tr("完成可以拿開拓旗，用來擴大島嶼", "Each gives a flag to expand your island")) }
+        items(d.quests, key = { it.progress.type.name }) { q ->
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(q.progress.type.title, style = MaterialTheme.typography.bodyLarge)
+                        HelpText(tr("${q.progress.shown}/${q.progress.type.target}・開拓旗 ×${Territory.FLAGS_PER_QUEST}", "${q.progress.shown}/${q.progress.type.target} · flag ×${Territory.FLAGS_PER_QUEST}"))
+                    }
+                    if (q.claimed) GlyphIcon(Glyph.CHECK, contentDescription = tr("已領取", "Claimed"), tint = LocalGameTokens.current.success)
+                    else if (q.progress.done) FilledTonalButton(onClick = { vm.claimQuest(q.progress.type) }, modifier = Modifier.heightIn(min = TouchTarget)) { Text(tr("領取", "Claim")) }
+                }
+            }
+        }
+    }
+}
+
+/** 紀錄: the participant's own sessions, the seal guard, and leaving the study. */
+@Composable
+private fun ExpRecords(vm: GameViewModel) {
+    val sessions by vm.expSessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    var askLeave by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize().testTag("exp-records"), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        item { ScreenHeader(tr("紀錄", "Records"), tr("參加者編號 ${vm.exp.state.no}", "Participant no. ${vm.exp.state.no}") + if (vm.exp.state.test) tr("（測試・${vm.exp.ui.name} 組）", " (test, group ${vm.exp.ui.name})") else "") }
+        item { AppCard { ExpUploadLine(vm) } }
+        val done = sessions.filter { it.settled }
+        if (done.isEmpty()) item { HelpText(tr("還沒有專注紀錄", "No sessions yet")) }
+        items(done, key = { it.id }) { s ->
+            val ok = s.status == FocusStatus.COMPLETED.name || s.status == FocusStatus.UNVERIFIED.name
+            ListRow(
+                title = tr("${s.effectiveMinutes ?: 0} / ${s.targetMinutes} 分鐘", "${s.effectiveMinutes ?: 0} / ${s.targetMinutes} minutes"),
+                supporting = "${formatTime(s.wallStartMs)}・" + if (ok) tr("完成", "finished") else tr("沒有完成", "not finished"),
+                glyph = Glyph.HOURGLASS,
+                glyphTint = if (ok) LocalGameTokens.current.success else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                HelpText(tr("上傳的只有每場專注的時間、是否完成、封印和擋下的次數，以及你的 1～5 分，不會上傳 App 名稱。", "Only each session’s times, whether it was finished, the counts of sealed and blocked apps, and your 1–5 rating are uploaded; never app names."))
+                if (vm.exp.state.test) OutlinedButton(onClick = { vm.expChangingCode = true }, modifier = Modifier.fillMaxWidth().testTag("exp-change-code")) { Text(tr("換一組測試代碼", "Use another test code")) }
+                TextButton(onClick = { askLeave = true }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-leave")) { Text(tr("退出研究", "Leave the study"), color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+    if (askLeave) AlertDialog(
+        onDismissRequest = { askLeave = false },
+        title = { Text(tr("確定要退出研究嗎？", "Leave the study?")) },
+        text = { Text(tr("退出後不會再記錄你的專注，也不能再加入。要刪除已經上傳的資料，請聯絡研究人員。", "Nothing more is recorded and you can’t join again. To have uploaded data deleted, contact the researchers.")) },
+        confirmButton = { TextButton(onClick = { askLeave = false; vm.expLeave() }, modifier = Modifier.testTag("exp-leave-ok")) { Text(tr("退出", "Leave"), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { askLeave = false }) { Text(tr("取消", "Cancel")) } },
+    )
+    LaunchedEffect(Unit) { vm.expSync() }
+}

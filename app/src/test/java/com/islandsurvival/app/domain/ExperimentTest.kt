@@ -32,6 +32,16 @@ class ExperimentTest {
         assertEquals(ExpPhase.WAITING, noDates.phase(5_000))
     }
 
+    @Test
+    fun `the researchers' code gives any group at once`() {
+        for (g in ExpUi.entries) {
+            val s = ExpState.parse(ExpState.free(g))
+            assertTrue(s.free)
+            assertEquals(g, s.ui(0))
+        }
+        assertFalse(state("B", test = true).free)
+    }
+
     private fun settle(status: FocusStatus, ui: ExpUi): SettlementResult {
         val s = FocusSession(1, 25, status, 0, 0, 1, endWallMs = 1_500_000, activeMsAtEnd = if (status == FocusStatus.COMPLETED) 1_500_000 else 600_000)
         return ExpSettlement.compute(s, listOf(Violation("a", 0, 60_000, Confidence.HIGH)), true, PlayerState.new(0), LocalDate.of(2027, 3, 1), 1_500_000, ui)

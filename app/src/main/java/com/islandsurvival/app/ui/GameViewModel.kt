@@ -6239,6 +6239,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun startStudy() {
         ready = true
+        expFreshStart() // when the app was closed before it finished
         refresh()
         refreshDaily()
         // The dates pass, and sessions get sent, while the app stays open.
@@ -6285,9 +6286,49 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun expJoin(code: String) = expTask {
+    /** The researchers' code was entered: choosing which group to try. */
+    var expPicking by mutableStateOf(false); private set
+
+    fun expJoin(code: String) {
+        if (code == com.islandsurvival.app.domain.Exp.FREE_CODE) {
+            expError = null
+            expChangingCode = false
+            expPicking = true
+        } else expJoinStudy(code)
+    }
+
+    fun expTry(group: com.islandsurvival.app.domain.ExpUi) {
+        exp.tryGroup(group)
+        expPicking = false
+        route = Route.Tabs
+        tab = if (exp.ui.game) Tab.ISLAND else Tab.FOCUS
+    }
+
+    /** Leaves the group being tried, back to choosing one. */
+    fun expEndTry() {
+        exitBuildMode()
+        exp.endTry()
+        expPicking = true
+    }
+
+    fun expPickCancel() { expPicking = false }
+
+    /** On a phone the app was tried on, a participant begins like everyone else: nothing earned yet. */
+    private suspend fun expFreshStart() {
+        if (!exp.tried || !exp.state.joined || exp.state.test) return
+        sessionLock.withLock {
+            withContext(Dispatchers.IO) { repo.clearAll(System.currentTimeMillis()) }
+            publish(null)
+        }
+        exp.tried = false
+        refresh()
+        refreshDaily()
+    }
+
+    private fun expJoinStudy(code: String) = expTask {
         expError = exp.join(code)
         if (expError == null) {
+            expFreshStart()
             expChangingCode = false
             route = Route.Tabs
             tab = if (exp.ui.game) Tab.ISLAND else Tab.FOCUS

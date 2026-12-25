@@ -58,9 +58,11 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
     /** Sends what waits, then reads the state. Throws when the server can't be reached. */
     suspend fun sync() {
         touch()
-        if (!state.joined) return
+        if (!state.joined || state.free) return
         flush()
-        keep(api.expState(device))
+        val before = state
+        val json = api.expState(device)
+        if (state == before) keep(json) // another code may have been entered meanwhile
     }
 
     /** Null when joined, else what to tell the participant. */
@@ -73,8 +75,22 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
         if (prefs.getInt("no", no) != no) savePending(emptyList())
         prefs.edit().putInt("no", no).apply()
         keep(json)
+        if (state.test) tried = true
         return null
     }
+
+    /** The app was tried out on this phone: the island must start over before a real participant uses it. */
+    var tried: Boolean
+        get() = prefs.getBoolean("tried", false)
+        set(v) { prefs.edit().putBoolean("tried", v).commit() }
+
+    /** [Exp.FREE_CODE]: this group from now on, on this phone only. */
+    fun tryGroup(group: ExpUi) {
+        tried = true
+        keep(ExpState.free(group))
+    }
+
+    fun endTry() = keep("""{"joined":false}""")
 
     suspend fun leave() {
         flush()
@@ -108,7 +124,7 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
     @Synchronized
     fun record(r: ExpRecord) {
         prefs.edit().putString("last", ExpRecord.encode(listOf(r))).apply()
-        savePending(pending().filterNot { it.startMs == r.startMs } + r)
+        if (!state.free) savePending(pending().filterNot { it.startMs == r.startMs } + r)
     }
 
     /** The self-rating of the session just finished; sent again when the session already went. */

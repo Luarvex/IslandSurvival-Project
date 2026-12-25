@@ -22,6 +22,12 @@ object Exp {
     /** Only the study's own functions; everything else is the normal app's. */
     fun mayCall(path: String): Boolean = path.startsWith("/rest/v1/rpc/exp_")
 
+    /**
+     * The researchers' own code: pick any group, leave, pick another, as often as wanted. It works
+     * only on the phone (no server, no upload), so none of it can end up in the study's data.
+     */
+    const val FREE_CODE = "010090"
+
     const val COINS_PER_MINUTE = 2
     const val XP_PER_MINUTE = 2
 
@@ -47,6 +53,8 @@ data class ExpState(
     val baselineMs: Long? = null,
     val treatmentMs: Long? = null,
     val endMs: Long? = null,
+    /** Trying a group out with [Exp.FREE_CODE]. */
+    val free: Boolean = false,
 ) {
     fun phase(nowMs: Long): ExpPhase = when {
         !joined -> ExpPhase.NOT_JOINED
@@ -69,8 +77,11 @@ data class ExpState(
                 joined = o.optBoolean("joined"), no = o.optInt("no"), test = o.optBoolean("test"), withdrawn = o.optBoolean("withdrawn"),
                 group = if (o.isNull("group")) null else ExpUi.entries.firstOrNull { it.name == o.optString("group") },
                 baselineMs = ms("baseline_ms"), treatmentMs = ms("treatment_ms"), endMs = ms("end_ms"),
+                free = o.optBoolean("free"),
             )
         }
+
+        fun free(group: ExpUi): String = """{"joined":true,"test":true,"free":true,"group":"${group.name}"}"""
     }
 }
 

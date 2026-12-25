@@ -71,6 +71,7 @@ fun ExpRoot(vm: GameViewModel, toast: @Composable () -> Unit) {
         when {
             active != null -> Page { RunningScreen(vm, active) }
             route is Route.Result -> Page { ExpResult(vm, route.sessionId) }
+            vm.expPicking -> Page { ExpPick(vm) }
             exp.phase == ExpPhase.NOT_JOINED || vm.expChangingCode -> Page { ExpJoin(vm) }
             exp.phase == ExpPhase.WITHDRAWN -> Page { ExpNotice("exp-withdrawn", tr("你已經退出研究", "You’ve left the study"), tr("之後不會再記錄你的專注。可以移除這個版本，改回正式版。", "Nothing more is recorded. You can remove this version and go back to the normal app."), vm) }
             exp.phase == ExpPhase.ENDED -> Page { ExpNotice("exp-ended", tr("研究結束了，謝謝你！", "The study is over. Thank you!"), tr("請依照研究人員的通知填寫問卷，再改回正式版。", "Please fill in the questionnaire the researchers send you, then go back to the normal app."), vm) }
@@ -187,6 +188,28 @@ private fun ExpJoin(vm: GameViewModel) {
     }
 }
 
+/** After [com.islandsurvival.app.domain.Exp.FREE_CODE]: which group to look at. */
+@Composable
+private fun ExpPick(vm: GameViewModel) {
+    BackHandler { vm.expPickCancel() }
+    Centered(
+        "exp-pick", tr("選擇要體驗的組別", "Choose a group to try"),
+        tr("只在這支手機上體驗，紀錄不會上傳，也不算進研究。", "Only on this phone: nothing is uploaded or counted in the study."),
+    ) {
+        listOf(
+            ExpUi.A to tr("A 組・純計時", "A · Timer only"),
+            ExpUi.B to tr("B 組・完成得到金幣", "B · Finish to get coins"),
+            ExpUi.C to tr("C 組・放棄收回金幣", "C · Give up and lose coins"),
+        ).forEach { (g, name) ->
+            FilledTonalButton(
+                onClick = { vm.expTry(g) },
+                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp).testTag("exp-pick-${g.name}"),
+            ) { Text(name, style = MaterialTheme.typography.titleMedium) }
+        }
+        TextButton(onClick = vm::expPickCancel, modifier = Modifier.heightIn(min = TouchTarget).testTag("exp-pick-cancel")) { Text(tr("回到輸入代碼", "Back to the code")) }
+    }
+}
+
 @Composable
 private fun ExpNotice(tag: String, title: String, body: String, vm: GameViewModel) {
     Centered(tag, title, body) {
@@ -286,8 +309,8 @@ private fun ExpRecords(vm: GameViewModel) {
     val sessions by vm.expSessions.collectAsStateWithLifecycle(initialValue = emptyList())
     var askLeave by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("exp-records"), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        item { ScreenHeader(tr("紀錄", "Records"), tr("參加者編號 ${vm.exp.state.no}", "Participant no. ${vm.exp.state.no}") + if (vm.exp.state.test) tr("（測試・${vm.exp.ui.name} 組）", " (test, group ${vm.exp.ui.name})") else "") }
-        item { AppCard { ExpUploadLine(vm) } }
+        item { ScreenHeader(tr("紀錄", "Records"), if (vm.exp.state.free) tr("體驗中・${vm.exp.ui.name} 組", "Trying group ${vm.exp.ui.name}") else tr("參加者編號 ${vm.exp.state.no}", "Participant no. ${vm.exp.state.no}") + if (vm.exp.state.test) tr("（測試・${vm.exp.ui.name} 組）", " (test, group ${vm.exp.ui.name})") else "") }
+        item { AppCard { if (vm.exp.state.free) HelpText(tr("體驗模式的紀錄不會上傳", "Sessions aren’t uploaded while trying the app")) else ExpUploadLine(vm) } }
         val done = sessions.filter { it.settled }
         if (done.isEmpty()) item { HelpText(tr("還沒有專注紀錄", "No sessions yet")) }
         items(done, key = { it.id }) { s ->
@@ -301,6 +324,10 @@ private fun ExpRecords(vm: GameViewModel) {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (vm.exp.state.free) {
+                    Button(onClick = vm::expEndTry, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("exp-try-end")) { Text(tr("退出，選其他組", "Leave and pick another group")) }
+                    return@Column
+                }
                 HelpText(tr("上傳的只有每場專注的時間、是否完成、封印和擋下的次數，以及你的 1～5 分，不會上傳 App 名稱。", "Only each session’s times, whether it was finished, the counts of sealed and blocked apps, and your 1–5 rating are uploaded; never app names."))
                 if (vm.exp.state.test) OutlinedButton(onClick = { vm.expChangingCode = true }, modifier = Modifier.fillMaxWidth().testTag("exp-change-code")) { Text(tr("換一組測試代碼", "Use another test code")) }
                 TextButton(onClick = { askLeave = true }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-leave")) { Text(tr("退出研究", "Leave the study"), color = MaterialTheme.colorScheme.error) }

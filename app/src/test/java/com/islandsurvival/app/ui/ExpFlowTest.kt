@@ -217,6 +217,57 @@ class ExpFlowTest {
     @Test
     fun groupCHasTheCoinsTakenBack() = game("C", "先給你 ${vmMinutes * 2} 金幣，中途放棄就收回", "你已經拿到 50 金幣，放棄就收回", "已經給你的 50 金幣會收回", "50 金幣是你的了", "50 金幣已收回")
 
+    @Test
+    fun theResearchersCodeTriesEveryGroupWithoutTheServer() {
+        server.offline = true
+        waitTag("exp-join")
+        rule.onNodeWithTag("exp-code").performTextInput(Exp.FREE_CODE)
+        rule.onNodeWithTag("exp-join-go").performClick()
+        waitTag("exp-pick")
+        shot("free_pick")
+        rule.onNodeWithTag("exp-pick-B").performClick()
+        waitTag("onboarding")
+        rule.onNodeWithTag("onboarding-done").performClick()
+        waitTag("island-map")
+        val coins = vm.player.value!!.coins
+        start()
+        assertTrue("完成後可以得到 50 金幣" in words())
+        finish()
+        rule.onNodeWithTag("exp-rate-4").performScrollTo().performClick()
+        until { vm.exp.ratingOf(lastStart()) == 4 }
+        rule.onNodeWithTag("exp-result-done").performScrollTo().performClick()
+        until { vm.player.value!!.coins == coins + 50 }
+        // Out and into the others, twice round.
+        for (g in listOf("C", "A", "B", "C")) {
+            rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.SETTINGS) }
+            waitTag("exp-try-end")
+            if (g == "A") shot("free_records")
+            rule.onNodeWithTag("exp-try-end").performScrollTo().performClick()
+            waitTag("exp-pick")
+            rule.onNodeWithTag("exp-pick-$g").performClick()
+            waitTag("tab-bar")
+            assertEquals(g, vm.exp.ui.name)
+            assertEquals(if (g == "A") 0 else 1, rule.onAllNodesWithTag("tab-island").fetchSemanticsNodes().size)
+        }
+        assertEquals(0, vm.exp.waiting)
+        assertEquals(0, server.log.size)
+        assertEquals(0, server.devices.size)
+        // A real code on the same phone afterwards starts with a fresh island.
+        rule.runOnUiThread { vm.expEndTry() }
+        waitTag("exp-pick")
+        rule.onNodeWithTag("exp-pick-cancel").performScrollTo().performClick()
+        waitTag("exp-join")
+        server.offline = false
+        server.group = "B"
+        rule.runOnUiThread { vm.expJoin("123456") }
+        until { vm.exp.state.no == 12 && !vm.exp.tried && vm.player.value?.coins == coins }
+        assertEquals(0, server.log.size)
+    }
+
+    private fun lastStart(): Long = ExpRecord.list(
+        ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("study", Context.MODE_PRIVATE).getString("last", null),
+    ).single().startMs
+
     /** The focus page's length when nothing was picked. */
     private val vmMinutes = 25
 

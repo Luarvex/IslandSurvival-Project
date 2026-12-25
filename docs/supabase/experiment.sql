@@ -4,7 +4,7 @@
 -- 可重複執行；不碰正式版的任何資料表。
 
 -- 每個人各算各的時間（1.2.0 起）：送出前測問卷＝開始實驗。第 1～7 天全部純計時（基準週），
--- 第 8 天起分組（實驗期），滿 672 小時（28 天）結束，App 自動跳出後測問卷。App 的 Exp.BASELINE_MS、STUDY_MS 是同樣的數字。
+-- 第 8 天起分組（實驗期），滿 504 小時（21 天）結束，App 自動跳出後測問卷。App 的 Exp.BASELINE_MS、STUDY_MS 是同樣的數字。
 
 create table if not exists public.exp_codes (
   code     text primary key check (code ~ '^[0-9]{6}$'),
@@ -226,7 +226,7 @@ grant execute on function public.exp_state(text), public.exp_join(text, text), p
 -- 每一場專注，一列一場；只有編號，沒有姓名、信箱、代碼。
 create or replace view public.exp_export_sessions with (security_invoker = true) as
 select e.no as 編號, e.grp as 組別,
-       case when s.started_at >= a.answered_at + interval '672 hours' then '結束後'
+       case when s.started_at >= a.answered_at + interval '504 hours' then '結束後'
             when s.started_at >= a.answered_at + interval '168 hours' then '實驗期' else '基準週' end as 階段,
        s.ui as 實際畫面,
        to_char(s.started_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') as 開始時間,
@@ -245,7 +245,7 @@ create or replace view public.exp_export_people with (security_invoker = true) a
 with s as (
   select x.*, x.started_at >= a.answered_at + interval '168 hours' as treat
     from public.exp_sessions x join public.exp_answers a on a.person = x.person and a.kind = 'PRE'
-   where x.started_at < a.answered_at + interval '672 hours'
+   where x.started_at < a.answered_at + interval '504 hours'
 )
 select e.no as 編號, e.grp as 組別,
        to_char(e.joined_at at time zone 'Asia/Taipei', 'YYYY-MM-DD') as 加入日,

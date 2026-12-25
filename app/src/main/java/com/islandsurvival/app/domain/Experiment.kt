@@ -31,8 +31,9 @@ object Exp {
     // Everyone has their own clock: it starts when they send the first questionnaire (experiment.sql has the same numbers).
     /** The plain timer for everybody. */
     const val BASELINE_MS = 7 * 24 * 3_600_000L
-    /** 672 hours: then the last questionnaire comes. */
-    const val STUDY_MS = 28 * 24 * 3_600_000L
+    /** 504 hours, a week of plain timer and two in the group: then the last questionnaire comes. */
+    const val STUDY_DAYS = 21
+    const val STUDY_MS = STUDY_DAYS * 24 * 3_600_000L
     /** The notification for the last questionnaire: once a day at the same time until it's answered, this many days. */
     const val REMIND_DAYS = 7
 

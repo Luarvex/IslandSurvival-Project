@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.islandsurvival.app.domain.Exp
 import com.islandsurvival.app.domain.ExpAsk
 import com.islandsurvival.app.domain.ExpQuestion
 import com.islandsurvival.app.domain.ExpSurvey
@@ -74,7 +75,7 @@ internal fun ExpSurveyScreen(vm: GameViewModel, kind: ExpSurveyKind, preview: Bo
             )
             Text(page.title.toString(), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             if (at == 0) Text(tr("大約 5 分鐘。沒有對錯，也不會影響成績。", "About 5 minutes. There are no right answers, and it doesn’t affect your grades."), style = MaterialTheme.typography.bodyLarge)
-            if (at == 0 && kind == ExpSurveyKind.PRE) Text(tr("送出後，你的 28 天實驗就開始了。", "Your 28 days start when you send it."), style = MaterialTheme.typography.bodyLarge)
+            if (at == 0 && kind == ExpSurveyKind.PRE) Text(tr("送出後，你的 ${Exp.STUDY_DAYS} 天實驗就開始了。", "Your ${Exp.STUDY_DAYS} days start when you send it."), style = MaterialTheme.typography.bodyLarge)
             page.intro?.let { Text(it.toString(), style = MaterialTheme.typography.bodyLarge) }
             page.questions.forEach { q -> key(q.id) { Question(q, answers, vm.exp.state.no) { set(q, it) } } }
             val ready = page.questions.all { it.answered(answers) }

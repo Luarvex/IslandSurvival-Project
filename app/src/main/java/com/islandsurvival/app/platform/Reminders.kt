@@ -142,7 +142,7 @@ object Reminders {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
-    /** The study's last questionnaire: a notification when the 28 days are over, then daily until it's answered. */
+    /** The study's last questionnaire: a notification when their 21 days are over, then daily until it's answered. */
     fun scheduleStudyEnd(context: Context, nowMs: Long = System.currentTimeMillis()) {
         val am = context.getSystemService(AlarmManager::class.java)
         val pi = pending(context, ACTION_STUDY_END, RC_STUDY_END)
@@ -162,7 +162,7 @@ object Reminders {
         // Not in the middle of a session; the questionnaire opens by itself after it.
         val focusing = withContext(Dispatchers.IO) { GameDatabase.get(context).dao().activeSession() != null }
         if (due != 0L && nowMs >= due && !focusing) {
-            show(context, tr("28 天的實驗結束了", "The 28 days are over"), tr("請點這裡填寫最後一份問卷，大約 5 分鐘", "Tap to fill in the last questionnaire, about 5 minutes"), NOTIFICATION_STUDY_END)
+            show(context, tr("${com.islandsurvival.app.domain.Exp.STUDY_DAYS} 天的實驗結束了", "The ${com.islandsurvival.app.domain.Exp.STUDY_DAYS} days are over"), tr("請點這裡填寫最後一份問卷，大約 5 分鐘", "Tap to fill in the last questionnaire, about 5 minutes"), NOTIFICATION_STUDY_END)
         }
         scheduleStudyEnd(context, nowMs)
     }

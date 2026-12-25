@@ -20,7 +20,7 @@ class ExperimentTest {
         val s = state("C")
         val hour = 3_600_000L
         val week2 = 1000 + 168 * hour
-        val end = 1000 + 672 * hour
+        val end = 1000 + 504 * hour
         assertEquals(ExpPhase.BASELINE, s.phase(1000))
         assertEquals(ExpUi.A, s.ui(week2 - 1))
         assertEquals(ExpPhase.TREATMENT, s.phase(week2))

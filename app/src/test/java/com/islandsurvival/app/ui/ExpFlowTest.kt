@@ -59,7 +59,7 @@ class ExpFlowTest {
         var ended = false
         private fun day(n: Long) = System.currentTimeMillis() + n * 86_400_000L
         private fun json() = if (!joined) """{"joined":false}""" else
-            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"pre_done":${ExpSurveyKind.PRE in answers},"post_done":${ExpSurveyKind.POST in answers},"gift":${if (ExpSurveyKind.POST in answers) "\"tksexp666\"" else "null"},"start_ms":${if (ExpSurveyKind.PRE !in answers) "null" else day(if (ended) -28 else treatmentIn - 7)}}"""
+            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"pre_done":${ExpSurveyKind.PRE in answers},"post_done":${ExpSurveyKind.POST in answers},"gift":${if (ExpSurveyKind.POST in answers) "\"tksexp666\"" else "null"},"start_ms":${if (ExpSurveyKind.PRE !in answers) "null" else day(if (ended) -21 else treatmentIn - 7)}}"""
         private fun net(device: String) { if (offline) throw CloudException("network: off"); devices += device }
         override suspend fun expState(device: String): String { net(device); return json() }
         override suspend fun expJoin(device: String, code: String): String {
@@ -324,14 +324,14 @@ class ExpFlowTest {
         rule.onNodeWithTag("onboarding-done").performClick()
         waitTag("tab-bar")
 
-        // The notification waits for the end of this participant's own 28 days.
+        // The notification waits for the end of this participant's own 21 days.
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         fun alarm() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
             .singleOrNull { shadowOf(it.operation).savedIntent.action == Reminders.ACTION_STUDY_END }
         val notes = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         until { vm.exp.state.startMs != null }
-        assertEquals(vm.exp.state.startMs!! + 672 * 3_600_000L, alarm()!!.triggerAtMs)
+        assertEquals(vm.exp.state.startMs!! + 504 * 3_600_000L, alarm()!!.triggerAtMs)
         kotlinx.coroutines.runBlocking { Reminders.onAlarm(app, Reminders.ACTION_STUDY_END) }
         assertNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_END)) // too early
 

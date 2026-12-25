@@ -3,7 +3,7 @@ package com.islandsurvival.app.domain
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** PRE right after the code (sending it starts the participant's 28 days), POST when they are over. */
+/** PRE right after the code (sending it starts the participant's 21 days), POST when they are over. */
 enum class ExpSurveyKind { PRE, POST }
 
 enum class ExpAsk { SINGLE, MULTI, SCALE, TEXT }

@@ -90,17 +90,21 @@ data class ExpRecord(
     val startMs: Long, val endMs: Long?, val targetMin: Int, val activeSec: Int, val status: String,
     val sealed: Int, val blocked: Int, val used: Int, val forced: Boolean, val pauses: Int,
     val rating: Int?, val ui: ExpUi, val version: String,
+    /** Whether usage access and the seal guard were on for the whole session: without them "0 blocked" says nothing. Null = not known. */
+    val usageOk: Boolean? = null, val guardOk: Boolean? = null,
 ) {
     fun json(): JSONObject = JSONObject()
         .put("s", startMs).put("e", endMs ?: JSONObject.NULL).put("target", targetMin).put("active", activeSec).put("status", status)
         .put("sealed", sealed).put("blocked", blocked).put("used", used).put("forced", forced).put("pauses", pauses)
         .put("rating", rating ?: JSONObject.NULL).put("ui", ui.name).put("v", version)
+        .put("usage", usageOk ?: JSONObject.NULL).put("guard", guardOk ?: JSONObject.NULL)
 
     companion object {
         fun parse(o: JSONObject) = ExpRecord(
             o.getLong("s"), if (o.isNull("e")) null else o.getLong("e"), o.getInt("target"), o.getInt("active"), o.getString("status"),
             o.optInt("sealed"), o.optInt("blocked"), o.optInt("used"), o.optBoolean("forced"), o.optInt("pauses"),
             if (o.isNull("rating")) null else o.getInt("rating"), ExpUi.valueOf(o.getString("ui")), o.optString("v"),
+            if (o.isNull("usage")) null else o.getBoolean("usage"), if (o.isNull("guard")) null else o.getBoolean("guard"),
         )
 
         fun list(json: String?): List<ExpRecord> = runCatching {

@@ -99,10 +99,17 @@ class ExpStore(context: Context, private val api: ExpApi, private val nowMs: () 
 
     // ---- Which screen a session was started on ------------------------------------------
 
-    fun started(sessionId: Long) {
+    fun started(sessionId: Long, usage: Boolean, guard: Boolean) {
         touch()
         val o = JSONObject(prefs.getString("session_ui", "{}")!!)
-        prefs.edit().putString("session_ui", o.put("$sessionId", ui.name).toString()).apply()
+        prefs.edit().putString("session_ui", o.put("$sessionId", ui.name).toString())
+            .putString("session_perm", JSONObject().put("id", sessionId).put("usage", usage).put("guard", guard).toString()).apply()
+    }
+
+    /** Usage access and the seal guard when session [id] started; null for one that isn't the last started. */
+    fun permsOf(id: Long): Pair<Boolean, Boolean>? {
+        val o = JSONObject(prefs.getString("session_perm", "{}")!!)
+        return if (o.optLong("id", -1) == id) o.getBoolean("usage") to o.getBoolean("guard") else null
     }
 
     fun uiOf(sessionId: Long): ExpUi {

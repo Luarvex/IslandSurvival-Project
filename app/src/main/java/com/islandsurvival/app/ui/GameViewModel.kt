@@ -6092,7 +6092,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val id = repo.insertSession(s, focusLabel)
             loadHeavyApps()
             uiPrefs.sealBoost = "$id:" + sealBoost(repo.blockedPackages()).encode()
-            if (com.islandsurvival.app.domain.Exp.on) exp.started(id)
+            if (com.islandsurvival.app.domain.Exp.on) exp.started(id, usage.hasAccess(), BlockerSetup.plan(getApplication()).ready)
             publish(s.copy(id = id))
             Reminders.cancelHunger(getApplication())
             Sounds.play(Sfx.FOCUS_START)
@@ -6344,6 +6344,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun expRecord(s: FocusSession, sealed: Int) {
         val events = repo.observeEvents(s.id).first()
+        // On at both ends of the session: switching one off halfway counts as off.
+        val perms = exp.permsOf(s.id)
         exp.record(
             com.islandsurvival.app.domain.ExpRecord(
                 startMs = s.wallStartMs, endMs = s.endWallMs, targetMin = s.targetMinutes,
@@ -6351,6 +6353,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 sealed = sealed, blocked = events.count { it.type == "BLOCKED" }, used = events.count { it.type == "VIOLATION" },
                 forced = com.islandsurvival.app.domain.FocusRules.sealedAppLabel(s) != null, pauses = s.pauseCount,
                 rating = null, ui = exp.uiOf(s.id), version = com.islandsurvival.app.BuildConfig.VERSION_NAME,
+                usageOk = perms?.let { it.first && usage.hasAccess() },
+                guardOk = perms?.let { it.second && BlockerSetup.plan(getApplication()).ready },
             ),
         )
         expSync()

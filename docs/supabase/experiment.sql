@@ -56,6 +56,10 @@ create table if not exists public.exp_tries (
 );
 create index if not exists exp_tries_at on public.exp_tries(at);
 
+-- 1.0.92：整場都開著使用情況存取權、封印守護嗎？沒開的話「擋下 0 次」不代表很專心。空的 = 舊版 App，不知道。
+alter table public.exp_sessions add column if not exists usage_ok boolean;
+alter table public.exp_sessions add column if not exists guard_ok boolean;
+
 alter table public.exp_config   enable row level security;
 alter table public.exp_codes    enable row level security;
 alter table public.exp_people   enable row level security;
@@ -162,11 +166,12 @@ begin
     n := n + 1;
     -- 退出後的專注不收。
     continue when p.withdrawn_at is not null and to_timestamp((x->>'s')::numeric / 1000) >= p.withdrawn_at;
-    insert into public.exp_sessions (person, started_at, ended_at, target_min, active_sec, status, sealed_n, blocked_n, used_n, used_forced, pauses, rating, ui, app_version)
+    insert into public.exp_sessions (person, started_at, ended_at, target_min, active_sec, status, sealed_n, blocked_n, used_n, used_forced, pauses, rating, ui, app_version, usage_ok, guard_ok)
     values (p.id, to_timestamp((x->>'s')::numeric / 1000), to_timestamp((x->>'e')::numeric / 1000),
             (x->>'target')::int, (x->>'active')::int, x->>'status', coalesce((x->>'sealed')::int, 0), coalesce((x->>'blocked')::int, 0),
             coalesce((x->>'used')::int, 0), coalesce((x->>'forced')::boolean, false), coalesce((x->>'pauses')::int, 0),
-            (x->>'rating')::int, x->>'ui', left(x->>'v', 20))
+            (x->>'rating')::int, x->>'ui', left(x->>'v', 20),
+            (x->>'usage')::boolean, (x->>'guard')::boolean)
     on conflict (person, started_at) do update set rating = coalesce(excluded.rating, public.exp_sessions.rating);
   end loop;
   return n;
@@ -200,7 +205,8 @@ select e.no as 編號, e.grp as 組別,
        s.target_min as 目標分鐘, round(s.active_sec / 60.0, 1) as 專注分鐘,
        (s.status in ('COMPLETED','UNVERIFIED'))::int as 完成,
        s.status as 結果, s.sealed_n as 封印App數, s.blocked_n as 擋下次數, s.used_n as 偷用次數, s.used_forced::int as 選擇使用而失敗,
-       s.pauses as 暫停次數, s.rating as 自評專心, s.app_version as 版本
+       s.pauses as 暫停次數, s.rating as 自評專心, s.app_version as 版本,
+       s.usage_ok::int as 使用情況權限有開, s.guard_ok::int as 封印守護有開
   from public.exp_sessions s
   join public.exp_people e on e.id = s.person and not e.test
   cross join public.exp_config c

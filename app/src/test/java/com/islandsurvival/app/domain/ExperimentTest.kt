@@ -66,8 +66,11 @@ class ExperimentTest {
     @Test
     fun `the plain timer has no framing words and records survive a round trip`() {
         assertNull(ExpText.before(ExpUi.A, 25)); assertNull(ExpText.running(ExpUi.A, 25)); assertNull(ExpText.giveUp(ExpUi.A, 25)); assertNull(ExpText.result(ExpUi.A, 25, true))
-        val r = ExpRecord(1, null, 25, 600, "ABANDONED", 3, 2, 1, true, 1, null, ExpUi.C, "1.0.90")
+        val r = ExpRecord(1, null, 25, 600, "ABANDONED", 3, 2, 1, true, 1, null, ExpUi.C, "1.0.92", true, false)
         assertEquals(listOf(r, r.copy(startMs = 2, endMs = 9, rating = 4)), ExpRecord.list(ExpRecord.encode(listOf(r, r.copy(startMs = 2, endMs = 9, rating = 4)))))
+        // Kept by 1.0.91, before these were recorded.
+        val old = r.json().apply { remove("usage"); remove("guard") }
+        assertEquals(r.copy(usageOk = null, guardOk = null), ExpRecord.parse(old))
     }
 
     @Test

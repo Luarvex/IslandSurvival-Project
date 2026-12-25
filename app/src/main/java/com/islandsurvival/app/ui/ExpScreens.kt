@@ -328,7 +328,7 @@ private fun ExpRecords(vm: GameViewModel) {
                     Button(onClick = vm::expEndTry, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("exp-try-end")) { Text(tr("退出，選其他組", "Leave and pick another group")) }
                     return@Column
                 }
-                HelpText(tr("上傳的只有每場專注的時間、是否完成、封印和擋下的次數，以及你的 1～5 分，不會上傳 App 名稱。", "Only each session’s times, whether it was finished, the counts of sealed and blocked apps, and your 1–5 rating are uploaded; never app names."))
+                HelpText(tr("上傳的只有每場專注的時間、是否完成、封印和擋下的次數、權限有沒有開，以及你的 1～5 分，不會上傳 App 名稱。", "Only each session’s times, whether it was finished, the counts of sealed and blocked apps, whether the permissions were on, and your 1–5 rating are uploaded; never app names."))
                 if (vm.exp.state.test) OutlinedButton(onClick = { vm.expChangingCode = true }, modifier = Modifier.fillMaxWidth().testTag("exp-change-code")) { Text(tr("換一組測試代碼", "Use another test code")) }
                 TextButton(onClick = { askLeave = true }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-leave")) { Text(tr("退出研究", "Leave the study"), color = MaterialTheme.colorScheme.error) }
             }

@@ -169,6 +169,8 @@ class ExpFlowTest {
         shot("A_5_records")
         val r = server.log.values.single()
         assertEquals("ABANDONED", r.status)
+        assertEquals(true, r.usageOk)
+        assertEquals(false, r.guardOk)
         assertEquals(ExpUi.A, r.ui)
         assertEquals(1, server.devices.size)
         assertEquals(64, server.devices.single().length)

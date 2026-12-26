@@ -40,7 +40,8 @@ class ExpQuestion(
     }
 }
 
-class ExpSurveyPage(val title: Txt, val intro: Txt?, val questions: List<ExpQuestion>, val shown: (JSONObject) -> Boolean = { true })
+/** [noBack]: once here, the pages before it can't be changed any more. */
+class ExpSurveyPage(val title: Txt, val intro: Txt?, val questions: List<ExpQuestion>, val noBack: Boolean = false, val shown: (JSONObject) -> Boolean = { true })
 
 object ExpSurvey {
     private fun one(id: String, text: Txt, vararg o: Txt, swap: Boolean = false) = ExpQuestion(id, text, ExpAsk.SINGLE, o.toList(), swap = swap)
@@ -115,6 +116,15 @@ object ExpSurvey {
                 one("seen_others", Txt("你有沒有看過其他參加者的 App 畫面，或討論過畫面哪裡不同？", "Did you see another participant’s app, or talk about how the screens differ?"), Txt("有", "Yes"), Txt("沒有", "No")),
                 ExpQuestion("comment", Txt("還有什麼想告訴我們的嗎？（可以不填）", "Anything else to tell us? (optional)"), ExpAsk.TEXT, optional = true),
             ),
+        ),
+        // Shows both rules, so it comes last and nothing before it can be changed afterwards.
+        ExpSurveyPage(
+            Txt("最後一題：想像一下", "Last one: imagine"), Txt("這是想像的情況，跟你用過的 App 不一定一樣。鑽石在結束時有用處，越多越好。", "This is made up and may differ from the app you used. Diamonds are useful at the end; more is better."),
+            listOf(
+                one("rule_pick", Txt("下面兩種規則，哪一種會讓你更想專注？", "Which of these rules would make you want to focus more?"), Txt("從 0 開始，每天有專注就加鑽石", "Start with 0; focusing each day adds diamonds"), Txt("一開始就有 10,080 鑽石，每天沒專注就扣", "Start with 10,080 diamonds; not focusing takes some each day"), Txt("兩種差不多", "About the same"), swap = true),
+                ExpQuestion("rule_why", Txt("為什麼？（可以不填）", "Why? (optional)"), ExpAsk.TEXT, optional = true),
+            ),
+            noBack = true,
         ),
     )
 

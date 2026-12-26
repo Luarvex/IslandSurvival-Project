@@ -56,8 +56,11 @@ class ExperimentTest {
         val ids = (ExpSurvey.pre + ExpSurvey.post).flatMap { it.questions }
         assertEquals(6, ids.groupBy { it.id }.count { it.value.size == 2 }) // the same six before and after
         fun a(coins: String) = org.json.JSONObject().put("coins", coins).put("coin_lost", 3).put("comment", " ").put("f1", 2)
-        assertEquals(5, ExpSurvey.post.count { it.shown(a("有")) })
-        assertEquals(4, ExpSurvey.post.count { it.shown(a("沒有")) })
+        assertEquals(6, ExpSurvey.post.count { it.shown(a("有")) })
+        assertEquals(5, ExpSurvey.post.count { it.shown(a("沒有")) })
+        // The page that shows both rules is the last, for every group, and the way back is closed.
+        assertEquals(listOf(ExpSurvey.post.last()), (ExpSurvey.pre + ExpSurvey.post).filter { it.noBack })
+        assertEquals("rule_pick", ExpSurvey.post.last().questions.first().id)
         assertTrue(ExpSurvey.final(ExpSurveyKind.POST, a("有")).has("coin_lost"))
         val no = ExpSurvey.final(ExpSurveyKind.POST, a("沒有"))
         assertFalse(no.has("coin_lost") || no.has("comment"))
@@ -85,6 +88,8 @@ class ExperimentTest {
         asked.forEach { assertTrue(it, "鑽石" in it) }
         (said + asked).forEach { assertFalse(it, "金幣" in it || "建材" in it) }
         assertTrue(said.count { "鑽石" in it } > 40)
+        assertTrue("實驗結束時會有用處" in ExpText.common)
+        (said + asked).forEach { assertFalse(it, "抽獎" in it || "獎品" in it) } // only told afterwards
     }
 
     @Test

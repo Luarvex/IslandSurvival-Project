@@ -63,7 +63,7 @@ internal fun ExpSurveyScreen(vm: GameViewModel, kind: ExpSurveyKind, preview: Bo
         json = JSONObject(json).put(q.id, v).toString()
         if (!preview) vm.exp.saveDraft(kind, json)
     }
-    BackHandler(enabled = at > 0 || preview) { if (at > 0) at-- else vm.expPreview = null }
+    BackHandler(enabled = at > 0 || preview) { if (at > 0 && !page.noBack) at-- else if (preview) vm.expPreview = null }
     key(kind, at) {
         Column(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(Spacing.lg).testTag("exp-survey"),
@@ -100,7 +100,7 @@ internal fun ExpSurveyScreen(vm: GameViewModel, kind: ExpSurveyKind, preview: Bo
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
-            if (at > 0 || preview) TextButton(
+            if (!page.noBack && (at > 0 || preview)) TextButton(
                 onClick = { if (at > 0) at-- else vm.expPreview = null },
                 modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-survey-back"),
             ) { Text(if (at > 0) tr("上一頁", "Back") else tr("關閉預覽", "Close the preview")) }

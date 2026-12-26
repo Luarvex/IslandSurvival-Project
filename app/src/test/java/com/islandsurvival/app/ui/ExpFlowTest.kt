@@ -216,7 +216,7 @@ class ExpFlowTest {
         shot("${group}_3_running")
         finish()
         assertTrue(won in words())
-        assertTrue("另外拿到 50 金幣" in words())
+        assertTrue("拿到 50 金幣，可以蓋島嶼" in words())
         rate(5)
         rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.FOCUS) }
         until { vm.player.value!!.coins == coins + 50 }
@@ -311,7 +311,7 @@ class ExpFlowTest {
         rule.onNodeWithTag("exp-preview-post").performScrollTo().performClick()
         ExpSurvey.post.forEach { fillPage(it) }
         waitTag("exp-ended")
-        assertTrue("你的寶庫最後有 6,480 鑽石" in words())
+        assertTrue("你的寶庫最後有 6,480 鑽石" in words() && "鑽石的用處" in words())
         rule.onNodeWithTag("exp-ended-close").performScrollTo().performClick()
         waitTag("exp-try-end")
         assertEquals(0, server.answers.size)
@@ -337,6 +337,7 @@ class ExpFlowTest {
                 else -> rule.onNodeWithTag("exp-q-${q.id}-0").performScrollTo().performClick()
             }
         }
+        assertEquals(page.noBack, rule.onAllNodesWithTag("exp-survey-back").fetchSemanticsNodes().isEmpty() && page != ExpSurvey.pre.first() && page != ExpSurvey.post.first())
         rule.onNodeWithTag("exp-survey-next").performScrollTo().performClick()
         rule.waitForIdle()
     }
@@ -388,6 +389,7 @@ class ExpFlowTest {
         server.offline = false
         until { rule.runOnUiThread { vm.expSync() }; rule.onAllNodesWithTag("exp-all-done").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("no gift code unless one is set", "禮包碼" !in words())
+        assertTrue("請先不要跟他們討論" in words())
         server.gift = "thanks-2027"
         until { rule.runOnUiThread { vm.expSync() }; rule.onAllNodesWithTag("exp-gift").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("thanks-2027" in words())
@@ -400,6 +402,8 @@ class ExpFlowTest {
         val post = server.answers.getValue(ExpSurveyKind.POST)
         assertEquals("專注可以多加鑽石", post.getString("coin_say")) // no. 12: not swapped
         assertEquals("不知道", post.getString("guess"))
+        assertEquals("從 0 開始，每天有專注就加鑽石", post.getString("rule_pick"))
+        assertEquals("不知道", post.getString("rule_why"))
     }
 
     private fun lastStart(): Long = ExpRecord.list(

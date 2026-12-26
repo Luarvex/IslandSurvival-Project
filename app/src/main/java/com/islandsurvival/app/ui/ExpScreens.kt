@@ -244,10 +244,12 @@ private fun ExpEnded(vm: GameViewModel, preview: Boolean) {
         }
         exp.vault?.let { v ->
             Text(tr("你的寶庫最後有 ${"%,d".format(java.util.Locale.ROOT, v.diamonds)} 鑽石", "Your vault ended with ${"%,d".format(java.util.Locale.ROOT, v.diamonds)} diamonds"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("exp-vault-end"))
+            HelpText(tr("鑽石的用處，等所有人都結束後會告訴你。", "You’ll hear what the diamonds are for once everyone has finished."))
         }
         if (preview) TextButton(onClick = { vm.expPreviewEnd = false }, modifier = Modifier.heightIn(min = TouchTarget).testTag("exp-ended-close")) { Text(tr("關閉預覽", "Close the preview")) }
         else {
             Text(tr("參加者編號 ${exp.state.no}", "Participant no. ${exp.state.no}"), style = MaterialTheme.typography.titleMedium)
+            HelpText(tr("還有人正在進行實驗，請先不要跟他們討論 App 的內容。等所有人都結束後，我們會說明完整的實驗目的。", "Others are still taking part, so please don’t talk about the app with them yet. We’ll explain the whole study once everyone has finished."))
             if (!done) ExpUploadLine(vm)
         }
     }
@@ -278,11 +280,11 @@ private fun ExpUploadLine(vm: GameViewModel) {
 
 /** What the session does to the vault, in the group's own words; nothing for the plain timer. */
 @Composable
-internal fun ExpFrame(text: String?, tag: String) {
+internal fun ExpFrame(text: String?, tag: String, badge: Badge = Badge.DIAMOND) {
     if (text == null) return
     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag(tag)) {
         Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.lg)
+            BadgeIcon(badge, contentDescription = null, size = IconSize.lg)
             Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
         }
     }
@@ -308,7 +310,7 @@ private fun ExpResult(vm: GameViewModel, sessionId: Long) {
         Text(tr("專注 ${s.effectiveMinutes ?: 0} 分鐘，目標 ${s.targetMinutes} 分鐘", "${s.effectiveMinutes ?: 0} minutes focused; goal ${s.targetMinutes}"), style = MaterialTheme.typography.bodyLarge)
         val gain = vm.exp.gained(s.wallStartMs)
         if (!finished || gain != null) ExpFrame(ExpText.result(ui, gain.takeIf { finished }), "exp-frame-result")
-        if (finished && ui.game) HelpText(tr("另外拿到 ${Exp.coins(s.targetMinutes)} 金幣，可以在島上蓋建築。", "You also got ${Exp.coins(s.targetMinutes)} coins to build with on the island."))
+        if (finished && ui.game) ExpFrame(tr("拿到 ${Exp.coins(s.targetMinutes)} 金幣，可以蓋島嶼", "You got ${Exp.coins(s.targetMinutes)} coins to build with"), "exp-frame-coins", Badge.COIN)
         AppCard {
             SectionTitle(tr("這一場你有多專心？", "How focused were you?"))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

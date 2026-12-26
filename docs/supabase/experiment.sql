@@ -309,6 +309,10 @@ select e.no as 編號, e.grp as 組別,
        (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 between 2 and 7 and d.場數 > 0) as 基準_有專注天數,
        (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7 and d.場數 > 0) as 實驗_有專注天數,
        (select d.寶庫鑽石 from public.exp_export_days d where d.編號 = e.no and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD') order by d.第幾天 desc limit 1) as 寶庫鑽石,
+       -- 抽獎（結束後才公布）：三組同一個公式，A 組雖然沒有寶庫也照樣換算。填完後測 1 張，每滿 1,000 再加 1 張，最多 11 張。
+       (select coalesce(sum(least(d.完成分鐘, 90) * 8), 0) from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7)::int as 換算鑽石,
+       (select case when exists (select 1 from public.exp_answers a where a.person = e.id and a.kind = 'POST')
+               then 1 + coalesce(sum(least(d.完成分鐘, 90) * 8), 0) / 1000 else 0 end from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7)::int as 抽獎券,
        (select to_char(a.answered_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') from public.exp_answers a where a.person = e.id and a.kind = 'PRE') as 開始實驗
   from public.exp_people e left join s on s.person = e.id
  where not e.test

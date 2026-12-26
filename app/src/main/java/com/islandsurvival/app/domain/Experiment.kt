@@ -222,7 +222,8 @@ object ExpText {
         if (ui == ExpUi.C) tr("每專注 1 分鐘，少扣 ${Exp.VAULT_RATE} 鑽石。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就不扣。", "Each minute of focus means ${Exp.VAULT_RATE} fewer diamonds taken. After ${Exp.VAULT_MINUTES} minutes none are taken that day.")
         else tr("每專注 1 分鐘，多加 ${Exp.VAULT_RATE} 鑽石。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就加滿。", "Each minute of focus means ${Exp.VAULT_RATE} more diamonds added. After ${Exp.VAULT_MINUTES} minutes that day is full.")
 
-    val common: String get() = tr("每晚 12 點結算，只算有完成的專注，算在開始的那一天。寶庫的鑽石不能花，實驗結束時會告訴你最後有多少。", "Settled every midnight. Only finished sessions count, on the day they started. Vault diamonds can’t be spent; you’ll see how many you have when the study ends.")
+    /** Word for word the same for both. What the use is stays unsaid until everyone has finished. */
+    val common: String get() = tr("每晚 12 點結算，只算有完成的專注，算在開始的那一天。鑽石現在不能花，實驗結束時會有用處。", "Settled every midnight. Only finished sessions count, on the day they started. Diamonds can’t be spent now; they’ll be useful when the study ends.")
 
     fun tonight(v: ExpVault): String = when {
         v.over -> tr("寶庫已經結算完了", "The vault is settled")

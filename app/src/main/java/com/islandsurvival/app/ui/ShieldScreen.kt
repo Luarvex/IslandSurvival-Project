@@ -346,20 +346,22 @@ private fun SeaBand(modifier: Modifier, animate: Boolean) {
 
         drawRect(Brush.verticalGradient(listOf(SeaTop, SeaDeep), startY = seaY, endY = h), Offset(0f, seaY), Size(w, h - seaY))
 
-        // island
-        val islandW = px * 30
-        val ix = w * 0.5f - islandW / 2
-        val iy = seaY - px * 2
-        drawRect(Color(0xFFD4A84B), Offset(ix, iy + px * 2), Size(islandW, px * 1.5f))
-        drawRect(Color(0xFFE9C46A), Offset(ix + px * 2, iy), Size(islandW - px * 4, px * 2))
-        drawRect(Color(0xFF6EA43A), Offset(ix + px * 6, iy - px), Size(islandW - px * 12, px))
-        with(Sprites) {
-            drawSprite(BuildingType.PALM, Offset(ix + px * 3, iy - px * 13), px * 12)
-            drawSprite(BuildingType.HUT, Offset(ix + px * 15, iy - px * 10.5f), px * 10)
+        // The study shows an empty sea to every group: the plain timer must not hint at the game.
+        if (!com.islandsurvival.app.domain.Exp.on) {
+            val islandW = px * 30
+            val ix = w * 0.5f - islandW / 2
+            val iy = seaY - px * 2
+            drawRect(Color(0xFFD4A84B), Offset(ix, iy + px * 2), Size(islandW, px * 1.5f))
+            drawRect(Color(0xFFE9C46A), Offset(ix + px * 2, iy), Size(islandW - px * 4, px * 2))
+            drawRect(Color(0xFF6EA43A), Offset(ix + px * 6, iy - px), Size(islandW - px * 12, px))
+            with(Sprites) {
+                drawSprite(BuildingType.PALM, Offset(ix + px * 3, iy - px * 13), px * 12)
+                drawSprite(BuildingType.HUT, Offset(ix + px * 15, iy - px * 10.5f), px * 10)
+            }
+            drawRect(Color(0xFFFFD27A), Offset(ix + px * 16.6f, iy - px * 4.2f), Size(px * 1.6f, px * 1.6f), alpha = 0.95f)
+            // island reflection
+            drawRect(Color(0xFFE9C46A), Offset(ix + px * 4, seaY + px * 2.5f), Size(islandW - px * 8, px * 0.6f), alpha = 0.18f)
         }
-        drawRect(Color(0xFFFFD27A), Offset(ix + px * 16.6f, iy - px * 4.2f), Size(px * 1.6f, px * 1.6f), alpha = 0.95f)
-        // island reflection
-        drawRect(Color(0xFFE9C46A), Offset(ix + px * 4, seaY + px * 2.5f), Size(islandW - px * 8, px * 0.6f), alpha = 0.18f)
 
         // waves
         for (row in 0 until 9) {

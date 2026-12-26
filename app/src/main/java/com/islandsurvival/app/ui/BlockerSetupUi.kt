@@ -79,7 +79,10 @@ fun GuardSetupDialog(vm: GameViewModel, onDismiss: () -> Unit) {
         title = { Text(tr("開啟封印守護", "Turn on the seal guard")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                HelpText(tr("專注和睡覺時擋住封印的 App，不讀畫面內容", "Blocks sealed apps during focus and bedtime; never reads the screen"))
+                HelpText(
+                    if (com.islandsurvival.app.domain.Exp.on) tr("專注時擋住封印的 App，不讀畫面內容", "Blocks sealed apps during focus; never reads the screen")
+                    else tr("專注和睡覺時擋住封印的 App，不讀畫面內容", "Blocks sealed apps during focus and bedtime; never reads the screen"),
+                )
                 BlockerSetupContent(vm)
             }
         },
@@ -94,14 +97,18 @@ object PermissionDisclosure {
     /** Test tag prefix: usage-disclosure, overlay-disclosure. */
     fun tag(step: BlockerStep): String = if (step == BlockerStep.OVERLAY) "overlay-disclosure" else "usage-disclosure"
 
+    // The research build has no sleep mode.
+    private val whenOn: String get() = if (com.islandsurvival.app.domain.Exp.on) tr("專注", "focus") else tr("專注和睡眠模式", "focus and sleep mode")
+    private val whileOn: String get() = if (com.islandsurvival.app.domain.Exp.on) tr("專注", "a focus session") else tr("專注和睡眠模式", "a focus session or sleep mode")
+
     fun lines(step: BlockerStep): List<String> = when (step) {
         BlockerStep.OVERLAY -> listOf(
-            tr("孤島求生需要「顯示在其他應用程式上層」，在專注和睡眠模式時，你打開自己封印的 App，就用「封印畫面」蓋住它，提醒你回到專注。", "Island Survival needs “Display over other apps” so that, during focus and sleep mode, an app you sealed is covered by the seal screen to bring you back to focus."),
+            tr("孤島求生需要「顯示在其他應用程式上層」，在${whenOn}時，你打開自己封印的 App，就用「封印畫面」蓋住它，提醒你回到專注。", "Island Survival needs “Display over other apps” so that, during $whenOn, an app you sealed is covered by the seal screen to bring you back to focus."),
             tr("封印畫面只是蓋在上面，不會讀取、記錄或上傳任何 App 的畫面內容，也不會擋住來電和通知。", "The seal screen only sits on top. It never reads, records or uploads what any app shows, and doesn’t block calls or notifications."),
         )
         BlockerStep.USAGE_ACCESS -> listOf(
-            tr("孤島求生會讀取「哪個 App 在前景、什麼時候打開」，用來在專注和睡眠模式時擋住你封印的 App，並在結束後檢查有沒有違規。", "Island Survival reads which app is in the foreground and when it opened, to block the apps you sealed during focus and sleep mode and to check afterwards whether any were used."),
-            tr("這些資料只在手機上判斷，不會上傳、不會分享給任何人，也不會讀取任何 App 的畫面內容。App 在背景時，專注和睡眠模式進行中仍會讀取。", "This is checked on the phone only: nothing is uploaded or shared, and no app’s screen is read. It is read in the background while a focus session or sleep mode is running."),
+            tr("孤島求生會讀取「哪個 App 在前景、什麼時候打開」，用來在${whenOn}時擋住你封印的 App，並在結束後檢查有沒有違規。", "Island Survival reads which app is in the foreground and when it opened, to block the apps you sealed during $whenOn and to check afterwards whether any were used."),
+            tr("這些資料只在手機上判斷，不會上傳、不會分享給任何人，也不會讀取任何 App 的畫面內容。App 在背景時，${whileOn}進行中仍會讀取。", "This is checked on the phone only: nothing is uploaded or shared, and no app’s screen is read. It is read in the background while $whileOn is running."),
         )
     }
 }

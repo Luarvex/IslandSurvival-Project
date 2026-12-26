@@ -178,6 +178,14 @@ class ExpFlowTest {
         join()
         rule.onAllNodesWithTag("tab-island").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         noGameWords()
+        // There is no sleep mode in the study, so asking for the guard doesn't mention it either.
+        rule.onNodeWithTag("focus-list").performScrollToNode(hasTestTag("btn-blocker-setup"))
+        rule.onNodeWithTag("btn-blocker-setup").performClick()
+        waitTag("guard-dialog-done")
+        noGameWords()
+        val said = com.islandsurvival.app.domain.BlockerStep.entries.flatMap { PermissionDisclosure.lines(it) + it.why } + words()
+        said.forEach { assertTrue(it, "睡" !in it) }
+        rule.onNodeWithTag("guard-dialog-done").performClick()
         start()
         noGameWords()
         shot("A_3_running")

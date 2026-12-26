@@ -291,6 +291,18 @@ with s as (
   select x.*, x.started_at >= public.exp_treat_at(a.answered_at) as treat
     from public.exp_sessions x join public.exp_answers a on a.person = x.person and a.kind = 'PRE'
    where x.started_at < public.exp_end_at(a.answered_at)
+), k as materialized (  -- 每天的資料只算一次；每個人各查一次的話，180 人會慢到逾時
+  select d.*, d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD') as ended from public.exp_export_days d
+), d as (
+  select 編號,
+         round(avg(專注分鐘) filter (where ended and 第幾天 between 2 and 7), 1) as base_min,
+         round(avg(專注分鐘) filter (where ended and 階段 = '第2週'), 1) as w2_min,
+         round(avg(專注分鐘) filter (where ended and 階段 = '第3週'), 1) as w3_min,
+         count(*) filter (where 第幾天 between 2 and 7 and 場數 > 0) as base_days,
+         count(*) filter (where 第幾天 > 7 and 場數 > 0) as treat_days,
+         (array_agg(寶庫鑽石 order by 第幾天 desc) filter (where ended))[1] as vault,
+         coalesce(sum(least(完成分鐘, 90) * 8) filter (where 第幾天 > 7), 0)::int as gems
+    from k group by 編號
 )
 select e.no as 編號, e.grp as 組別,
        to_char(e.joined_at at time zone 'Asia/Taipei', 'YYYY-MM-DD') as 加入日,
@@ -303,20 +315,15 @@ select e.no as 編號, e.grp as 組別,
        coalesce(round(sum(s.active_sec) filter (where treat) / 60.0, 1), 0) as 實驗_分鐘,
        round(avg(s.rating) filter (where treat), 2) as 實驗_自評平均,
        -- 每天平均（沒專注的那天算 0）：基準週只算第 2～7 天，因為第 1 天不是完整的一天。還沒過完的今天也不算。
-       (select round(avg(d.專注分鐘), 1) from public.exp_export_days d where d.編號 = e.no and d.第幾天 between 2 and 7 and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD')) as 基準_每天分鐘,
-       (select round(avg(d.專注分鐘), 1) from public.exp_export_days d where d.編號 = e.no and d.階段 = '第2週' and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD')) as 第2週_每天分鐘,
-       (select round(avg(d.專注分鐘), 1) from public.exp_export_days d where d.編號 = e.no and d.階段 = '第3週' and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD')) as 第3週_每天分鐘,
-       (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 between 2 and 7 and d.場數 > 0) as 基準_有專注天數,
-       (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7 and d.場數 > 0) as 實驗_有專注天數,
-       (select d.寶庫鑽石 from public.exp_export_days d where d.編號 = e.no and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD') order by d.第幾天 desc limit 1) as 寶庫鑽石,
+       d.base_min as 基準_每天分鐘, d.w2_min as 第2週_每天分鐘, d.w3_min as 第3週_每天分鐘,
+       coalesce(d.base_days, 0) as 基準_有專注天數, coalesce(d.treat_days, 0) as 實驗_有專注天數, d.vault as 寶庫鑽石,
        -- 抽獎（結束後才公布）：三組同一個公式，A 組雖然沒有寶庫也照樣換算。填完後測 1 張，每滿 1,000 再加 1 張，最多 11 張。
-       (select coalesce(sum(least(d.完成分鐘, 90) * 8), 0) from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7)::int as 換算鑽石,
-       (select case when exists (select 1 from public.exp_answers a where a.person = e.id and a.kind = 'POST')
-               then 1 + coalesce(sum(least(d.完成分鐘, 90) * 8), 0) / 1000 else 0 end from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7)::int as 抽獎券,
+       coalesce(d.gems, 0) as 換算鑽石,
+       case when exists (select 1 from public.exp_answers a where a.person = e.id and a.kind = 'POST') then 1 + coalesce(d.gems, 0) / 1000 else 0 end as 抽獎券,
        (select to_char(a.answered_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') from public.exp_answers a where a.person = e.id and a.kind = 'PRE') as 開始實驗
-  from public.exp_people e left join s on s.person = e.id
+  from public.exp_people e left join s on s.person = e.id left join d on d.編號 = e.no
  where not e.test
- group by e.id order by e.no;
+ group by e.id, d.編號, d.base_min, d.w2_min, d.w3_min, d.base_days, d.treat_days, d.vault, d.gems order by e.no;
 
 -- 1.0.92 以前全部人共用的日期，不再使用。
 drop table if exists public.exp_config;

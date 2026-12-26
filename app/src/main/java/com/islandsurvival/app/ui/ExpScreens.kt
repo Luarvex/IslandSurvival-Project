@@ -286,19 +286,23 @@ private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
                 Text(tr("恭喜，你抽中小禮物了！", "Congratulations, you won a small gift!"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
             }
             Text(d.note ?: tr("這幾天我們會去找你發小禮物。", "We’ll come and give it to you in the next few days."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
-            HelpText(tr("領獎時請打開這個畫面，在那之前先不要移除 App。", "Please keep the app and show this page when you get it."), color = MaterialTheme.colorScheme.onTertiaryContainer)
         }
         AppCard {
             SectionTitle(tr("我們想知道什麼", "What we wanted to know"))
-            Text(tr("讀書時很容易被手機打斷，所以有人會用專注 App。有的 App 只有計時，有的像遊戲一樣有獎勵。我們想知道：", "Phones easily interrupt studying, so some people use focus apps. Some only keep time, others reward you like a game. We wanted to know:"), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("這個實驗想探討「遊戲化」對專注的影響。", "This study is about gamification and focus."), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (three) tr("遊戲化就是把鑽石、島嶼、任務這類遊戲裡的東西，放進不是遊戲的地方，例如專注 App。我們想回答兩個問題：", "Gamification puts things from games, like diamonds, an island and quests, where there is no game, such as a focus app. We had two questions:")
+                else tr("遊戲化就是把鑽石、島嶼、任務這類遊戲裡的東西，放進不是遊戲的地方，例如專注 App。我們想知道：", "Gamification puts things from games, like diamonds, an island and quests, where there is no game, such as a focus app. We wanted to know:"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             ToldPoint(
                 if (three) tr("1. 遊戲化有沒有用？", "1. Does making it a game help?") else tr("遊戲化有沒有用？", "Does making it a game help?"),
-                tr("有鑽石、島嶼和任務，會不會比單純的計時器更讓人想專注？", "Do diamonds, an island and quests make people focus more than a plain timer?") +
+                tr("加了這些以後，會不會比單純的計時器更讓人想專注？", "With these added, do people focus more than with a plain timer?") +
                     if (three) tr("（比較 A 組和 B、C 組）", " (A against B and C)") else tr("（比較 A 組和 B 組）", " (A against B)"),
             )
             if (three) ToldPoint(
                 tr("2. 「得到」和「失去」，哪個比較有用？", "2. Which works better, gaining or losing?"),
-                tr("同樣的規則，只是換個說法，專注的時間會不會不一樣？（比較 B 組和 C 組）", "Does the same rule, only worded differently, change how long people focus? (B against C)"),
+                tr("遊戲化的規則一樣，只是換個說法，專注的時間會不會不一樣？（比較 B 組和 C 組）", "Does the same game rule, only worded differently, change how long people focus? (B against C)"),
             )
         }
         AppCard {
@@ -374,7 +378,7 @@ private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
         }
         if (preview) TextButton(onClick = { vm.expPreviewTold = null }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-told-close")) { Text(tr("關閉預覽", "Close the preview")) }
         else {
-            if (!d.won) HelpText(if (d.drawn) tr("看完就可以移除這個版本，改回正式版。", "You can now remove this version and go back to the normal app.") else tr("請先不要移除 App，過幾天再打開看看，可能還有新消息。", "Please keep the app and look again in a few days; there may be more news."))
+            HelpText(if (d.drawn) tr("看完就可以移除這個版本，改回正式版。", "You can now remove this version and go back to the normal app.") else tr("請先不要移除 App，過幾天再打開看看，可能還有新消息。", "Please keep the app and look again in a few days; there may be more news."))
             if (vm.exp.waiting > 0 || vm.exp.surveyWaiting) ExpUploadLine(vm)
         }
     }

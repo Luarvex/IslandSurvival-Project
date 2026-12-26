@@ -180,8 +180,8 @@ fun FocusTab(vm: GameViewModel, modifier: Modifier = Modifier) {
         }
 
         // Sticky primary action
-        if (com.islandsurvival.app.domain.Exp.on) com.islandsurvival.app.domain.ExpText.before(vm.exp.ui, minutes)?.let {
-            androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = Spacing.lg)) { ExpFrame(it, "exp-frame-before") }
+        if (com.islandsurvival.app.domain.Exp.on) vm.exp.vault?.takeIf { vm.exp.ui.game }?.let {
+            androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = Spacing.lg)) { ExpVaultFrame(it, minutes) }
         }
         Surface(color = MaterialTheme.colorScheme.surface) {
             Button(

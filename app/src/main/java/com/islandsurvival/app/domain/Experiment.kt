@@ -7,8 +7,8 @@ import org.json.JSONObject
 /**
  * The research build (branch exp-version, never merged into main). Three groups see the same
  * timer, sealed apps and records; only what surrounds them differs:
- * A plain timer, B the game with "finish and get N coins", C the game with "N coins are already
- * yours; give up and they're taken back". B and C pay exactly the same.
+ * A plain timer, B the game with a vault that fills as you focus, C the game with a full vault
+ * that drains unless you focus. The same minutes leave B and C with exactly the same coins ([ExpVault]).
  */
 object Exp {
     /** Off in the unit tests written for the normal app (build.gradle.kts sets the property). */
@@ -28,12 +28,31 @@ object Exp {
      */
     const val FREE_CODE = "010090"
 
-    // Everyone has their own clock: it starts when they send the first questionnaire (experiment.sql has the same numbers).
+    // Everyone has their own clock, in whole Taiwan days: day 1 is the day they send the first
+    // questionnaire (experiment.sql has the same numbers).
+    private const val DAY_MS = 24 * 3_600_000L
+    private const val TAIPEI_MS = 8 * 3_600_000L
     /** The plain timer for everybody. */
-    const val BASELINE_MS = 7 * 24 * 3_600_000L
-    /** 504 hours, a week of plain timer and two in the group: then the last questionnaire comes. */
+    const val BASELINE_DAYS = 7
+    /** A week of plain timer and two in the group: then the last questionnaire comes. */
     const val STUDY_DAYS = 21
-    const val STUDY_MS = STUDY_DAYS * 24 * 3_600_000L
+    const val STUDY_MS = STUDY_DAYS * DAY_MS
+
+    /** Days since 1970 in Taiwan (no summer time), whatever the phone's own time zone. */
+    fun day(ms: Long): Long = Math.floorDiv(ms + TAIPEI_MS, DAY_MS)
+    fun dayStart(day: Long): Long = day * DAY_MS - TAIPEI_MS
+
+    /** When the groups begin and end for someone who started at [startMs]: always a midnight. */
+    fun treatMs(startMs: Long): Long = dayStart(day(startMs) + BASELINE_DAYS)
+    fun endMs(startMs: Long): Long = dayStart(day(startMs) + STUDY_DAYS)
+
+    /** The vault of B and C: finished minutes only, settled every midnight. */
+    const val VAULT_DAYS = STUDY_DAYS - BASELINE_DAYS
+    const val VAULT_RATE = 8
+    const val VAULT_MINUTES = 90
+    const val VAULT_DAY = VAULT_RATE * VAULT_MINUTES
+    const val VAULT_TOTAL = VAULT_DAY * VAULT_DAYS
+
     /** The notification for the last questionnaire: once a day at the same time until it's answered, this many days. */
     const val REMIND_DAYS = 7
 
@@ -47,7 +66,7 @@ object Exp {
     const val COINS_PER_MINUTE = 2
     const val XP_PER_MINUTE = 2
 
-    /** The coins a session of [minutes] is worth: the number promised is exactly the number paid. */
+    /** The coins for building a session of [minutes] is worth, the same in B and C. */
     fun coins(minutes: Int): Int = minutes * COINS_PER_MINUTE
 }
 
@@ -76,16 +95,18 @@ data class ExpState(
     val postDone: Boolean = false,
     /** The thank-you gift code for the normal app; only told once the last questionnaire has arrived (or to a test code). */
     val gift: String? = null,
+    /** Finished minutes the server has for each day in the groups ([Exp.day]). */
+    val focus: Map<Long, Int> = emptyMap(),
 ) {
-    val endMs: Long? get() = startMs?.plus(Exp.STUDY_MS)
+    val endMs: Long? get() = startMs?.let(Exp::endMs)
 
     fun phase(nowMs: Long): ExpPhase = when {
         !joined -> ExpPhase.NOT_JOINED
         withdrawn -> ExpPhase.WITHDRAWN
         test -> ExpPhase.TREATMENT
         startMs == null -> ExpPhase.WAITING
-        nowMs >= startMs + Exp.STUDY_MS -> ExpPhase.ENDED
-        nowMs >= startMs + Exp.BASELINE_MS -> ExpPhase.TREATMENT
+        nowMs >= Exp.endMs(startMs) -> ExpPhase.ENDED
+        nowMs >= Exp.treatMs(startMs) -> ExpPhase.TREATMENT
         else -> ExpPhase.BASELINE
     }
 
@@ -102,6 +123,7 @@ data class ExpState(
                 startMs = ms("start_ms"),
                 free = o.optBoolean("free"), preDone = o.optBoolean("pre_done"), postDone = o.optBoolean("post_done"),
                 gift = if (o.isNull("gift")) null else o.optString("gift").ifBlank { null },
+                focus = o.optJSONObject("focus")?.let { f -> f.keys().asSequence().associate { it.toLong() to f.getInt(it) } }.orEmpty(),
             )
         }
 
@@ -140,36 +162,100 @@ data class ExpRecord(
     }
 }
 
-/** The words that differ between B and C (and nothing else does). */
+/**
+ * The coins of B and C. B starts empty and every midnight gets what the day's focus earned; C starts
+ * full and every midnight loses what the day's focus didn't earn. So the same minutes always end
+ * with the same coins, and only gaining or losing them differs.
+ */
+data class ExpVault(val ui: ExpUi, val firstDay: Long, val today: Long, val minutes: Map<Long, Int>) {
+    private fun earned(day: Long): Int = (minutes[day] ?: 0).coerceIn(0, Exp.VAULT_MINUTES) * Exp.VAULT_RATE
+
+    /** How many of the days have been settled. */
+    val settled: Int get() = (today - firstDay).coerceIn(0, Exp.VAULT_DAYS.toLong()).toInt()
+    val over: Boolean get() = settled == Exp.VAULT_DAYS
+
+    /** The coins once [days] have been settled. */
+    fun after(days: Int): Int {
+        val sum = (0 until days).sumOf { earned(firstDay + it) }
+        return if (ui == ExpUi.C) Exp.VAULT_TOTAL - days * Exp.VAULT_DAY + sum else sum
+    }
+
+    val coins: Int get() = after(settled)
+    /** Added (B) or taken (C) at the end of today, as things stand. */
+    val tonight: Int get() = if (ui == ExpUi.C) Exp.VAULT_DAY - earned(today) else earned(today)
+    val minutesToday: Int get() = minutes[today] ?: 0
+    /** What the last midnight added or took; null on the first day. */
+    val last: Int? get() = if (settled == 0) null else Math.abs(after(settled) - after(settled - 1))
+
+    /** What finishing [more] minutes changes about [day]: 0 once it is full. */
+    fun gain(more: Int, day: Long = today): Int {
+        if (day - firstDay !in 0 until Exp.VAULT_DAYS) return 0
+        val had = (minutes[day] ?: 0).coerceAtMost(Exp.VAULT_MINUTES)
+        return ((had + more).coerceAtMost(Exp.VAULT_MINUTES) - had) * Exp.VAULT_RATE
+    }
+
+    /** What a session of [mine] minutes, already in [minutes], changed about [day]. */
+    fun gained(mine: Int, day: Long): Int = copy(minutes = minutes + (day to ((minutes[day] ?: 0) - mine).coerceAtLeast(0))).gain(mine, day)
+}
+
+/** The words that differ between B and C (and nothing else does): one adds, the other takes less. */
 object ExpText {
-    fun before(ui: ExpUi, minutes: Int): String? = when (ui) {
-        ExpUi.A -> null
-        ExpUi.B -> tr("完成這場專注，可以得到 ${Exp.coins(minutes)} 金幣", "Finish this session to get ${Exp.coins(minutes)} coins")
-        ExpUi.C -> tr("先給你 ${Exp.coins(minutes)} 金幣，中途放棄就收回", "Here are ${Exp.coins(minutes)} coins up front; give up and they’re taken back")
+    private val full get() = tr("今天已經滿 ${Exp.VAULT_MINUTES} 分鐘，寶庫的金幣不會再變", "Today’s ${Exp.VAULT_MINUTES} minutes are full; the vault won’t change any more")
+    private val total = "%,d".format(java.util.Locale.ROOT, Exp.VAULT_TOTAL)
+
+    fun introTitle(ui: ExpUi): String = if (ui == ExpUi.C) tr("送你 $total 金幣", "$total coins for you") else tr("你有一個寶庫了", "You have a vault")
+
+    fun intro(ui: ExpUi): String =
+        if (ui == ExpUi.C) tr("這 $total 金幣放在你的寶庫裡。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天會扣 ${Exp.VAULT_DAY} 金幣。", "These $total coins are in your vault. For the next ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} coins a day.")
+        else tr("寶庫現在是空的。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天最多加 ${Exp.VAULT_DAY} 金幣，全部加滿是 $total 金幣。", "Your vault is empty. For the next ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} coins a day, $total in all.")
+
+    fun rule(ui: ExpUi): String =
+        if (ui == ExpUi.C) tr("每專注 1 分鐘，少扣 ${Exp.VAULT_RATE} 金幣。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就不扣。", "Each minute of focus means ${Exp.VAULT_RATE} fewer coins taken. After ${Exp.VAULT_MINUTES} minutes none are taken that day.")
+        else tr("每專注 1 分鐘，多加 ${Exp.VAULT_RATE} 金幣。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就加滿。", "Each minute of focus means ${Exp.VAULT_RATE} more coins added. After ${Exp.VAULT_MINUTES} minutes that day is full.")
+
+    val common: String get() = tr("每晚 12 點結算，只算有完成的專注，算在開始的那一天。寶庫的金幣不能花，實驗結束時會告訴你最後有多少。", "Settled every midnight. Only finished sessions count, on the day they started. Vault coins can’t be spent; you’ll see how many you have when the study ends.")
+
+    fun tonight(v: ExpVault): String = when {
+        v.over -> tr("寶庫已經結算完了", "The vault is settled")
+        v.ui == ExpUi.C -> tr("今晚 12 點會扣 ${v.tonight} 金幣", "${v.tonight} coins will be taken at midnight")
+        else -> tr("今晚 12 點會加 ${v.tonight} 金幣", "${v.tonight} coins will be added at midnight")
     }
 
-    fun running(ui: ExpUi, minutes: Int): String? = when (ui) {
-        ExpUi.A -> null
-        ExpUi.B -> tr("完成後可以得到 ${Exp.coins(minutes)} 金幣", "${Exp.coins(minutes)} coins when you finish")
-        ExpUi.C -> tr("你已經拿到 ${Exp.coins(minutes)} 金幣，放棄就收回", "You already have ${Exp.coins(minutes)} coins; giving up loses them")
+    fun last(v: ExpVault): String? = v.last?.let { if (v.ui == ExpUi.C) tr("昨天扣了 $it 金幣", "$it coins were taken yesterday") else tr("昨天加了 $it 金幣", "$it coins were added yesterday") }
+
+    fun before(ui: ExpUi, minutes: Int, gain: Int): String? = when {
+        !ui.game -> null
+        gain == 0 -> full
+        ui == ExpUi.C -> tr("專注 $minutes 分鐘，少扣 $gain 金幣", "Focus $minutes minutes: $gain fewer coins taken")
+        else -> tr("專注 $minutes 分鐘，多加 $gain 金幣", "Focus $minutes minutes: $gain more coins added")
     }
 
-    fun giveUp(ui: ExpUi, minutes: Int): String? = when (ui) {
-        ExpUi.A -> null
-        ExpUi.B -> tr("現在放棄，就得不到 ${Exp.coins(minutes)} 金幣。", "Give up now and you won’t get the ${Exp.coins(minutes)} coins.")
-        ExpUi.C -> tr("現在放棄，已經給你的 ${Exp.coins(minutes)} 金幣會收回。", "Give up now and the ${Exp.coins(minutes)} coins you have are taken back.")
+    fun running(ui: ExpUi, gain: Int): String? = when {
+        !ui.game -> null
+        gain == 0 -> full
+        ui == ExpUi.C -> tr("完成後，寶庫少扣 $gain 金幣", "Finish, and the vault loses $gain fewer coins")
+        else -> tr("完成後，寶庫多加 $gain 金幣", "Finish, and the vault gains $gain more coins")
     }
 
-    fun result(ui: ExpUi, minutes: Int, finished: Boolean): String? = when (ui) {
-        ExpUi.A -> null
-        ExpUi.B -> if (finished) tr("你得到了 ${Exp.coins(minutes)} 金幣", "You got ${Exp.coins(minutes)} coins") else tr("這場沒有得到金幣", "No coins this time")
-        ExpUi.C -> if (finished) tr("${Exp.coins(minutes)} 金幣是你的了", "The ${Exp.coins(minutes)} coins are yours to keep") else tr("${Exp.coins(minutes)} 金幣已收回", "The ${Exp.coins(minutes)} coins were taken back")
+    fun giveUp(ui: ExpUi, gain: Int): String? = when {
+        !ui.game || gain == 0 -> null
+        ui == ExpUi.C -> tr("現在放棄，寶庫就不會少扣這 $gain 金幣。", "Give up now and the vault won’t lose $gain fewer coins.")
+        else -> tr("現在放棄，寶庫就不會多加這 $gain 金幣。", "Give up now and the vault won’t gain these $gain coins.")
+    }
+
+    /** [gain] null: the session wasn't finished. */
+    fun result(ui: ExpUi, gain: Int?): String? = when {
+        !ui.game -> null
+        gain == 0 -> full
+        ui == ExpUi.C -> if (gain != null) tr("寶庫少扣 $gain 金幣", "The vault loses $gain fewer coins") else tr("沒有完成，要扣的金幣沒有變少", "Not finished: just as many coins will be taken")
+        else -> if (gain != null) tr("寶庫多加 $gain 金幣", "The vault gains $gain more coins") else tr("沒有完成，要加的金幣沒有變多", "Not finished: no more coins will be added")
     }
 }
 
 /**
- * Settling in the research build: no HP, hunger, buffs, streaks or bonuses, so B and C differ in
- * wording only. A finished session pays exactly [Exp.coins] of its target; anything else pays nothing.
+ * Settling in the research build: no HP, hunger, buffs, streaks or bonuses, and B and C
+ * pay the same coins for building: [Exp.coins] of a finished session's target, nothing for any other.
+ * What differs between them is the vault, which is kept apart ([ExpVault]).
  */
 object ExpSettlement {
     fun compute(session: FocusSession, violations: List<Violation>, monitoringAvailable: Boolean, player: PlayerState, today: java.time.LocalDate, nowMs: Long, ui: ExpUi): SettlementResult {

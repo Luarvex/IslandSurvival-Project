@@ -19,8 +19,9 @@ class ExperimentTest {
     fun `the clock starts with the questionnaire and everyone starts on the plain timer`() {
         val s = state("C")
         val hour = 3_600_000L
-        val week2 = 1000 + 168 * hour
-        val end = 1000 + 504 * hour
+        // 1970-01-01 08:00:01 in Taiwan: day 1. Day 8 and day 22 begin at midnight there.
+        val week2 = (7 * 24 - 8) * hour
+        val end = (21 * 24 - 8) * hour
         assertEquals(ExpPhase.BASELINE, s.phase(1000))
         assertEquals(ExpUi.A, s.ui(week2 - 1))
         assertEquals(ExpPhase.TREATMENT, s.phase(week2))
@@ -72,6 +73,53 @@ class ExperimentTest {
         assertEquals(say.optionsFor(1)[0], say.optionsFor(2)[1])
     }
 
+    @Test
+    fun `days turn at midnight in Taiwan`() {
+        val noon = java.time.Instant.parse("2027-02-19T12:00:00+08:00").toEpochMilli()
+        assertEquals(java.time.LocalDate.of(2027, 2, 19).toEpochDay(), Exp.day(noon))
+        assertEquals(java.time.Instant.parse("2027-02-26T00:00:00+08:00").toEpochMilli(), Exp.treatMs(noon))
+        assertEquals(java.time.Instant.parse("2027-03-12T00:00:00+08:00").toEpochMilli(), Exp.endMs(noon))
+        val late = java.time.Instant.parse("2027-02-19T23:59:59.999+08:00").toEpochMilli()
+        assertEquals(Exp.day(late) + 1, Exp.day(late + 1))
+        assertEquals(Exp.treatMs(noon), Exp.treatMs(late))
+    }
+
+    private fun vault(ui: ExpUi, day: Int, vararg minutes: Int) = ExpVault(ui, 100, 100L + day - 1, minutes.withIndex().associate { 100L + it.index to it.value })
+
+    @Test
+    fun `the same minutes leave B and C with the same coins`() {
+        assertEquals(10_080, Exp.VAULT_TOTAL)
+        val rnd = java.util.Random(67)
+        repeat(300) {
+            val m = IntArray(14) { rnd.nextInt(160) }
+            val b = vault(ExpUi.B, 15, *m)
+            val c = vault(ExpUi.C, 15, *m)
+            assertTrue(b.over && c.over)
+            assertEquals(b.coins, c.coins)
+            for (d in 1..14) assertEquals(vault(ExpUi.B, d, *m).gain(25), vault(ExpUi.C, d, *m).gain(25))
+        }
+        assertEquals(0, vault(ExpUi.C, 15).coins)
+        assertEquals(10_080, vault(ExpUi.B, 15, *IntArray(14) { 90 }).coins)
+        assertEquals(10_080, vault(ExpUi.C, 40, *IntArray(14) { 300 }).coins)
+    }
+
+    @Test
+    fun `B gains and C loses at midnight, less with every minute`() {
+        val b = vault(ExpUi.B, 2, 45, 80)
+        val c = vault(ExpUi.C, 2, 45, 80)
+        assertEquals(360, b.coins); assertEquals(360, b.last); assertEquals(640, b.tonight)
+        assertEquals(9_720, c.coins); assertEquals(360, c.last); assertEquals(80, c.tonight)
+        assertEquals(80, c.gain(25)) // only ten minutes are left today
+        assertEquals(0, vault(ExpUi.C, 1, 90).gain(25))
+        assertEquals(0, vault(ExpUi.C, 1, 90).tonight)
+        assertNull(vault(ExpUi.C, 1).last)
+        assertEquals(10_080, vault(ExpUi.C, 1).coins); assertEquals(720, vault(ExpUi.C, 1).tonight)
+        // What a session already counted changed: 45 of the 45, then 45 of the 80 minutes.
+        assertEquals(360, c.gained(45, 100)); assertEquals(360, c.gained(45, 101))
+        assertEquals(80, vault(ExpUi.B, 1, 105).gained(25, 100))
+        assertEquals(0, c.gain(25, 99)); assertEquals(0, c.gain(25, 114)) // outside the two weeks
+    }
+
     private fun settle(status: FocusStatus, ui: ExpUi): SettlementResult {
         val s = FocusSession(1, 25, status, 0, 0, 1, endWallMs = 1_500_000, activeMsAtEnd = if (status == FocusStatus.COMPLETED) 1_500_000 else 600_000)
         return ExpSettlement.compute(s, listOf(Violation("a", 0, 60_000, Confidence.HIGH)), true, PlayerState.new(0), LocalDate.of(2027, 3, 1), 1_500_000, ui)
@@ -95,7 +143,7 @@ class ExperimentTest {
 
     @Test
     fun `the plain timer has no framing words and records survive a round trip`() {
-        assertNull(ExpText.before(ExpUi.A, 25)); assertNull(ExpText.running(ExpUi.A, 25)); assertNull(ExpText.giveUp(ExpUi.A, 25)); assertNull(ExpText.result(ExpUi.A, 25, true))
+        assertNull(ExpText.before(ExpUi.A, 25, 200)); assertNull(ExpText.running(ExpUi.A, 200)); assertNull(ExpText.giveUp(ExpUi.A, 200)); assertNull(ExpText.result(ExpUi.A, 200)); assertNull(ExpText.result(ExpUi.A, null))
         val r = ExpRecord(1, null, 25, 600, "ABANDONED", 3, 2, 1, true, 1, null, ExpUi.C, "1.0.92", true, false)
         assertEquals(listOf(r, r.copy(startMs = 2, endMs = 9, rating = 4)), ExpRecord.list(ExpRecord.encode(listOf(r, r.copy(startMs = 2, endMs = 9, rating = 4)))))
         // Kept by 1.0.91, before these were recorded.

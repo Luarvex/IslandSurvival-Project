@@ -1,10 +1,12 @@
 -- 實驗版（exp-version 分支，1.0.90 起）：代碼加入、自動分組、專注紀錄、匯出。
--- 三組：A 純計時、B 遊戲＋獎勵說法、C 遊戲＋損失說法。
+-- 三組：A 純計時；B、C 有遊戲和「寶庫」：B 從 0 開始，每晚加；C 從 10080 開始，每晚扣。
+-- 每天最多算 90 分鐘完成的專注，每分鐘 8 金幣，所以專注一樣久，B 和 C 最後的金幣一定相同。
 -- 代碼本身不在這裡（不進 repo），由另一份只在本機的 SQL 匯入 public.exp_codes。
 -- 可重複執行；不碰正式版的任何資料表。
 
 -- 每個人各算各的時間（1.2.0 起）：送出前測問卷＝開始實驗。第 1～7 天全部純計時（基準週），
--- 第 8 天起分組（實驗期），滿 504 小時（21 天）結束，App 自動跳出後測問卷。App 的 Exp.BASELINE_MS、STUDY_MS 是同樣的數字。
+-- 第 8～21 天分組（實驗期），之後 App 自動跳出後測問卷。
+-- 1.2.3 起一天是台灣時間 0 點到 24 點，送出前測那天算第 1 天。App 的 Exp.treatMs、endMs 是同樣的算法。
 
 create table if not exists public.exp_codes (
   code     text primary key check (code ~ '^[0-9]{6}$'),
@@ -59,6 +61,17 @@ create table if not exists public.exp_settings (
 );
 insert into public.exp_settings (id, gift) values (1, null) on conflict do nothing;
 update public.exp_settings set gift = null where gift = 'tksexp666';  -- 1.2.1 以前的佔位碼，已經不送
+-- 新加入的人分到哪幾組：ABC 或只有 AB（人數不夠時）。在管理後台「科展專區」改，有人加入後就不能改。
+alter table public.exp_settings add column if not exists groups text not null default 'ABC' check (groups in ('ABC','AB'));
+
+-- 第幾天和分界。p_pre＝送出前測的時間。
+create or replace function public.exp_day(p_at timestamptz)
+returns date language sql immutable set search_path = public as $$ select (p_at at time zone 'Asia/Taipei')::date $$;
+create or replace function public.exp_treat_at(p_pre timestamptz)
+returns timestamptz language sql immutable set search_path = public as $$ select (public.exp_day(p_pre) + 7)::timestamp at time zone 'Asia/Taipei' $$;
+create or replace function public.exp_end_at(p_pre timestamptz)
+returns timestamptz language sql immutable set search_path = public as $$ select (public.exp_day(p_pre) + 21)::timestamp at time zone 'Asia/Taipei' $$;
+revoke all on function public.exp_day(timestamptz), public.exp_treat_at(timestamptz), public.exp_end_at(timestamptz) from public, anon, authenticated;
 
 create table if not exists public.exp_tries (
   device bytea not null,
@@ -106,7 +119,12 @@ begin
     'pre_done', t is not null,
     'post_done', post,
     'gift', case when post or p.test then (select g.gift from public.exp_settings g where g.id = 1) end,
-    'group', case when p.test or now() >= t + interval '168 hours' then p.grp end,
+    'group', case when p.test or now() >= public.exp_treat_at(t) then p.grp end,
+    -- 實驗期每天完成的分鐘（key＝1970-01-01 起第幾天）：換手機、重裝後，寶庫才算得回來。
+    'focus', case when p.test then '{}'::jsonb else coalesce((select jsonb_object_agg(x.d, x.m) from (
+        select public.exp_day(s.started_at) - date '1970-01-01' as d, sum(s.target_min) as m from public.exp_sessions s
+         where s.person = p.id and s.status in ('COMPLETED','UNVERIFIED') and s.started_at >= public.exp_treat_at(t) and s.started_at < public.exp_end_at(t)
+         group by 1) x), '{}'::jsonb) end,
     'start_ms', floor(extract(epoch from t) * 1000)::bigint);
 end;
 $$;
@@ -150,6 +168,7 @@ begin
     select x.grp into g
       from (values ('A'),('B'),('C')) as x(grp)
       left join public.exp_people e on e.grp = x.grp and not e.test
+     where position(x.grp in (select st.groups from public.exp_settings st where st.id = 1)) > 0
      group by x.grp
      order by count(e.id), random()
      limit 1;
@@ -227,8 +246,8 @@ grant execute on function public.exp_state(text), public.exp_join(text, text), p
 -- 每一場專注，一列一場；只有編號，沒有姓名、信箱、代碼。
 create or replace view public.exp_export_sessions with (security_invoker = true) as
 select e.no as 編號, e.grp as 組別,
-       case when s.started_at >= a.answered_at + interval '504 hours' then '結束後'
-            when s.started_at >= a.answered_at + interval '168 hours' then '實驗期' else '基準週' end as 階段,
+       case when s.started_at >= public.exp_end_at(a.answered_at) then '結束後'
+            when s.started_at >= public.exp_treat_at(a.answered_at) then '實驗期' else '基準週' end as 階段,
        s.ui as 實際畫面,
        to_char(s.started_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') as 開始時間,
        s.target_min as 目標分鐘, round(s.active_sec / 60.0, 1) as 專注分鐘,
@@ -241,12 +260,35 @@ select e.no as 編號, e.grp as 組別,
   left join public.exp_answers a on a.person = e.id and a.kind = 'PRE'
  order by e.no, s.started_at;
 
+-- 每人每天一列（第 1～21 天，還沒到的那幾天不列）：畫每天的曲線、比較第 2 週和第 3 週用這個。沒專注的那天是 0。
+-- 專注分鐘＝所有場次實際專注的時間；完成分鐘＝有完成的場次設定的時間（寶庫只算這個，一天最多算 90）。
+-- 寶庫金幣＝那天結算後的金額，A 組是空的。退出之後的日子不列。
+create or replace view public.exp_export_days with (security_invoker = true) as
+select d.no as 編號, d.grp as 組別, d.k as 第幾天, to_char(d.dt, 'YYYY-MM-DD') as 日期,
+       case when d.k <= 7 then '基準週' when d.k <= 14 then '第2週' else '第3週' end as 階段,
+       d.n as 場數, d.done as 完成場數, d.done_min as 完成分鐘, d.act_min as 專注分鐘,
+       case when d.k > 7 and d.grp in ('B','C') then
+         (sum(case when d.k > 7 then least(d.done_min, 90) * 8 - case when d.grp = 'C' then 720 else 0 end else 0 end)
+            over (partition by d.no order by d.k) + case when d.grp = 'C' then 10080 else 0 end)::int end as 寶庫金幣
+  from (select e.no, e.grp, g.k, public.exp_day(a.answered_at) + g.k - 1 as dt, count(s.person)::int as n,
+               (count(s.person) filter (where s.status in ('COMPLETED','UNVERIFIED')))::int as done,
+               coalesce(sum(s.target_min) filter (where s.status in ('COMPLETED','UNVERIFIED')), 0)::int as done_min,
+               coalesce(round(sum(s.active_sec) / 60.0, 1), 0) as act_min
+          from public.exp_people e
+          join public.exp_answers a on a.person = e.id and a.kind = 'PRE'
+          cross join generate_series(1, 21) as g(k)
+          left join public.exp_sessions s on s.person = e.id and public.exp_day(s.started_at) = public.exp_day(a.answered_at) + g.k - 1
+         where not e.test and public.exp_day(a.answered_at) + g.k - 1 <= public.exp_day(least(now(), e.withdrawn_at))
+         group by e.id, e.no, e.grp, g.k, a.answered_at) d
+ order by d.no, d.k;
+
 -- 每個人一列：基準週和實驗期的場數、完成率、分鐘。沒有專注過的人也會列出來。
-create or replace view public.exp_export_people with (security_invoker = true) as
+drop view if exists public.exp_export_people;
+create view public.exp_export_people with (security_invoker = true) as
 with s as (
-  select x.*, x.started_at >= a.answered_at + interval '168 hours' as treat
+  select x.*, x.started_at >= public.exp_treat_at(a.answered_at) as treat
     from public.exp_sessions x join public.exp_answers a on a.person = x.person and a.kind = 'PRE'
-   where x.started_at < a.answered_at + interval '504 hours'
+   where x.started_at < public.exp_end_at(a.answered_at)
 )
 select e.no as 編號, e.grp as 組別,
        to_char(e.joined_at at time zone 'Asia/Taipei', 'YYYY-MM-DD') as 加入日,
@@ -258,6 +300,13 @@ select e.no as 編號, e.grp as 組別,
        round(100.0 * avg((s.status in ('COMPLETED','UNVERIFIED'))::int) filter (where treat), 1) as 實驗_完成率,
        coalesce(round(sum(s.active_sec) filter (where treat) / 60.0, 1), 0) as 實驗_分鐘,
        round(avg(s.rating) filter (where treat), 2) as 實驗_自評平均,
+       -- 每天平均（沒專注的那天算 0）：基準週只算第 2～7 天，因為第 1 天不是完整的一天。還沒過完的今天也不算。
+       (select round(avg(d.專注分鐘), 1) from public.exp_export_days d where d.編號 = e.no and d.第幾天 between 2 and 7 and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD')) as 基準_每天分鐘,
+       (select round(avg(d.專注分鐘), 1) from public.exp_export_days d where d.編號 = e.no and d.階段 = '第2週' and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD')) as 第2週_每天分鐘,
+       (select round(avg(d.專注分鐘), 1) from public.exp_export_days d where d.編號 = e.no and d.階段 = '第3週' and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD')) as 第3週_每天分鐘,
+       (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 between 2 and 7 and d.場數 > 0) as 基準_有專注天數,
+       (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7 and d.場數 > 0) as 實驗_有專注天數,
+       (select d.寶庫金幣 from public.exp_export_days d where d.編號 = e.no and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD') order by d.第幾天 desc limit 1) as 寶庫金幣,
        (select to_char(a.answered_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') from public.exp_answers a where a.person = e.id and a.kind = 'PRE') as 開始實驗
   from public.exp_people e left join s on s.person = e.id
  where not e.test
@@ -271,7 +320,7 @@ create or replace view public.exp_groups with (security_invoker = true) as
 select grp as 組別, count(*) as 人數, count(withdrawn_at) as 已退出
   from public.exp_people where not test group by grp order by grp;
 
-revoke all on public.exp_export_sessions, public.exp_export_people, public.exp_groups from anon, authenticated;
+revoke all on public.exp_export_sessions, public.exp_export_people, public.exp_export_days, public.exp_groups from anon, authenticated;
 
 -- 有人要求刪除資料：select exp_delete_person(編號);  刪掉他的紀錄與分組，回傳刪了幾場專注。
 create or replace function public.exp_delete_person(p_no int)

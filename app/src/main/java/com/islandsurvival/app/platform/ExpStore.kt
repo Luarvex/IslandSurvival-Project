@@ -11,6 +11,7 @@ import com.islandsurvival.app.domain.ExpState
 import com.islandsurvival.app.domain.ExpSurvey
 import com.islandsurvival.app.domain.ExpSurveyKind
 import com.islandsurvival.app.domain.ExpUi
+import com.islandsurvival.app.domain.ExpVault
 import com.islandsurvival.app.domain.tr
 import org.json.JSONObject
 
@@ -41,6 +42,12 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
     /** Answers that haven't reached the server. */
     var surveyWaiting by mutableStateOf(false); private set
 
+    /** The coins of groups B and C, from their first day in the group; null for everyone else. */
+    var vault by mutableStateOf<ExpVault?>(null); private set
+
+    /** The vault's rules are explained once, when the group begins. */
+    var introDue by mutableStateOf(false); private set
+
     private var planned = -1L
 
     init { touch() }
@@ -53,6 +60,46 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
 
     /** The state with the start this phone knows of, before the server has heard about it. */
     private fun own(): ExpState = state.copy(startMs = state.startMs ?: answers(ExpSurveyKind.PRE)?.optLong("at"))
+
+    // ---- The vault of B and C -----------------------------------------------------------
+
+    /** Test codes only: how many midnights have been skipped to see the vault change. */
+    private val skipped: Long get() = if (state.test) prefs.getLong("vault_skip", 0) else 0
+
+    fun skipDay() {
+        prefs.edit().putLong("vault_skip", skipped + 1).commit()
+        touch()
+    }
+
+    /** The finished sessions on this phone: start → its day and minutes. */
+    private fun vaultLog(): Map<Long, Pair<Long, Int>> = JSONObject(prefs.getString("vault_log", "{}")!!).let { o ->
+        o.keys().asSequence().associate { k -> k.toLong() to o.getString(k).split(':').let { it[0].toLong() to it[1].toInt() } }
+    }
+
+    private fun vaultNow(now: Long): ExpVault? {
+        val s = own()
+        val group = s.group?.takeIf { it.game && s.joined && !s.withdrawn } ?: return null
+        val first = if (s.test) prefs.getLong("vault_first", Exp.day(now)) else Exp.day(s.startMs ?: return null) + Exp.BASELINE_DAYS
+        val today = Exp.day(now) + skipped
+        if (today < first) return null
+        val here = vaultLog().values.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+        // After reinstalling, the server knows more than this phone; before uploading, less.
+        val minutes = (here.keys + s.focus.keys).associateWith { maxOf(here[it] ?: 0, s.focus[it] ?: 0) }
+        return ExpVault(group, first, today, minutes)
+    }
+
+    private fun vaultReset() = prefs.edit().remove("vault_log").remove("vault_skip").remove("vault_intro").putLong("vault_first", Exp.day(nowMs())).commit()
+
+    /** What finishing a session of [minutes] that began at [startMs] changes. */
+    fun gain(startMs: Long, minutes: Int): Int = vault?.gain(minutes, Exp.day(startMs) + skipped) ?: 0
+
+    /** What the finished session that began at [startMs] changed; null until it is recorded. */
+    fun gained(startMs: Long): Int? = vault?.let { v -> vaultLog()[startMs]?.let { (day, min) -> v.gained(min, day) } }
+
+    fun introSeen() {
+        prefs.edit().putBoolean("vault_intro", true).commit()
+        introDue = false
+    }
 
     /** When the last questionnaire comes; null for tests. */
     val endMs: Long? get() = own().endMs.takeUnless { state.test }
@@ -71,7 +118,10 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
             else -> null
         }
         surveyWaiting = ExpSurveyKind.entries.any { answers(it)?.optBoolean("sent") == false }
-        val due = endMs?.takeIf { state.joined && !state.withdrawn && !state.postDone && answers(ExpSurveyKind.POST) == null } ?: 0L
+        vault = vaultNow(now)
+        introDue = vault?.over == false && ui.game && !prefs.getBoolean("vault_intro", false)
+        // The questionnaire opens at midnight; the notification waits for the hour they started at.
+        val due = s.startMs?.plus(Exp.STUDY_MS)?.takeUnless { state.test }?.takeIf { state.joined && !state.withdrawn && !state.postDone && answers(ExpSurveyKind.POST) == null } ?: 0L
         if (due != planned) {
             planned = due
             prefs.edit().putLong(Reminders.KEY_STUDY_END, due).commit()
@@ -137,6 +187,7 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
         if (prefs.getInt("no", no) != no || joined.test) {
             prefs.edit().apply { ExpSurveyKind.entries.forEach { remove("survey_$it").remove("draft_$it") } }.commit()
         }
+        if (prefs.getInt("no", -1) != no || joined.test) vaultReset()
         prefs.edit().putInt("no", no).apply()
         keep(json)
         if (state.test) tried = true
@@ -151,6 +202,7 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
     /** [Exp.FREE_CODE]: this group from now on, on this phone only. */
     fun tryGroup(group: ExpUi) {
         tried = true
+        vaultReset()
         keep(ExpState.free(group))
     }
 
@@ -196,6 +248,11 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
     @Synchronized
     fun record(r: ExpRecord) {
         prefs.edit().putString("last", ExpRecord.encode(listOf(r))).apply()
+        if (r.status == "COMPLETED" || r.status == "UNVERIFIED") {
+            val o = JSONObject(prefs.getString("vault_log", "{}")!!)
+            if (!o.has("${r.startMs}")) prefs.edit().putString("vault_log", o.put("${r.startMs}", "${Exp.day(r.startMs) + skipped}:${r.targetMin}").toString()).commit()
+            touch()
+        }
         if (!state.free) savePending(pending().filterNot { it.startMs == r.startMs } + r)
     }
 

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.islandsurvival.app.domain.Exp
 import com.islandsurvival.app.domain.ExpPhase
 import com.islandsurvival.app.domain.ExpSurveyKind
 import com.islandsurvival.app.domain.ExpText
@@ -102,6 +103,15 @@ internal fun expTabs(ui: ExpUi): List<Tab> =
 private fun ExpTabs(vm: GameViewModel) {
     val ui = vm.exp.ui
     val tabs = expTabs(ui)
+    if (vm.exp.introDue) ExpVaultIntro(ui, vm.exp::introSeen)
+    // With the app open at midnight, the day (and maybe the group) changes there and then.
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(Exp.dayStart(Exp.day(now) + 1) - now + 1_000)
+            vm.exp.touch()
+        }
+    }
     val tab = vm.tab.takeIf { it in tabs } ?: Tab.FOCUS
     BackHandler(enabled = tab != tabs.first() || vm.buildMode || vm.detailBuilding != null) {
         when {
@@ -194,8 +204,8 @@ private fun ExpPick(vm: GameViewModel) {
     ) {
         listOf(
             ExpUi.A to tr("A 組・純計時", "A · Timer only"),
-            ExpUi.B to tr("B 組・完成得到金幣", "B · Finish to get coins"),
-            ExpUi.C to tr("C 組・放棄收回金幣", "C · Give up and lose coins"),
+            ExpUi.B to tr("B 組・每天加金幣", "B · Coins added daily"),
+            ExpUi.C to tr("C 組・每天扣金幣", "C · Coins taken daily"),
         ).forEach { (g, name) ->
             FilledTonalButton(
                 onClick = { vm.expTry(g) },
@@ -232,6 +242,9 @@ private fun ExpEnded(vm: GameViewModel, preview: Boolean) {
             ) { Text(tr("複製禮包碼", "Copy the code")) }
             HelpText(tr("改回正式版後就看不到這一頁，請先截圖。", "This page is gone once you change back, so take a screenshot first."))
         }
+        exp.vault?.let { v ->
+            Text(tr("你的寶庫最後有 ${"%,d".format(java.util.Locale.ROOT, v.coins)} 金幣", "Your vault ended with ${"%,d".format(java.util.Locale.ROOT, v.coins)} coins"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("exp-vault-end"))
+        }
         if (preview) TextButton(onClick = { vm.expPreviewEnd = false }, modifier = Modifier.heightIn(min = TouchTarget).testTag("exp-ended-close")) { Text(tr("關閉預覽", "Close the preview")) }
         else {
             Text(tr("參加者編號 ${exp.state.no}", "Participant no. ${exp.state.no}"), style = MaterialTheme.typography.titleMedium)
@@ -263,7 +276,7 @@ private fun ExpUploadLine(vm: GameViewModel) {
     }
 }
 
-/** What the session's coins are, in the group's own words; nothing for the plain timer. */
+/** What the session does to the vault, in the group's own words; nothing for the plain timer. */
 @Composable
 internal fun ExpFrame(text: String?, tag: String) {
     if (text == null) return
@@ -293,7 +306,9 @@ private fun ExpResult(vm: GameViewModel, sessionId: Long) {
             style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() },
         )
         Text(tr("專注 ${s.effectiveMinutes ?: 0} 分鐘，目標 ${s.targetMinutes} 分鐘", "${s.effectiveMinutes ?: 0} minutes focused; goal ${s.targetMinutes}"), style = MaterialTheme.typography.bodyLarge)
-        ExpFrame(ExpText.result(ui, s.targetMinutes, finished), "exp-frame-result")
+        val gain = vm.exp.gained(s.wallStartMs)
+        if (!finished || gain != null) ExpFrame(ExpText.result(ui, gain.takeIf { finished }), "exp-frame-result")
+        if (finished && ui.game) HelpText(tr("另外拿到 ${Exp.coins(s.targetMinutes)} 金幣，可以在島上蓋建築。", "You also got ${Exp.coins(s.targetMinutes)} coins to build with on the island."))
         AppCard {
             SectionTitle(tr("這一場你有多專心？", "How focused were you?"))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -315,11 +330,12 @@ private fun ExpResult(vm: GameViewModel, sessionId: Long) {
     }
 }
 
-/** 任務 for B and C: the three daily quests, paid in expansion flags only (coins come only from focusing). */
+/** 任務 for B and C: the vault, then the three daily quests, paid in expansion flags only (coins come only from focusing). */
 @Composable
 private fun ExpQuests(vm: GameViewModel) {
     val d = vm.daily ?: return
     LazyColumn(Modifier.fillMaxSize().testTag("exp-quests"), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        vm.exp.vault?.let { v -> item(key = "vault") { ExpVaultCard(v) } }
         item { ScreenHeader(tr("今日任務", "Today’s quests"), tr("完成可以拿開拓旗，用來擴大島嶼", "Each gives a flag to expand your island")) }
         items(d.quests, key = { it.progress.type.name }) { q ->
             AppCard {
@@ -362,6 +378,7 @@ private fun ExpRecords(vm: GameViewModel) {
                     OutlinedButton(onClick = { vm.expPreview = ExpSurveyKind.PRE }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-pre")) { Text(tr("看前測問卷", "Before form")) }
                     OutlinedButton(onClick = { vm.expPreview = ExpSurveyKind.POST }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-post")) { Text(tr("看後測問卷", "After form")) }
                 }
+                if (vm.exp.state.test && vm.exp.vault?.over == false) OutlinedButton(onClick = vm.exp::skipDay, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-skip-day")) { Text(tr("測試：寶庫跳到隔天", "Test: skip the vault to the next day")) }
                 if (vm.exp.state.free) {
                     Button(onClick = vm::expEndTry, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("exp-try-end")) { Text(tr("退出，選其他組", "Leave and pick another group")) }
                     return@Column

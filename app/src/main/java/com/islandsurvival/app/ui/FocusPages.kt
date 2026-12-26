@@ -194,7 +194,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
         if (session.crossedReboot) HelpText(tr("偵測到裝置重開機，本場將以保守方式結算", "The phone restarted: this session settles conservatively"), color = game.hpWarn)
         if (session.clockChanged) HelpText(tr("偵測到系統時間被更改，計時以開機時鐘為準", "The system clock changed: time is taken from the boot clock"), color = game.hpWarn)
 
-        if (com.islandsurvival.app.domain.Exp.on) ExpFrame(com.islandsurvival.app.domain.ExpText.running(vm.exp.uiOf(session.id), session.targetMinutes), "exp-frame-running")
+        if (com.islandsurvival.app.domain.Exp.on) ExpFrame(com.islandsurvival.app.domain.ExpText.running(vm.exp.uiOf(session.id), vm.exp.gain(session.wallStartMs, session.targetMinutes)), "exp-frame-running")
         Spacer(Modifier.weight(1f))
 
         if (mine) {
@@ -260,7 +260,7 @@ fun RunningScreen(vm: GameViewModel, session: FocusSession) {
                 val remaining = FocusRewards.remainingMinutes(FocusEngine.activeMs(session, vm.now()), session.targetMs)
                 Text(
                     if (com.islandsurvival.app.domain.Exp.on) tr("還剩 $remaining 分鐘。", "$remaining minutes to go.") +
-                        (com.islandsurvival.app.domain.ExpText.giveUp(vm.exp.uiOf(session.id), session.targetMinutes)?.let { "\n$it" } ?: "")
+                        (com.islandsurvival.app.domain.ExpText.giveUp(vm.exp.uiOf(session.id), vm.exp.gain(session.wallStartMs, session.targetMinutes))?.let { "\n$it" } ?: "")
                     else tr("還剩 $remaining 分鐘，放棄會扣 HP 和金幣。\n真的有急事請用「緊急退出」。", "$remaining minutes to go: giving up costs HP and coins.\nFor a real emergency, use “Emergency exit”."),
                 )
             },

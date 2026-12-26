@@ -103,9 +103,9 @@ object ExpSurvey {
         ExpSurveyPage(
             Txt("關於金幣", "About the coins"), null,
             listOf(
-                one("coin_say", Txt("開始專注時，App 怎麼說明這場的金幣？", "When a session started, what did the app say about its coins?"), Txt("完成專注後，才會得到金幣", "I get them after finishing"), Txt("先給我金幣，中途放棄就收回", "They’re mine already; giving up takes them back"), Txt("不記得", "I don’t remember"), swap = true),
-                scale("coin_lost", "中途放棄時，我會覺得自己「失去」了金幣。", "Giving up midway feels like losing coins."),
-                scale("coin_matter", "對我來說，金幣很重要。", "The coins matter to me."),
+                one("coin_say", Txt("App 怎麼說明「寶庫」裡的金幣？", "What did the app say about the coins in the vault?"), Txt("專注可以多加金幣", "Focusing adds more coins"), Txt("專注可以少扣金幣", "Focusing means fewer coins are taken"), Txt("不記得", "I don’t remember"), swap = true),
+                scale("coin_lost", "我會擔心失去寶庫裡的金幣。", "I worry about losing the coins in the vault."),
+                scale("coin_matter", "對我來說，寶庫裡的金幣很重要。", "The coins in the vault matter to me."),
             ),
         ) { it.optString("coins") == HAS_COINS.zh },
         ExpSurveyPage(

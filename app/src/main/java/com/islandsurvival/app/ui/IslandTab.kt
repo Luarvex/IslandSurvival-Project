@@ -428,7 +428,7 @@ private fun HomeIsland(vm: GameViewModel, modifier: Modifier = Modifier, statusB
                 itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.testTag("hud-pills"),
             ) {
-                StatPill(Badge.COIN, vm.amount(p.coins), tr("金幣", "Coins"), container = game.mapScrim, content = Color.White)
+                StatPill(Badge.MONEY, vm.amount(p.coins), tr("金幣", "Coins"), container = game.mapScrim, content = Color.White)
                 if (!com.islandsurvival.app.domain.Exp.on) StatPill(
                     Badge.DIAMOND, vm.amount(p.diamonds), tr("鑽石，點一下開啟鑽石商店", "Diamonds; tap to open the diamond shop"),
                     modifier = Modifier.clickable(onClick = vm::openDiamondShop).testTag("pill-diamonds"),
@@ -647,7 +647,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
             },
             color = if (expanding && flags == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (expanding) StatPill(Badge.FLAG, vm.amount(flags), tr("開拓旗", "Flags")) else StatPill(Badge.COIN, vm.amount(coins), tr("金幣", "Coins"))
+        if (expanding) StatPill(Badge.FLAG, vm.amount(flags), tr("開拓旗", "Flags")) else StatPill(Badge.MONEY, vm.amount(coins), tr("金幣", "Coins"))
         }
         if (vm.releaseTarget != null) {
             AlertDialog(
@@ -671,7 +671,7 @@ private fun BuildSheet(vm: GameViewModel, coins: Int, diamonds: Int, level: Int,
                 Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Text(tr("修復這塊土地", "Repair this land"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                        StatPill(Badge.COIN, "${quote.coins}", tr("金幣", "Coins"))
+                        StatPill(Badge.MONEY, "${quote.coins}", tr("金幣", "Coins"))
                         if (quote.diamonds > 0) StatPill(Badge.DIAMOND, "${quote.diamonds}", tr("鑽石", "Diamonds"))
                     }
                     val enough = coins >= quote.coins && diamonds >= quote.diamonds

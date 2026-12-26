@@ -58,6 +58,7 @@ import com.islandsurvival.app.domain.ExpText
 import com.islandsurvival.app.domain.ExpUi
 import com.islandsurvival.app.domain.FocusStatus
 import com.islandsurvival.app.domain.Territory
+import com.islandsurvival.app.domain.studyTr
 import com.islandsurvival.app.domain.tr
 
 /**
@@ -204,8 +205,8 @@ private fun ExpPick(vm: GameViewModel) {
     ) {
         listOf(
             ExpUi.A to tr("A 組・純計時", "A · Timer only"),
-            ExpUi.B to tr("B 組・每天加金幣", "B · Coins added daily"),
-            ExpUi.C to tr("C 組・每天扣金幣", "C · Coins taken daily"),
+            ExpUi.B to studyTr("B 組・每天加金幣", "B · Coins added daily"),
+            ExpUi.C to studyTr("C 組・每天扣金幣", "C · Coins taken daily"),
         ).forEach { (g, name) ->
             FilledTonalButton(
                 onClick = { vm.expTry(g) },
@@ -243,7 +244,7 @@ private fun ExpEnded(vm: GameViewModel, preview: Boolean) {
             HelpText(tr("改回正式版後就看不到這一頁，請先截圖。", "This page is gone once you change back, so take a screenshot first."))
         }
         exp.vault?.let { v ->
-            Text(tr("你的寶庫最後有 ${"%,d".format(java.util.Locale.ROOT, v.coins)} 金幣", "Your vault ended with ${"%,d".format(java.util.Locale.ROOT, v.coins)} coins"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("exp-vault-end"))
+            Text(studyTr("你的寶庫最後有 ${"%,d".format(java.util.Locale.ROOT, v.coins)} 金幣", "Your vault ended with ${"%,d".format(java.util.Locale.ROOT, v.coins)} coins"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("exp-vault-end"))
         }
         if (preview) TextButton(onClick = { vm.expPreviewEnd = false }, modifier = Modifier.heightIn(min = TouchTarget).testTag("exp-ended-close")) { Text(tr("關閉預覽", "Close the preview")) }
         else {
@@ -308,7 +309,7 @@ private fun ExpResult(vm: GameViewModel, sessionId: Long) {
         Text(tr("專注 ${s.effectiveMinutes ?: 0} 分鐘，目標 ${s.targetMinutes} 分鐘", "${s.effectiveMinutes ?: 0} minutes focused; goal ${s.targetMinutes}"), style = MaterialTheme.typography.bodyLarge)
         val gain = vm.exp.gained(s.wallStartMs)
         if (!finished || gain != null) ExpFrame(ExpText.result(ui, gain.takeIf { finished }), "exp-frame-result")
-        if (finished && ui.game) HelpText(tr("另外拿到 ${Exp.coins(s.targetMinutes)} 金幣，可以在島上蓋建築。", "You also got ${Exp.coins(s.targetMinutes)} coins to build with on the island."))
+        if (finished && ui.game) HelpText(tr("另外拿到 ${Exp.coins(s.targetMinutes)} 建材，可以在島上蓋建築。", "You also got ${Exp.coins(s.targetMinutes)} materials to build with on the island."))
         AppCard {
             SectionTitle(tr("這一場你有多專心？", "How focused were you?"))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

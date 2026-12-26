@@ -206,6 +206,7 @@ class ExpFlowTest {
         rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
         waitTag("island-map")
         shot("${group}_1_island")
+        assertTrue("建材" in words()); assertTrue("金幣" !in words())
         listOf("HP", "鑽石", "朋友", "信箱", "土地養分", "留言板").forEach { assertTrue("island shows $it", it !in words()) }
         val coins = vm.player.value!!.coins
         start()
@@ -213,6 +214,7 @@ class ExpFlowTest {
         shot("${group}_3_running")
         finish()
         assertTrue(won in words())
+        assertTrue("另外拿到 50 建材" in words())
         rate(5)
         rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.FOCUS) }
         until { vm.player.value!!.coins == coins + 50 }
@@ -231,6 +233,7 @@ class ExpFlowTest {
         rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.SHOP) }
         waitTag("shop-grid")
         shot("${group}_5_shop")
+        assertTrue("建材" in words()); assertTrue("金幣" !in words())
         listOf("鑽石", "會員", "禮包碼", "儲值", "攤位").forEach { assertTrue("shop shows $it", it !in words()) }
         rule.runOnUiThread { vm.selectTab(Tab.TODAY) }
         waitTag("exp-quests")

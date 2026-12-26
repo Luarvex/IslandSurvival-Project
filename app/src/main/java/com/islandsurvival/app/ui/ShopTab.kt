@@ -170,7 +170,7 @@ private fun ShopHeader(vm: GameViewModel, p: PlayerState, level: Int, member: Bo
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            StatPill(Badge.COIN, vm.amount(p.coins), tr("金幣", "Coins"))
+            StatPill(Badge.MONEY, vm.amount(p.coins), tr("金幣", "Coins"))
             if (!com.islandsurvival.app.domain.Exp.on) StatPill(Badge.DIAMOND, vm.amount(p.diamonds), tr("鑽石", "Diamonds"))
             StatPill(Badge.FLAG, vm.amount(p.flags), tr("開拓旗", "Flags"))
         }

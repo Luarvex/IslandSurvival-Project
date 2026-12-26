@@ -74,6 +74,22 @@ class ExperimentTest {
     }
 
     @Test
+    fun `only the vault has coins in the research build`() {
+        val was = Exp.on
+        try {
+            Exp.on = true
+            assertEquals("建材不足", tr("金幣不足", "Not enough coins"))
+            assertEquals("Not enough materials", Exp.islandWords("Not enough coins"))
+            assertTrue("金幣" in ExpText.intro(ExpUi.B) && "金幣" in ExpText.intro(ExpUi.C))
+            val asked = ExpSurvey.post.flatMap { it.questions }.filter { it.id.startsWith("coin") }.map { it.text.toString() }
+            assertEquals(4, asked.size)
+            asked.forEach { assertTrue(it, "金幣" in it) }
+            Exp.on = false
+            assertEquals("金幣不足", tr("金幣不足", "Not enough coins"))
+        } finally { Exp.on = was }
+    }
+
+    @Test
     fun `days turn at midnight in Taiwan`() {
         val noon = java.time.Instant.parse("2027-02-19T12:00:00+08:00").toEpochMilli()
         assertEquals(java.time.LocalDate.of(2027, 2, 19).toEpochDay(), Exp.day(noon))

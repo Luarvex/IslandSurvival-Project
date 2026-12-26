@@ -45,7 +45,7 @@ class ExpSurveyPage(val title: Txt, val intro: Txt?, val questions: List<ExpQues
 object ExpSurvey {
     private fun one(id: String, text: Txt, vararg o: Txt, swap: Boolean = false) = ExpQuestion(id, text, ExpAsk.SINGLE, o.toList(), swap = swap)
     private fun many(id: String, text: Txt, alone: Txt, vararg o: Txt) = ExpQuestion(id, text, ExpAsk.MULTI, o.toList() + alone, alone = alone)
-    private fun scale(id: String, zh: String, en: String) = ExpQuestion(id, Txt(zh, en), ExpAsk.SCALE)
+    private fun scale(id: String, zh: String, en: String) = ExpQuestion(id, Txt(zh, en, study = true), ExpAsk.SCALE)
 
     private val focus = ExpSurveyPage(
         Txt("讀書時的狀況", "When you study"), Txt("請依照最近兩週的情況回答。", "Think of the last two weeks."),
@@ -98,12 +98,12 @@ object ExpSurvey {
         ),
         ExpSurveyPage(
             Txt("App 的畫面", "The app’s screens"), Txt("請回想實驗後半段的畫面。", "Think back to the later part of the study."),
-            listOf(one("coins", Txt("你的 App 裡有沒有金幣？", "Did your app have coins?"), HAS_COINS, Txt("沒有", "No"), Txt("不記得", "I don’t remember"))),
+            listOf(one("coins", Txt("你的 App 裡有沒有金幣？", "Did your app have coins?", study = true), HAS_COINS, Txt("沒有", "No"), Txt("不記得", "I don’t remember"))),
         ),
         ExpSurveyPage(
-            Txt("關於金幣", "About the coins"), null,
+            Txt("關於金幣", "About the coins", study = true), null,
             listOf(
-                one("coin_say", Txt("App 怎麼說明「寶庫」裡的金幣？", "What did the app say about the coins in the vault?"), Txt("專注可以多加金幣", "Focusing adds more coins"), Txt("專注可以少扣金幣", "Focusing means fewer coins are taken"), Txt("不記得", "I don’t remember"), swap = true),
+                one("coin_say", Txt("App 怎麼說明「寶庫」裡的金幣？", "What did the app say about the coins in the vault?", study = true), Txt("專注可以多加金幣", "Focusing adds more coins", study = true), Txt("專注可以少扣金幣", "Focusing means fewer coins are taken", study = true), Txt("不記得", "I don’t remember"), swap = true),
                 scale("coin_lost", "我會擔心失去寶庫裡的金幣。", "I worry about losing the coins in the vault."),
                 scale("coin_matter", "對我來說，寶庫裡的金幣很重要。", "The coins in the vault matter to me."),
             ),

@@ -55,14 +55,17 @@ object I18n {
 }
 
 /** [zh] or [en], whichever the app is showing. */
-fun tr(zh: String, en: String): String = if (I18n.lang == Lang.EN) en else zh
+fun tr(zh: String, en: String): String = studyTr(zh, en).let { if (Exp.on) Exp.islandWords(it) else it }
+
+/** [tr] for the research build's own words, where 金幣 means the vault's coins. */
+fun studyTr(zh: String, en: String): String = if (I18n.lang == Lang.EN) en else zh
 
 /**
  * Text in both languages kept for later, for names built once (enum entries, fixed lists):
  * read it with [toString] (or in a string template) and it is in the language shown now.
  */
-class Txt(val zh: String, val en: String) {
-    override fun toString(): String = tr(zh, en)
+class Txt(val zh: String, val en: String, private val study: Boolean = false) {
+    override fun toString(): String = if (study) studyTr(zh, en) else tr(zh, en)
     override fun equals(other: Any?): Boolean = other is Txt && other.zh == zh && other.en == en
     override fun hashCode(): Int = zh.hashCode() * 31 + en.hashCode()
 }

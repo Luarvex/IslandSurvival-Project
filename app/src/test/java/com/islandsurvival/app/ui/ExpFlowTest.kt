@@ -140,6 +140,8 @@ class ExpFlowTest {
     private fun intro(group: String) {
         waitTag("exp-vault-intro-ok")
         assertTrue((if (group == "C") "送你 10,080 金幣" else "你有一個寶庫了") in words())
+        val v = vm.exp.vault!! // a day late, or on the first day
+        assertTrue((if (v.settled == 0) "接下來 14 天" else if (group == "C") "已經過了 1 天，現在剩 9,360 金幣" else "已經過了 1 天，現在有 0 金幣") in words())
         shot("${group}_0_intro")
         rule.onNodeWithTag("exp-vault-intro-ok").performClick()
         until { !vm.exp.introDue }

@@ -80,7 +80,7 @@ class ExperimentTest {
             Exp.on = true
             assertEquals("建材不足", tr("金幣不足", "Not enough coins"))
             assertEquals("Not enough materials", Exp.islandWords("Not enough coins"))
-            assertTrue("金幣" in ExpText.intro(ExpUi.B) && "金幣" in ExpText.intro(ExpUi.C))
+            assertTrue("金幣" in ExpText.intro(vault(ExpUi.B, 1)) && "金幣" in ExpText.intro(vault(ExpUi.C, 1)))
             val asked = ExpSurvey.post.flatMap { it.questions }.filter { it.id.startsWith("coin") }.map { it.text.toString() }
             assertEquals(4, asked.size)
             asked.forEach { assertTrue(it, "金幣" in it) }

@@ -104,7 +104,7 @@ internal fun expTabs(ui: ExpUi): List<Tab> =
 private fun ExpTabs(vm: GameViewModel) {
     val ui = vm.exp.ui
     val tabs = expTabs(ui)
-    if (vm.exp.introDue) ExpVaultIntro(ui, vm.exp::introSeen)
+    if (vm.exp.introDue) vm.exp.vault?.let { ExpVaultIntro(it, vm.exp::introSeen) }
     // With the app open at midnight, the day (and maybe the group) changes there and then.
     LaunchedEffect(Unit) {
         while (true) {

@@ -209,9 +209,18 @@ object ExpText {
 
     fun introTitle(ui: ExpUi): String = if (ui == ExpUi.C) studyTr("送你 $total 金幣", "$total coins for you") else studyTr("你有一個寶庫了", "You have a vault")
 
-    fun intro(ui: ExpUi): String =
-        if (ui == ExpUi.C) studyTr("這 $total 金幣放在你的寶庫裡。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天會扣 ${Exp.VAULT_DAY} 金幣。", "These $total coins are in your vault. For the next ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} coins a day.")
-        else studyTr("寶庫現在是空的。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天最多加 ${Exp.VAULT_DAY} 金幣，全部加滿是 $total 金幣。", "Your vault is empty. For the next ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} coins a day, $total in all.")
+    /** Opened for the first time some days into the group, it also says what has happened since. */
+    fun intro(v: ExpVault): String {
+        val now = "%,d".format(java.util.Locale.ROOT, v.coins)
+        val late = v.settled > 0
+        return if (v.ui == ExpUi.C) {
+            if (late) studyTr("這 $total 金幣一開始就放在你的寶庫裡，一共 ${Exp.VAULT_DAYS} 天，每天會扣 ${Exp.VAULT_DAY} 金幣。已經過了 ${v.settled} 天，現在剩 $now 金幣。", "These $total coins were in your vault at the start. For ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} coins a day. ${v.settled} have passed, and $now coins are left.")
+            else studyTr("這 $total 金幣放在你的寶庫裡。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天會扣 ${Exp.VAULT_DAY} 金幣。", "These $total coins are in your vault. For the next ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} coins a day.")
+        } else {
+            if (late) studyTr("寶庫一開始是空的，一共 ${Exp.VAULT_DAYS} 天，每天最多加 ${Exp.VAULT_DAY} 金幣，全部加滿是 $total 金幣。已經過了 ${v.settled} 天，現在有 $now 金幣。", "Your vault was empty at the start. For ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} coins a day, $total in all. ${v.settled} have passed, and it has $now coins.")
+            else studyTr("寶庫現在是空的。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天最多加 ${Exp.VAULT_DAY} 金幣，全部加滿是 $total 金幣。", "Your vault is empty. For the next ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} coins a day, $total in all.")
+        }
+    }
 
     fun rule(ui: ExpUi): String =
         if (ui == ExpUi.C) studyTr("每專注 1 分鐘，少扣 ${Exp.VAULT_RATE} 金幣。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就不扣。", "Each minute of focus means ${Exp.VAULT_RATE} fewer coins taken. After ${Exp.VAULT_MINUTES} minutes none are taken that day.")

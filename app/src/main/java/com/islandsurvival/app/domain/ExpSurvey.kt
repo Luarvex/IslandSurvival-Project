@@ -74,7 +74,7 @@ object ExpSurvey {
                 one("phone_place", Txt("讀書時，手機通常放在哪裡？", "Where is your phone when you study?"), Txt("手邊或桌上", "Within reach"), Txt("同一個房間，但拿不到", "Same room, out of reach"), Txt("別的房間或交給別人", "Another room, or with someone else"), Txt("不一定", "It varies")),
                 one("pickups", Txt("最近一次讀書時，大約每 30 分鐘會拿起手機幾次？", "The last time you studied, how often did you pick up your phone per 30 minutes?"), Txt("0 次", "Never"), Txt("1～2 次", "1–2 times"), Txt("3～5 次", "3–5 times"), Txt("6 次以上", "6 or more")),
                 one("games", Txt("你多常玩手機遊戲？", "How often do you play phone games?"), Txt("幾乎不玩", "Hardly ever"), Txt("每週 1～2 天", "1–2 days a week"), Txt("每週 3～5 天", "3–5 days a week"), Txt("幾乎每天", "Almost daily")),
-                many("tools", Txt("你用過哪些幫助專注的工具？（可複選）", "Which focus tools have you used? (any number)"), Txt("都沒有用過", "None"), Txt("手機內建的專注模式", "The phone’s focus mode"), Txt("番茄鐘或計時器", "A pomodoro or other timer"), Txt("Forest", "Forest"), Txt("孤島求生", "Island Survival"), Txt("其他", "Other")),
+                many("tools", Txt("你用過哪些幫助專注的工具？（可複選）", "Which focus tools have you used? (any number)"), Txt("都沒有用過", "None"), Txt("手機內建的專注模式", "The phone’s focus mode"), Txt("番茄鐘或計時器", "A pomodoro or other timer"), Txt("Forest", "Forest"), Txt("其他", "Other")),
             ),
         ),
         focus,

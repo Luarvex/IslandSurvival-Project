@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.islandsurvival.app.domain.Exp
 import com.islandsurvival.app.domain.ExpText
-import com.islandsurvival.app.domain.ExpUi
 import com.islandsurvival.app.domain.ExpVault
 import com.islandsurvival.app.domain.studyTr
 
@@ -83,11 +82,11 @@ private fun VaultChart(v: ExpVault) {
 
 /** Once, when the group begins. It can't be tapped away by accident. */
 @Composable
-internal fun ExpVaultIntro(ui: ExpUi, onSeen: () -> Unit) {
+internal fun ExpVaultIntro(v: ExpVault, onSeen: () -> Unit) {
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(ExpText.introTitle(ui)) },
-        text = { Text(listOf(ExpText.intro(ui), ExpText.rule(ui), ExpText.common).joinToString("\n\n")) },
+        title = { Text(ExpText.introTitle(v.ui)) },
+        text = { Text(listOf(ExpText.intro(v), ExpText.rule(v.ui), ExpText.common).joinToString("\n\n")) },
         confirmButton = { TextButton(onClick = onSeen, modifier = Modifier.testTag("exp-vault-intro-ok")) { Text(studyTr("知道了", "Got it")) } },
     )
 }

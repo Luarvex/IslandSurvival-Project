@@ -356,7 +356,7 @@ private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
         }
         if (d.drawn) AppCard(Modifier.testTag("exp-told-draw")) {
             SectionTitle(tr("鑽石的用處：抽獎券", "What the diamonds were for: tickets"))
-            Text(tr("填完最後的問卷有 1 張，每 1,000 鑽石再加 1 張。A 組沒有鑽石，用一樣的公式從專注時間換算。各組抽出的人數一樣多或只差 1 個。", "The last questionnaire gave 1 ticket and every 1,000 diamonds 1 more. Group A had no diamonds, so its focus time was converted by the same rule. Each group got the same number of prizes, give or take one."), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("填完最後的問卷有 1 張，每 ${Exp.TICKET_GEMS} 鑽石再加 1 張。A 組沒有鑽石，用一樣的公式從專注時間換算。各組抽出的人數一樣多或只差 1 個。", "The last questionnaire gave 1 ticket and every ${Exp.TICKET_GEMS} diamonds 1 more. Group A had no diamonds, so its focus time was converted by the same rule. Each group got the same number of prizes, give or take one."), style = MaterialTheme.typography.bodyMedium)
             if (d.tickets > 0) {
                 val gems = "%,d".format(java.util.Locale.ROOT, d.gems)
                 Text(

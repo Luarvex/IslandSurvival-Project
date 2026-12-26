@@ -137,7 +137,7 @@ revoke all on function public.exp_revealed() from public, anon, authenticated;
 create or replace function public.exp_debrief(p_person bigint)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
-           'group', e.grp, 'groups', st.groups, 'gems', g.gems, 'tickets', case when post.person is null then 0 else 1 + g.gems / 1000 end,
+           'group', e.grp, 'groups', st.groups, 'gems', g.gems, 'tickets', case when post.person is null then 0 else 1 + g.gems / 500 end,
            'drawn', exists (select 1 from public.exp_winners),
            'won', w.person is not null,
            'note', case when w.person is not null then st.prize_note end)
@@ -374,9 +374,9 @@ select e.no as 編號, e.grp as 組別,
        -- 每天平均（沒專注的那天算 0）：基準週只算第 2～7 天，因為第 1 天不是完整的一天。還沒過完的今天也不算。
        d.base_min as 基準_每天分鐘, d.w2_min as 第2週_每天分鐘, d.w3_min as 第3週_每天分鐘,
        coalesce(d.base_days, 0) as 基準_有專注天數, coalesce(d.treat_days, 0) as 實驗_有專注天數, d.vault as 寶庫鑽石,
-       -- 抽獎（結束後才公布）：三組同一個公式，A 組雖然沒有寶庫也照樣換算。填完後測 1 張，每滿 1,000 再加 1 張，最多 11 張。
+       -- 抽獎（結束後才公布）：三組同一個公式，A 組雖然沒有寶庫也照樣換算。填完後測 1 張，每滿 500 再加 1 張，最多 21 張。
        coalesce(d.gems, 0) as 換算鑽石,
-       case when exists (select 1 from public.exp_answers a where a.person = e.id and a.kind = 'POST') then 1 + coalesce(d.gems, 0) / 1000 else 0 end as 抽獎券,
+       case when exists (select 1 from public.exp_answers a where a.person = e.id and a.kind = 'POST') then 1 + coalesce(d.gems, 0) / 500 else 0 end as 抽獎券,
        (select to_char(a.answered_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') from public.exp_answers a where a.person = e.id and a.kind = 'PRE') as 開始實驗
   from public.exp_people e left join s on s.person = e.id left join d on d.編號 = e.no
  where not e.test

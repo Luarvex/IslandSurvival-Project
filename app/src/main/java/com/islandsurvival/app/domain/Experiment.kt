@@ -63,6 +63,8 @@ object Exp {
         return if (n < REMIND_DAYS) dueMs + n * day else null
     }
 
+    const val TICKET_GEMS = 500
+
     /** The notification that the study is explained comes in the afternoon, after school. */
     const val TOLD_HOUR = 17
 
@@ -156,7 +158,8 @@ data class ExpDebrief(
     val note: String? = null,
 ) {
     companion object {
-        fun tickets(gems: Int): Int = 1 + gems / 1000
+        /** One for the last questionnaire and one for every 500 diamonds: at most 21. The server counts the same way. */
+        fun tickets(gems: Int): Int = 1 + gems / Exp.TICKET_GEMS
 
         fun parse(o: JSONObject): ExpDebrief? = ExpUi.entries.firstOrNull { it.name == o.optString("group") }?.let { g ->
             ExpDebrief(

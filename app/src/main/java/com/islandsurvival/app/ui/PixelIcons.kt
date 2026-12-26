@@ -20,11 +20,6 @@ enum class Badge(rows: List<String>) {
         "............", "...eeeeee...", "..eYYYYYYe..", ".eYYyyyYYYe.", ".eYyYYYYYYe.", ".eYyYeeYYYe.",
         ".eYyYeeYYYe.", ".eYYYYYYYYe.", ".eYYYYYYYYe.", "..eYYYYYYe..", "...eeeeee...", "............",
     )),
-    /** What the island's coins look like in the research build: a pile of logs. */
-    LOGS(listOf(
-        "............", "....WWWW....", "...WyyyyW...", "...WyffyW...", "...WyffyW...", ".WWWWyyWWWW.",
-        "WyyyyWWyyyyW", "WyffyWWyffyW", "WyffyWWyffyW", "WyyyyWWyyyyW", ".WWWW..WWWW.", "............",
-    )),
     FLAME(listOf(
         ".....F......", "....FF......", "....FFF.....", "...FFfF.....", "...FFffF....", "..FFffffF...",
         "..FFfyyfFF..", ".FFfyyyyfF..", ".FFfyyyyfF..", ".FFffyyffF..", "..FFffffF...", "...FFFFF....",
@@ -207,9 +202,6 @@ enum class Badge(rows: List<String>) {
     val grid: List<String> = rows.map { it.padEnd(12, '.').take(12) }
 
     companion object {
-        /** The coins one builds with. */
-        val MONEY: Badge get() = if (com.islandsurvival.app.domain.Exp.on) LOGS else COIN
-
         val palette = mapOf(
             'Y' to Color(0xFFFFC83D), 'y' to Color(0xFFFFF1A8), 'e' to Color(0xFFC07A12),
             'F' to Color(0xFFF4511E), 'f' to Color(0xFFFFA726),

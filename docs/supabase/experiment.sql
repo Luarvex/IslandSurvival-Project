@@ -1,6 +1,6 @@
 -- 實驗版（exp-version 分支，1.0.90 起）：代碼加入、自動分組、專注紀錄、匯出。
 -- 三組：A 純計時；B、C 有遊戲和「寶庫」：B 從 0 開始，每晚加；C 從 10080 開始，每晚扣。
--- 每天最多算 90 分鐘完成的專注，每分鐘 8 金幣，所以專注一樣久，B 和 C 最後的金幣一定相同。
+-- 每天最多算 90 分鐘完成的專注，每分鐘 8 鑽石，所以專注一樣久，B 和 C 最後的鑽石一定相同。
 -- 代碼本身不在這裡（不進 repo），由另一份只在本機的 SQL 匯入 public.exp_codes。
 -- 可重複執行；不碰正式版的任何資料表。
 
@@ -262,14 +262,16 @@ select e.no as 編號, e.grp as 組別,
 
 -- 每人每天一列（第 1～21 天，還沒到的那幾天不列）：畫每天的曲線、比較第 2 週和第 3 週用這個。沒專注的那天是 0。
 -- 專注分鐘＝所有場次實際專注的時間；完成分鐘＝有完成的場次設定的時間（寶庫只算這個，一天最多算 90）。
--- 寶庫金幣＝那天結算後的金額，A 組是空的。退出之後的日子不列。
-create or replace view public.exp_export_days with (security_invoker = true) as
+-- 寶庫鑽石＝那天結算後的金額，A 組是空的。退出之後的日子不列。
+drop view if exists public.exp_export_people;  -- 1.2.5：欄位改名，要先拿掉再建
+drop view if exists public.exp_export_days;
+create view public.exp_export_days with (security_invoker = true) as
 select d.no as 編號, d.grp as 組別, d.k as 第幾天, to_char(d.dt, 'YYYY-MM-DD') as 日期,
        case when d.k <= 7 then '基準週' when d.k <= 14 then '第2週' else '第3週' end as 階段,
        d.n as 場數, d.done as 完成場數, d.done_min as 完成分鐘, d.act_min as 專注分鐘,
        case when d.k > 7 and d.grp in ('B','C') then
          (sum(case when d.k > 7 then least(d.done_min, 90) * 8 - case when d.grp = 'C' then 720 else 0 end else 0 end)
-            over (partition by d.no order by d.k) + case when d.grp = 'C' then 10080 else 0 end)::int end as 寶庫金幣
+            over (partition by d.no order by d.k) + case when d.grp = 'C' then 10080 else 0 end)::int end as 寶庫鑽石
   from (select e.no, e.grp, g.k, public.exp_day(a.answered_at) + g.k - 1 as dt, count(s.person)::int as n,
                (count(s.person) filter (where s.status in ('COMPLETED','UNVERIFIED')))::int as done,
                coalesce(sum(s.target_min) filter (where s.status in ('COMPLETED','UNVERIFIED')), 0)::int as done_min,
@@ -306,7 +308,7 @@ select e.no as 編號, e.grp as 組別,
        (select round(avg(d.專注分鐘), 1) from public.exp_export_days d where d.編號 = e.no and d.階段 = '第3週' and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD')) as 第3週_每天分鐘,
        (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 between 2 and 7 and d.場數 > 0) as 基準_有專注天數,
        (select count(*) from public.exp_export_days d where d.編號 = e.no and d.第幾天 > 7 and d.場數 > 0) as 實驗_有專注天數,
-       (select d.寶庫金幣 from public.exp_export_days d where d.編號 = e.no and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD') order by d.第幾天 desc limit 1) as 寶庫金幣,
+       (select d.寶庫鑽石 from public.exp_export_days d where d.編號 = e.no and d.日期 < to_char(public.exp_day(now()), 'YYYY-MM-DD') order by d.第幾天 desc limit 1) as 寶庫鑽石,
        (select to_char(a.answered_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') from public.exp_answers a where a.person = e.id and a.kind = 'PRE') as 開始實驗
   from public.exp_people e left join s on s.person = e.id
  where not e.test

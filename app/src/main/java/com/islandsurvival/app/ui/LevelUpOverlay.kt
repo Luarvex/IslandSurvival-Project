@@ -242,7 +242,7 @@ fun LevelUpOverlay(ui: LevelUpUi, onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                if (ui.coins > 0) GiftChip(Badge.MONEY, tr("金幣 +${ui.coins}", "Coins +${ui.coins}"), gifts[0].value)
+                if (ui.coins > 0) GiftChip(Badge.COIN, tr("金幣 +${ui.coins}", "Coins +${ui.coins}"), gifts[0].value)
                 if (ui.diamonds > 0) GiftChip(Badge.DIAMOND, tr("鑽石 +${ui.diamonds}", "Diamonds +${ui.diamonds}"), gifts[0].value)
                 if (ui.flags > 0) GiftChip(Badge.FLAG, tr("開拓旗 +${ui.flags}", "Flags +${ui.flags}"), gifts[1].value)
                 if (ui.maxHpGain > 0) GiftChip(Badge.HEART, tr("HP 上限 +${ui.maxHpGain}", "Max HP +${ui.maxHpGain}"), gifts[2].value)

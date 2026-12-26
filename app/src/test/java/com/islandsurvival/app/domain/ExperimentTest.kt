@@ -74,19 +74,17 @@ class ExperimentTest {
     }
 
     @Test
-    fun `only the vault has coins in the research build`() {
-        val was = Exp.on
-        try {
-            Exp.on = true
-            assertEquals("建材不足", tr("金幣不足", "Not enough coins"))
-            assertEquals("Not enough materials", Exp.islandWords("Not enough coins"))
-            assertTrue("金幣" in ExpText.intro(vault(ExpUi.B, 1)) && "金幣" in ExpText.intro(vault(ExpUi.C, 1)))
-            val asked = ExpSurvey.post.flatMap { it.questions }.filter { it.id.startsWith("coin") }.map { it.text.toString() }
-            assertEquals(4, asked.size)
-            asked.forEach { assertTrue(it, "金幣" in it) }
-            Exp.on = false
-            assertEquals("金幣不足", tr("金幣不足", "Not enough coins"))
-        } finally { Exp.on = was }
+    fun `the vault and its questions speak of diamonds only`() {
+        val said = listOf(ExpUi.B, ExpUi.C).flatMap { ui ->
+            listOf(vault(ui, 1), vault(ui, 3, 45, 80), vault(ui, 15)).flatMap { v ->
+                listOfNotNull(ExpText.intro(v), ExpText.rule(ui), ExpText.common, ExpText.tonight(v), ExpText.last(v), ExpText.before(ui, 25, 200), ExpText.running(ui, 200), ExpText.giveUp(ui, 200), ExpText.result(ui, 200), ExpText.result(ui, null), ExpText.result(ui, 0))
+            }
+        }
+        val asked = ExpSurvey.post.flatMap { it.questions }.filter { it.id.startsWith("coin") }.map { it.text.toString() }
+        assertEquals(4, asked.size)
+        asked.forEach { assertTrue(it, "鑽石" in it) }
+        (said + asked).forEach { assertFalse(it, "金幣" in it || "建材" in it) }
+        assertTrue(said.count { "鑽石" in it } > 40)
     }
 
     @Test
@@ -111,25 +109,25 @@ class ExperimentTest {
             val b = vault(ExpUi.B, 15, *m)
             val c = vault(ExpUi.C, 15, *m)
             assertTrue(b.over && c.over)
-            assertEquals(b.coins, c.coins)
+            assertEquals(b.diamonds, c.diamonds)
             for (d in 1..14) assertEquals(vault(ExpUi.B, d, *m).gain(25), vault(ExpUi.C, d, *m).gain(25))
         }
-        assertEquals(0, vault(ExpUi.C, 15).coins)
-        assertEquals(10_080, vault(ExpUi.B, 15, *IntArray(14) { 90 }).coins)
-        assertEquals(10_080, vault(ExpUi.C, 40, *IntArray(14) { 300 }).coins)
+        assertEquals(0, vault(ExpUi.C, 15).diamonds)
+        assertEquals(10_080, vault(ExpUi.B, 15, *IntArray(14) { 90 }).diamonds)
+        assertEquals(10_080, vault(ExpUi.C, 40, *IntArray(14) { 300 }).diamonds)
     }
 
     @Test
     fun `B gains and C loses at midnight, less with every minute`() {
         val b = vault(ExpUi.B, 2, 45, 80)
         val c = vault(ExpUi.C, 2, 45, 80)
-        assertEquals(360, b.coins); assertEquals(360, b.last); assertEquals(640, b.tonight)
-        assertEquals(9_720, c.coins); assertEquals(360, c.last); assertEquals(80, c.tonight)
+        assertEquals(360, b.diamonds); assertEquals(360, b.last); assertEquals(640, b.tonight)
+        assertEquals(9_720, c.diamonds); assertEquals(360, c.last); assertEquals(80, c.tonight)
         assertEquals(80, c.gain(25)) // only ten minutes are left today
         assertEquals(0, vault(ExpUi.C, 1, 90).gain(25))
         assertEquals(0, vault(ExpUi.C, 1, 90).tonight)
         assertNull(vault(ExpUi.C, 1).last)
-        assertEquals(10_080, vault(ExpUi.C, 1).coins); assertEquals(720, vault(ExpUi.C, 1).tonight)
+        assertEquals(10_080, vault(ExpUi.C, 1).diamonds); assertEquals(720, vault(ExpUi.C, 1).tonight)
         // What a session already counted changed: 45 of the 45, then 45 of the 80 minutes.
         assertEquals(360, c.gained(45, 100)); assertEquals(360, c.gained(45, 101))
         assertEquals(80, vault(ExpUi.B, 1, 105).gained(25, 100))

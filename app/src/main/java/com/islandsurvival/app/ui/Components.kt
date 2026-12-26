@@ -319,7 +319,7 @@ fun PriceChip(amount: Int, currency: Currency, modifier: Modifier = Modifier, or
         modifier = modifier,
     ) {
         Row(Modifier.padding(start = 6.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            BadgeIcon(if (currency == Currency.COINS) Badge.MONEY else Badge.DIAMOND, contentDescription = null, size = 16.dp)
+            BadgeIcon(if (currency == Currency.COINS) Badge.COIN else Badge.DIAMOND, contentDescription = null, size = 16.dp)
             Spacer(Modifier.width(4.dp))
             if (original != null && original != amount) {
                 Text(

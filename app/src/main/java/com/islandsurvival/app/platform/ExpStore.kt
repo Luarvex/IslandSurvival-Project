@@ -42,7 +42,7 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
     /** Answers that haven't reached the server. */
     var surveyWaiting by mutableStateOf(false); private set
 
-    /** The coins of groups B and C, from their first day in the group; null for everyone else. */
+    /** The diamonds of groups B and C, from their first day in the group; null for everyone else. */
     var vault by mutableStateOf<ExpVault?>(null); private set
 
     /** The vault's rules are explained once, when the group begins. */

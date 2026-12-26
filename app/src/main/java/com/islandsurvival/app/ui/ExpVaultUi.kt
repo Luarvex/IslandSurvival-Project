@@ -23,19 +23,19 @@ import androidx.compose.ui.unit.dp
 import com.islandsurvival.app.domain.Exp
 import com.islandsurvival.app.domain.ExpText
 import com.islandsurvival.app.domain.ExpVault
-import com.islandsurvival.app.domain.studyTr
+import com.islandsurvival.app.domain.tr
 
-private fun coins(n: Int) = "%,d".format(java.util.Locale.ROOT, n)
+private fun number(n: Int) = "%,d".format(java.util.Locale.ROOT, n)
 
 @Composable
 private fun VaultHead(v: ExpVault) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        BadgeIcon(Badge.COIN, contentDescription = null, size = IconSize.lg)
-        Text(studyTr("寶庫 ${coins(v.coins)} 金幣", "Vault: ${coins(v.coins)} coins"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("exp-vault-coins"))
+        BadgeIcon(Badge.DIAMOND, contentDescription = null, size = IconSize.lg)
+        Text(tr("寶庫 ${number(v.diamonds)} 鑽石", "Vault: ${number(v.diamonds)} diamonds"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("exp-vault-amount"))
     }
 }
 
-private fun today(v: ExpVault) = studyTr("今天專注 ${v.minutesToday} / ${Exp.VAULT_MINUTES} 分鐘", "${v.minutesToday} / ${Exp.VAULT_MINUTES} minutes today")
+private fun today(v: ExpVault) = tr("今天專注 ${v.minutesToday} / ${Exp.VAULT_MINUTES} 分鐘", "${v.minutesToday} / ${Exp.VAULT_MINUTES} minutes today")
 
 /** Above the start button: the vault, tonight, and what this session would change. */
 @Composable
@@ -62,7 +62,7 @@ internal fun ExpVaultCard(v: ExpVault) {
     }
 }
 
-/** The coins after each midnight, over the whole two weeks. The numbers are in the text above it. */
+/** The diamonds after each midnight, over the whole two weeks. The numbers are in the text above it. */
 @Composable
 private fun VaultChart(v: ExpVault) {
     val line = MaterialTheme.colorScheme.tertiary
@@ -75,8 +75,8 @@ private fun VaultChart(v: ExpVault) {
         drawCircle(line, 5.dp.toPx(), at(v.settled))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        HelpText(studyTr("開始", "Start"))
-        HelpText(if (v.over) studyTr("結束", "End") else studyTr("第 ${v.settled + 1} 天，共 ${Exp.VAULT_DAYS} 天", "Day ${v.settled + 1} of ${Exp.VAULT_DAYS}"))
+        HelpText(tr("開始", "Start"))
+        HelpText(if (v.over) tr("結束", "End") else tr("第 ${v.settled + 1} 天，共 ${Exp.VAULT_DAYS} 天", "Day ${v.settled + 1} of ${Exp.VAULT_DAYS}"))
     }
 }
 
@@ -87,6 +87,6 @@ internal fun ExpVaultIntro(v: ExpVault, onSeen: () -> Unit) {
         onDismissRequest = {},
         title = { Text(ExpText.introTitle(v.ui)) },
         text = { Text(listOf(ExpText.intro(v), ExpText.rule(v.ui), ExpText.common).joinToString("\n\n")) },
-        confirmButton = { TextButton(onClick = onSeen, modifier = Modifier.testTag("exp-vault-intro-ok")) { Text(studyTr("知道了", "Got it")) } },
+        confirmButton = { TextButton(onClick = onSeen, modifier = Modifier.testTag("exp-vault-intro-ok")) { Text(tr("知道了", "Got it")) } },
     )
 }

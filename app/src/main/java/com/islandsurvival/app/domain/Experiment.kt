@@ -8,7 +8,7 @@ import org.json.JSONObject
  * The research build (branch exp-version, never merged into main). Three groups see the same
  * timer, sealed apps and records; only what surrounds them differs:
  * A plain timer, B the game with a vault that fills as you focus, C the game with a full vault
- * that drains unless you focus. The same minutes leave B and C with exactly the same coins ([ExpVault]).
+ * that drains unless you focus. The same minutes leave B and C with exactly the same diamonds ([ExpVault]).
  */
 object Exp {
     /** Off in the unit tests written for the normal app (build.gradle.kts sets the property). */
@@ -66,11 +66,7 @@ object Exp {
     const val COINS_PER_MINUTE = 2
     const val XP_PER_MINUTE = 2
 
-    /** The island's coins are called materials here, so that coins are only ever the vault's. */
-    fun islandWords(text: String): String =
-        text.replace("金幣", "建材").replace("Coins", "Materials").replace("coins", "materials").replace("Coin ", "Material ").replace("coin ", "material ")
-
-    /** The materials for building a session of [minutes] is worth, the same in B and C. */
+    /** The coins for building a session of [minutes] is worth, the same in B and C. */
     fun coins(minutes: Int): Int = minutes * COINS_PER_MINUTE
 }
 
@@ -167,9 +163,9 @@ data class ExpRecord(
 }
 
 /**
- * The coins of B and C. B starts empty and every midnight gets what the day's focus earned; C starts
+ * The diamonds of B and C. B starts empty and every midnight gets what the day's focus earned; C starts
  * full and every midnight loses what the day's focus didn't earn. So the same minutes always end
- * with the same coins, and only gaining or losing them differs.
+ * with the same diamonds, and only gaining or losing them differs.
  */
 data class ExpVault(val ui: ExpUi, val firstDay: Long, val today: Long, val minutes: Map<Long, Int>) {
     private fun earned(day: Long): Int = (minutes[day] ?: 0).coerceIn(0, Exp.VAULT_MINUTES) * Exp.VAULT_RATE
@@ -178,13 +174,13 @@ data class ExpVault(val ui: ExpUi, val firstDay: Long, val today: Long, val minu
     val settled: Int get() = (today - firstDay).coerceIn(0, Exp.VAULT_DAYS.toLong()).toInt()
     val over: Boolean get() = settled == Exp.VAULT_DAYS
 
-    /** The coins once [days] have been settled. */
+    /** The diamonds once [days] have been settled. */
     fun after(days: Int): Int {
         val sum = (0 until days).sumOf { earned(firstDay + it) }
         return if (ui == ExpUi.C) Exp.VAULT_TOTAL - days * Exp.VAULT_DAY + sum else sum
     }
 
-    val coins: Int get() = after(settled)
+    val diamonds: Int get() = after(settled)
     /** Added (B) or taken (C) at the end of today, as things stand. */
     val tonight: Int get() = if (ui == ExpUi.C) Exp.VAULT_DAY - earned(today) else earned(today)
     val minutesToday: Int get() = minutes[today] ?: 0
@@ -204,70 +200,70 @@ data class ExpVault(val ui: ExpUi, val firstDay: Long, val today: Long, val minu
 
 /** The words that differ between B and C (and nothing else does): one adds, the other takes less. */
 object ExpText {
-    private val full get() = studyTr("今天已經滿 ${Exp.VAULT_MINUTES} 分鐘，寶庫的金幣不會再變", "Today’s ${Exp.VAULT_MINUTES} minutes are full; the vault won’t change any more")
+    private val full get() = tr("今天已經滿 ${Exp.VAULT_MINUTES} 分鐘，寶庫的鑽石不會再變", "Today’s ${Exp.VAULT_MINUTES} minutes are full; the vault won’t change any more")
     private val total = "%,d".format(java.util.Locale.ROOT, Exp.VAULT_TOTAL)
 
-    fun introTitle(ui: ExpUi): String = if (ui == ExpUi.C) studyTr("送你 $total 金幣", "$total coins for you") else studyTr("你有一個寶庫了", "You have a vault")
+    fun introTitle(ui: ExpUi): String = if (ui == ExpUi.C) tr("送你 $total 鑽石", "$total diamonds for you") else tr("你有一個寶庫了", "You have a vault")
 
     /** Opened for the first time some days into the group, it also says what has happened since. */
     fun intro(v: ExpVault): String {
-        val now = "%,d".format(java.util.Locale.ROOT, v.coins)
+        val now = "%,d".format(java.util.Locale.ROOT, v.diamonds)
         val late = v.settled > 0
         return if (v.ui == ExpUi.C) {
-            if (late) studyTr("這 $total 金幣一開始就放在你的寶庫裡，一共 ${Exp.VAULT_DAYS} 天，每天會扣 ${Exp.VAULT_DAY} 金幣。已經過了 ${v.settled} 天，現在剩 $now 金幣。", "These $total coins were in your vault at the start. For ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} coins a day. ${v.settled} have passed, and $now coins are left.")
-            else studyTr("這 $total 金幣放在你的寶庫裡。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天會扣 ${Exp.VAULT_DAY} 金幣。", "These $total coins are in your vault. For the next ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} coins a day.")
+            if (late) tr("這 $total 鑽石一開始就放在你的寶庫裡，一共 ${Exp.VAULT_DAYS} 天，每天會扣 ${Exp.VAULT_DAY} 鑽石。已經過了 ${v.settled} 天，現在剩 $now 鑽石。", "These $total diamonds were in your vault at the start. For ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} diamonds a day. ${v.settled} have passed, and $now diamonds are left.")
+            else tr("這 $total 鑽石放在你的寶庫裡。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天會扣 ${Exp.VAULT_DAY} 鑽石。", "These $total diamonds are in your vault. For the next ${Exp.VAULT_DAYS} days it loses ${Exp.VAULT_DAY} diamonds a day.")
         } else {
-            if (late) studyTr("寶庫一開始是空的，一共 ${Exp.VAULT_DAYS} 天，每天最多加 ${Exp.VAULT_DAY} 金幣，全部加滿是 $total 金幣。已經過了 ${v.settled} 天，現在有 $now 金幣。", "Your vault was empty at the start. For ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} coins a day, $total in all. ${v.settled} have passed, and it has $now coins.")
-            else studyTr("寶庫現在是空的。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天最多加 ${Exp.VAULT_DAY} 金幣，全部加滿是 $total 金幣。", "Your vault is empty. For the next ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} coins a day, $total in all.")
+            if (late) tr("寶庫一開始是空的，一共 ${Exp.VAULT_DAYS} 天，每天最多加 ${Exp.VAULT_DAY} 鑽石，全部加滿是 $total 鑽石。已經過了 ${v.settled} 天，現在有 $now 鑽石。", "Your vault was empty at the start. For ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} diamonds a day, $total in all. ${v.settled} have passed, and it has $now diamonds.")
+            else tr("寶庫現在是空的。接下來 ${Exp.VAULT_DAYS} 天，寶庫每天最多加 ${Exp.VAULT_DAY} 鑽石，全部加滿是 $total 鑽石。", "Your vault is empty. For the next ${Exp.VAULT_DAYS} days it gains up to ${Exp.VAULT_DAY} diamonds a day, $total in all.")
         }
     }
 
     fun rule(ui: ExpUi): String =
-        if (ui == ExpUi.C) studyTr("每專注 1 分鐘，少扣 ${Exp.VAULT_RATE} 金幣。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就不扣。", "Each minute of focus means ${Exp.VAULT_RATE} fewer coins taken. After ${Exp.VAULT_MINUTES} minutes none are taken that day.")
-        else studyTr("每專注 1 分鐘，多加 ${Exp.VAULT_RATE} 金幣。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就加滿。", "Each minute of focus means ${Exp.VAULT_RATE} more coins added. After ${Exp.VAULT_MINUTES} minutes that day is full.")
+        if (ui == ExpUi.C) tr("每專注 1 分鐘，少扣 ${Exp.VAULT_RATE} 鑽石。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就不扣。", "Each minute of focus means ${Exp.VAULT_RATE} fewer diamonds taken. After ${Exp.VAULT_MINUTES} minutes none are taken that day.")
+        else tr("每專注 1 分鐘，多加 ${Exp.VAULT_RATE} 鑽石。滿 ${Exp.VAULT_MINUTES} 分鐘，那天就加滿。", "Each minute of focus means ${Exp.VAULT_RATE} more diamonds added. After ${Exp.VAULT_MINUTES} minutes that day is full.")
 
-    val common: String get() = studyTr("每晚 12 點結算，只算有完成的專注，算在開始的那一天。寶庫的金幣不能花，實驗結束時會告訴你最後有多少。", "Settled every midnight. Only finished sessions count, on the day they started. Vault coins can’t be spent; you’ll see how many you have when the study ends.")
+    val common: String get() = tr("每晚 12 點結算，只算有完成的專注，算在開始的那一天。寶庫的鑽石不能花，實驗結束時會告訴你最後有多少。", "Settled every midnight. Only finished sessions count, on the day they started. Vault diamonds can’t be spent; you’ll see how many you have when the study ends.")
 
     fun tonight(v: ExpVault): String = when {
-        v.over -> studyTr("寶庫已經結算完了", "The vault is settled")
-        v.ui == ExpUi.C -> studyTr("今晚 12 點會扣 ${v.tonight} 金幣", "${v.tonight} coins will be taken at midnight")
-        else -> studyTr("今晚 12 點會加 ${v.tonight} 金幣", "${v.tonight} coins will be added at midnight")
+        v.over -> tr("寶庫已經結算完了", "The vault is settled")
+        v.ui == ExpUi.C -> tr("今晚 12 點會扣 ${v.tonight} 鑽石", "${v.tonight} diamonds will be taken at midnight")
+        else -> tr("今晚 12 點會加 ${v.tonight} 鑽石", "${v.tonight} diamonds will be added at midnight")
     }
 
-    fun last(v: ExpVault): String? = v.last?.let { if (v.ui == ExpUi.C) studyTr("昨天扣了 $it 金幣", "$it coins were taken yesterday") else studyTr("昨天加了 $it 金幣", "$it coins were added yesterday") }
+    fun last(v: ExpVault): String? = v.last?.let { if (v.ui == ExpUi.C) tr("昨天扣了 $it 鑽石", "$it diamonds were taken yesterday") else tr("昨天加了 $it 鑽石", "$it diamonds were added yesterday") }
 
     fun before(ui: ExpUi, minutes: Int, gain: Int): String? = when {
         !ui.game -> null
         gain == 0 -> full
-        ui == ExpUi.C -> studyTr("專注 $minutes 分鐘，少扣 $gain 金幣", "Focus $minutes minutes: $gain fewer coins taken")
-        else -> studyTr("專注 $minutes 分鐘，多加 $gain 金幣", "Focus $minutes minutes: $gain more coins added")
+        ui == ExpUi.C -> tr("專注 $minutes 分鐘，少扣 $gain 鑽石", "Focus $minutes minutes: $gain fewer diamonds taken")
+        else -> tr("專注 $minutes 分鐘，多加 $gain 鑽石", "Focus $minutes minutes: $gain more diamonds added")
     }
 
     fun running(ui: ExpUi, gain: Int): String? = when {
         !ui.game -> null
         gain == 0 -> full
-        ui == ExpUi.C -> studyTr("完成後，寶庫少扣 $gain 金幣", "Finish, and the vault loses $gain fewer coins")
-        else -> studyTr("完成後，寶庫多加 $gain 金幣", "Finish, and the vault gains $gain more coins")
+        ui == ExpUi.C -> tr("完成後，寶庫少扣 $gain 鑽石", "Finish, and the vault loses $gain fewer diamonds")
+        else -> tr("完成後，寶庫多加 $gain 鑽石", "Finish, and the vault gains $gain more diamonds")
     }
 
     fun giveUp(ui: ExpUi, gain: Int): String? = when {
         !ui.game || gain == 0 -> null
-        ui == ExpUi.C -> studyTr("現在放棄，寶庫就不會少扣這 $gain 金幣。", "Give up now and the vault won’t lose $gain fewer coins.")
-        else -> studyTr("現在放棄，寶庫就不會多加這 $gain 金幣。", "Give up now and the vault won’t gain these $gain coins.")
+        ui == ExpUi.C -> tr("現在放棄，寶庫就不會少扣這 $gain 鑽石。", "Give up now and the vault won’t lose $gain fewer diamonds.")
+        else -> tr("現在放棄，寶庫就不會多加這 $gain 鑽石。", "Give up now and the vault won’t gain these $gain diamonds.")
     }
 
     /** [gain] null: the session wasn't finished. */
     fun result(ui: ExpUi, gain: Int?): String? = when {
         !ui.game -> null
         gain == 0 -> full
-        ui == ExpUi.C -> if (gain != null) studyTr("寶庫少扣 $gain 金幣", "The vault loses $gain fewer coins") else studyTr("沒有完成，要扣的金幣沒有變少", "Not finished: just as many coins will be taken")
-        else -> if (gain != null) studyTr("寶庫多加 $gain 金幣", "The vault gains $gain more coins") else studyTr("沒有完成，要加的金幣沒有變多", "Not finished: no more coins will be added")
+        ui == ExpUi.C -> if (gain != null) tr("寶庫少扣 $gain 鑽石", "The vault loses $gain fewer diamonds") else tr("沒有完成，要扣的鑽石沒有變少", "Not finished: just as many diamonds will be taken")
+        else -> if (gain != null) tr("寶庫多加 $gain 鑽石", "The vault gains $gain more diamonds") else tr("沒有完成，要加的鑽石沒有變多", "Not finished: no more diamonds will be added")
     }
 }
 
 /**
  * Settling in the research build: no HP, hunger, buffs, streaks or bonuses, and B and C
- * pay the same materials for building: [Exp.coins] of a finished session's target, nothing for any other.
+ * pay the same coins for building: [Exp.coins] of a finished session's target, nothing for any other.
  * What differs between them is the vault, which is kept apart ([ExpVault]).
  */
 object ExpSettlement {

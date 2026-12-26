@@ -139,9 +139,9 @@ class ExpFlowTest {
 
     private fun intro(group: String) {
         waitTag("exp-vault-intro-ok")
-        assertTrue((if (group == "C") "送你 10,080 金幣" else "你有一個寶庫了") in words())
+        assertTrue((if (group == "C") "送你 10,080 鑽石" else "你有一個寶庫了") in words())
         val v = vm.exp.vault!! // a day late, or on the first day
-        assertTrue((if (v.settled == 0) "接下來 14 天" else if (group == "C") "已經過了 1 天，現在剩 9,360 金幣" else "已經過了 1 天，現在有 0 金幣") in words())
+        assertTrue((if (v.settled == 0) "接下來 14 天" else if (group == "C") "已經過了 1 天，現在剩 9,360 鑽石" else "已經過了 1 天，現在有 0 鑽石") in words())
         shot("${group}_0_intro")
         rule.onNodeWithTag("exp-vault-intro-ok").performClick()
         until { !vm.exp.introDue }
@@ -208,7 +208,7 @@ class ExpFlowTest {
         rule.runOnUiThread { vm.selectTab(Tab.ISLAND) }
         waitTag("island-map")
         shot("${group}_1_island")
-        assertTrue("建材" in words()); assertTrue("金幣" !in words())
+        assertTrue("金幣" in words()); assertTrue("建材" !in words())
         listOf("HP", "鑽石", "朋友", "信箱", "土地養分", "留言板").forEach { assertTrue("island shows $it", it !in words()) }
         val coins = vm.player.value!!.coins
         start()
@@ -216,7 +216,7 @@ class ExpFlowTest {
         shot("${group}_3_running")
         finish()
         assertTrue(won in words())
-        assertTrue("另外拿到 50 建材" in words())
+        assertTrue("另外拿到 50 金幣" in words())
         rate(5)
         rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.FOCUS) }
         until { vm.player.value!!.coins == coins + 50 }
@@ -235,28 +235,28 @@ class ExpFlowTest {
         rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.SHOP) }
         waitTag("shop-grid")
         shot("${group}_5_shop")
-        assertTrue("建材" in words()); assertTrue("金幣" !in words())
+        assertTrue("金幣" in words()); assertTrue("建材" !in words())
         listOf("鑽石", "會員", "禮包碼", "儲值", "攤位").forEach { assertTrue("shop shows $it", it !in words()) }
         rule.runOnUiThread { vm.selectTab(Tab.TODAY) }
         waitTag("exp-quests")
         // Yesterday nothing, today 25 of 90 minutes.
         val v = vm.exp.vault!!
-        assertEquals(if (group == "C") 9_360 else 0, v.coins)
+        assertEquals(if (group == "C") 9_360 else 0, v.diamonds)
         assertEquals(if (group == "C") 520 else 200, v.tonight)
-        assertTrue((if (group == "C") "今晚 12 點會扣 520 金幣" else "今晚 12 點會加 200 金幣") in words())
-        assertTrue((if (group == "C") "昨天扣了 720 金幣" else "昨天加了 0 金幣") in words())
+        assertTrue((if (group == "C") "今晚 12 點會扣 520 鑽石" else "今晚 12 點會加 200 鑽石") in words())
+        assertTrue((if (group == "C") "昨天扣了 720 鑽石" else "昨天加了 0 鑽石") in words())
         shot("${group}_6_quests")
         // After reinstalling, the server's minutes count as well.
         server.focus = """{"${v.firstDay}":90,"${v.today}":60}"""
-        until { rule.runOnUiThread { vm.expSync() }; vm.exp.vault!!.coins == if (group == "C") 10_080 else 720 }
+        until { rule.runOnUiThread { vm.expSync() }; vm.exp.vault!!.diamonds == if (group == "C") 10_080 else 720 }
         assertEquals(if (group == "C") 240 else 480, vm.exp.vault!!.tonight)
     }
 
     @Test
-    fun groupBSeesTheVaultFill() = game("B", "專注 $vmMinutes 分鐘，多加 200 金幣", "完成後，寶庫多加 200 金幣", "寶庫就不會多加這 200 金幣", "寶庫多加 200 金幣", "沒有完成，要加的金幣沒有變多")
+    fun groupBSeesTheVaultFill() = game("B", "專注 $vmMinutes 分鐘，多加 200 鑽石", "完成後，寶庫多加 200 鑽石", "寶庫就不會多加這 200 鑽石", "寶庫多加 200 鑽石", "沒有完成，要加的鑽石沒有變多")
 
     @Test
-    fun groupCSeesTheVaultDrain() = game("C", "專注 $vmMinutes 分鐘，少扣 200 金幣", "完成後，寶庫少扣 200 金幣", "寶庫就不會少扣這 200 金幣", "寶庫少扣 200 金幣", "沒有完成，要扣的金幣沒有變少")
+    fun groupCSeesTheVaultDrain() = game("C", "專注 $vmMinutes 分鐘，少扣 200 鑽石", "完成後，寶庫少扣 200 鑽石", "寶庫就不會少扣這 200 鑽石", "寶庫少扣 200 鑽石", "沒有完成，要扣的鑽石沒有變少")
 
     @Test
     fun theResearchersCodeTriesEveryGroupWithoutTheServer() {
@@ -273,7 +273,7 @@ class ExpFlowTest {
         intro("B")
         val coins = vm.player.value!!.coins
         start()
-        assertTrue("完成後，寶庫多加 200 金幣" in words())
+        assertTrue("完成後，寶庫多加 200 鑽石" in words())
         finish()
         rule.onNodeWithTag("exp-rate-4").performScrollTo().performClick()
         until { vm.exp.ratingOf(lastStart()) == 4 }
@@ -281,7 +281,7 @@ class ExpFlowTest {
         until { vm.player.value!!.coins == coins + 50 }
         assertEquals(200, vm.exp.vault!!.tonight)
         rule.runOnUiThread { vm.exp.skipDay() }
-        assertEquals(200, vm.exp.vault!!.coins)
+        assertEquals(200, vm.exp.vault!!.diamonds)
         // Out and into the others, twice round.
         for (g in listOf("C", "A", "B", "C")) {
             rule.runOnUiThread { vm.dismissLevelUp(); vm.selectTab(Tab.SETTINGS) }
@@ -295,10 +295,10 @@ class ExpFlowTest {
             assertEquals(if (g == "A") 0 else 1, rule.onAllNodesWithTag("tab-island").fetchSemanticsNodes().size)
             assertEquals(g != "A", vm.exp.introDue) // each group starts from its own beginning
             if (g != "A") intro(g)
-            assertEquals(mapOf("B" to 0, "C" to 10_080)[g], vm.exp.vault?.coins)
+            assertEquals(mapOf("B" to 0, "C" to 10_080)[g], vm.exp.vault?.diamonds)
         }
         rule.runOnUiThread { repeat(5) { vm.exp.skipDay() } }
-        assertEquals(10_080 - 5 * 720, vm.exp.vault!!.coins)
+        assertEquals(10_080 - 5 * 720, vm.exp.vault!!.diamonds)
         rule.runOnUiThread { vm.selectTab(Tab.TODAY) }
         waitTag("exp-vault")
         shot("free_C_day6")
@@ -311,7 +311,7 @@ class ExpFlowTest {
         rule.onNodeWithTag("exp-preview-post").performScrollTo().performClick()
         ExpSurvey.post.forEach { fillPage(it) }
         waitTag("exp-ended")
-        assertTrue("你的寶庫最後有 6,480 金幣" in words())
+        assertTrue("你的寶庫最後有 6,480 鑽石" in words())
         rule.onNodeWithTag("exp-ended-close").performScrollTo().performClick()
         waitTag("exp-try-end")
         assertEquals(0, server.answers.size)
@@ -398,7 +398,7 @@ class ExpFlowTest {
         shot("ended")
         until { ExpSurveyKind.POST in server.answers }
         val post = server.answers.getValue(ExpSurveyKind.POST)
-        assertEquals("專注可以多加金幣", post.getString("coin_say")) // no. 12: not swapped
+        assertEquals("專注可以多加鑽石", post.getString("coin_say")) // no. 12: not swapped
         assertEquals("不知道", post.getString("guess"))
     }
 

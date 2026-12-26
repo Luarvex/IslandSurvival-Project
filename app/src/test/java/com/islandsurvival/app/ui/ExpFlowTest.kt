@@ -458,6 +458,10 @@ class ExpFlowTest {
         waitTag("exp-not-won")
         assertTrue("你有 3,720 鑽石，換成 4 張抽獎券" in words())
         rule.onNodeWithTag("exp-won").assertDoesNotExist()
+        assertTrue("three groups are explained", listOf("損失規避", "三組差在哪裡", "第 1～7 天", "第 8～21 天", "兩組都是 6,720 鑽石", "你在 B 組").all { it in words() })
+        // The example holds: 60 minutes a day end the same in both groups.
+        val hour = (0L until 14L).associateWith { 60 }
+        assertEquals(listOf(6720, 6720), listOf(ExpUi.B, ExpUi.C).map { com.islandsurvival.app.domain.ExpVault(it, 0, 14, hour).diamonds })
         shot("told_lost")
         tell("C", """"groups":"ABC","gems":3720,"tickets":4,"drawn":true,"won":true,"note":null""")
         waitTag("exp-won")
@@ -467,7 +471,7 @@ class ExpFlowTest {
         waitTag("exp-won")
         assertTrue("3/18 前到 407 找我們" in words() && "參加者編號 12" in words())
         assertTrue("你的專注時間等於 720 鑽石，換成 1 張抽獎券" in words())
-        assertTrue("two groups only", "C 組" !in words() && "大家分成兩組" in words())
+        assertTrue("two groups only", "C 組" !in words() && "損失規避" !in words() && "兩組差在哪裡" in words())
         rule.onNodeWithTag("exp-not-won").assertDoesNotExist()
     }
 

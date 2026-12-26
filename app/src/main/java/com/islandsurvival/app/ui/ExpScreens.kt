@@ -274,7 +274,12 @@ private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
         Text(tr("實驗結束了，謝謝你！", "The study is over. Thank you!"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = Spacing.md).semantics { heading() })
         Text(tr("這是完整的實驗說明。", "Here is what it was all about."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (preview) HelpText(tr("這是預覽，中獎結果是假的。", "This is a preview; the draw isn’t real."))
-        else Text(tr("參加者編號 ${vm.exp.state.no}", "Participant no. ${vm.exp.state.no}"), style = MaterialTheme.typography.titleMedium)
+        else Text(tr("參加者編號 ${vm.exp.state.no}・你在 ${d.group.name} 組", "Participant no. ${vm.exp.state.no} · group ${d.group.name}"), style = MaterialTheme.typography.titleMedium)
+        if (d.drawn && !d.won) AppCard {
+            SectionTitle(tr("抽獎結果", "The draw"))
+            if (d.tickets > 0) Text(tr("這次沒有抽中，還是很謝謝你！", "You didn’t win this time, but thank you very much!"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("exp-not-won"))
+            else Text(tr("這次只從有填最後問卷的人裡面抽，所以你沒有抽獎券。還是很謝謝你！", "Only people who sent the last questionnaire were in the draw, so you had no tickets. Thank you all the same!"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("exp-no-tickets"))
+        }
         if (d.won) AppCard(Modifier.testTag("exp-won"), color = MaterialTheme.colorScheme.tertiaryContainer) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 BadgeIcon(Badge.GIFT, contentDescription = null, size = 48.dp)
@@ -285,16 +290,24 @@ private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
         }
         AppCard {
             SectionTitle(tr("我們想知道什麼", "What we wanted to know"))
-            Text(tr("有鑽石、島嶼和任務的 App，會不會比單純的計時器更讓人想專注？", "Does an app with diamonds, an island and quests make people focus more than a plain timer?"), style = MaterialTheme.typography.bodyLarge)
-            if (three) Text(tr("同樣的規則，說成「得到」或「失去」，專注的時間會不會不一樣？", "Does the same rule work differently when it is told as gaining or as losing?"), style = MaterialTheme.typography.bodyLarge)
+            Text(tr("讀書時很容易被手機打斷，所以有人會用專注 App。有的 App 只有計時，有的像遊戲一樣有獎勵。我們想知道：", "Phones easily interrupt studying, so some people use focus apps. Some only keep time, others reward you like a game. We wanted to know:"), style = MaterialTheme.typography.bodyMedium)
+            ToldPoint(
+                if (three) tr("1. 遊戲化有沒有用？", "1. Does making it a game help?") else tr("遊戲化有沒有用？", "Does making it a game help?"),
+                tr("有鑽石、島嶼和任務，會不會比單純的計時器更讓人想專注？", "Do diamonds, an island and quests make people focus more than a plain timer?") +
+                    if (three) tr("（比較 A 組和 B、C 組）", " (A against B and C)") else tr("（比較 A 組和 B 組）", " (A against B)"),
+            )
+            if (three) ToldPoint(
+                tr("2. 「得到」和「失去」，哪個比較有用？", "2. Which works better, gaining or losing?"),
+                tr("同樣的規則，只是換個說法，專注的時間會不會不一樣？（比較 B 組和 C 組）", "Does the same rule, only worded differently, change how long people focus? (B against C)"),
+            )
         }
         AppCard {
-            SectionTitle(if (three) tr("大家分成三組", "There were three groups") else tr("大家分成兩組", "There were two groups"))
-            HelpText(tr("系統隨機分組，跟你的問卷答案沒有關係。第 1 週大家的畫面都一樣，第 8 天才開始不同。", "The system chose at random, whatever you answered. The first week looked the same for everyone; the groups began on day 8."))
+            SectionTitle(if (three) tr("三組差在哪裡", "How the three groups differed") else tr("兩組差在哪裡", "How the two groups differed"))
+            HelpText(tr("系統隨機分組，跟你的問卷答案沒有關係。", "The system chose at random, whatever you answered."))
             listOf(
-                Triple(ExpUi.A, tr("純計時", "Timer only"), tr("只有計時器和紀錄。", "Only the timer and the records.")),
-                Triple(ExpUi.B, tr("每天加鑽石", "Diamonds added daily"), tr("寶庫從 0 開始，每專注 1 分鐘多加 ${Exp.VAULT_RATE} 鑽石。", "The vault began at 0; each minute added ${Exp.VAULT_RATE} diamonds.")),
-                Triple(ExpUi.C, tr("每天扣鑽石", "Diamonds taken daily"), tr("寶庫一開始就有 10,080 鑽石，每天扣 ${Exp.VAULT_DAY}，每專注 1 分鐘少扣 ${Exp.VAULT_RATE}。", "The vault began with 10,080 diamonds and lost ${Exp.VAULT_DAY} a day; each minute saved ${Exp.VAULT_RATE}.")),
+                Triple(ExpUi.A, tr("純計時", "Timer only"), tr("從頭到尾都只有計時器和紀錄。", "Only the timer and the records, from start to end.")),
+                Triple(ExpUi.B, tr("每天加鑽石", "Diamonds added daily"), tr("有島嶼和任務。寶庫從 0 開始，每專注 1 分鐘多加 ${Exp.VAULT_RATE} 鑽石。", "An island and quests. The vault began at 0; each minute added ${Exp.VAULT_RATE} diamonds.")),
+                Triple(ExpUi.C, tr("每天扣鑽石", "Diamonds taken daily"), tr("有島嶼和任務。寶庫一開始就有 10,080 鑽石，每天扣 ${Exp.VAULT_DAY}，每專注 1 分鐘少扣 ${Exp.VAULT_RATE}。", "An island and quests. The vault began with 10,080 diamonds and lost ${Exp.VAULT_DAY} a day; each minute saved ${Exp.VAULT_RATE}.")),
             ).filter { it.first.name in d.groups }.forEach { (g, name, how) ->
                 val mine = g == d.group
                 Surface(
@@ -307,7 +320,27 @@ private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
                     }
                 }
             }
-            if (three) Text(tr("B 組和 C 組只要專注一樣久，最後的鑽石就一樣多，差別只有說法。", "With the same minutes, B and C ended with the same diamonds. Only the wording differed."), style = MaterialTheme.typography.bodyMedium)
+            if (three) ToldPoint(
+                tr("B 組和 C 組其實一樣多", "B and C came out the same"),
+                tr("例如每天都專注 60 分鐘：B 組每天加 480，C 組每天扣 240，14 天後兩組都是 6,720 鑽石。差別只有說法。", "With 60 minutes every day, B gained 480 a day and C lost 240 a day: after 14 days both had 6,720 diamonds. Only the wording differed."),
+            )
+        }
+        if (three) AppCard {
+            SectionTitle(tr("為什麼猜說法會有差", "Why the wording might matter"))
+            Text(tr("心理學有個說法叫「損失規避」：失去一樣東西的難過，常常大於得到同一樣東西的開心。像是掉了 100 元，通常比撿到 100 元的感覺更強烈。", "Psychologists call it loss aversion: losing something often hurts more than gaining the same thing pleases. Losing 100 dollars usually feels stronger than finding 100."), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("如果專注也是這樣，C 組會比 B 組專注更久。這只是我們的猜測，結果也可能相反，或沒有差別。", "If focusing works like that, group C would focus longer than B. That is only our guess: it may be the other way round, or make no difference."), style = MaterialTheme.typography.bodyMedium)
+        }
+        AppCard {
+            SectionTitle(tr("${Exp.STUDY_DAYS} 天怎麼進行", "How the ${Exp.STUDY_DAYS} days went"))
+            ToldPoint(tr("開始前的問卷", "The first questionnaire"), tr("了解你原本用手機和讀書的習慣。", "How you used your phone and studied before."))
+            ToldPoint(tr("第 1～${Exp.BASELINE_DAYS} 天", "Days 1–${Exp.BASELINE_DAYS}"), tr("大家的畫面都一樣，只有計時器。這樣才知道你平常專注多久。", "Everyone had the same plain timer, to learn how long you usually focus."))
+            ToldPoint(tr("第 ${Exp.BASELINE_DAYS + 1}～${Exp.STUDY_DAYS} 天", "Days ${Exp.BASELINE_DAYS + 1}–${Exp.STUDY_DAYS}"), if (three) tr("B 組和 C 組換成有鑽石和島嶼的畫面，A 組不變。", "B and C got the diamonds and the island; A stayed the same.") else tr("B 組換成有鑽石和島嶼的畫面，A 組不變。", "B got the diamonds and the island; A stayed the same."))
+            ToldPoint(tr("結束後的問卷", "The last questionnaire"), tr("了解你用起來的感受，還有習慣有沒有改變。", "How it felt, and whether your habits changed."))
+        }
+        AppCard {
+            SectionTitle(tr("我們怎麼比較", "How we compare"))
+            Text(tr("先算你第 1 週平均每天專注幾分鐘，再看後兩週多了還是少了，最後比較各組的變化。每個人都是跟自己比，所以平常讀書時間長或短，都可以參加比較。", "We take your daily average in the first week, see whether the next two weeks went up or down, and compare that change between the groups. Everyone is compared with themselves, however much they usually study."), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("另外也會看完成率、專注時打開被封印 App 的次數、你給自己的專心分數，還有兩份問卷。", "We also look at how many sessions were finished, how often sealed apps were opened, your own ratings and the two questionnaires."), style = MaterialTheme.typography.bodyMedium)
         }
         AppCard {
             SectionTitle(tr("為什麼沒有先說", "Why we didn’t say so before"))
@@ -328,21 +361,31 @@ private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
-            if (d.tickets > 0 && !d.won) Text(tr("這次沒有抽中，還是很謝謝你！", "You didn’t win this time, but thank you very much!"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("exp-not-won"))
-            if (d.tickets == 0) Text(tr("這次只從有填最後問卷的人裡面抽，所以你沒有抽獎券。", "Only people who sent the last questionnaire were in the draw, so you had no tickets."), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("exp-no-tickets"))
         } else if (d.group.game) AppCard(Modifier.testTag("exp-told-later")) {
             SectionTitle(tr("鑽石的用處", "What the diamonds are for"))
             Text(tr("我們還在準備，過幾天再打開 App 看看。", "We’re still getting it ready. Please look again in a few days."), style = MaterialTheme.typography.bodyMedium)
         }
         AppCard {
             SectionTitle(tr("你的資料", "Your data"))
-            Text(tr("報告只會寫整組的結果，不會出現你的名字。如果看完說明後，不想讓我們使用你的資料，可以請實驗人員刪除，聯絡方式在同意書上。", "The report only gives results for whole groups, never your name. If you’d rather we didn’t use your data after reading this, ask the researchers to delete it; the contact is on the consent form."), style = MaterialTheme.typography.bodyMedium)
+            ToldPoint(tr("我們有的", "What we have"), tr("每場專注的時間、有沒有做完、暫停幾次、封印了幾個 App、打開或被擋下幾次、專心分數，還有問卷答案。", "For each session its time, whether you finished, pauses, how many apps were sealed, how often they were opened or blocked, and your rating; and your answers."))
+            ToldPoint(tr("我們沒有的", "What we don’t have"), tr("你封印了哪些 App，還有你的訊息、照片和通話。", "Which apps you sealed, or your messages, photos and calls."))
+            ToldPoint(tr("報告怎麼寫", "In the report"), tr("只會寫整組的結果，不會出現你的名字。", "Only results for whole groups, never your name."))
+            ToldPoint(tr("不想讓我們使用", "If you’d rather not"), tr("看完說明後，還是可以請我們刪除你的資料，聯絡方式在同意書上。研究結束後 3 個月內，我們會刪掉姓名和編號的對照表，之後就找不出哪些資料是你的，所以請早點告訴我們。", "You can still ask us to delete your data; the contact is on the consent form. Within 3 months after the study we delete the list of names and numbers, and then can’t tell which data is yours, so please ask soon."))
         }
         if (preview) TextButton(onClick = { vm.expPreviewTold = null }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-told-close")) { Text(tr("關閉預覽", "Close the preview")) }
         else {
             if (!d.won) HelpText(if (d.drawn) tr("看完就可以移除這個版本，改回正式版。", "You can now remove this version and go back to the normal app.") else tr("請先不要移除 App，過幾天再打開看看，可能還有新消息。", "Please keep the app and look again in a few days; there may be more news."))
             if (vm.exp.waiting > 0 || vm.exp.surveyWaiting) ExpUploadLine(vm)
         }
+    }
+}
+
+/** One point of the explanation: what it is about, then a sentence or two. */
+@Composable
+private fun ToldPoint(title: String, text: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

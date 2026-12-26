@@ -6341,6 +6341,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var expPreview by mutableStateOf<com.islandsurvival.app.domain.ExpSurveyKind?>(null)
     /** ... and at the page after the last one. */
     var expPreviewEnd by mutableStateOf(false)
+    /** ... and at the explanation everyone gets when all have finished: won or not. */
+    var expPreviewTold by mutableStateOf<Boolean?>(null)
 
     fun expAnswer(kind: com.islandsurvival.app.domain.ExpSurveyKind, answers: org.json.JSONObject) {
         exp.answer(kind, answers)

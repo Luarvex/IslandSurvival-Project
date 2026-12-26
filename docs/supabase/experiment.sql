@@ -64,6 +64,19 @@ update public.exp_settings set gift = null where gift = 'tksexp666';  -- 1.2.1 �
 -- 新加入的人分到哪幾組：ABC 或只有 AB（人數不夠時）。在管理後台「科展專區」改，有人加入後就不能改。
 alter table public.exp_settings add column if not exists groups text not null default 'ABC' check (groups in ('ABC','AB'));
 
+-- 1.2.8：全部結束後，App 會顯示完整的實驗說明和抽獎結果。reveal_on＝實驗截止日（那天 0 點起所有人都看到，做到一半也一樣），reveal_now＝提早公布給做完的人，prize_note＝中獎的人看到的領獎說明。
+alter table public.exp_settings add column if not exists reveal_on date not null default '2027-03-15';
+alter table public.exp_settings add column if not exists reveal_now boolean not null default false;
+alter table public.exp_settings add column if not exists prize_note text check (length(prize_note) <= 200);
+-- 中獎的人（一人最多一個獎），在管理後台抽。刪除參加者的資料時一起刪掉。
+create table if not exists public.exp_winners (
+  person bigint primary key references public.exp_people(id) on delete cascade,
+  place int not null,
+  drawn_at timestamptz not null default now()
+);
+alter table public.exp_winners enable row level security;
+revoke all on public.exp_winners from anon, authenticated;
+
 -- 第幾天和分界。p_pre＝送出前測的時間。
 create or replace function public.exp_day(p_at timestamptz)
 returns date language sql immutable set search_path = public as $$ select (p_at at time zone 'Asia/Taipei')::date $$;
@@ -101,6 +114,47 @@ end;
 $$;
 revoke all on function public.exp_device(text) from public, anon, authenticated;
 
+-- 過了截止日嗎（台灣時間 0 點起）。
+create or replace function public.exp_over()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.exp_day(now()) >= s.reveal_on from public.exp_settings s where s.id = 1
+$$;
+revoke all on function public.exp_over() from public, anon, authenticated;
+
+-- 可以公布了嗎：過了截止日、後台按了公布，或開始實驗的人全部填完後測（退出的不算）。
+create or replace function public.exp_revealed()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.exp_over() or s.reveal_now
+      or (exists (select 1 from public.exp_answers a join public.exp_people e on e.id = a.person where a.kind = 'POST' and not e.test and e.withdrawn_at is null)
+          and not exists (select 1 from public.exp_answers a join public.exp_people e on e.id = a.person
+                           where a.kind = 'PRE' and not e.test and e.withdrawn_at is null
+                             and not exists (select 1 from public.exp_answers b where b.person = e.id and b.kind = 'POST')))
+    from public.exp_settings s where s.id = 1
+$$;
+revoke all on function public.exp_revealed() from public, anon, authenticated;
+
+-- 公布後給這個人看的內容：他的組別、換算鑽石和抽獎券（算法跟 exp_export_people 一樣）、有沒有中獎。
+create or replace function public.exp_debrief(p_person bigint)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+           'group', e.grp, 'groups', st.groups, 'gems', g.gems, 'tickets', case when post.person is null then 0 else 1 + g.gems / 1000 end,
+           'drawn', exists (select 1 from public.exp_winners),
+           'won', w.person is not null,
+           'note', case when w.person is not null then st.prize_note end)
+    from public.exp_people e
+    join public.exp_settings st on st.id = 1
+    left join public.exp_answers pre on pre.person = e.id and pre.kind = 'PRE'
+    left join public.exp_answers post on post.person = e.id and post.kind = 'POST'
+    left join public.exp_winners w on w.person = e.id
+    cross join lateral (select coalesce(sum(least(x.m, 90) * 8), 0)::int as gems from (
+        select sum(s.target_min) as m from public.exp_sessions s
+         where s.person = e.id and s.status in ('COMPLETED','UNVERIFIED')
+           and s.started_at >= public.exp_treat_at(pre.answered_at) and s.started_at < public.exp_end_at(pre.answered_at)
+         group by public.exp_day(s.started_at)) x) g
+   where e.id = p_person
+$$;
+revoke all on function public.exp_debrief(bigint) from public, anon, authenticated;
+
 -- 這支手機的狀態。分組開始前不告訴手機是哪一組。
 create or replace function public.exp_state(p_device text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -119,6 +173,9 @@ begin
     'pre_done', t is not null,
     'post_done', post,
     'gift', case when post or p.test then (select g.gift from public.exp_settings g where g.id = 1) end,
+    -- 說明：填完後測或已退出的人，公布後就有；過了截止日，不管做到哪裡都有。
+    'reveal_ms', case when p.withdrawn_at is null and not p.test then (select floor(extract(epoch from g.reveal_on::timestamp at time zone 'Asia/Taipei') * 1000)::bigint from public.exp_settings g where g.id = 1) end,
+    'debrief', case when not p.test and (public.exp_over() or (post or p.withdrawn_at is not null) and public.exp_revealed()) then public.exp_debrief(p.id) end,
     'group', case when p.test or now() >= public.exp_treat_at(t) then p.grp end,
     -- 實驗期每天完成的分鐘（key＝1970-01-01 起第幾天）：換手機、重裝後，寶庫才算得回來。
     'focus', case when p.test then '{}'::jsonb else coalesce((select jsonb_object_agg(x.d, x.m) from (

@@ -14,7 +14,7 @@ android {
         applicationId = "com.islandsurvival.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "1.2.7"
+        versionName = "1.2.8"
         // The versionCode follows the version: A.B.C → A×10000 + B×100 + C (B and C below 100),
         // so 管理後台 → App 設定 can take a version name for the forced-update minimum. Only that
         // minimum forces an update (domain/AppUpdate.kt). 0.60.6 → 6006.

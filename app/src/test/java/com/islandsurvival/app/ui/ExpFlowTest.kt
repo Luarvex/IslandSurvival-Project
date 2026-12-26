@@ -59,9 +59,12 @@ class ExpFlowTest {
         var ended = false
         var gift: String? = null
         var focus = "{}"
+        /** Once the study is explained: what the server adds for this participant. */
+        var debrief: String? = null
+        var revealMs: Long? = null
         private fun day(n: Long) = System.currentTimeMillis() + n * 86_400_000L
         private fun json() = if (!joined) """{"joined":false}""" else
-            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"pre_done":${ExpSurveyKind.PRE in answers},"post_done":${ExpSurveyKind.POST in answers},"gift":${if (gift != null && ExpSurveyKind.POST in answers) "\"$gift\"" else "null"},"focus":$focus,"start_ms":${if (ExpSurveyKind.PRE !in answers) "null" else day(if (ended) -21 else treatmentIn - 7)}}"""
+            """{"joined":true,"no":12,"test":false,"withdrawn":$left,"group":${if (treatmentIn < 0) "\"$group\"" else "null"},"pre_done":${ExpSurveyKind.PRE in answers},"post_done":${ExpSurveyKind.POST in answers},"gift":${if (gift != null && ExpSurveyKind.POST in answers) "\"$gift\"" else "null"},"focus":$focus,"reveal_ms":${revealMs ?: "null"},"debrief":${debrief ?: "null"},"start_ms":${if (ExpSurveyKind.PRE !in answers) "null" else day(if (ended) -21 else treatmentIn - 7)}}"""
         private fun net(device: String) { if (offline) throw CloudException("network: off"); devices += device }
         override suspend fun expState(device: String): String { net(device); return json() }
         override suspend fun expJoin(device: String, code: String): String {
@@ -324,6 +327,18 @@ class ExpFlowTest {
         waitTag("exp-try-end")
         assertEquals(0, server.answers.size)
         // A real code on the same phone afterwards starts with a fresh island.
+        // So can the explanation, with a prize and without.
+        rule.onNodeWithTag("exp-preview-told").performScrollTo().performClick()
+        waitTag("exp-told")
+        assertTrue("這是預覽" in words() && "C 組・每天扣鑽石（你在這一組）" in words())
+        rule.onNodeWithTag("exp-won").assertDoesNotExist()
+        rule.onNodeWithTag("exp-told-close").performScrollTo().performClick()
+        waitTag("exp-preview-won")
+        rule.onNodeWithTag("exp-preview-won").performScrollTo().performClick()
+        waitTag("exp-won")
+        shot("told_preview")
+        rule.onNodeWithTag("exp-told-close").performScrollTo().performClick()
+        waitTag("exp-try-end")
         rule.runOnUiThread { vm.expEndTry() }
         waitTag("exp-pick")
         rule.onNodeWithTag("exp-pick-cancel").performScrollTo().performClick()
@@ -412,6 +427,77 @@ class ExpFlowTest {
         assertEquals("不知道", post.getString("guess"))
         assertEquals("從 0 開始，每天有專注就加鑽石", post.getString("rule_pick"))
         assertEquals("不知道", post.getString("rule_why"))
+
+        // When everyone has finished: a notification that afternoon, and the whole study in the app.
+        fun told() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
+            .singleOrNull { shadowOf(it.operation).savedIntent.action == Reminders.ACTION_STUDY_TOLD }
+        assertNull(told())
+        server.revealMs = Exp.dayStart(Exp.day(System.currentTimeMillis()) + 3)
+        until { rule.runOnUiThread { vm.expSync() }; told() != null }
+        assertEquals(server.revealMs!! + 17 * 3_600_000L, told()!!.triggerAtMs)
+        waitTag("exp-told-when")
+        kotlinx.coroutines.runBlocking { Reminders.onAlarm(app, Reminders.ACTION_STUDY_TOLD) }
+        assertNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_TOLD)) // too early
+        server.revealMs = Exp.dayStart(Exp.day(System.currentTimeMillis()) - 1)
+        until { rule.runOnUiThread { vm.expSync() }; vm.exp.state.revealMs == server.revealMs }
+        kotlinx.coroutines.runBlocking { Reminders.onAlarm(app, Reminders.ACTION_STUDY_TOLD) }
+        assertNotNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_TOLD))
+
+        fun tell(group: String, extra: String) {
+            server.debrief = """{"group":"$group",$extra}"""
+            until { rule.runOnUiThread { vm.expSync() }; vm.exp.state.debrief?.toString()?.contains("group=$group") == true && vm.exp.state.debrief == com.islandsurvival.app.domain.ExpDebrief.parse(org.json.JSONObject(server.debrief!!)) }
+            waitTag("exp-told")
+        }
+        tell("B", """"groups":"ABC","gems":3720,"tickets":4,"drawn":false,"won":false,"note":null""")
+        assertNull(notes.getNotification(Reminders.NOTIFICATION_STUDY_TOLD)) // it's being read
+        assertNull(told())
+        waitTag("exp-told-later")
+        assertTrue("實驗結束了，謝謝你！" in words() && "B 組・每天加鑽石（你在這一組）" in words() && "C 組・每天扣鑽石" in words())
+        assertTrue("抽" !in words() && "請先不要移除 App" in words()) // not a word about prizes until they are drawn
+        tell("B", """"groups":"ABC","gems":3720,"tickets":4,"drawn":true,"won":false,"note":null""")
+        waitTag("exp-not-won")
+        assertTrue("你有 3,720 鑽石，換成 4 張抽獎券" in words())
+        rule.onNodeWithTag("exp-won").assertDoesNotExist()
+        shot("told_lost")
+        tell("C", """"groups":"ABC","gems":3720,"tickets":4,"drawn":true,"won":true,"note":null""")
+        waitTag("exp-won")
+        assertTrue("這幾天我們會去找你發小禮物" in words())
+        shot("told_won")
+        tell("A", """"groups":"AB","gems":720,"tickets":1,"drawn":true,"won":true,"note":"3/18 前到 407 找我們"""")
+        waitTag("exp-won")
+        assertTrue("3/18 前到 407 找我們" in words() && "參加者編號 12" in words())
+        assertTrue("你的專注時間等於 720 鑽石，換成 1 張抽獎券" in words())
+        assertTrue("two groups only", "C 組" !in words() && "大家分成兩組" in words())
+        rule.onNodeWithTag("exp-not-won").assertDoesNotExist()
+    }
+
+    @Test
+    fun afterTheDeadlineEveryoneSeesTheExplanationWhateverIsMissing() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        fun alarms() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms.map { shadowOf(it.operation).savedIntent.action }
+        server.group = "B"
+        join()
+        until { Reminders.ACTION_STUDY_END in alarms() }
+        // In the middle of the two weeks, during a session: the session may finish first.
+        start()
+        server.debrief = """{"group":"B","groups":"ABC","gems":200,"tickets":0,"drawn":true,"won":false,"note":null}"""
+        until { rule.runOnUiThread { vm.expSync() }; vm.exp.state.debrief != null }
+        rule.onNodeWithTag("btn-abandon").assertExists()
+        finish()
+        rate(4)
+        waitTag("exp-told")
+        rule.onNodeWithTag("tab-bar").assertDoesNotExist()
+        waitTag("exp-no-tickets")
+        assertTrue(Reminders.ACTION_STUDY_END !in alarms()) // nobody is asked for the questionnaire any more
+        // With the last questionnaire still open it goes away as well.
+        server.debrief = null
+        server.ended = true
+        until { rule.runOnUiThread { vm.expSync() }; vm.exp.survey == ExpSurveyKind.POST }
+        waitTag("exp-survey")
+        server.debrief = """{"group":"B","groups":"ABC","gems":200,"tickets":0,"drawn":false,"won":false,"note":null}"""
+        until { rule.runOnUiThread { vm.expSync() }; vm.exp.survey == null }
+        waitTag("exp-told")
+        waitTag("exp-told-later")
     }
 
     private fun lastStart(): Long = ExpRecord.list(
@@ -443,5 +529,10 @@ class ExpFlowTest {
         rule.runOnUiThread { vm.expLeave() }
         waitTag("exp-withdrawn")
         assertNotNull(rule.onNodeWithText("你已經退出實驗").fetchSemanticsNode())
+        // Whoever left still learns what it was about in the end.
+        server.debrief = """{"group":"C","groups":"ABC","gems":0,"tickets":0,"drawn":true,"won":false}"""
+        until { rule.runOnUiThread { vm.expSync() }; vm.exp.state.debrief != null }
+        waitTag("exp-told")
+        assertTrue("C 組・每天扣鑽石（你在這一組）" in words() && "你沒有抽獎券" in words() && "這次沒有抽中" !in words())
     }
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islandsurvival.app.domain.Exp
+import com.islandsurvival.app.domain.ExpDebrief
 import com.islandsurvival.app.domain.ExpPhase
 import com.islandsurvival.app.domain.ExpSurveyKind
 import com.islandsurvival.app.domain.ExpText
@@ -76,9 +77,14 @@ fun ExpRoot(vm: GameViewModel, toast: @Composable () -> Unit) {
             route is Route.Result -> Page { ExpResult(vm, route.sessionId) }
             vm.expPicking -> Page { ExpPick(vm) }
             exp.phase == ExpPhase.NOT_JOINED || vm.expChangingCode -> Page { ExpJoin(vm) }
+            exp.state.debrief != null -> Page { ExpTold(vm, exp.state.debrief!!, preview = false) }
             exp.phase == ExpPhase.WITHDRAWN -> Page { ExpNotice("exp-withdrawn", tr("你已經退出實驗", "You’ve left the study"), tr("之後不會再記錄你的專注。可以移除這個版本，改回正式版。", "Nothing more is recorded. You can remove this version and go back to the normal app."), vm) }
             vm.expPreview != null -> Page { ExpSurveyScreen(vm, vm.expPreview!!, preview = true) }
             exp.survey != null -> Page { ExpSurveyScreen(vm, exp.survey!!, preview = false) }
+            vm.expPreviewTold != null -> Page {
+                val gems = exp.vault?.minutes?.values?.sumOf { it.coerceAtMost(Exp.VAULT_MINUTES) * Exp.VAULT_RATE } ?: 0
+                ExpTold(vm, ExpDebrief(exp.ui, gems = gems, tickets = ExpDebrief.tickets(gems), drawn = true, won = vm.expPreviewTold == true), preview = true)
+            }
             vm.expPreviewEnd -> Page { ExpEnded(vm, preview = true) }
             exp.phase == ExpPhase.ENDED -> Page { ExpEnded(vm, preview = false) }
             !vm.onboarded -> Page { OnboardingScreen(vm) }
@@ -250,7 +256,92 @@ private fun ExpEnded(vm: GameViewModel, preview: Boolean) {
         else {
             Text(tr("參加者編號 ${exp.state.no}", "Participant no. ${exp.state.no}"), style = MaterialTheme.typography.titleMedium)
             HelpText(tr("還有人正在進行實驗，請先不要跟他們討論 App 的內容。等所有人都結束後，我們會說明完整的實驗目的。", "Others are still taking part, so please don’t talk about the app with them yet. We’ll explain the whole study once everyone has finished."))
+            exp.state.revealMs?.takeIf { it > System.currentTimeMillis() }?.let { at ->
+                HelpText(tr("最晚 ${formatDate(at)} 會在這裡公布，到時候打開 App 就能看到，請先不要移除 App。", "It will be here by ${formatDate(at)}. Please keep the app until then."), Modifier.testTag("exp-told-when"))
+            }
             if (!done) ExpUploadLine(vm)
+        }
+    }
+}
+
+/** The whole study explained, once everyone has finished; whoever won a prize reads that first. */
+@Composable
+private fun ExpTold(vm: GameViewModel, d: ExpDebrief, preview: Boolean) {
+    val three = 'C' in d.groups
+    if (preview) BackHandler { vm.expPreviewTold = null }
+    LaunchedEffect(Unit) { if (!preview) vm.expSync() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg).testTag("exp-told"), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Text(tr("實驗結束了，謝謝你！", "The study is over. Thank you!"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = Spacing.md).semantics { heading() })
+        Text(tr("這是完整的實驗說明。", "Here is what it was all about."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (preview) HelpText(tr("這是預覽，中獎結果是假的。", "This is a preview; the draw isn’t real."))
+        else Text(tr("參加者編號 ${vm.exp.state.no}", "Participant no. ${vm.exp.state.no}"), style = MaterialTheme.typography.titleMedium)
+        if (d.won) AppCard(Modifier.testTag("exp-won"), color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                BadgeIcon(Badge.GIFT, contentDescription = null, size = 48.dp)
+                Text(tr("恭喜，你抽中小禮物了！", "Congratulations, you won a small gift!"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            }
+            Text(d.note ?: tr("這幾天我們會去找你發小禮物。", "We’ll come and give it to you in the next few days."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            HelpText(tr("領獎時請打開這個畫面，在那之前先不要移除 App。", "Please keep the app and show this page when you get it."), color = MaterialTheme.colorScheme.onTertiaryContainer)
+        }
+        AppCard {
+            SectionTitle(tr("我們想知道什麼", "What we wanted to know"))
+            Text(tr("有鑽石、島嶼和任務的 App，會不會比單純的計時器更讓人想專注？", "Does an app with diamonds, an island and quests make people focus more than a plain timer?"), style = MaterialTheme.typography.bodyLarge)
+            if (three) Text(tr("同樣的規則，說成「得到」或「失去」，專注的時間會不會不一樣？", "Does the same rule work differently when it is told as gaining or as losing?"), style = MaterialTheme.typography.bodyLarge)
+        }
+        AppCard {
+            SectionTitle(if (three) tr("大家分成三組", "There were three groups") else tr("大家分成兩組", "There were two groups"))
+            HelpText(tr("系統隨機分組，跟你的問卷答案沒有關係。第 1 週大家的畫面都一樣，第 8 天才開始不同。", "The system chose at random, whatever you answered. The first week looked the same for everyone; the groups began on day 8."))
+            listOf(
+                Triple(ExpUi.A, tr("純計時", "Timer only"), tr("只有計時器和紀錄。", "Only the timer and the records.")),
+                Triple(ExpUi.B, tr("每天加鑽石", "Diamonds added daily"), tr("寶庫從 0 開始，每專注 1 分鐘多加 ${Exp.VAULT_RATE} 鑽石。", "The vault began at 0; each minute added ${Exp.VAULT_RATE} diamonds.")),
+                Triple(ExpUi.C, tr("每天扣鑽石", "Diamonds taken daily"), tr("寶庫一開始就有 10,080 鑽石，每天扣 ${Exp.VAULT_DAY}，每專注 1 分鐘少扣 ${Exp.VAULT_RATE}。", "The vault began with 10,080 diamonds and lost ${Exp.VAULT_DAY} a day; each minute saved ${Exp.VAULT_RATE}.")),
+            ).filter { it.first.name in d.groups }.forEach { (g, name, how) ->
+                val mine = g == d.group
+                Surface(
+                    color = if (mine) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().testTag("exp-told-${g.name}"),
+                ) {
+                    Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(tr("${g.name} 組・$name", "${g.name} · $name") + if (mine) tr("（你在這一組）", " (your group)") else "", style = MaterialTheme.typography.titleMedium)
+                        Text(how, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (three) Text(tr("B 組和 C 組只要專注一樣久，最後的鑽石就一樣多，差別只有說法。", "With the same minutes, B and C ended with the same diamonds. Only the wording differed."), style = MaterialTheme.typography.bodyMedium)
+        }
+        AppCard {
+            SectionTitle(tr("為什麼沒有先說", "Why we didn’t say so before"))
+            Text(
+                if (d.drawn) tr("如果一開始就知道我們在比較什麼，或知道會抽獎，大家的做法可能會改變，結果就不準了。所以等到全部結束才說明。", "Knowing what we compared, or that there would be a draw, could have changed what people did. So we waited until everyone had finished.")
+                else tr("如果一開始就知道我們在比較什麼，大家的做法可能會改變，結果就不準了。所以等到全部結束才說明。", "Knowing what we compared could have changed what people did. So we waited until everyone had finished."),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (d.drawn) AppCard(Modifier.testTag("exp-told-draw")) {
+            SectionTitle(tr("鑽石的用處：抽獎券", "What the diamonds were for: tickets"))
+            Text(tr("填完最後的問卷有 1 張，每 1,000 鑽石再加 1 張。A 組沒有鑽石，用一樣的公式從專注時間換算。各組抽出的人數一樣多或只差 1 個。", "The last questionnaire gave 1 ticket and every 1,000 diamonds 1 more. Group A had no diamonds, so its focus time was converted by the same rule. Each group got the same number of prizes, give or take one."), style = MaterialTheme.typography.bodyMedium)
+            if (d.tickets > 0) {
+                val gems = "%,d".format(java.util.Locale.ROOT, d.gems)
+                Text(
+                    if (d.group.game) tr("你有 $gems 鑽石，換成 ${d.tickets} 張抽獎券。", "You had $gems diamonds: ${d.tickets} tickets.")
+                    else tr("你的專注時間等於 $gems 鑽石，換成 ${d.tickets} 張抽獎券。", "Your focus time equals $gems diamonds: ${d.tickets} tickets."),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            if (d.tickets > 0 && !d.won) Text(tr("這次沒有抽中，還是很謝謝你！", "You didn’t win this time, but thank you very much!"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("exp-not-won"))
+            if (d.tickets == 0) Text(tr("這次只從有填最後問卷的人裡面抽，所以你沒有抽獎券。", "Only people who sent the last questionnaire were in the draw, so you had no tickets."), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("exp-no-tickets"))
+        } else if (d.group.game) AppCard(Modifier.testTag("exp-told-later")) {
+            SectionTitle(tr("鑽石的用處", "What the diamonds are for"))
+            Text(tr("我們還在準備，過幾天再打開 App 看看。", "We’re still getting it ready. Please look again in a few days."), style = MaterialTheme.typography.bodyMedium)
+        }
+        AppCard {
+            SectionTitle(tr("你的資料", "Your data"))
+            Text(tr("報告只會寫整組的結果，不會出現你的名字。如果看完說明後，不想讓我們使用你的資料，可以請實驗人員刪除，聯絡方式在同意書上。", "The report only gives results for whole groups, never your name. If you’d rather we didn’t use your data after reading this, ask the researchers to delete it; the contact is on the consent form."), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (preview) TextButton(onClick = { vm.expPreviewTold = null }, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-told-close")) { Text(tr("關閉預覽", "Close the preview")) }
+        else {
+            if (!d.won) HelpText(if (d.drawn) tr("看完就可以移除這個版本，改回正式版。", "You can now remove this version and go back to the normal app.") else tr("請先不要移除 App，過幾天再打開看看，可能還有新消息。", "Please keep the app and look again in a few days; there may be more news."))
+            if (vm.exp.waiting > 0 || vm.exp.surveyWaiting) ExpUploadLine(vm)
         }
     }
 }
@@ -379,6 +470,10 @@ private fun ExpRecords(vm: GameViewModel) {
                 if (vm.exp.state.test) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     OutlinedButton(onClick = { vm.expPreview = ExpSurveyKind.PRE }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-pre")) { Text(tr("看前測問卷", "Before form")) }
                     OutlinedButton(onClick = { vm.expPreview = ExpSurveyKind.POST }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-post")) { Text(tr("看後測問卷", "After form")) }
+                }
+                if (vm.exp.state.test) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    OutlinedButton(onClick = { vm.expPreviewTold = false }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-told")) { Text(tr("看最後說明", "Explanation")) }
+                    OutlinedButton(onClick = { vm.expPreviewTold = true }, modifier = Modifier.weight(1f).heightIn(min = TouchTarget).testTag("exp-preview-won")) { Text(tr("看中獎畫面", "With a prize")) }
                 }
                 if (vm.exp.state.test && vm.exp.vault?.over == false) OutlinedButton(onClick = vm.exp::skipDay, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).testTag("exp-skip-day")) { Text(tr("測試：寶庫跳到隔天", "Test: skip the vault to the next day")) }
                 if (vm.exp.state.free) {

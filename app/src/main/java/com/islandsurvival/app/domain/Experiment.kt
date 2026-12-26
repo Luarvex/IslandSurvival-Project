@@ -63,6 +63,9 @@ object Exp {
         return if (n < REMIND_DAYS) dueMs + n * day else null
     }
 
+    /** The notification that the study is explained comes in the afternoon, after school. */
+    const val TOLD_HOUR = 17
+
     const val COINS_PER_MINUTE = 2
     const val XP_PER_MINUTE = 2
 
@@ -97,6 +100,10 @@ data class ExpState(
     val gift: String? = null,
     /** Finished minutes the server has for each day in the groups ([Exp.day]). */
     val focus: Map<Long, Int> = emptyMap(),
+    /** The deadline: from then on everyone gets [debrief], whatever they have or haven't done. */
+    val revealMs: Long? = null,
+    /** The whole study explained: the study is over for this phone, even without the last questionnaire. */
+    val debrief: ExpDebrief? = null,
 ) {
     val endMs: Long? get() = startMs?.let(Exp::endMs)
 
@@ -124,10 +131,39 @@ data class ExpState(
                 free = o.optBoolean("free"), preDone = o.optBoolean("pre_done"), postDone = o.optBoolean("post_done"),
                 gift = if (o.isNull("gift")) null else o.optString("gift").ifBlank { null },
                 focus = o.optJSONObject("focus")?.let { f -> f.keys().asSequence().associate { it.toLong() to f.getInt(it) } }.orEmpty(),
+                revealMs = ms("reveal_ms"),
+                debrief = o.optJSONObject("debrief")?.let(ExpDebrief::parse),
             )
         }
 
         fun free(group: ExpUi): String = """{"joined":true,"test":true,"free":true,"group":"${group.name}"}"""
+    }
+}
+
+/** What a participant learns when the study is explained: their group, and how the draw went for them. */
+data class ExpDebrief(
+    val group: ExpUi,
+    /** The groups there were: "ABC" or "AB". */
+    val groups: String = "ABC",
+    /** Their focus time in diamonds, by the same rule in every group. */
+    val gems: Int = 0,
+    /** 0 without the last questionnaire. */
+    val tickets: Int = 0,
+    /** Whether the prizes have been drawn yet. */
+    val drawn: Boolean = false,
+    val won: Boolean = false,
+    /** Where to get the prize, as typed on the admin site. */
+    val note: String? = null,
+) {
+    companion object {
+        fun tickets(gems: Int): Int = 1 + gems / 1000
+
+        fun parse(o: JSONObject): ExpDebrief? = ExpUi.entries.firstOrNull { it.name == o.optString("group") }?.let { g ->
+            ExpDebrief(
+                g, o.optString("groups", "ABC"), o.optInt("gems"), o.optInt("tickets"), o.optBoolean("drawn"), o.optBoolean("won"),
+                if (o.isNull("note")) null else o.optString("note").ifBlank { null },
+            )
+        }
     }
 }
 

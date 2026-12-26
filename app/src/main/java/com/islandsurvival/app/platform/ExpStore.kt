@@ -49,6 +49,7 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
     var introDue by mutableStateOf(false); private set
 
     private var planned = -1L
+    private var toldAt = -1L
 
     init { touch() }
 
@@ -112,7 +113,7 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
         ui = s.ui(now)
         Exp.ui = ui
         survey = when {
-            !state.joined || state.free || state.withdrawn -> null
+            !state.joined || state.free || state.withdrawn || state.debrief != null -> null
             phase == ExpPhase.ENDED -> ExpSurveyKind.POST.takeUnless { state.postDone || answers(it) != null }
             state.test || phase == ExpPhase.WAITING -> ExpSurveyKind.PRE.takeUnless { state.preDone || answers(it) != null }
             else -> null
@@ -121,11 +122,17 @@ class ExpStore(private val context: Context, private val api: ExpApi, private va
         vault = vaultNow(now)
         introDue = vault?.over == false && ui.game && !prefs.getBoolean("vault_intro", false)
         // The questionnaire opens at midnight; the notification waits for the hour they started at.
-        val due = s.startMs?.plus(Exp.STUDY_MS)?.takeUnless { state.test }?.takeIf { state.joined && !state.withdrawn && !state.postDone && answers(ExpSurveyKind.POST) == null } ?: 0L
+        val due = s.startMs?.plus(Exp.STUDY_MS)?.takeUnless { state.test }?.takeIf { state.joined && !state.withdrawn && !state.postDone && state.debrief == null && answers(ExpSurveyKind.POST) == null } ?: 0L
         if (due != planned) {
             planned = due
             prefs.edit().putLong(Reminders.KEY_STUDY_END, due).commit()
             Reminders.scheduleStudyEnd(context, now)
+        }
+        val told = s.revealMs?.takeIf { state.joined && !state.withdrawn && state.debrief == null }?.plus(Exp.TOLD_HOUR * 3_600_000L) ?: 0L
+        if (told != toldAt) {
+            toldAt = told
+            prefs.edit().putLong(Reminders.KEY_STUDY_TOLD, told).commit()
+            Reminders.scheduleStudyTold(context, now)
         }
     }
 

@@ -58,6 +58,12 @@ object Reminders {
     /** In the prefs "study" (ExpStore): when the last questionnaire is due; 0 = none, or answered. */
     const val KEY_STUDY_END = "post_due"
 
+    internal const val ACTION_STUDY_TOLD = "com.islandsurvival.app.reminder.STUDY_TOLD"
+    internal const val NOTIFICATION_STUDY_TOLD = 1105
+    private const val RC_STUDY_TOLD = 2107
+    /** In the prefs "study": when to say that the study is explained now; 0 = never, or already read. */
+    const val KEY_STUDY_TOLD = "told_at"
+
     /** The second hunger reminder comes this long before HP would run out. */
     const val DANGER_LEAD_MS = 30 * 60_000L
     /** 1.0.0: an earlier warning, this long before HP would run out (one more chance to save it). */
@@ -155,6 +161,23 @@ object Reminders {
         com.islandsurvival.app.domain.Exp.remindAt(due, nowMs)?.let { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it, pi) }
     }
 
+    /** Once everyone has finished, the app explains the whole study: one notification on that day. */
+    fun scheduleStudyTold(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val pi = pending(context, ACTION_STUDY_TOLD, RC_STUDY_TOLD)
+        am.cancel(pi)
+        val at = if (com.islandsurvival.app.domain.Exp.on) studyTold(context) else 0L
+        if (at == 0L) NotificationManagerCompat.from(context).cancel(NOTIFICATION_STUDY_TOLD)
+        else if (at > nowMs) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+
+    private fun studyTold(context: Context): Long = context.getSharedPreferences("study", Context.MODE_PRIVATE).getLong(KEY_STUDY_TOLD, 0L)
+
+    private fun onStudyTold(context: Context, nowMs: Long) {
+        val at = studyTold(context)
+        if (at != 0L && nowMs >= at) show(context, tr("實驗的完整說明出來了", "The study is explained now"), tr("打開 App 看看我們在研究什麼，謝謝你的參加", "Open the app to see what we were studying. Thank you for taking part"), NOTIFICATION_STUDY_TOLD)
+    }
+
     private fun studyEnd(context: Context): Long = context.getSharedPreferences("study", Context.MODE_PRIVATE).getLong(KEY_STUDY_END, 0L)
 
     private suspend fun onStudyEnd(context: Context, nowMs: Long) {
@@ -209,6 +232,7 @@ object Reminders {
         val now = System.currentTimeMillis()
         if (com.islandsurvival.app.domain.Exp.on) { // the same for every group: only the last questionnaire
             if (action == ACTION_STUDY_END) onStudyEnd(context, now)
+            if (action == ACTION_STUDY_TOLD) onStudyTold(context, now)
             return
         }
         when (action) {
@@ -274,6 +298,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         Reminders.rescheduleEvening(app)
                         Reminders.scheduleDay2(app)
                         Reminders.scheduleStudyEnd(app)
+                        Reminders.scheduleStudyTold(app)
                         IslandWidget.updateAll(app)
                     }
                     else -> Reminders.onAlarm(app, intent?.action)
